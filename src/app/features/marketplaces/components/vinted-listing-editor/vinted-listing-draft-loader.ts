@@ -255,6 +255,16 @@ export class VintedListingDraftLoader {
     if (!this.session.current(generation, context)) return;
     if (!entry || !matches(entry) || entry.publicationState === 'draft')
       throw new Error('Das gespeicherte Inserat konnte nicht als Vorlage geladen werden.');
+    if (
+      this.session.replacingListing() &&
+      (!entry.externalId ||
+        entry.publicationState !== 'active' ||
+        account.status !== 'connected' ||
+        account.accountBanned)
+    )
+      throw new Error(
+        'Dieses Inserat lässt sich nicht neu einstellen, weil es bei Vinted nicht mehr aktiv oder das Konto nicht verbunden ist.',
+      );
     this.session.templateEntry.set(entry);
     const description =
       this.store.cachedListingDescription(account.connectionId, entry)?.description ?? null;

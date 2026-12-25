@@ -102,10 +102,13 @@ export class VintedListingDraftFields {
             : undefined,
       })),
   );
-  readonly accountOptions = computed(() => [
-    { value: null, label: 'Noch kein Konto auswählen' },
-    ...this.relistAccountOptions(),
-  ]);
+  readonly accountOptions = computed(() => {
+    // Löschen und neu veröffentlichen geht nur im Konto des bisherigen Inserats.
+    const source = this.session.replacingListing() ? this.session.templateEntry() : null;
+    if (source)
+      return this.relistAccountOptions().filter((option) => option.value === source.connectionId);
+    return [{ value: null, label: 'Noch kein Konto auswählen' }, ...this.relistAccountOptions()];
+  });
   /** Bei nur einem hinterlegten Konto steht das Ziel fest, sonst wählt der Nutzer es selbst. */
   readonly onlyAccount = computed(() => {
     const accounts = this.store

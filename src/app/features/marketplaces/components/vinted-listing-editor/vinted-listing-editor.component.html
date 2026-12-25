@@ -528,27 +528,15 @@
                     >Vinted-Konten verwalten</app-button
                   >
                 }
-                @if (
-                  relist.canReplaceOriginal() ||
-                  (session.copyingListing() && session.draft()?.relistExternalId)
-                ) {
-                  <app-custom-checkbox
-                    id="vinted-repost-delete-original"
-                    label="Bisheriges Inserat löschen"
-                    [checked]="relist.replacesOriginal()"
-                    [disabled]="session.saving() || !!session.draft()"
-                    (checkedChange)="relist.deleteOriginal.set($event)"
+                @if (session.replacingListing()) {
+                  <app-custom-select
+                    label="Wartezeit nach dem Löschen"
+                    ariaLabel="Wartezeit nach dem Löschen"
+                    [options]="relist.repostDelayOptions"
+                    [value]="relist.repostDelayMinutes()"
+                    (valueChange)="relist.repostDelayMinutes.set($event ?? 0)"
+                    [disabled]="session.saving()"
                   />
-                  @if (relist.replacesOriginal()) {
-                    <app-custom-select
-                      label="Wartezeit nach dem Löschen"
-                      ariaLabel="Wartezeit nach dem Löschen"
-                      [options]="relist.repostDelayOptions"
-                      [value]="relist.repostDelayMinutes()"
-                      (valueChange)="relist.repostDelayMinutes.set($event ?? 0)"
-                      [disabled]="session.saving()"
-                    />
-                  }
                 }
                 <div
                   data-publication-field="category"

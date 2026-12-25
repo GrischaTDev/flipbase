@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-24 - Juna - Neu einstellen und Entwurf aus Inserat wieder getrennt
+
+- Der Kleiderschrank bietet wieder zwei Aktionen. „Neu einstellen“ löscht das bisherige Inserat und veröffentlicht es im selben Konto neu. „Entwurf aus Inserat erstellen“ legt eine unabhängige Kopie an und lässt das Inserat online.
+- Die Checkbox „Bisheriges Inserat löschen“ entfällt. Sie war seit dem 7. Dezember nur bei aktiven Inseraten eines verbundenen Kontos und gleichem Zielkonto sichtbar. In allen anderen Fällen entstand ohne Hinweis ein zweites Inserat.
+- „Neu einstellen“ erscheint nur bei aktiven Inseraten. Bei reservierten, versteckten und beendeten Inseraten bleibt der Entwurf.
+- Zusätzlich den gesamten Ablauf für Inserieren, Neueinstellen, Fotos und Löschen anhand von Code und 220 Produktionsaufträgen lesend ausgewertet. Der Umbau dieses Ablaufs ist nicht Teil der Änderung.
+
 ## 2026-12-24 - Juna - Benachrichtigungen direkt öffnen und Aufweck-Fehler am Handy beheben
 
 Eine angetippte Benachrichtigung führt ohne Zwischenfenster zum Ziel. Bisher erschienen während der Prüfung zwei Hinweise gleichzeitig. Ein Hinweis erscheint nur noch, wenn eine offene Erfassung oder ein Fehler das Öffnen verhindert. Favoritenmeldungen öffnen genau den gemeldeten Favoriten statt des neuesten im Konto; dafür gibt es die lesende Datenbankfunktion `marketplace_read_favorite_push_target`.

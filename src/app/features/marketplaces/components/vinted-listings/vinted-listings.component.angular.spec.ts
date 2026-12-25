@@ -269,7 +269,7 @@ it('öffnet die Vorlage eines anderen Kontos aus Alle Konten, ohne zuerst die Ko
   expect(store.selectedConnection()).toBe(accountA);
 });
 
-it('öffnet „Neu einstellen“ immer in der vollen Inseratmaske mit dem Artikel als Vorlage', () => {
+it('trennt „Neu einstellen“ vom Entwurf aus einem Inserat', () => {
   const { component, navigate, store } = setup('');
   const entry = parseMarketplacePage(
     {
@@ -290,18 +290,32 @@ it('öffnet „Neu einstellen“ immer in der vollen Inseratmaske mit dem Artike
   store.connections.set([accountA, accountB]);
   TestBed.inject(VintedAccountViewService).selectAccountView(true);
   TestBed.tick();
+  const queryParams = {
+    workspaceId: entry.workspaceId,
+    connectionId: accountB.connectionId,
+    templateListingId: entry.id,
+  };
+  const info = expect.objectContaining({ entry, userId: 'price-user' });
 
+  component.openRelisting(entry);
+  expect(navigate).toHaveBeenLastCalledWith(['/marketplaces/vinted/listings/new'], {
+    queryParams: { ...queryParams, mode: 'relist' },
+    info,
+  });
   component.openTemplate(entry);
-
-  expect(navigate).toHaveBeenCalledExactlyOnceWith(['/marketplaces/vinted/listings/new'], {
-    queryParams: {
-      workspaceId: entry.workspaceId,
-      connectionId: accountB.connectionId,
-      templateListingId: entry.id,
-    },
-    info: expect.objectContaining({ entry, userId: 'price-user' }),
+  expect(navigate).toHaveBeenLastCalledWith(['/marketplaces/vinted/listings/new'], {
+    queryParams,
+    info,
   });
   expect(store.selectedConnection()).toBe(accountA);
+
+  // Ein reserviertes Inserat lässt sich kopieren, aber nicht löschen und neu veröffentlichen.
+  const reserved = { ...entry, publicationState: 'reserved' as const };
+  navigate.mockClear();
+  component.openRelisting(reserved);
+  expect(navigate).not.toHaveBeenCalled();
+  component.openTemplate(reserved);
+  expect(navigate).toHaveBeenCalledOnce();
 });
 
 it('wählt das Konto aus einem Favoritenlink nach dem Laden einmalig und respektiert danach Deinen Kontowechsel', async () => {
@@ -1232,6 +1246,7 @@ it('sperrt die angenommene Übergabe schon vor dem nächsten Component-Takt gege
   );
   expect(component.plans.plans()).toEqual([]);
   expect(component.actionsBlocked(entry)).toBe(true);
+  component.openRelisting(entry);
   component.openTemplate(entry);
   component.changePrice(entry, new MouseEvent('click'));
   expect(navigate).not.toHaveBeenCalled();
@@ -1972,7 +1987,7 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
       button.getAttribute('aria-label'),
     );
     expect(actionLabels).toEqual([
-      'Gesperrter Pullover neu einstellen',
+      'Entwurf aus Gesperrter Pullover erstellen',
       'Aktionen für Gesperrter Pullover',
     ]);
 

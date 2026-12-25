@@ -14,7 +14,6 @@ import type { VintedListingEditorSession } from './vinted-listing-editor-session
 import { sameListingValue, type VintedListingDraftFields } from './vinted-listing-draft-fields';
 import type { VintedListingDraftPhotos } from './vinted-listing-draft-photos';
 import type { VintedListingFavoriteDiscount } from './vinted-listing-favorite-discount';
-import type { VintedListingRelistSchedule } from './vinted-listing-relist-schedule';
 
 export class VintedListingDraftWriter {
   private readonly router = inject(Router);
@@ -25,7 +24,6 @@ export class VintedListingDraftWriter {
     private readonly fields: VintedListingDraftFields,
     private readonly photos: VintedListingDraftPhotos,
     private readonly discount: VintedListingFavoriteDiscount,
-    private readonly relist: VintedListingRelistSchedule,
     private readonly closePublication: () => void,
   ) {}
 
@@ -169,7 +167,7 @@ export class VintedListingDraftWriter {
       let draft = this.session.draft();
       draft = draft
         ? await this.api.save(draft, content, connectionId, favoriteDiscountPercent)
-        : this.session.activeSource()?.mode === 'relist' || this.relist.replacesOriginal()
+        : this.session.activeSource()?.mode === 'relist' || this.session.replacingListing()
           ? await this.api.createRelisting(
               workspaceId,
               content,

@@ -60,7 +60,9 @@ export class VintedListingEditorSession {
       : this.relisting()
         ? 'Artikel relisten'
         : this.copyingListing()
-          ? 'Inserat neu einstellen'
+          ? this.replacingListing()
+            ? 'Inserat neu einstellen'
+            : 'Entwurf aus Inserat erstellen'
           : this.openedSavedDraft()
             ? 'Entwurf bearbeiten'
             : 'Inserat erstellen',
@@ -87,6 +89,13 @@ export class VintedListingEditorSession {
   });
   readonly copyingSale = computed(() => this.query().has('copySaleId'));
   readonly copyingListing = computed(() => this.query().has('templateListingId'));
+  /**
+   * „Neu einstellen“ löscht das bisherige Inserat. Ohne diese ausdrückliche Angabe entsteht
+   * immer ein unabhängiger Entwurf, damit ein unvollständiger Link nie etwas löscht.
+   */
+  readonly replacingListing = computed(
+    () => this.copyingListing() && this.query().get('mode') === 'relist',
+  );
   readonly context = computed(() => {
     const user = this.auth.currentUser();
     const workspace = this.workspace.currentWorkspace();
@@ -105,6 +114,7 @@ export class VintedListingEditorSession {
           this.query().get('copySaleId'),
           this.query().get('copyItemId'),
           this.query().get('templateListingId'),
+          this.replacingListing(),
           this.copyingSale() || this.copyingListing() ? this.query().get('connectionId') : null,
           this.copyingSale() || this.copyingListing() ? this.query().get('workspaceId') : null,
         ])

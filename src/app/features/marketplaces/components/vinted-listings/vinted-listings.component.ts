@@ -35,6 +35,7 @@ import {
   LucideList,
   LucideBadgeEuro,
   LucideBadgePercent,
+  LucideCopy,
   LucideRotateCcw,
   LucideEllipsis,
   LucideExternalLink,
@@ -158,6 +159,7 @@ export class VintedListingsComponent {
   readonly priceIcon = LucideBadgeEuro;
   readonly favoriteDiscountIcon = LucideBadgePercent;
   readonly relistIcon = LucideRotateCcw;
+  readonly draftFromListingIcon = LucideCopy;
   readonly editIcon = LucidePencil;
   readonly deleteIcon = LucideTrash2;
   readonly discardIcon = LucideX;
@@ -288,14 +290,23 @@ export class VintedListingsComponent {
       countdownSeconds: waitMs > 0 && waitMs < 60_000 ? Math.ceil(waitMs / 1000) : undefined,
     };
   }
+  /** Ersetzt das bisherige Inserat: Der Auftrag löscht es und veröffentlicht es neu. */
+  openRelisting(entry: MarketplaceEntry): void {
+    if (this.relistActionVisible(entry)) this.openListingCopy(entry, true);
+  }
+  /** Legt aus dem Inserat einen unabhängigen Entwurf an; das bisherige Inserat bleibt online. */
   openTemplate(entry: MarketplaceEntry): void {
+    if (this.templateActionVisible(entry)) this.openListingCopy(entry, false);
+  }
+  private openListingCopy(entry: MarketplaceEntry, relist: boolean): void {
     const userId = this.auth.currentUser()?.id;
-    if (!userId || !this.templateActionVisible(entry) || this.actionsBlocked(entry)) return;
+    if (!userId || this.actionsBlocked(entry)) return;
     void this.router.navigate(['/marketplaces/vinted/listings/new'], {
       queryParams: {
         workspaceId: entry.workspaceId,
         connectionId: entry.connectionId,
         templateListingId: entry.id,
+        ...(relist ? { mode: 'relist' } : {}),
       },
       info: new VintedListingTemplateNavigation(entry, userId),
     });

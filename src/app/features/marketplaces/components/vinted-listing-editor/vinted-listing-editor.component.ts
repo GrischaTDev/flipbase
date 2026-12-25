@@ -182,7 +182,6 @@ export class VintedListingEditorComponent {
     this.fields,
     this.photos,
     this.discount,
-    this.relist,
     () => this.closePublication(),
   );
   constructor() {
