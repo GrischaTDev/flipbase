@@ -19268,6 +19268,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      readable_workspace_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       receive_individual_purchase_line: {
         Args: {
           p_item: Json
@@ -20316,6 +20320,10 @@ export type Database = {
       }
       team_permissions: {
         Args: { p_user_id: string; p_workspace_id: string }
+        Returns: string[]
+      }
+      team_readable_workspace_ids: {
+        Args: { p_areas: string[] }
         Returns: string[]
       }
       team_role: { Args: { p_workspace_id: string }; Returns: string }
