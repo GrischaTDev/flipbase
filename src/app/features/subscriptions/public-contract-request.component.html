@@ -15,13 +15,24 @@
         Flipbase
       </a>
     }
-    <app-button
-      size="slim"
-      variant="plain"
-      [wrapLabel]="true"
-      [link]="withdrawal ? '/kuendigen' : '/widerrufen'"
-      >{{ withdrawal ? 'Verträge hier kündigen' : 'Vertrag widerrufen' }}</app-button
-    >
+    <div class="flex items-center gap-2">
+      <app-button
+        size="slim"
+        variant="secondary"
+        (click)="theme.toggleTheme()"
+        [attr.aria-label]="
+          theme.isDark() ? 'Zum hellen Design wechseln' : 'Zum dunklen Design wechseln'
+        "
+        >{{ theme.isDark() ? 'Hell' : 'Dunkel' }}</app-button
+      >
+      <app-button
+        size="slim"
+        variant="plain"
+        [wrapLabel]="true"
+        [link]="withdrawal ? '/kuendigen' : '/widerrufen'"
+        >{{ withdrawal ? 'Verträge hier kündigen' : 'Vertrag widerrufen' }}</app-button
+      >
+    </div>
   </header>
   <div class="mb-6 space-y-3">
     <p

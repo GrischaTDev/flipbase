@@ -1,32 +1,21 @@
 (function () {
   var ENDPOINT = 'https://api.flipbase.de/functions/v1/beta-application';
+  var isEn = document.documentElement.lang === 'en';
   var TEXTS = {
-    error: {
-      de: 'Das hat nicht geklappt. Bitte später erneut versuchen.',
-      en: 'That did not work. Please try again later.',
-    },
-    throttled: {
-      de: 'Zu viele Versuche. Bitte in einer Stunde erneut versuchen.',
-      en: 'Too many attempts. Please try again in an hour.',
-    },
+    error: isEn
+      ? 'That did not work. Please try again later.'
+      : 'Das hat nicht geklappt. Bitte später erneut versuchen.',
+    throttled: isEn
+      ? 'Too many attempts. Please try again in an hour.'
+      : 'Zu viele Versuche. Bitte in einer Stunde erneut versuchen.',
   };
 
   function announce(field, kind) {
-    // Wie der Rest der Seite beide Fassungen ausgeben und das CSS die
-    // zur gewaehlten Sprache passende anzeigen lassen.
-    // Erst leeren, dann per createElement/textContent (kein innerHTML)
-    // neu aufbauen - und komplett ersetzen statt nur den Text zu aendern,
-    // damit die Live-Region (role="status", aria-live="polite") die
-    // Aenderung zuverlaessig ansagt.
+    if (!field) return;
     field.textContent = '';
-    var de = document.createElement('span');
-    de.className = 'lang-de';
-    de.textContent = TEXTS[kind].de;
-    var en = document.createElement('span');
-    en.className = 'lang-en';
-    en.lang = 'en';
-    en.textContent = TEXTS[kind].en;
-    field.append(de, en);
+    var span = document.createElement('span');
+    span.textContent = TEXTS[kind];
+    field.append(span);
   }
 
   var successDialog = document.getElementById('beta-success-dialog');
@@ -40,7 +29,7 @@
   var returnFocusTo = null;
 
   function closeSuccessDialog() {
-    if (successDialog.hidden) return;
+    if (!successDialog || successDialog.hidden) return;
     successDialog.hidden = true;
     document.body.classList.remove('beta-dialog-open');
     pageRegions.forEach(function (region) {
@@ -51,25 +40,27 @@
 
   function showSuccessDialog(email, submitButton) {
     returnFocusTo = submitButton;
-    successContent.hidden = false;
+    if (successContent) successContent.hidden = false;
     successDialog.setAttribute('aria-labelledby', 'beta-success-title');
     successDialog.setAttribute('aria-describedby', 'beta-success-description');
-    successEmail.textContent = email;
+    if (successEmail) successEmail.textContent = email;
     successDialog.hidden = false;
     document.body.classList.add('beta-dialog-open');
     pageRegions.forEach(function (region) {
       region.inert = true;
     });
-    dialogCloseButton.focus();
+    if (dialogCloseButton) dialogCloseButton.focus();
   }
 
-  dialogCloseButton.addEventListener('click', closeSuccessDialog);
-  dialogConfirmButton.addEventListener('click', closeSuccessDialog);
-  successDialog.addEventListener('click', function (event) {
-    if (event.target === successDialog) closeSuccessDialog();
-  });
+  if (dialogCloseButton) dialogCloseButton.addEventListener('click', closeSuccessDialog);
+  if (dialogConfirmButton) dialogConfirmButton.addEventListener('click', closeSuccessDialog);
+  if (successDialog) {
+    successDialog.addEventListener('click', function (event) {
+      if (event.target === successDialog) closeSuccessDialog();
+    });
+  }
   document.addEventListener('keydown', function (event) {
-    if (successDialog.hidden) return;
+    if (!successDialog || successDialog.hidden) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       closeSuccessDialog();
@@ -77,7 +68,7 @@
     }
     if (event.key !== 'Tab') return;
 
-    var focusable = [dialogCloseButton, dialogConfirmButton];
+    var focusable = [dialogCloseButton, dialogConfirmButton].filter(Boolean);
     var currentIndex = focusable.indexOf(document.activeElement);
     var nextIndex = event.shiftKey ? currentIndex - 1 : currentIndex + 1;
     if (currentIndex === -1 || nextIndex < 0 || nextIndex >= focusable.length) {
@@ -89,23 +80,25 @@
   var prefix = 'zweit';
   var form = document.getElementById(prefix + '-bewerbung-form');
   var message = document.getElementById(prefix + '-bewerbung-meldung');
+  if (!form) return;
 
   function setSubmitLoading(button, loading) {
     button.disabled = loading;
     if (loading) button.setAttribute('aria-busy', 'true');
     else button.removeAttribute('aria-busy');
-    button.querySelector('[data-beta-submit-idle]').hidden = loading;
-    button.querySelector('[data-beta-submit-loading]').hidden = !loading;
+    var idle = button.querySelector('[data-beta-submit-idle]');
+    var busy = button.querySelector('[data-beta-submit-loading]');
+    if (idle) idle.hidden = loading;
+    if (busy) busy.hidden = !loading;
   }
 
-  form.querySelector('button[type="submit"]').disabled = false;
+  var initialSubmit = form.querySelector('button[type="submit"]');
+  if (initialSubmit) initialSubmit.disabled = false;
 
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     var button = form.querySelector('button[type="submit"]');
-    // Schon gesperrt: ein zweites, bereits in der Warteschlange
-    // stehendes submit-Ereignis darf nicht nochmal senden.
-    if (button.disabled) return;
+    if (!button || button.disabled) return;
     if (!form.checkValidity()) {
       form.reportValidity();
       return;
@@ -113,9 +106,6 @@
     setSubmitLoading(button, true);
     var submittedEmail = document.getElementById(prefix + '-bewerbung-email').value.trim();
 
-    // Ohne Zeitgrenze wuerde ein ausbleibender Server den Knopf fuer
-    // immer gesperrt lassen (weder then, noch catch, noch finally
-    // feuert). Nach 15 Sekunden abbrechen; der Abbruch landet im catch.
     var controller = new AbortController();
     var timer = setTimeout(function () {
       controller.abort();
@@ -135,7 +125,7 @@
       .then(function (response) {
         if (response.ok) {
           return response.json().then(function () {
-            message.textContent = '';
+            if (message) message.textContent = '';
             showSuccessDialog(submittedEmail, button);
             form.reset();
             document.dispatchEvent(new Event('flipbase:beta-application-created'));

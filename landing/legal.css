@@ -1,8 +1,14 @@
+/* Editorial-Rechtsseiten (angelehnt an klares Zwei-Spalten-Layout mit festem linkem Menü) */
 *,
 *::before,
 *::after {
   box-sizing: border-box;
 }
+
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -11,19 +17,26 @@ body {
   flex-direction: column;
   background: var(--canvas);
   color: var(--ink-soft);
-  font: 0.95rem/1.65 var(--sans);
+  font: 0.96rem/1.7 var(--sans);
   -webkit-font-smoothing: antialiased;
 }
 
 header {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: var(--bg-nav);
   border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
+
 .header-inner {
   display: flex;
   align-items: center;
-  gap: clamp(0.5rem, 2vw, 1.4rem);
-  min-height: 68px;
-  max-width: 1360px;
+  gap: clamp(0.6rem, 2vw, 1.4rem);
+  min-height: 64px;
+  max-width: 1200px;
   margin: 0 auto;
   padding-inline: var(--rand);
 }
@@ -31,114 +44,369 @@ header {
 .header-inner a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 40px;
   text-decoration: none;
 }
 
 .home-link {
   margin-left: auto;
   color: var(--ink-muted);
-  font-size: 0.865rem;
-  font-weight: 500;
+  font-size: 0.86rem;
+  font-weight: 550;
+  transition: color 0.14s ease;
 }
 
 .home-link:hover {
   color: var(--ink);
 }
+
 .header-inner .schalter-btn {
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   background: var(--surface);
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 38px;
+  min-height: 38px;
   border-radius: 10px;
 }
+
 .header-inner .schalter-btn:hover {
   background: var(--surface-hover);
 }
+
 a:focus-visible,
+button:focus-visible,
 #theme-toggle:focus-visible + label {
-  outline: 2px solid var(--ink);
-  outline-offset: 3px;
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Oberes Editorial-Banner mit 2px-Markenlinie (1:1 Flipbase Rail-Farbe) */
+.legal-hero {
+  background: #171a22;
+  color: #f6f7fb;
+  border-bottom: 2px solid var(--brand);
+}
+
+.legal-hero-inner {
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: clamp(2.25rem, 4.5vw, 3.5rem) var(--rand);
+}
+
+.legal-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  color: #b5bcc9;
+  margin-bottom: 1rem;
+}
+
+.legal-breadcrumb a {
+  color: #e4e7ee;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-color: rgba(252, 198, 1, 0.65);
+}
+
+.legal-breadcrumb a:hover {
+  color: #ffffff;
+}
+
+.legal-hero-title {
+  margin: 0;
+  font-size: clamp(2rem, 4.5vw, 3.1rem);
+  font-weight: 760;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+  color: #f5f5f7;
+}
+
+.legal-has-hero main > h1,
+.legal-has-hero main > p:first-of-type,
+.legal-has-hero main > .privacy-actions {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.legal-hero-lead {
+  margin: 0.85rem 0 0;
+  max-width: 58ch;
+  font-size: clamp(0.95rem, 1.2vw, 1.05rem);
+  line-height: 1.6;
+  color: #c2c8d4;
+}
+
+.legal-hero-actions {
+  margin-top: 1.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
+.legal-hero-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0.5rem 1.05rem;
+  border: 1px solid rgba(245, 245, 247, 0.55);
+  border-radius: 6px;
+  background: transparent;
+  color: #f5f5f7;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.legal-hero-btn:hover {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #18181b;
+}
+
+.legal-hero-meta {
+  font-size: 0.82rem;
+  color: #b5bcc9;
+}
+
+/* Zweispaltiger Hauptbereich: linkes Sticky-Menü + offene Lesespalte */
+.legal-shell {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: clamp(2.25rem, 4.5vw, 3.75rem) var(--rand) clamp(3rem, 6vw, 5rem);
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 4.5rem);
+  align-items: start;
+}
+
+.legal-sidebar {
+  position: sticky;
+  top: 5.5rem;
+  max-height: calc(100vh - 7rem);
+  overflow-y: auto;
+  padding: 1.25rem 1.25rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--brand);
   border-radius: 4px;
 }
 
+.legal-sidebar-title {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.legal-sidebar-contact {
+  margin: 0 0 1rem;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.legal-sidebar-contact:last-child {
+  margin-bottom: 0;
+}
+
+.legal-sidebar-contact strong {
+  color: var(--ink);
+}
+
+.legal-sidebar-contact a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--brand);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+}
+
+.legal-toc {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.legal-toc li {
+  border-top: 1px solid var(--line);
+}
+
+.legal-toc a {
+  display: block;
+  padding: 0.58rem 0;
+  color: var(--ink-muted);
+  font-size: 0.84rem;
+  line-height: 1.38;
+  text-decoration: none;
+  transition: color 0.14s ease;
+}
+
+.legal-toc a:hover,
+.legal-toc a.is-active,
+.legal-toc a[aria-current='location'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.legal-toc a.is-active,
+.legal-toc a[aria-current='location'] {
+  padding-left: 0.65rem;
+  border-left: 2px solid var(--brand);
+  margin-left: -1px;
+}
+
+/* Rechte Lesespalte (offen ohne äußeren Kartenrahmen) */
 main {
-  width: min(100%, 54rem);
-  margin-inline: auto;
-  padding: clamp(2rem, 4vw, 3.25rem) 1.25rem clamp(2rem, 5vw, 4.5rem);
+  min-width: 0;
+  max-width: 46rem;
   overflow-wrap: anywhere;
   hyphens: auto;
 }
+
 h1,
-h2 {
+h2,
+h3 {
   color: var(--ink);
   letter-spacing: -0.025em;
 }
-h1 {
-  margin: 0 0 0.45rem;
-  font-size: clamp(1.7rem, 4vw, 2.4rem);
-  letter-spacing: -0.04em;
-  line-height: 1.15;
+
+main > h1 {
+  margin: 0 0 0.4rem;
+  font-size: clamp(1.9rem, 3.6vw, 2.55rem);
+  font-weight: 760;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
 }
-main > p,
-.privacy-actions {
-  font-size: 0.875rem;
-  margin: 0 0 1.5rem;
+
+main > p:first-of-type {
+  font-size: 0.88rem;
   color: var(--ink-muted);
+  margin: 0 0 1.75rem;
 }
-.privacy-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-}
-.privacy-actions p {
-  margin: 0;
-}
-h2 {
-  margin: 1.75rem 0 0.5rem;
-  line-height: 1.4;
-  font-size: 1.1rem;
-  scroll-margin-top: 1.5rem;
-}
-section + section {
-  margin-top: 1.5rem;
-}
+
+.legal-section-body,
 .card {
-  padding: clamp(1.1rem, 3vw, 2rem);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--surface);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
-.card > :first-child {
+
+.legal-section-body > h2:first-child,
+.card > h2:first-child {
   margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
-.card > :last-child {
-  margin-bottom: 0;
+
+main h2 {
+  margin: 2.25rem 0 0.75rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--line);
+  line-height: 1.28;
+  font-size: clamp(1.28rem, 2.2vw, 1.55rem);
+  font-weight: 700;
+  scroll-margin-top: 5.5rem;
 }
+
+main h3 {
+  margin: 1.4rem 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
 p,
 ul,
 address {
   margin: 0 0 1rem;
 }
+
+ul {
+  padding-left: 1.25rem;
+}
+
+li {
+  margin-bottom: 0.45rem;
+}
+
 address {
   font-style: normal;
+  line-height: 1.65;
 }
+
+code {
+  padding: 0.12rem 0.35rem;
+  border-radius: 5px;
+  background: var(--bg-well);
+  color: var(--ink);
+  font-size: 0.85em;
+}
+
 main a {
   color: var(--ink);
-  text-underline-offset: 0.2em;
-}
-main a:hover,
-.privacy-actions a {
+  text-decoration: underline;
   text-decoration-color: var(--brand);
-  text-decoration-thickness: 2px;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
 }
-.privacy-actions a {
-  display: inline-flex;
+
+main a:hover {
+  text-decoration-thickness: 2.5px;
+}
+
+.legal-callout {
+  margin: 1.5rem 0;
+  padding: 1.25rem 1.4rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--brand);
+  border-radius: 4px;
+}
+
+.legal-callout-title {
+  margin: 0 0 0.4rem;
+}
+
+.legal-callout strong {
+  display: block;
+  color: var(--ink);
+}
+
+.legal-callout > p:last-child {
+  margin-bottom: 0;
+}
+
+.privacy-actions {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  min-height: 44px;
-  font-weight: 600;
+  gap: 0.35rem 1.25rem;
+  margin: 0 0 1.75rem;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
 }
+
+.privacy-actions p {
+  margin: 0;
+}
+
 .primary-link {
   display: inline-flex;
   align-items: center;
@@ -150,60 +418,66 @@ main a:hover,
   font-weight: 650;
   text-decoration: none;
 }
+
 .primary-link:hover {
   background: var(--brand-hover);
 }
 
+@media (max-width: 860px) {
+  .legal-shell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+    padding-top: 1.5rem;
+  }
+  .legal-sidebar {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
 @media (max-width: 32rem) {
   .header-inner {
-    min-height: 60px;
+    min-height: 58px;
     padding-inline: 1rem;
   }
   .marke {
-    font-size: 1rem;
+    font-size: 0.96rem;
     gap: 0.45rem;
   }
   .marke-logo {
-    width: 27px;
-    height: 27px;
+    width: 26px;
+    height: 26px;
   }
   .home-link {
     font-size: 0.8rem;
-  }
-  .header-inner .schalter-btn {
-    min-width: 44px;
-    min-height: 44px;
-  }
-  main {
-    padding-inline: 1rem;
   }
 }
 
 @media print {
   header,
   footer,
+  .legal-hero,
+  .legal-sidebar,
   .primary-link,
   .privacy-actions a,
   [download] {
     display: none;
   }
   body,
+  .legal-shell,
   .card,
   main {
     display: block;
     padding: 0;
     min-height: auto;
+    max-width: none;
     border: 0;
     background: white;
     color: black;
     --ink: black;
     --ink-muted: black;
-  }
-  h2 {
-    break-after: avoid;
-  }
-  [aria-labelledby='withdrawal-form'] {
-    break-before: page;
-    line-height: 2.5;
+    --ink-soft: black;
+    --line: #ccc;
   }
 }

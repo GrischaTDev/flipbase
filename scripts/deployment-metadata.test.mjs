@@ -235,6 +235,11 @@ test('stoppt, wenn der öffentliche Healthcheck nicht exakt ok liefert', async (
   );
 });
 
+const landingEnHtml = await readFile(
+  fileURLToPath(new URL('../landing/en/index.html', import.meta.url)),
+  'utf8',
+);
+
 test('bestätigt die echte Landingpage, lokale Demo-/Formularlogik und passende CSP', async () => {
   const requests = [];
   await withServer(
@@ -246,6 +251,14 @@ test('bestätigt die echte Landingpage, lokale Demo-/Formularlogik und passende 
           'content-security-policy': "default-src 'self'; script-src 'self'; object-src 'none'",
         });
         response.end(landingHtml);
+        return;
+      }
+      if (request.url === '/en/') {
+        response.writeHead(200, {
+          'content-type': 'text/html',
+          'content-security-policy': "default-src 'self'; script-src 'self'; object-src 'none'",
+        });
+        response.end(landingEnHtml);
         return;
       }
       if (request.url === '/beta-application.js') {
@@ -265,7 +278,14 @@ test('bestätigt die echte Landingpage, lokale Demo-/Formularlogik und passende 
       }
       if (request.url === '/sitemap.xml') {
         response.writeHead(200, { 'content-type': 'application/xml' });
-        response.end('<loc>https://flipbase.de/</loc>');
+        response.end(
+          '<loc>https://flipbase.de/</loc><loc>https://flipbase.de/en/</loc><loc>https://flipbase.de/vinted-feed/</loc><loc>https://flipbase.de/ki-fotostudio/</loc><loc>https://flipbase.de/reselling-software/</loc>',
+        );
+        return;
+      }
+      if (request.url === '/llms.txt') {
+        response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+        response.end('# Flipbase\n');
         return;
       }
       response.writeHead(404).end();
@@ -279,7 +299,8 @@ test('bestätigt die echte Landingpage, lokale Demo-/Formularlogik und passende 
         '1',
       ]);
 
-      assert.match(stdout, /Landingpage und Formularskript sind öffentlich nutzbar/u);
+      assert.match(stdout, /Landingpage \(DE\/EN\) und Formularskript sind öffentlich nutzbar/u);
+      assert.ok(requests.includes('/en/'));
       assert.ok(requests.includes('/product-demo.js'));
     },
   );
@@ -298,6 +319,12 @@ for (const [asset, label] of [
             'content-security-policy': "default-src 'self'; script-src 'self'; object-src 'none'",
           });
           response.end(landingHtml);
+        } else if (request.url === '/en/') {
+          response.writeHead(200, {
+            'content-type': 'text/html',
+            'content-security-policy': "default-src 'self'; script-src 'self'; object-src 'none'",
+          });
+          response.end(landingEnHtml);
         } else if (request.url === '/' + asset) {
           response.writeHead(404).end();
         } else if (['/landing.js', '/product-demo.js'].includes(request.url)) {

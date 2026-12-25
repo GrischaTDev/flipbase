@@ -1,5 +1,5 @@
 // Feste Demouhr: Feed-Meldung und Artikelzeit bleiben bei jeder Aufnahme aktuell.
-export const DEMO_CAPTURE_TIME = '2026-11-06T10:00:30.000Z';
+export const DEMO_CAPTURE_TIME = '2026-12-20T10:00:30.000Z';
 
 export function demoCaptureViewport(page, mode) {
   return { width: mode === 'mobile' ? 390 : page === 'feed' ? 1440 : 1280, height: 1100 };

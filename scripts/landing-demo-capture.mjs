@@ -33,113 +33,194 @@ await require('esbuild').build({
 });
 const { mockKleinanzeigen } = await import(pathToFileURL(fixtureFile));
 const workspaceId = '25000000-0000-4000-8000-000000000011';
-const date = '2026-11-06';
+const date = '2026-12-20';
 const shirt = await readFile(join(root, 'landing/images/sweatshirt.svg'), 'utf8');
-const descriptions = [
-  ['Vintage Sweatshirt', 'Vintage Studio', 12],
-  ['Sweatshirts · 3 Positionen', 'Secondhand Markt', 28],
-  ['Vintage-Auswahl', 'Privatankauf', 45],
+const photoFiles = {
+  'feed-1.webp': join(root, 'landing/images/feed/feed-1.webp'),
+  'feed-2.webp': join(root, 'landing/images/feed/feed-2.webp'),
+  'feed-3.webp': join(root, 'landing/images/feed/feed-3.webp'),
+  'feed-4.webp': join(root, 'landing/images/feed/feed-4.webp'),
+  'studio-before.webp': join(root, 'landing/images/studio-before.webp'),
+};
+const demoPhotoNames = [
+  'feed-1.webp',
+  'feed-2.webp',
+  'feed-3.webp',
+  'feed-4.webp',
+  'studio-before.webp',
 ];
-const purchases = descriptions.map(([title, seller, amount], index) => ({
-  id: `35000000-0000-4000-8000-00000000000${index + 1}`,
-  workspace_id: workspaceId,
-  title,
-  notes: title,
-  record_number: String(104 + index),
-  type: 'single',
-  purchase_date: date,
-  purchase_price: amount,
-  purchase_type: 'single',
-  entry_status: 'finalized',
-  status: 'received',
-  seller_type: 'private',
-  seller_name: seller,
-  supplier: null,
-  source: null,
-  costs: [],
-  items: [],
-  purchase_lines: [
-    {
-      id: 'line-' + index,
-      ordered_quantity: 1,
-      title_snapshot: title,
-      unit_purchase_price: amount,
-      line_total: amount,
-      line_kind: 'single',
-      position_kind: 'free',
-      received_quantity: 1,
-    },
-  ],
-  discount_amount: 0,
-  created_at: date + 'T10:00:00Z',
-  updated_at: date + 'T10:00:00Z',
-}));
-const saleTitles = [
-  'Vintage Sweatshirt',
-  'Crewneck Sweatshirt',
-  'Wool Sweatshirt',
-  'Basic Sweatshirt',
-  'Vintage Crewneck',
+const demoPhotoUrl = (index) =>
+  'https://images1.vinted.net/flipbase-demo/' + demoPhotoNames[index % demoPhotoNames.length];
+const pad2 = (n) => String(n).padStart(2, '0');
+const monthCounts = [16, 18, 21, 20, 23, 25, 22, 24, 27, 29, 31, 29];
+const purchaseSellers = [
+  'Vintage Großhandel',
+  'Secondhand Markt',
+  'Privatankauf',
+  'Flohmarkt Paket',
+  'Bale Mix · 12 Teile',
+  'Depot Vintage',
 ];
-const sales = saleTitles.map((title, index) => ({
-  id: `45000000-0000-4000-8000-00000000000${index + 1}`,
-  workspace_id: workspaceId,
-  inventory_item_id: `55000000-0000-4000-8000-00000000000${index + 1}`,
-  platform: ['vinted', 'ebay', 'vinted', 'kleinanzeigen', 'vinted'][index],
-  sale_price: [39, 35, 49, 28, 36][index],
-  sale_date: date,
-  platform_fee: index === 1 ? 1.5 : 0,
-  shipping_cost: 2,
-  packaging_cost: 0,
-  other_costs: 0,
-  net_profit: [25, 19.5, 35, 14, 22][index],
-  roi: 100,
-  holding_duration_days: 4,
-  cost_basis_status: 'known',
-  cost_basis_amount: 12,
-  inventory_item: {
-    id: `55000000-0000-4000-8000-00000000000${index + 1}`,
-    workspace_id: workspaceId,
-    title,
-    brand: 'Vintage',
-    size: 'M',
-    category: 'Sweatshirts',
-    condition: 'used',
-    allocated_purchase_cost: 12,
-    tax_purchase_cost: 12,
-    purchase: {
-      id: purchases[0].id,
+const purchaseTitles = [
+  'Vintage Mix · 8 Teile',
+  'Nike & Adidas Paket',
+  'Fleece & Jacken · 5 Teile',
+  'Denim Auswahl · 6 Teile',
+  'Sweatshirts · 7 Teile',
+  'Privatankauf Konvolut',
+];
+const purchases = [];
+for (let m = 0; m < 12; m += 1) {
+  for (let j = 0; j < 3; j += 1) {
+    const idx = m * 3 + j;
+    const day = m === 11 ? 2 + j * 6 : 4 + j * 9;
+    const purchaseDate = `2026-${pad2(m + 1)}-${pad2(day)}`;
+    const amount = 72 + ((m * 11 + j * 27) % 88);
+    const title = purchaseTitles[idx % purchaseTitles.length];
+    const seller = purchaseSellers[idx % purchaseSellers.length];
+    const num = 101 + idx;
+    purchases.push({
+      id: `35000000-0000-4000-8000-${String(idx + 1).padStart(12, '0')}`,
       workspace_id: workspaceId,
+      title,
+      notes: title,
+      record_number: String(num),
+      type: 'single',
+      purchase_date: purchaseDate,
+      purchase_price: amount,
+      purchase_type: 'single',
       entry_status: 'finalized',
-      purchase_price: 12,
-    },
-    media: [],
-    costs: [],
-  },
-  sale_lines: [],
-  returned_at: null,
-  voided_at: null,
-  created_at: date + 'T12:00:00Z',
-}));
-const expenses = [31, 25, 18].map((amount, index) => ({
-  id: 'expense-' + index,
-  workspace_id: workspaceId,
-  deleted_at: null,
-  title: ['Versandmaterial', 'Software', 'Fahrtkosten'][index],
-  vendor_name: ['Papier & Paket', 'Software-Abonnement', 'Fahrkarte'][index],
-  category_id: 'demo-category',
-  quantity: 1,
-  gross_amount: amount,
-  vat_rate: 19,
-  expense_date: date,
-  due_date: date,
-  payment_date: index === 2 ? null : date,
-  status: index === 2 ? 'open' : 'paid',
-  recurring_rule_id: null,
-  notes: '',
-  created_at: date,
-  updated_at: date,
-}));
+      status: 'received',
+      seller_type: 'private',
+      seller_name: seller,
+      supplier: null,
+      source: null,
+      costs: [],
+      items: [],
+      purchase_lines: [
+        {
+          id: 'line-' + idx,
+          ordered_quantity: 1,
+          title_snapshot: title,
+          unit_purchase_price: amount,
+          line_total: amount,
+          line_kind: 'single',
+          position_kind: 'free',
+          received_quantity: 1,
+        },
+      ],
+      discount_amount: 0,
+      created_at: purchaseDate + 'T10:00:00Z',
+      updated_at: purchaseDate + 'T10:00:00Z',
+    });
+  }
+}
+const saleCatalog = [
+  ['Nike Vintage Windbreaker', 'Nike', 'L', 'Jacken', 48, 16],
+  ['Adidas Retro Track Jacket', 'Adidas', 'M', 'Jacken', 44, 15],
+  ['Carhartt Work Jacket', 'Carhartt', 'L', 'Jacken', 79, 28],
+  ['Levi’s 501 Straight Jeans', 'Levi’s', '32/32', 'Jeans', 42, 13],
+  ['Ralph Lauren Half-Zip Knit', 'Ralph Lauren', 'M', 'Strick', 52, 18],
+  ['Heavy Boxy Hoodie', 'Vintage', 'L', 'Hoodies', 36, 11],
+  ['Vintage Crewneck Sweatshirt', 'Vintage', 'M', 'Sweatshirts', 39, 12],
+  ['Patagonia Synchilla Fleece', 'Patagonia', 'M', 'Jacken', 69, 24],
+  ['Champion Reverse Weave', 'Champion', 'L', 'Sweatshirts', 45, 14],
+  ['Fleece Half-Zip Pullover', 'Vintage', 'M', 'Sweatshirts', 34, 10],
+];
+const saleTitles = saleCatalog.map(([t]) => t);
+const sales = [];
+let saleSeq = 0;
+for (let m = 0; m < 12; m += 1) {
+  const count = monthCounts[m];
+  for (let i = 0; i < count; i += 1) {
+    saleSeq += 1;
+    const item = saleCatalog[(saleSeq + m) % saleCatalog.length];
+    const [title, brand, size, category, basePrice, baseCost] = item;
+    const maxDay = m === 11 ? 19 : 27;
+    const day = 1 + ((i * 3 + m) % maxDay);
+    const saleDate = `2026-${pad2(m + 1)}-${pad2(day)}`;
+    const platformCycle = ['vinted', 'vinted', 'ebay', 'vinted', 'kleinanzeigen'];
+    const platform = platformCycle[saleSeq % platformCycle.length];
+    const price = basePrice + ((saleSeq * 3) % 7) - 2;
+    const cost = baseCost;
+    const fee = platform === 'ebay' ? Math.round(price * 0.08 * 100) / 100 : 0;
+    const shipping = platform === 'kleinanzeigen' ? 0 : 2.5;
+    const profit = Math.round((price - cost - fee - shipping) * 100) / 100;
+    const purchaseRef = purchases[(m * 3 + (i % 3)) % purchases.length];
+    sales.push({
+      id: `45000000-0000-4000-8000-${String(saleSeq).padStart(12, '0')}`,
+      workspace_id: workspaceId,
+      inventory_item_id: `55000000-0000-4000-8000-${String(saleSeq).padStart(12, '0')}`,
+      platform,
+      sale_price: price,
+      sale_date: saleDate,
+      platform_fee: fee,
+      shipping_cost: shipping,
+      packaging_cost: 0,
+      other_costs: 0,
+      net_profit: profit,
+      roi: Math.round((profit / cost) * 100),
+      holding_duration_days: 3 + (saleSeq % 14),
+      cost_basis_status: 'known',
+      cost_basis_amount: cost,
+      inventory_item: {
+        id: `55000000-0000-4000-8000-${String(saleSeq).padStart(12, '0')}`,
+        workspace_id: workspaceId,
+        title,
+        brand,
+        size,
+        category,
+        condition: 'used',
+        allocated_purchase_cost: cost,
+        tax_purchase_cost: cost,
+        purchase: {
+          id: purchaseRef.id,
+          workspace_id: workspaceId,
+          entry_status: 'finalized',
+          purchase_price: purchaseRef.purchase_price,
+        },
+        media: [],
+        costs: [],
+      },
+      sale_lines: [],
+      returned_at: null,
+      voided_at: null,
+      created_at: saleDate + 'T12:00:00Z',
+    });
+  }
+}
+sales.reverse();
+purchases.reverse();
+const expenses = [];
+for (let m = 0; m < 12; m += 1) {
+  const expenseDate = `2026-${pad2(m + 1)}-${pad2(m === 11 ? 14 : 18)}`;
+  const items = [
+    ['Versandmaterial', 'Papier & Paket', 28 + (m % 4) * 5],
+    ['Software', 'Software-Abonnement', 35.99],
+  ];
+  items.forEach(([title, vendor, amount], idx) => {
+    const idNum = m * 2 + idx + 1;
+    expenses.push({
+      id: `expense-${idNum}`,
+      workspace_id: workspaceId,
+      deleted_at: null,
+      title,
+      vendor_name: vendor,
+      category_id: 'demo-category',
+      quantity: 1,
+      gross_amount: amount,
+      vat_rate: 19,
+      expense_date: expenseDate,
+      due_date: expenseDate,
+      payment_date: m === 11 && idx === 0 ? null : expenseDate,
+      status: m === 11 && idx === 0 ? 'open' : 'paid',
+      recurring_rule_id: null,
+      notes: '',
+      created_at: expenseDate,
+      updated_at: expenseDate,
+    });
+  });
+}
 
 const bankTransactions = [39, -31].map((amount, index) => ({
   id: '75000000-0000-4000-8000-00000000000' + (index + 1),
@@ -170,6 +251,19 @@ function prepareResponse(route, options) {
   if (name === 'ebay-account') {
     const request = route.request().postDataJSON();
     const scope = { workspaceId, connectionId: request.connectionId };
+    if (request.action === 'inbox')
+      return {
+        ...options,
+        status: 200,
+        json: {
+          ...scope,
+          conversations: [],
+          total: 1,
+          offset: 0,
+          hasMore: false,
+          nextOffset: null,
+        },
+      };
     if (request.action === 'listing_settings')
       return {
         ...options,
@@ -219,7 +313,9 @@ function prepareResponse(route, options) {
   if (name === 'purchases')
     json = url.searchParams.has('id')
       ? purchases.find((p) => 'eq.' + p.id === url.searchParams.get('id'))
-      : purchases;
+      : purchases.map((p, idx) =>
+          idx < 2 ? { ...p, entry_status: 'draft', receiving_status: 'pending' } : p,
+        );
   if (name === 'sales') json = sales;
   if (name === 'expenses') json = expenses;
   if (name === 'expense_categories')
@@ -288,27 +384,27 @@ function prepareResponse(route, options) {
       bio: 'Vintage & Secondhand',
       location: 'Deutschland',
     };
-    json.publications.items = saleTitles.slice(0, 3).map((title, i) => ({
+    json.publications.items = saleTitles.slice(0, 6).map((title, i) => ({
       ...json.publications.items[0],
       id: 'publication-' + i,
       title,
-      price: [39, 35, 49][i],
-      imageUrl: 'https://images1.vinted.net/flipbase-demo/sweatshirt.svg',
-      imageUrls: ['https://images1.vinted.net/flipbase-demo/sweatshirt.svg'],
-      publicationAge: { value: 2, unit: 'day', observedAt: date + 'T10:00:00Z' },
-      metrics: { views: 38 + i * 9, favorites: 4 + i, observedAt: date + 'T10:00:00Z' },
+      price: [48, 44, 79, 42, 52, 36][i],
+      imageUrl: demoPhotoUrl(i),
+      imageUrls: [demoPhotoUrl(i)],
+      publicationAge: { value: 1 + i, unit: 'day', observedAt: date + 'T10:00:00Z' },
+      metrics: { views: 42 + i * 17, favorites: 6 + i * 3, observedAt: date + 'T10:00:00Z' },
     }));
-    json.publications.total = 3;
+    json.publications.total = 6;
   }
   if (name === 'marketplace_account_entries' && Array.isArray(json))
-    json = json.slice(0, 3).map((item, i) => ({
+    json = json.slice(0, 6).map((item, i) => ({
       ...item,
       body: {
         ...item.body,
-        title: saleTitles[i % 5],
-        imageUrl: 'https://images1.vinted.net/flipbase-demo/sweatshirt.svg',
-        imageUrls: ['https://images1.vinted.net/flipbase-demo/sweatshirt.svg'],
-        price: [39, 35, 49][i % 3],
+        title: saleTitles[i % saleTitles.length],
+        imageUrl: demoPhotoUrl(i),
+        imageUrls: [demoPhotoUrl(i)],
+        price: [48, 44, 79, 42, 52, 36][i % 6],
       },
     }));
   if (name === 'get_label_library_availability') json = { visible: true, operator: false };
@@ -334,32 +430,66 @@ function prepareResponse(route, options) {
     json = [{ brand: 'Vintage' }, { brand: 'Nike' }, { brand: 'Levi’s' }];
   if (name === 'sniper_feed_search')
     json = {
-      items: saleTitles.slice(0, 3).map((title, i) => ({
-        id: `65000000-0000-4000-8000-00000000000${i + 1}`,
-        title,
-        url: 'https://www.vinted.de/items/' + (i + 1),
-        image_urls: ['https://images1.vinted.net/flipbase-demo/sweatshirt.svg'],
-        item_price: 18 + i * 5,
-        total_price: 20 + i * 5,
-        currency: 'EUR',
-        brand: 'Vintage',
-        size: 'M',
-        condition: 'Sehr gut',
-        is_hidden: false,
-        first_seen_at: date + 'T10:00:00Z',
-        catalog_id: 1049,
-        category_path: 'Sweatshirts',
-      })),
+      items: [
+        {
+          id: '65000000-0000-4000-8000-000000000001',
+          title: 'Nike Vintage Windbreaker Half-Zip',
+          url: 'https://www.vinted.de/items/1',
+          image_urls: [demoPhotoUrl(0)],
+          item_price: 22,
+          total_price: 25,
+          currency: 'EUR',
+          brand: 'Nike',
+          size: 'L',
+          condition: 'Sehr gut',
+          is_hidden: false,
+          first_seen_at: date + 'T10:00:26Z',
+          catalog_id: 1049,
+          category_path: 'Jacken',
+        },
+        {
+          id: '65000000-0000-4000-8000-000000000002',
+          title: 'Retro Colorblock Fleece Jacket',
+          url: 'https://www.vinted.de/items/2',
+          image_urls: [demoPhotoUrl(1)],
+          item_price: 26,
+          total_price: 29,
+          currency: 'EUR',
+          brand: 'Adidas',
+          size: 'M',
+          condition: 'Gut',
+          is_hidden: false,
+          first_seen_at: date + 'T10:00:16Z',
+          catalog_id: 1049,
+          category_path: 'Jacken',
+        },
+        {
+          id: '65000000-0000-4000-8000-000000000003',
+          title: 'Heavy Boxy Pullover Hoodie',
+          url: 'https://www.vinted.de/items/3',
+          image_urls: [demoPhotoUrl(2)],
+          item_price: 18,
+          total_price: 20,
+          currency: 'EUR',
+          brand: 'Carhartt',
+          size: 'L',
+          condition: 'Sehr gut',
+          is_hidden: false,
+          first_seen_at: date + 'T10:00:01Z',
+          catalog_id: 1049,
+          category_path: 'Sweatshirts',
+        },
+      ],
       covered: true,
-      reported_at: date + 'T10:00:00Z',
+      reported_at: date + 'T10:00:28Z',
     };
   if (name === 'ebay-account' && json && typeof json === 'object') {
     if (Array.isArray(json.items))
       json.items = json.items.slice(0, 5).map((item, i) => ({
         ...item,
         title: saleTitles[i],
-        imageUrl: 'https://images1.vinted.net/flipbase-demo/sweatshirt.svg',
-        price: [39, 35, 49, 28, 36][i],
+        imageUrl: demoPhotoUrl(i),
+        price: [48, 44, 79, 42, 52][i],
       }));
     if (json.connection)
       json.connection = {
@@ -373,17 +503,17 @@ function prepareResponse(route, options) {
       json.accounts = json.accounts.slice(0, 1).map((a) => ({
         ...a,
         displayName: 'Vintage Studio',
-        listingCount: 3,
+        listingCount: 4,
         lastSyncedAt: date + 'T10:00:00Z',
       }));
     if (Array.isArray(json.items)) {
-      json.items = json.items.slice(0, 3).map((item, i) => ({
+      json.items = json.items.slice(0, 4).map((item, i) => ({
         ...item,
         title: saleTitles[i],
         state: 'active',
-        priceCents: [3900, 3500, 4900][i],
+        priceCents: [4800, 4400, 7900, 4200][i],
         currency: 'EUR',
-        publishedAt: '2026-11-04T10:00:00Z',
+        publishedAt: '2026-12-18T10:00:00Z',
         observedAt: date + 'T10:00:00Z',
       }));
       json.total = json.items.length;
@@ -521,12 +651,22 @@ try {
       await page.route('**/demo-garment.svg', (route) =>
         route.fulfill({ contentType: 'image/svg+xml', body: shirt }),
       );
-      await page.route('https://images1.vinted.net/flipbase-demo/sweatshirt.svg', (route) =>
-        route.fulfill({ contentType: 'image/svg+xml', body: shirt }),
-      );
+      await page.route('https://images1.vinted.net/flipbase-demo/*', async (route) => {
+        const fileName = new URL(route.request().url()).pathname.split('/').at(-1);
+        const filePath = photoFiles[fileName];
+        if (filePath) {
+          route.fulfill({ contentType: 'image/webp', body: await readFile(filePath) });
+        } else {
+          route.fulfill({ contentType: 'image/svg+xml', body: shirt });
+        }
+      });
       await page.route(
         'https://img.kleinanzeigen.de/api/v1/prod-ads/images/preview-test',
-        (route) => route.fulfill({ contentType: 'image/svg+xml', body: shirt }),
+        async (route) =>
+          route.fulfill({
+            contentType: 'image/webp',
+            body: await readFile(photoFiles['feed-1.webp']),
+          }),
       );
       await page.route('**/functions/v1/brand-label-media', (route) =>
         route.fulfill({
@@ -544,7 +684,58 @@ try {
           body: '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240"><rect width="360" height="240" fill="#e5e5e0"/><rect x="50" y="45" width="260" height="150" rx="4" fill="#f8f8f0" stroke="#555"/><text x="180" y="109" text-anchor="middle" fill="#333" font-family="serif" font-size="23">BEISPIELMARKE</text><text x="180" y="147" text-anchor="middle" fill="#555" font-family="sans-serif" font-size="17">M \u00b7 COTTON</text></svg>',
         }),
       );
-      await page.addInitScript((design) => localStorage.setItem('flipbase_theme', design), theme);
+      await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          json: {
+            items: [],
+            total: 6,
+            nextCursor: null,
+            filterCounts: { all: 12, unread: 4, negotiating: 2 },
+          },
+        }),
+      );
+      await page.route('**/rest/v1/rpc/marketplace_list_listing_drafts*', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          json: { items: [], nextCursor: null },
+        }),
+      );
+      await page.route('**/rest/v1/vinted_shipments*', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', json: [] }),
+      );
+      await page.route('**/rest/v1/rpc/sniper_feed_access_status', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: '"allowed"' }),
+      );
+      await page.route('**/rest/v1/sniper_watchlists*', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          json: [
+            {
+              id: '85000000-0000-4000-8000-000000000001',
+              workspace_id: workspaceId,
+              title: 'Nike & Adidas Vintage',
+              catalog_id: 1049,
+              brand: 'Nike',
+              brand_id: null,
+              search_text: 'Windbreaker Fleece Hoodie',
+              price_from: 8,
+              price_to: 40,
+              condition: null,
+              audience: null,
+              sizes: ['M', 'L'],
+              is_active: true,
+              started_at: date + 'T09:50:00Z',
+            },
+          ],
+        }),
+      );
+      await page.addInitScript((design) => {
+        localStorage.setItem('flipbase_theme', design);
+      }, theme);
       for (const [key, path, component] of pages) {
         if (selected.length && !selected.includes(key)) continue;
         const viewport = demoCaptureViewport(key, mode);
@@ -581,10 +772,42 @@ try {
             : [];
         const audit = inspectDemoCapture(key, mode, text, cardPositions);
         await page.mouse.move(0, 0);
-        const png = await panel.screenshot({
-          style:
-            'app-header, app-sidebar, app-bottom-nav, [aria-label="Updateprüfung"], [aria-label="Benachrichtigungen"] { visibility: hidden; }',
-        });
+        const maxCaptureHeight =
+          mode === 'desktop'
+            ? key === 'sales' || key === 'purchases' || key === 'expenses'
+              ? 880
+              : key === 'vinted'
+                ? 960
+                : 1600
+            : key === 'sales' || key === 'purchases' || key === 'expenses'
+              ? 820
+              : 1600;
+        const box = await panel.boundingBox();
+        const clip =
+          box && box.height > maxCaptureHeight
+            ? {
+                x: Math.max(0, box.x),
+                y: Math.max(0, box.y),
+                width: box.width,
+                height: maxCaptureHeight,
+              }
+            : undefined;
+        if (key === 'overview') {
+          await page.waitForTimeout(700);
+          await page.evaluate(() => {
+            for (const card of document.querySelectorAll('app-card, section')) {
+              const heading = card.querySelector('h2');
+              if (heading && heading.textContent.trim() === 'Letzte Verkäufe') {
+                card.style.setProperty('display', 'none', 'important');
+              }
+            }
+          });
+        }
+        const style =
+          'app-header, app-header *, app-sidebar, app-sidebar *, app-bottom-nav, app-bottom-nav *, [aria-label="Updateprüfung"], [aria-label="Benachrichtigungen"], [data-design-toggle] { visibility: hidden !important; }';
+        const png = clip
+          ? await page.screenshot({ clip, style })
+          : await panel.screenshot({ style });
         const webp = await page.evaluate(async (encoded) => {
           const image = new Image();
           image.src = 'data:image/png;base64,' + encoded;
