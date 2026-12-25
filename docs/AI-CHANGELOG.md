@@ -5,7 +5,7 @@
 - Anmeldung und „Passwort zurücksetzen“ verwenden denselben Aufbau wie die Seite nach dem Beta-Ende: Logo, Design- und Sprachumschalter im Kopf, eine ruhige Karte, „Zurück zur Startseite“ im Fuß.
 - Kündigen, Widerrufen, AGB, Widerrufsbelehrung, Datenschutz, Impressum und Cookie-Einstellungen sind von der Anmeldeseite entfernt. Sie waren am 10. Dezember teilweise schon entfallen und kamen am 12. Dezember zurück. Die Entscheidung steht jetzt in der Gestaltungsrichtlinie. Im Fuß der Startseite bleiben die Links ohne Anmeldung erreichbar.
 - Fehlermeldungen stehen unter dem Knopf und verschieben die Felder nicht mehr.
-- Der neue Relist-Ablauf ist mit einem echten Inserat bestätigt: gelöscht und neu veröffentlicht im ersten Versuch, 61 Sekunden vom Einreihen bis zur Bestätigung.
+- Der neue Relist-Ablauf ist mit einem echten Inserat bestätigt: gelöscht und neu veröffentlicht im ersten Versuch. Die Bestätigung kam nach 60 Sekunden, nach 85 Sekunden war das Inserat aktiv.
 
 ## 2026-12-25 - Juna - Inserieren, Neu einstellen und Vinted-Schnittstellen überarbeitet
 
