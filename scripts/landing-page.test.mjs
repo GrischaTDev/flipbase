@@ -307,15 +307,33 @@ test('gives all four legal pages the editorial hero, sticky sidebar, valid ancho
     assert.ok(doc.querySelector('.legal-shell .legal-sidebar'), `${slug}: sticky sidebar`);
     assert.equal(doc.querySelectorAll('main h1').length, 1, `${slug}: single h1 inside main`);
 
-    const tocLinks = [...doc.querySelectorAll('.legal-toc a[href^="#"]')];
-    assert.ok(tocLinks.length >= 3, `${slug}: at least 3 TOC links`);
-    for (const link of tocLinks) {
-      const targetId = link.getAttribute('href').slice(1);
-      const target = doc.getElementById(targetId);
-      assert.ok(target && doc.querySelector('main').contains(target), `${slug}: #${targetId}`);
+    if (slug === 'impressum') {
+      assert.ok(
+        doc.querySelector('.legal-sidebar .legal-sidebar-contact'),
+        'impressum: contact box in sidebar',
+      );
+      assert.equal(doc.querySelector('.legal-toc'), null, 'impressum: no TOC list in sidebar');
+      assert.equal(
+        doc.querySelectorAll('a[href^="tel:"], a[href^="mailto:"]').length,
+        0,
+        'impressum: no clickable tel or mailto links',
+      );
+    } else {
+      const tocLinks = [...doc.querySelectorAll('.legal-toc a[href^="#"]')];
+      assert.ok(tocLinks.length >= 3, `${slug}: at least 3 TOC links`);
+      for (const link of tocLinks) {
+        const targetId = link.getAttribute('href').slice(1);
+        const target = doc.getElementById(targetId);
+        assert.ok(target && doc.querySelector('main').contains(target), `${slug}: #${targetId}`);
+      }
     }
 
     if (slug === 'datenschutz') {
+      assert.equal(
+        doc.querySelectorAll('a[href^="tel:"], a[href^="mailto:"]').length,
+        0,
+        'datenschutz: no clickable tel or mailto links',
+      );
       assert.ok(doc.querySelector('.legal-callout'), 'datenschutz: objection callout');
       assert.ok(
         doc.querySelector('[data-open-cookie-settings]'),

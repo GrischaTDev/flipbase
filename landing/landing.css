@@ -2644,13 +2644,17 @@ html[data-theme='light'] .beta-banner {
 
 /* ---------- Strukturierter Editorial-Footer ---------- */
 .landing-footer {
+  position: relative;
+  isolation: isolate;
   border-top: 1px solid var(--line);
   background: var(--bg-subtle);
-  padding-top: clamp(3rem, 5vw, 4.5rem);
+  padding-top: clamp(1.85rem, 3vw, 2.5rem);
   overflow: hidden;
 }
 
 .footer-inner {
+  position: relative;
+  z-index: 1;
   max-width: 1200px;
   margin-inline: auto;
   padding-inline: var(--rand);
@@ -2659,8 +2663,8 @@ html[data-theme='light'] .beta-banner {
 .footer-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
-  gap: clamp(1.75rem, 3.5vw, 3rem);
-  padding-bottom: clamp(2.25rem, 4vw, 3.25rem);
+  gap: clamp(1.25rem, 2.6vw, 2.5rem);
+  padding-bottom: clamp(1.2rem, 2.2vw, 1.65rem);
 }
 
 @media (max-width: 860px) {
@@ -2692,7 +2696,7 @@ html[data-theme='light'] .beta-banner {
 }
 
 .footer-col h2 {
-  margin: 0 0 0.85rem;
+  margin: 0 0 0.65rem;
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -2705,14 +2709,14 @@ html[data-theme='light'] .beta-banner {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.55rem;
+  gap: 0.3rem;
 }
 
 .footer-col a {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
-  font-size: 0.88rem;
+  min-height: 24px;
+  font-size: 0.86rem;
   color: var(--ink-muted);
   transition: color 0.14s ease;
 }
@@ -2727,8 +2731,8 @@ html[data-theme='light'] .beta-banner {
   background: transparent;
   color: var(--ink-muted);
   font: inherit;
-  font-size: 0.88rem;
-  min-height: 28px;
+  font-size: 0.86rem;
+  min-height: 24px;
   display: inline-flex;
   align-items: center;
   cursor: pointer;
@@ -2741,7 +2745,7 @@ html[data-theme='light'] .beta-banner {
 
 .footer-meta {
   border-top: 1px solid var(--line);
-  padding-block: 1.1rem;
+  padding-block: 0.85rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2766,33 +2770,33 @@ html[data-theme='light'] .beta-banner {
   color: var(--ink);
 }
 
-/* Ruhige architektonische Wortmarke ohne laufenden Farbbalken */
+/* Ruhige architektonische Wortmarke dezent hinter dem Footer-Menü */
 .footer-wordmark-wrap {
-  max-width: 1360px;
-  margin-inline: auto;
-  padding: 0.5rem clamp(1rem, 3vw, 2.5rem) 0;
-  user-select: none;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
   display: flex;
+  align-items: center;
   justify-content: center;
+  padding-inline: clamp(1rem, 3vw, 2.5rem);
+  pointer-events: none;
+  user-select: none;
   overflow: hidden;
 }
 
 .footer-wordmark-text {
   display: inline-block;
-  font-size: clamp(3.2rem, 14.8vw, 12.6rem);
+  font-size: clamp(4.2rem, 16vw, 13.5rem);
   font-weight: 850;
   letter-spacing: -0.045em;
-  line-height: 0.88;
+  line-height: 0.9;
   padding-inline: 0.1em;
-  padding-bottom: 0.04em;
-  margin-bottom: -0.1em;
   text-align: center;
   white-space: nowrap;
   background-image: linear-gradient(
     180deg,
-    rgba(245, 245, 247, 0.14) 0%,
-    rgba(245, 245, 247, 0.03) 74%,
-    transparent 100%
+    rgba(245, 245, 247, 0.06) 0%,
+    rgba(245, 245, 247, 0.02) 100%
   );
   -webkit-background-clip: text;
   background-clip: text;
@@ -2802,9 +2806,8 @@ html[data-theme='light'] .beta-banner {
 html[data-theme='light'] .footer-wordmark-text {
   background-image: linear-gradient(
     180deg,
-    rgba(29, 29, 31, 0.1) 0%,
-    rgba(29, 29, 31, 0.02) 74%,
-    transparent 100%
+    rgba(29, 29, 31, 0.055) 0%,
+    rgba(29, 29, 31, 0.018) 100%
   );
 }
 

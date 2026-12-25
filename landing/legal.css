@@ -223,6 +223,10 @@ button:focus-visible,
   color: var(--ink-soft);
 }
 
+.legal-sidebar-contact:last-child {
+  margin-bottom: 0;
+}
+
 .legal-sidebar-contact strong {
   color: var(--ink);
 }
