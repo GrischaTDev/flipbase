@@ -177,6 +177,40 @@
     });
   }
 
+  // Deterministische Funken für 1:1 app-premium-effect in den Tarifköpfen
+  var sparkleWeather = {
+    yellow: { count: 13, cycle: 4.7, forms: ['trail', 'dust', 'diamond', 'trail', 'dust', 'star'] },
+    blue: { count: 5, cycle: 10, forms: ['dust', 'dust', 'seed'] },
+    green: { count: 10, cycle: 7.7, forms: ['dust', 'seed', 'diamond', 'dust'] },
+    purple: {
+      count: 15,
+      cycle: 8.6,
+      forms: ['dust', 'star', 'seed', 'diamond', 'dust', 'star', 'dust'],
+    },
+  };
+
+  document.querySelectorAll('.premium-effect[data-tone]').forEach(function (host) {
+    var tone = host.dataset.tone;
+    var weather = sparkleWeather[tone];
+    var container = host.querySelector('.premium-sparkles');
+    if (!weather || !container) return;
+    container.textContent = '';
+    for (var i = 0; i < weather.count; i += 1) {
+      var cycle = weather.cycle + (i % 4) * 0.63;
+      var particle = document.createElement('i');
+      particle.className = 'premium-sparkle ' + weather.forms[i % weather.forms.length];
+      particle.style.left = 7 + ((i * 37) % 91) + '%';
+      particle.style.setProperty('--rest', ((i * 43) % 99) + '%');
+      particle.style.setProperty('--cycle', cycle.toFixed(2) + 's');
+      particle.style.setProperty(
+        '--phase',
+        ((-cycle * ((i * 31 + 3) % 100)) / 100).toFixed(2) + 's',
+      );
+      particle.style.setProperty('--drift', (i % 2 === 0 ? 1 : -1) * (3 + (i % 8)) + 'px');
+      container.appendChild(particle);
+    }
+  });
+
   // Sichtbarkeit für ruhige Schleifen
   var visibleMap = {};
   if ('IntersectionObserver' in window) {
@@ -200,55 +234,294 @@
     return true;
   }
 
-  // Vinted-Feed-Bot Filter & dezentes Aufleuchten neuer Treffer
-  var feedRows = Array.prototype.slice.call(document.querySelectorAll('#feed-list li'));
+  // Vinted-Feed-Bot: Live-Artikelkarten nebeneinander mit echten Fotos & Sekundenanzeige
+  var dealPool = isEn
+    ? [
+        {
+          img: '/images/feed/feed-1.webp',
+          title: 'Black Half-Zip Windbreaker',
+          brand: 'Nike',
+          size: 'L',
+          cond: 'Very good',
+          price: '€22',
+          cat: 'jackets',
+        },
+        {
+          img: '/images/feed/feed-2.webp',
+          title: 'Colorblock Fleece Jacket',
+          brand: 'Adidas',
+          size: 'M',
+          cond: 'Good',
+          price: '€26',
+          cat: 'jackets',
+        },
+        {
+          img: '/images/feed/feed-3.webp',
+          title: 'Heavy Boxy Hoodie',
+          brand: 'Carhartt',
+          size: 'L',
+          cond: 'Very good',
+          price: '€18',
+          cat: 'sweatshirts',
+        },
+        {
+          img: '/images/feed/feed-4.webp',
+          title: '501 Straight Vintage Jeans',
+          brand: 'Levi’s',
+          size: '32/32',
+          cond: 'Very good',
+          price: '€24',
+          cat: 'sweatshirts',
+        },
+        {
+          img: '/images/studio-before.webp',
+          title: 'Vintage Crewneck Sweatshirt',
+          brand: 'Champion',
+          size: 'M',
+          cond: 'Very good',
+          price: '€14',
+          cat: 'sweatshirts',
+        },
+        {
+          img: '/images/feed/feed-2.webp',
+          title: 'Retro Zip Fleece',
+          brand: 'Patagonia',
+          size: 'M',
+          cond: 'Very good',
+          price: '€31',
+          cat: 'jackets',
+        },
+      ]
+    : [
+        {
+          img: '/images/feed/feed-1.webp',
+          title: 'Half-Zip Windbreaker Schwarz',
+          brand: 'Nike',
+          size: 'L',
+          cond: 'Sehr gut',
+          price: '22 €',
+          cat: 'jackets',
+        },
+        {
+          img: '/images/feed/feed-2.webp',
+          title: 'Colorblock Fleecejacke',
+          brand: 'Adidas',
+          size: 'M',
+          cond: 'Gut',
+          price: '26 €',
+          cat: 'jackets',
+        },
+        {
+          img: '/images/feed/feed-3.webp',
+          title: 'Heavy Boxy Hoodie',
+          brand: 'Carhartt',
+          size: 'L',
+          cond: 'Sehr gut',
+          price: '18 €',
+          cat: 'sweatshirts',
+        },
+        {
+          img: '/images/feed/feed-4.webp',
+          title: '501 Straight Vintage Jeans',
+          brand: 'Levi’s',
+          size: '32/32',
+          cond: 'Sehr gut',
+          price: '24 €',
+          cat: 'sweatshirts',
+        },
+        {
+          img: '/images/studio-before.webp',
+          title: 'Vintage Crewneck Sweatshirt',
+          brand: 'Champion',
+          size: 'M',
+          cond: 'Sehr gut',
+          price: '14 €',
+          cat: 'sweatshirts',
+        },
+        {
+          img: '/images/feed/feed-2.webp',
+          title: 'Retro Zip-Fleece',
+          brand: 'Patagonia',
+          size: 'M',
+          cond: 'Sehr gut',
+          price: '31 €',
+          cat: 'jackets',
+        },
+      ];
+
+  var feedGrid = document.getElementById('feed-grid');
   var feedButtons = Array.prototype.slice.call(document.querySelectorAll('[data-feed-filter]'));
+  var activeFeedFilter = 'all';
+  var feedPointer = 3;
+  var feedState = dealPool.slice(0, 3).map(function (item, idx) {
+    return { item: item, seconds: idx === 0 ? 2 : idx === 1 ? 9 : 21, incoming: false };
+  });
+
+  function formatAge(seconds) {
+    if (seconds <= 3) return isEn ? 'just now' : 'gerade eben';
+    return isEn ? seconds + 's ago' : 'vor ' + seconds + ' Sek.';
+  }
+
+  function createHeartSvg() {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute(
+      'd',
+      'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
+    );
+    svg.appendChild(p);
+    return svg;
+  }
+
+  function renderFeedGrid() {
+    if (!feedGrid) return;
+    var list =
+      activeFeedFilter === 'all'
+        ? feedState
+        : dealPool
+            .filter(function (entry) {
+              return entry.cat === activeFeedFilter;
+            })
+            .slice(0, 3)
+            .map(function (item, idx) {
+              return { item: item, seconds: idx === 0 ? 3 : idx === 1 ? 11 : 24, incoming: false };
+            });
+
+    feedGrid.textContent = '';
+    list.forEach(function (entry) {
+      var card = document.createElement('article');
+      card.className = 'deal-card' + (entry.incoming ? ' is-incoming' : '');
+      card.dataset.cat = entry.item.cat;
+
+      var media = document.createElement('div');
+      media.className = 'deal-media';
+      var img = document.createElement('img');
+      img.src = entry.item.img;
+      img.alt = entry.item.title;
+      img.width = 360;
+      img.height = 480;
+      img.loading = 'lazy';
+      var age = document.createElement('span');
+      age.className = 'deal-age' + (entry.seconds > 15 ? ' is-neutral' : '');
+      age.textContent = formatAge(entry.seconds);
+      var heart = document.createElement('span');
+      heart.className = 'deal-heart';
+      heart.setAttribute('aria-hidden', 'true');
+      heart.appendChild(createHeartSvg());
+      media.append(img, age, heart);
+
+      var body = document.createElement('div');
+      body.className = 'deal-body';
+      var head = document.createElement('div');
+      head.className = 'deal-head';
+      var title = document.createElement('h3');
+      title.className = 'deal-title';
+      title.textContent = entry.item.title;
+      var price = document.createElement('span');
+      price.className = 'deal-price';
+      price.textContent = entry.item.price;
+      head.append(title, price);
+
+      var meta = document.createElement('div');
+      meta.className = 'deal-meta';
+      var cBrand = document.createElement('span');
+      cBrand.className = 'deal-chip deal-chip--brand';
+      cBrand.textContent = entry.item.brand;
+      var cSize = document.createElement('span');
+      cSize.className = 'deal-chip';
+      cSize.textContent = entry.item.size;
+      var cCond = document.createElement('span');
+      cCond.className = 'deal-chip deal-chip--ok';
+      cCond.textContent = entry.item.cond;
+      meta.append(cBrand, cSize, cCond);
+
+      body.append(head, meta);
+      card.append(media, body);
+      feedGrid.appendChild(card);
+    });
+  }
+
   feedButtons.forEach(function (button) {
     button.addEventListener('click', function () {
-      var filter = button.dataset.feedFilter;
+      activeFeedFilter = button.dataset.feedFilter;
       feedButtons.forEach(function (candidate) {
         candidate.setAttribute('aria-pressed', String(candidate === button));
       });
-      feedRows.forEach(function (row) {
-        row.hidden = filter !== 'all' && row.dataset.cat !== filter;
-      });
+      renderFeedGrid();
     });
   });
 
-  if (feedRows.length) {
+  if (feedGrid) {
     setInterval(function () {
-      if (!isSceneActive('feed-bot')) return;
-      var first = feedRows.find(function (row) {
-        return !row.hidden;
-      });
-      if (!first) return;
-      first.classList.remove('fb-fresh-row');
-      void first.offsetWidth;
-      first.classList.add('fb-fresh-row');
-    }, 4200);
+      if (!isSceneActive('feed-bot') || activeFeedFilter !== 'all') return;
+      var nextItem = dealPool[feedPointer % dealPool.length];
+      feedPointer += 1;
+      feedState = [
+        { item: nextItem, seconds: 2, incoming: true },
+        { item: feedState[0].item, seconds: feedState[0].seconds + 4, incoming: false },
+        { item: feedState[1].item, seconds: feedState[1].seconds + 7, incoming: false },
+      ];
+      renderFeedGrid();
+    }, 3200);
   }
 
-  // KI-Fotostudio Vorher/Nachher-Regler & Format
+  // KI-Fotostudio: direkt am Bild & Pfeil in der Mitte ziehen
   var baSlider = document.getElementById('ba-slider');
   var baBefore = document.getElementById('ba-before');
   var baDivider = document.getElementById('ba-divider');
   var baFrame = document.getElementById('ba-frame');
-  if (baSlider && baBefore && baDivider) {
+
+  function setSplit(percent) {
+    var val = Math.max(5, Math.min(95, percent));
+    if (baSlider) baSlider.value = String(Math.round(val));
+    if (baBefore) baBefore.style.clipPath = 'inset(0 ' + (100 - val) + '% 0 0)';
+    if (baDivider) baDivider.style.left = val + '%';
+  }
+
+  if (baSlider) {
     baSlider.addEventListener('input', function () {
-      var val = Number(baSlider.value);
-      baBefore.style.clipPath = 'inset(0 ' + (100 - val) + '% 0 0)';
-      baDivider.style.left = val + '%';
+      setSplit(Number(baSlider.value));
     });
   }
-  var cropButtons = Array.prototype.slice.call(document.querySelectorAll('[data-crop-ratio]'));
-  cropButtons.forEach(function (button) {
-    button.addEventListener('click', function () {
-      if (baFrame) baFrame.style.aspectRatio = button.dataset.cropRatio;
-      cropButtons.forEach(function (candidate) {
-        candidate.setAttribute('aria-pressed', String(candidate === button));
-      });
+
+  if (baFrame) {
+    var dragging = false;
+    function moveFromEvent(event) {
+      var rect = baFrame.getBoundingClientRect();
+      if (!rect.width) return;
+      var pct = ((event.clientX - rect.left) / rect.width) * 100;
+      setSplit(pct);
+    }
+    baFrame.addEventListener('pointerdown', function (event) {
+      dragging = true;
+      baFrame.classList.add('is-dragging');
+      if (baFrame.setPointerCapture) baFrame.setPointerCapture(event.pointerId);
+      moveFromEvent(event);
     });
-  });
+    baFrame.addEventListener('pointermove', function (event) {
+      if (!dragging) return;
+      moveFromEvent(event);
+    });
+    function stopDrag(event) {
+      if (!dragging) return;
+      dragging = false;
+      baFrame.classList.remove('is-dragging');
+      if (baFrame.releasePointerCapture && event.pointerId != null) {
+        try {
+          baFrame.releasePointerCapture(event.pointerId);
+        } catch {
+          // Pointer bereits freigegeben.
+        }
+      }
+    }
+    baFrame.addEventListener('pointerup', stopDrag);
+    baFrame.addEventListener('pointercancel', stopDrag);
+  }
 
   // Automatisierung & Relisting Reiter + Sequenz
   var autoTabs = Array.prototype.slice.call(document.querySelectorAll('[data-auto-tab]'));
@@ -294,42 +567,129 @@
     }, 2200);
   }
 
-  // ChatGPT & Claude MCP-Simulator
+  // ChatGPT & Claude MCP-Simulator mit Mini-Ergebniskarten
   var mcpData = isEn
     ? {
         margin: {
           q: 'What was my margin this month across all marketplaces?',
-          tool: 'flipbase.read_records(sales, 2026-11)',
-          a: 'Your margin this month is 61.0% (€2,940 profit across 118 sales). Vinted led with 64.2%.',
+          tool: 'flipbase.read_records(sales, 2026-12) · 42 ms',
+          a: 'Your margin this month is 61.0% across 118 sales.',
+          type: 'margin',
         },
         stale: {
           q: 'Which items have been in stock for over 30 days?',
-          tool: 'flipbase.read_records(inventory, age > 30d)',
-          a: 'I found 4 items — including a windbreaker (37 days) and straight jeans (32 days). Want me to plan a Vinted relisting?',
+          tool: 'flipbase.read_records(inventory, age > 30d) · 31 ms',
+          a: 'I found 2 slow-moving items. Want me to plan a Vinted relisting?',
+          type: 'stale',
         },
         sale: {
           q: 'Record a Vinted sale: Vintage Sweatshirt for €39.',
-          tool: 'flipbase.record_sale(sku: SW-0104, price: 39.00)',
-          a: 'Recorded with your write permission: Vintage Sweatshirt · €39.00 · +€25.00 profit (64.1% margin).',
+          tool: 'flipbase.record_sale(sku: SW-0104, price: 39.00) · 68 ms',
+          a: 'Recorded with your explicit write permission:',
+          type: 'sale',
         },
       }
     : {
         margin: {
           q: 'Wie hoch war meine Marge diesen Monat über alle Marktplätze?',
-          tool: 'flipbase.read_records(sales, 2026-11)',
-          a: 'Diesen Monat liegt deine Marge bei 61,0 % (2.940 € Gewinn aus 118 Verkäufen). Stärkster Kanal war Vinted mit 64,2 %.',
+          tool: 'flipbase.read_records(sales, 2026-12) · 42 ms',
+          a: 'Diesen Monat liegt deine Marge bei 61,0 % aus 118 Verkäufen.',
+          type: 'margin',
         },
         stale: {
           q: 'Welche Artikel liegen schon über 30 Tage im Bestand?',
-          tool: 'flipbase.read_records(inventory, age > 30d)',
-          a: 'Ich habe 4 Artikel gefunden — u. a. Windbreaker (37 Tage) und Straight Jeans (32 Tage). Soll ich dafür ein Vinted-Relisting planen?',
+          tool: 'flipbase.read_records(inventory, age > 30d) · 31 ms',
+          a: 'Ich habe 2 Artikel gefunden. Soll ich dafür ein Vinted-Relisting planen?',
+          type: 'stale',
         },
         sale: {
           q: 'Erfasse einen Vinted-Verkauf: Vintage Sweatshirt für 39 €.',
-          tool: 'flipbase.record_sale(sku: SW-0104, price: 39.00)',
-          a: 'Mit deiner Schreibfreigabe erfasst: Vintage Sweatshirt · 39,00 € · +25,00 € Gewinn (64,1 % Marge).',
+          tool: 'flipbase.record_sale(sku: SW-0104, price: 39.00) · 68 ms',
+          a: 'Mit deiner Schreibfreigabe erfasst:',
+          type: 'sale',
         },
       };
+
+  function buildMcpVisual(type) {
+    var box = document.createElement('div');
+    if (type === 'margin') {
+      var grid = document.createElement('div');
+      grid.className = 'mcp-kpi-grid';
+      var kpis = isEn
+        ? [
+            ['Margin', '61.0%'],
+            ['Profit', '€2,940'],
+            ['Sales', '118'],
+          ]
+        : [
+            ['Marge', '61,0 %'],
+            ['Gewinn', '2.940 €'],
+            ['Verkäufe', '118'],
+          ];
+      kpis.forEach(function (pair) {
+        var card = document.createElement('div');
+        card.className = 'mcp-kpi';
+        var label = document.createElement('span');
+        label.textContent = pair[0];
+        var val = document.createElement('strong');
+        val.textContent = pair[1];
+        card.append(label, val);
+        grid.appendChild(card);
+      });
+      var barWrap = document.createElement('div');
+      barWrap.className = 'mcp-bar-wrap';
+      var barHead = document.createElement('div');
+      barHead.className = 'mcp-bar-head';
+      var bl = document.createElement('span');
+      bl.textContent = isEn ? 'Top channel: Vinted' : 'Stärkster Kanal: Vinted';
+      var br = document.createElement('strong');
+      br.textContent = isEn ? '64.2%' : '64,2 %';
+      barHead.append(bl, br);
+      var track = document.createElement('div');
+      track.className = 'mcp-bar-track';
+      var fill = document.createElement('div');
+      fill.className = 'mcp-bar-fill';
+      fill.style.width = '64.2%';
+      track.appendChild(fill);
+      barWrap.append(barHead, track);
+      box.style.display = 'grid';
+      box.style.gap = '0.55rem';
+      box.append(grid, barWrap);
+      return box;
+    }
+    if (type === 'stale') {
+      box.className = 'mcp-list';
+      var rows = isEn
+        ? [
+            ['Nike Windbreaker · L', '37 days'],
+            ['Levi’s 501 · 32/32', '32 days'],
+          ]
+        : [
+            ['Nike Windbreaker · L', '37 Tage'],
+            ['Levi’s 501 · 32/32', '32 Tage'],
+          ];
+      rows.forEach(function (pair) {
+        var row = document.createElement('div');
+        row.className = 'mcp-item-row';
+        var name = document.createElement('strong');
+        name.textContent = pair[0];
+        var tag = document.createElement('span');
+        tag.className = 'mcp-age-tag';
+        tag.textContent = pair[1];
+        row.append(name, tag);
+        box.appendChild(row);
+      });
+      return box;
+    }
+    box.className = 'mcp-confirm-card';
+    var left = document.createElement('span');
+    left.textContent = isEn ? '✓ Vintage Sweatshirt · €39.00' : '✓ Vintage Sweatshirt · 39,00 €';
+    var right = document.createElement('strong');
+    right.className = 'tnum';
+    right.textContent = isEn ? '+€25.00 (64.1%)' : '+25,00 € (64,1 %)';
+    box.append(left, right);
+    return box;
+  }
 
   var mcpChat = document.getElementById('mcp-chat');
   var mcpButtons = Array.prototype.slice.call(document.querySelectorAll('[data-mcp-prompt]'));
@@ -346,10 +706,17 @@
       q.textContent = entry.q;
       var tool = document.createElement('div');
       tool.className = 'mcp-tool panel-in';
-      tool.textContent = entry.tool;
+      var ok = document.createElement('span');
+      ok.className = 'mcp-tool-ok';
+      ok.textContent = '✓';
+      var tText = document.createElement('span');
+      tText.textContent = entry.tool;
+      tool.append(ok, tText);
       var reply = document.createElement('div');
       reply.className = 'mcp-reply panel-in';
-      reply.textContent = entry.a;
+      var text = document.createElement('span');
+      text.textContent = entry.a;
+      reply.append(text, buildMcpVisual(entry.type));
       mcpChat.append(q, tool, reply);
     });
   });
@@ -627,18 +994,4 @@
       closeFeatureModal();
     }
   });
-
-  // Interaktiver Cursor-Licht-Effekt auf der großen Footer-Wortmarke
-  var wordmark = document.getElementById('footer-wordmark');
-  if (wordmark) {
-    wordmark.addEventListener('pointermove', function (event) {
-      var rect = wordmark.getBoundingClientRect();
-      wordmark.style.setProperty('--fx', event.clientX - rect.left + 'px');
-      wordmark.style.setProperty('--fy', event.clientY - rect.top + 'px');
-      wordmark.classList.add('is-lit');
-    });
-    wordmark.addEventListener('pointerleave', function () {
-      wordmark.classList.remove('is-lit');
-    });
-  }
 })();

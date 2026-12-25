@@ -49,6 +49,7 @@
   --fb-plan-yellow-edge: #efc910;
   --fb-plan-yellow-badge: #ffe77e;
   --fb-plan-yellow-badge-ink: #262830;
+  --fb-plan-yellow-sparkle: #ffea81;
   --fb-plan-yellow-dark-wash: #252731;
   --fb-plan-blue: #77a9e8;
   --fb-plan-blue-ink: #24416b;
@@ -63,6 +64,18 @@
   --fb-plan-purple-badge: #e4d8ff;
   --fb-plan-purple-badge-ink: #533b85;
   --fb-plan-shadow-ink: #101321;
+
+  /* Echte Workspace-Farben (.new-design aus src/styles/flipbase-shell.css) */
+  --fb-app-bg: #14161b;
+  --fb-app-surface: #1e2129;
+  --fb-app-subtle: #282c36;
+  --fb-app-current: #383e4a;
+  --fb-app-line: #343842;
+  --fb-app-text: #f6f7fb;
+  --fb-app-text-sec: #d0d6e2;
+  --fb-app-text-muted: #b4bdce;
+  --fb-rail-bg: #171a22;
+  --fb-rail-text: #cdd2de;
 
   --fb-market-vinted-surface: #e2f5ee;
   --fb-market-vinted-ink: #165c50;
@@ -127,6 +140,15 @@ body:has(#theme-toggle:checked) {
   --ai-border: color-mix(in srgb, #8d77b7 28%, var(--line));
   --ai-band-start: color-mix(in srgb, #c9b9e8 28%, var(--bg-elev));
   --ai-band-end: color-mix(in srgb, #8d77b7 20%, var(--bg-elev));
+
+  --fb-app-bg: #f6f7fa;
+  --fb-app-surface: #ffffff;
+  --fb-app-subtle: #f3f5f8;
+  --fb-app-current: #eceff3;
+  --fb-app-line: #e6e8ed;
+  --fb-app-text: #191c25;
+  --fb-app-text-sec: #454e5e;
+  --fb-app-text-muted: #586170;
 
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 14px 36px -20px rgba(16, 20, 32, 0.14);
   --shadow-window: 0 28px 70px -24px rgba(16, 20, 32, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.07);

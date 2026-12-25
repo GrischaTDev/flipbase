@@ -305,11 +305,9 @@
             </a>
             <a class="btn-ghost" href="#feed-bot">Funktionen ansehen</a>
           </div>
-
-          <p class="hero-note reveal d4">Kostenlose Beta · Zugang nach Freischaltung</p>
         </div>
 
-        <!-- Echte Flipbase-Produktansichten als ruhige App-Vorschau -->
+        <!-- Echte Flipbase-Produktansichten im neuen Workspace-Layout -->
         <div class="app-showcase reveal d4" role="region" aria-label="Echte Flipbase-Ansichten">
           <div class="app-showcase-bar">
             <span class="app-dots" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -317,9 +315,43 @@
             <span style="width: 42px" aria-hidden="true"></span>
           </div>
           <div class="app-showcase-body">
+            <div class="app-rail" aria-label="Bereiche">
+              <button
+                type="button"
+                class="app-rail-btn"
+                data-showcase-rail="home"
+                aria-current="true"
+                title="Flipbase"
+              >
+                <img src="/images/logo-mark.png" alt="" width="20" height="20" />
+                <span>Flipbase</span>
+              </button>
+              <span class="app-rail-divider" aria-hidden="true"></span>
+              <button type="button" class="app-rail-btn" data-showcase-rail="vinted" title="Vinted">
+                <img src="/images/product-demo/vinted.svg" alt="" width="20" height="20" />
+                <span>Vinted</span>
+              </button>
+              <button type="button" class="app-rail-btn" data-showcase-rail="ebay" title="eBay">
+                <img src="/images/product-demo/ebay.svg" alt="" width="20" height="20" />
+                <span>eBay</span>
+              </button>
+              <button
+                type="button"
+                class="app-rail-btn"
+                data-showcase-rail="kleinanzeigen"
+                title="Kleinanzeigen"
+              >
+                <img src="/images/product-demo/kleinanzeigen.svg" alt="" width="20" height="20" />
+                <span>Kleinan.</span>
+              </button>
+            </div>
             <nav class="app-nav" aria-label="Ansichten in Flipbase">
+              <p class="app-nav-title">Flipbase</p>
+              <div class="app-nav-search" aria-hidden="true">
+                <span>Menü durchsuchen</span>
+                <kbd>⌘K</kbd>
+              </div>
               <div role="tablist" aria-label="Flipbase Seiten" style="display: contents">
-                <span class="app-nav-group">Warenwirtschaft</span>
                 <button
                   type="button"
                   class="app-tab"
@@ -330,6 +362,7 @@
                 >
                   Übersicht
                 </button>
+                <span class="app-nav-group">Warenwirtschaft</span>
                 <button
                   type="button"
                   class="app-tab"
@@ -394,26 +427,15 @@
                   <img src="/images/product-demo/kleinanzeigen.svg" alt="" width="15" height="15" />
                   Kleinanzeigen
                 </button>
-                <span class="app-nav-group">Tools</span>
-                <button
-                  type="button"
-                  class="app-tab"
-                  role="tab"
-                  aria-selected="false"
-                  data-showcase-page="photos"
-                  tabindex="-1"
-                >
-                  Bildoptimierer
-                </button>
               </div>
             </nav>
             <div class="app-screen">
               <img
                 id="app-showcase-img"
                 src="/images/product-demo/overview-desktop-dark.webp"
-                width="1024"
-                height="1097"
-                alt="Flipbase Übersicht mit Umsatz, Gewinn, Marge und letzten Verkäufen."
+                width="880"
+                height="1394"
+                alt="Flipbase Übersicht mit Umsatz, Gewinn, Marge und Jahresverlauf."
               />
             </div>
           </div>
@@ -443,11 +465,11 @@
               <div class="feed-header">
                 <span class="live-pill">
                   <span class="live-dot" aria-hidden="true"></span>
-                  Persönlicher Feed
+                  Live · geprüft vor 2 Sek.
                 </span>
                 <div class="seg-group" role="group" aria-label="Suchfilter umschalten">
                   <button type="button" class="seg-btn" data-feed-filter="all" aria-pressed="true">
-                    Alle Filter
+                    Alle
                   </button>
                   <button
                     type="button"
@@ -455,7 +477,7 @@
                     data-feed-filter="sweatshirts"
                     aria-pressed="false"
                   >
-                    Sweatshirts ≤ 20 €
+                    Sweatshirts
                   </button>
                   <button
                     type="button"
@@ -463,40 +485,102 @@
                     data-feed-filter="jackets"
                     aria-pressed="false"
                   >
-                    Jacken ≤ 35 €
+                    Jacken
                   </button>
                 </div>
               </div>
-              <ul id="feed-list" class="feed-list">
-                <li class="feed-row" data-cat="sweatshirts">
-                  <span>
-                    <strong>Vintage Crewneck Sweatshirt · M</strong>
-                    <small>Sehr gut · gerade eben</small>
-                  </span>
-                  <span class="feed-price tnum">14 €</span>
-                </li>
-                <li class="feed-row" data-cat="jackets">
-                  <span>
-                    <strong>Windbreaker Half-Zip · L</strong>
-                    <small>Gut · vor 12 Sek.</small>
-                  </span>
-                  <span class="feed-price tnum">28 €</span>
-                </li>
-                <li class="feed-row" data-cat="sweatshirts">
-                  <span>
-                    <strong>Heavy Boxy Sweatshirt · L</strong>
-                    <small>Sehr gut · vor 29 Sek.</small>
-                  </span>
-                  <span class="feed-price tnum">19 €</span>
-                </li>
-                <li class="feed-row" data-cat="jackets">
-                  <span>
-                    <strong>Fleece Jacket · M</strong>
-                    <small>Sehr gut · vor 51 Sek.</small>
-                  </span>
-                  <span class="feed-price tnum">32 €</span>
-                </li>
-              </ul>
+              <div id="feed-grid" class="deal-feed-grid" aria-live="polite">
+                <article class="deal-card" data-cat="jackets">
+                  <div class="deal-media">
+                    <img
+                      src="/images/feed/feed-1.webp"
+                      width="360"
+                      height="480"
+                      loading="lazy"
+                      alt="Half-Zip Windbreaker Schwarz"
+                    />
+                    <span class="deal-age">gerade eben</span>
+                    <span class="deal-heart" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path
+                          d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
+                        />
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="deal-body">
+                    <div class="deal-head">
+                      <h3 class="deal-title">Half-Zip Windbreaker Schwarz</h3>
+                      <span class="deal-price">22 €</span>
+                    </div>
+                    <div class="deal-meta">
+                      <span class="deal-chip deal-chip--brand">Nike</span>
+                      <span class="deal-chip">L</span>
+                      <span class="deal-chip deal-chip--ok">Sehr gut</span>
+                    </div>
+                  </div>
+                </article>
+                <article class="deal-card" data-cat="jackets">
+                  <div class="deal-media">
+                    <img
+                      src="/images/feed/feed-2.webp"
+                      width="360"
+                      height="480"
+                      loading="lazy"
+                      alt="Colorblock Fleecejacke"
+                    />
+                    <span class="deal-age">vor 9 Sek.</span>
+                    <span class="deal-heart" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path
+                          d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
+                        />
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="deal-body">
+                    <div class="deal-head">
+                      <h3 class="deal-title">Colorblock Fleecejacke</h3>
+                      <span class="deal-price">26 €</span>
+                    </div>
+                    <div class="deal-meta">
+                      <span class="deal-chip deal-chip--brand">Adidas</span>
+                      <span class="deal-chip">M</span>
+                      <span class="deal-chip deal-chip--ok">Gut</span>
+                    </div>
+                  </div>
+                </article>
+                <article class="deal-card" data-cat="sweatshirts">
+                  <div class="deal-media">
+                    <img
+                      src="/images/feed/feed-3.webp"
+                      width="360"
+                      height="480"
+                      loading="lazy"
+                      alt="Heavy Boxy Hoodie"
+                    />
+                    <span class="deal-age is-neutral">vor 21 Sek.</span>
+                    <span class="deal-heart" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path
+                          d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
+                        />
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="deal-body">
+                    <div class="deal-head">
+                      <h3 class="deal-title">Heavy Boxy Hoodie</h3>
+                      <span class="deal-price">18 €</span>
+                    </div>
+                    <div class="deal-meta">
+                      <span class="deal-chip deal-chip--brand">Carhartt</span>
+                      <span class="deal-chip">L</span>
+                      <span class="deal-chip deal-chip--ok">Sehr gut</span>
+                    </div>
+                  </div>
+                </article>
+              </div>
             </div>
           </div>
         </div>
@@ -544,32 +628,17 @@
                 <div id="ba-divider" class="ba-divider" aria-hidden="true">
                   <span class="ba-handle">↔</span>
                 </div>
-              </div>
-              <div class="ba-controls">
                 <label for="ba-slider" class="sr-only">Vorher-Nachher-Vergleich anpassen</label>
-                <input id="ba-slider" type="range" min="5" max="95" value="50" class="ba-range" />
-                <div class="ba-bottom">
-                  <div class="seg-group" role="group" aria-label="Format wählen">
-                    <button
-                      type="button"
-                      class="seg-btn"
-                      data-crop-ratio="4 / 5"
-                      aria-pressed="true"
-                    >
-                      4 : 5
-                    </button>
-                    <button
-                      type="button"
-                      class="seg-btn"
-                      data-crop-ratio="1 / 1"
-                      aria-pressed="false"
-                    >
-                      1 : 1
-                    </button>
-                  </div>
-                  <span>Zieh den Regler zum Vergleichen</span>
-                </div>
+                <input
+                  id="ba-slider"
+                  type="range"
+                  min="5"
+                  max="95"
+                  value="50"
+                  class="ba-range-sr"
+                />
               </div>
+              <p class="ba-hint">Pfeil im Bild ziehen zum Vergleichen</p>
             </div>
           </div>
         </div>
@@ -784,6 +853,16 @@
 
           <div class="feature-visual">
             <div class="stage stage--ai">
+              <div class="mcp-topbar">
+                <div class="mcp-apps">
+                  <span class="mcp-app-chip">ChatGPT</span>
+                  <span class="mcp-app-chip">Claude</span>
+                </div>
+                <span class="live-pill">
+                  <span class="live-dot" aria-hidden="true"></span>
+                  MCP · Verbunden
+                </span>
+              </div>
               <div class="mcp-prompts" role="group" aria-label="Beispiel-Anfragen">
                 <button type="button" class="mcp-btn" data-mcp-prompt="margin" aria-pressed="true">
                   Marge diesen Monat?
@@ -799,10 +878,37 @@
                 <div class="mcp-user">
                   Wie hoch war meine Marge diesen Monat über alle Marktplätze?
                 </div>
-                <div class="mcp-tool">flipbase.read_records(sales, 2026-11)</div>
+                <div class="mcp-tool">
+                  <span class="mcp-tool-ok">✓</span>
+                  <span>flipbase.read_records(sales, 2026-12) · 42 ms</span>
+                </div>
                 <div class="mcp-reply">
-                  Diesen Monat liegt deine Marge bei 61,0 % (2.940 € Gewinn aus 118 Verkäufen).
-                  Stärkster Kanal war Vinted mit 64,2 %.
+                  <span>Diesen Monat liegt deine Marge bei 61,0 % aus 118 Verkäufen.</span>
+                  <div style="display: grid; gap: 0.55rem">
+                    <div class="mcp-kpi-grid">
+                      <div class="mcp-kpi">
+                        <span>Marge</span>
+                        <strong>61,0 %</strong>
+                      </div>
+                      <div class="mcp-kpi">
+                        <span>Gewinn</span>
+                        <strong>2.940 €</strong>
+                      </div>
+                      <div class="mcp-kpi">
+                        <span>Verkäufe</span>
+                        <strong>118</strong>
+                      </div>
+                    </div>
+                    <div class="mcp-bar-wrap">
+                      <div class="mcp-bar-head">
+                        <span>Stärkster Kanal: Vinted</span>
+                        <strong>64,2 %</strong>
+                      </div>
+                      <div class="mcp-bar-track">
+                        <div class="mcp-bar-fill" style="width: 64.2%"></div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -810,29 +916,70 @@
         </div>
       </section>
 
-      <!-- 7. KOMPAKTER ZUSATZ-BLOCK (Steuern, Versand/Tools, Shop geplant) -->
-      <section id="roadmap" class="feature-band" style="padding-block: clamp(3rem, 5vw, 4.25rem)">
+      <!-- 7. AUSGEWOGENER ZUSATZBLOCK (2 gleich starke Karten + schlanker Roadmap-Streifen) -->
+      <section id="roadmap" class="feature-band" style="padding-block: clamp(3.5rem, 6vw, 5rem)">
         <div class="container">
-          <div class="more-grid" style="border-top: 0; padding-top: 0">
-            <div class="more-item">
+          <div class="more-cards">
+            <article class="more-card">
+              <span class="more-card-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path
+                    d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"
+                  />
+                  <path d="M8 7h8M8 11h8M8 15h5" />
+                </svg>
+              </span>
               <h3>Finanzen &amp; Steuern</h3>
               <p>
                 Vorbereitende Buchhaltung mit EÜR-Monatsübersicht, Einstellungen für § 19 und § 25a
-                UStG, Bankabgleich, Export-Optionen und kostenlosem Lesezugriff für deine
+                UStG, Bankabgleich, strukturierten Exporten und kostenlosem Lesezugriff für deine
                 Steuerberatung.
               </p>
-            </div>
-            <div class="more-item">
+              <div class="more-tags">
+                <span>EÜR-Übersicht</span>
+                <span>§ 19 &amp; § 25a UStG</span>
+                <span>Bankabgleich</span>
+              </div>
+            </article>
+            <article class="more-card">
+              <span class="more-card-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M10 17h4V5H2v12h3" />
+                  <path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5v8h1" />
+                  <circle cx="7.5" cy="17.5" r="2.5" />
+                  <circle cx="17.5" cy="17.5" r="2.5" />
+                </svg>
+              </span>
               <h3>Versand &amp; Werkzeuge</h3>
               <p>
-                Packtisch mit Stapeldruck, Marken-Labels vergleichen, Größentabellen, Deal-Rechner,
-                eBay-Gebührenrechner und täglicher Vinted-Monitor.
+                Packtisch mit Stapeldruck für Versandscheine, Marken-Labels vergleichen,
+                Größentabellen, Deal-Rechner, eBay-Gebührenrechner und täglicher Vinted-Monitor.
               </p>
-            </div>
-            <div class="more-item">
-              <h3>Online-Shop <span class="tag-planned">Geplant</span></h3>
-              <p>Einzelbestand und Bestandsabgleich für deinen eigenen Online-Shop.</p>
-            </div>
+              <div class="more-tags">
+                <span>Packtisch</span>
+                <span>Marken-Labels</span>
+                <span>Gebührenrechner</span>
+              </div>
+            </article>
+          </div>
+          <div class="roadmap-strip">
+            <span class="tag-planned">Geplant</span>
+            <strong>Online-Shop</strong>
+            <span>Einzelbestand und automatischer Bestandsabgleich für deinen eigenen Shop.</span>
           </div>
         </div>
       </section>
@@ -864,6 +1011,13 @@
             <article class="plan-card" data-tier="beta">
               <div class="offer-header">
                 <h3>Beta</h3>
+                <span class="premium-effect" data-tone="yellow" aria-hidden="true">
+                  <span class="premium-sparkles falling"></span>
+                  <span class="premium-art">
+                    <i class="orbit o1"></i><i class="orbit o2"></i><i class="orbit o3"></i>
+                    <i class="grain"></i>
+                  </span>
+                </span>
                 <span class="module-art" aria-hidden="true">
                   <span class="tileback rear"></span>
                   <span class="tileback middle"></span>
@@ -993,6 +1147,13 @@
             <article class="plan-card" data-tier="standard">
               <div class="offer-header">
                 <h3>Standard</h3>
+                <span class="premium-effect" data-tone="blue" aria-hidden="true">
+                  <span class="premium-sparkles"></span>
+                  <span class="premium-art">
+                    <i class="orbit o1"></i><i class="orbit o2"></i><i class="orbit o3"></i>
+                    <i class="grain"></i>
+                  </span>
+                </span>
                 <span class="module-art" aria-hidden="true">
                   <span class="tileback rear"></span>
                   <span class="tileback middle"></span>
@@ -1106,6 +1267,13 @@
             <article class="plan-card" data-tier="pro">
               <div class="offer-header">
                 <h3>Pro</h3>
+                <span class="premium-effect" data-tone="green" aria-hidden="true">
+                  <span class="premium-sparkles"></span>
+                  <span class="premium-art">
+                    <i class="orbit o1"></i><i class="orbit o2"></i><i class="orbit o3"></i>
+                    <i class="grain"></i>
+                  </span>
+                </span>
                 <span class="module-art" aria-hidden="true">
                   <span class="tileback rear"></span>
                   <span class="tileback middle"></span>
@@ -1222,6 +1390,13 @@
             <article class="plan-card" data-tier="ultra">
               <div class="offer-header">
                 <h3>Ultra</h3>
+                <span class="premium-effect" data-tone="purple" aria-hidden="true">
+                  <span class="premium-sparkles glints"></span>
+                  <span class="premium-art">
+                    <i class="orbit o1"></i><i class="orbit o2"></i><i class="orbit o3"></i>
+                    <i class="grain"></i>
+                  </span>
+                </span>
                 <span class="module-art" aria-hidden="true">
                   <span class="tileback rear"></span>
                   <span class="tileback middle"></span>
@@ -1335,22 +1510,25 @@
             </article>
           </div>
 
-          <p class="pricing-footnote">
-            Klicke in einer Karte auf eine Leistung oder Plattform für Details. Monatliche Endpreise
-            inkl. ggf. anfallender Umsatzsteuer, monatlich kündbar. Nicht verbrauchte Abo-Credits
-            verfallen am Ende des Abrechnungszeitraums; separat gekaufte Credits bleiben erhalten.
-            Nachträglich gebuchte Cloud-Plätze kosten 9,99 € pro Platz und Monat mit eigenem
-            Abrechnungszeitraum und enden mit deinem Hauptabo.
-            <br />
-            Flipbase ist unabhängig von Vinted.
-            <a href="https://www.vinted.de/terms-and-conditions"
-              >Vinted beschränkt externe Software</a
-            >. Cloud-Zugriffe, Proxys oder automatisierte Aktionen können zu Prüfungen,
-            Einschränkungen oder einer dauerhaften Kontosperre führen.
-            <br />
-            <a href="/agb/">AGB</a> · <a href="/widerrufsbelehrung/">Widerrufsbelehrung</a> ·
+          <p class="pricing-summary">
+            Klicke in einer Karte auf eine Leistung für Details · Endpreise inkl. USt., monatlich
+            kündbar · <a href="/agb/">AGB</a> ·
+            <a href="/widerrufsbelehrung/">Widerrufsbelehrung</a> ·
             <a href="/datenschutz/">Datenschutz</a>
           </p>
+          <details class="pricing-details">
+            <summary>Hinweise zu Credits, Zusatzplätzen &amp; Vinted</summary>
+            <p>
+              Nicht verbrauchte Abo-Credits verfallen am Ende des Abrechnungszeitraums; separat
+              gekaufte Credits bleiben erhalten. Nachträglich gebuchte Cloud-Plätze kosten 9,99 €
+              pro Platz und Monat mit eigenem Abrechnungszeitraum und enden mit deinem Hauptabo.
+              Flipbase ist unabhängig von Vinted.
+              <a href="https://www.vinted.de/terms-and-conditions"
+                >Vinted beschränkt externe Software</a
+              >. Cloud-Zugriffe, Proxys oder automatisierte Aktionen können zu Prüfungen,
+              Einschränkungen oder einer dauerhaften Kontosperre führen.
+            </p>
+          </details>
         </div>
       </section>
 
@@ -1529,6 +1707,7 @@
           <div class="beta-banner">
             <div class="beta-layout">
               <div class="beta-banner-copy">
+                <span class="beta-pill"><i aria-hidden="true"></i>Kostenlose Beta</span>
                 <h2>Bereit für deinen schnelleren Reselling-Alltag?</h2>
                 <p>
                   Schick uns deine Bewerbung für die Beta. Sobald dein Zugang freigeschaltet ist,
@@ -1636,9 +1815,7 @@
         </nav>
       </div>
       <div id="footer-wordmark" class="footer-wordmark-wrap" aria-hidden="true">
-        <div class="footer-wordmark-glow"></div>
-        <span class="footer-wordmark-base">Flipbase</span>
-        <span class="footer-wordmark-lit">Flipbase</span>
+        <span class="footer-wordmark-text">Flipbase</span>
       </div>
     </footer>
 

@@ -1,33 +1,39 @@
 // Steuert die Hero-Vorschau mit den echten Flipbase-Produktaufnahmen (/images/product-demo/*.webp).
-// Reagiert automatisch auf Hell/Dunkel und Desktop/Mobil. Keine Serveraufrufe.
+// Spiegelt die aktuelle Workspace-Navigation (Rail + Seitenmenü) und reagiert auf Hell/Dunkel und Mobil.
 (function () {
   var isEn = document.documentElement.lang === 'en';
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-showcase-page]'));
+  var railButtons = Array.prototype.slice.call(document.querySelectorAll('[data-showcase-rail]'));
   var screen = document.getElementById('app-showcase-img');
   var tabList = tabs.length ? tabs[0].closest('[role="tablist"]') : null;
   if (!tabs.length || !screen) return;
 
   var labels = isEn
     ? {
-        overview: 'Flipbase Overview with revenue, profit, margin, and recent sales.',
-        purchases: 'Purchases view with recorded items and sellers.',
+        overview: 'Flipbase Overview with revenue, profit, margin, and full-year chart.',
+        purchases: 'Purchases view with recorded orders and suppliers.',
         sales: 'Sales view across marketplaces with calculated profit.',
         vinted: 'Vinted workspace with connected accounts and listings.',
-        feed: 'Vinted feed showing newly published offers for your filters.',
+        feed: 'Vinted feed showing newly published offers side by side.',
         ebay: 'eBay orders and active listings linked to Flipbase.',
         kleinanzeigen: 'Kleinanzeigen draft import from your own Vinted listings.',
-        photos: 'Photo optimizer with cropping and export tools.',
       }
     : {
-        overview: 'Flipbase Übersicht mit Umsatz, Gewinn, Marge und letzten Verkäufen.',
-        purchases: 'Einkäufe mit erfassten Artikeln und Verkäufern.',
+        overview: 'Flipbase Übersicht mit Umsatz, Gewinn, Marge und Jahresverlauf.',
+        purchases: 'Einkäufe mit erfassten Bestellungen und Lieferanten.',
         sales: 'Verkäufe über alle Marktplätze mit berechnetem Gewinn.',
         vinted: 'Vinted-Bereich mit verbundenen Konten und Inseraten.',
-        feed: 'Vinted-Feed mit neu eingestellten Angeboten für deine Filter.',
+        feed: 'Vinted-Feed mit neu eingestellten Angeboten nebeneinander.',
         ebay: 'eBay-Bestellungen und aktive Angebote in Flipbase.',
         kleinanzeigen: 'Kleinanzeigen-Entwürfe aus eigenen Vinted-Inseraten.',
-        photos: 'Bildoptimierer mit Zuschnitt und Export.',
       };
+
+  function railForPage(page) {
+    if (page === 'vinted' || page === 'feed') return 'vinted';
+    if (page === 'ebay') return 'ebay';
+    if (page === 'kleinanzeigen') return 'kleinanzeigen';
+    return 'home';
+  }
 
   var currentPage = 'overview';
 
@@ -45,6 +51,12 @@
       var active = tab.dataset.showcasePage === page;
       tab.setAttribute('aria-selected', String(active));
       tab.tabIndex = active ? 0 : -1;
+    });
+    var activeRail = railForPage(page);
+    railButtons.forEach(function (btn) {
+      var isCurrent = btn.dataset.showcaseRail === activeRail;
+      if (isCurrent) btn.setAttribute('aria-current', 'true');
+      else btn.removeAttribute('aria-current');
     });
     updateImage();
   }
@@ -67,6 +79,16 @@
       event.preventDefault();
       selectPage(tabs[next].dataset.showcasePage);
       tabs[next].focus();
+    });
+  });
+
+  railButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var area = btn.dataset.showcaseRail;
+      if (area === 'vinted') selectPage('vinted');
+      else if (area === 'ebay') selectPage('ebay');
+      else if (area === 'kleinanzeigen') selectPage('kleinanzeigen');
+      else selectPage('overview');
     });
   });
 

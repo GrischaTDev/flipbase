@@ -125,6 +125,8 @@ test('keeps pricing, seats, team limits, feature rows, and AI credits in sync wi
     assert.ok(deCard.textContent.includes(teamMembers));
     assert.ok(deCard.querySelector('.offer-header .module-art'));
     assert.ok(enCard.querySelector('.offer-header .module-art'));
+    assert.ok(deCard.querySelector('.offer-header .premium-effect'));
+    assert.ok(enCard.querySelector('.offer-header .premium-effect'));
     assert.equal(deCard.querySelectorAll('.plan-features li').length, 11);
     assert.equal(enCard.querySelectorAll('.plan-features li').length, 11);
     assert.ok(deCard.querySelector('[data-plan-info="cloud"]'));
@@ -159,7 +161,27 @@ test('loads only the four local deferred scripts and has no inline event handler
     assert.equal(forms[0].hasAttribute('action'), false);
     assert.equal(forms[0].hasAttribute('method'), false);
     assert.equal(doc.querySelector('[data-motion-toggle]'), null, `${label}: no pause button`);
-    assert.ok(doc.getElementById('footer-wordmark'), `${label}: interactive footer wordmark`);
+    assert.equal(doc.querySelector('.hero-note'), null, `${label}: no hero note under CTAs`);
+    assert.equal(
+      doc.querySelector('[data-showcase-page="photos"]'),
+      null,
+      `${label}: no photo optimizer tab in hero`,
+    );
+    assert.equal(doc.querySelector('[data-crop-ratio]'), null, `${label}: no 4:5/1:1 ratio toggle`);
+    assert.equal(
+      doc.querySelectorAll('#feed-grid .deal-card').length,
+      3,
+      `${label}: 3 live deal cards in feed`,
+    );
+    assert.ok(
+      doc.querySelector('#footer-wordmark .footer-wordmark-text'),
+      `${label}: text-only animated footer wordmark`,
+    );
+    assert.equal(
+      doc.querySelector('.footer-wordmark-glow'),
+      null,
+      `${label}: no cursor glow layer`,
+    );
     assert.ok(doc.getElementById('theme-menu'), `${label}: theme popover menu`);
     assert.ok(doc.getElementById('lang-menu'), `${label}: language popover menu`);
   }
@@ -181,7 +203,15 @@ test('references only existing local images and stylesheets', async () => {
       assert.ok(info.isFile(), `${ref} must exist`);
     }
   }
-  for (const file of ['studio-before.webp', 'studio-after.webp', 'og-flipbase.jpg']) {
+  for (const file of [
+    'studio-before.webp',
+    'studio-after.webp',
+    'og-flipbase.jpg',
+    'feed/feed-1.webp',
+    'feed/feed-2.webp',
+    'feed/feed-3.webp',
+    'feed/feed-4.webp',
+  ]) {
     const info = await stat(path.join(landingDirectory, 'images', file));
     assert.ok(info.isFile() && info.size > 1000, `${file} must exist and be non-empty`);
   }
@@ -264,13 +294,21 @@ test('supports mobile navigation, feed filters, automation tabs, beta stepper, M
   doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(menuBtn.getAttribute('aria-expanded'), 'false');
 
-  // Feed filters
+  // Feed filters on live deal card grid
   doc.querySelector('[data-feed-filter="sweatshirts"]').click();
-  const hiddenJackets = [...doc.querySelectorAll('#feed-list li[data-cat="jackets"]')].every(
-    (li) => li.hidden,
+  const onlySweatshirts = [...doc.querySelectorAll('#feed-grid .deal-card')].every(
+    (card) => card.dataset.cat === 'sweatshirts',
   );
-  assert.equal(hiddenJackets, true);
+  assert.equal(onlySweatshirts, true);
   doc.querySelector('[data-feed-filter="all"]').click();
+  assert.equal(doc.querySelectorAll('#feed-grid .deal-card').length, 3);
+
+  // Studio before/after range sync (center handle / keyboard fallback)
+  const baSlider = doc.getElementById('ba-slider');
+  baSlider.value = '30';
+  baSlider.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(doc.getElementById('ba-before').style.clipPath, 'inset(0 70% 0 0)');
+  assert.equal(doc.getElementById('ba-divider').style.left, '30%');
 
   // Automation tabs
   doc.querySelector('[data-auto-tab="relist"]').click();
@@ -317,6 +355,14 @@ test('switches real screenshot showcase pages and theme variants without backend
   doc.documentElement.dataset.theme = 'light';
   await new Promise((r) => setImmediate(r));
   assert.match(img.src, /feed-desktop-light\.webp/u);
+
+  // Switch via icon rail and sidebar tab
+  doc.querySelector('[data-showcase-rail="ebay"]').click();
+  assert.match(img.src, /ebay-desktop-light\.webp/u);
+  assert.equal(
+    doc.querySelector('[data-showcase-rail="ebay"]').getAttribute('aria-current'),
+    'true',
+  );
 
   doc.querySelector('[data-showcase-page="kleinanzeigen"]').click();
   assert.match(img.src, /kleinanzeigen-desktop-light\.webp/u);
