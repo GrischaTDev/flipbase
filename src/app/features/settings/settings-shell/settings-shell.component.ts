@@ -9,8 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { LucideDynamicIcon } from '@lucide/angular';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { VERSION } from '../../../core/version';
 import { PlatformOperatorService } from '../../../core/services/platform-operator.service';
@@ -28,25 +27,9 @@ import {
   settingsUrl,
 } from '../../../core/config/settings-navigation';
 
-const CLASSIC_ORDER: readonly string[] = [
-  'account',
-  'subscription',
-  'legal',
-  'ai-connections',
-  'company',
-  'numbering',
-  'team',
-  'marketplaces',
-  'notifications',
-  'store',
-  'shipping',
-  'app',
-  'data',
-];
-
 @Component({
   selector: 'app-settings-shell',
-  imports: [RouterLink, RouterLinkActive, LucideDynamicIcon, RouterOutlet, CustomSelectComponent],
+  imports: [RouterOutlet, CustomSelectComponent],
   templateUrl: './settings-shell.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col' },
@@ -56,7 +39,6 @@ export class SettingsShellComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly operator = inject(PlatformOperatorService);
   private readonly layout = inject(PageLayoutService);
-  protected readonly newDesign = this.layout.newDesign;
   private readonly content = viewChild<ElementRef<HTMLElement>>('settingsContent');
 
   private readonly workspace = inject(WorkspaceService);
@@ -64,7 +46,6 @@ export class SettingsShellComponent {
     settingsGroups(
       this.workspace.currentRole(),
       isWorkspaceShopActive(this.workspace.currentWorkspace()),
-      this.newDesign(),
     ),
   );
   private readonly shopItem = {
@@ -72,13 +53,7 @@ export class SettingsShellComponent {
     label: 'Shop & Zahlungen',
     description: 'Zahlungsarten konfigurieren',
   };
-  readonly navigation = computed(() => {
-    const items = this.groups().flatMap((group) => group.items);
-    if (this.newDesign()) return items;
-    return items
-      .map((item) => (item.path === 'store' ? this.shopItem : item))
-      .sort((a, b) => CLASSIC_ORDER.indexOf(a.path) - CLASSIC_ORDER.indexOf(b.path));
-  });
+  readonly navigation = computed(() => this.groups().flatMap((group) => group.items));
   readonly version = VERSION;
   readonly mobileOptions = computed<readonly SelectOption<string>[]>(() =>
     this.navigation().map((item) => ({

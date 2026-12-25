@@ -1,7 +1,6 @@
 import { marketplacePlatformAppearance } from '../../shared/models/marketplace-platform';
 import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { calculateStoredSaleMetrics } from '../../core/utils/sale-metrics';
-import { PageLayoutService } from '../../core/services/page-layout.service';
 import {
   MerchandiseSummaryComponent,
   type MerchandiseMetric,
@@ -93,7 +92,6 @@ type AnalyticsSection =
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AnalyticsComponent {
-  readonly newDesign = inject(PageLayoutService).newDesign;
   readonly rangeOptions: readonly { value: AnalyticsTimeRange; label: string }[] = [
     { value: '7d', label: '7 Tage' },
     { value: '30d', label: '30 Tage' },

@@ -19,7 +19,6 @@ export interface SectionMenu {
 }
 
 export type PageWidth = 'medium' | 'full';
-const DESIGN_KEY = 'flipbase_new_design';
 const STORAGE_KEY = 'flipbase_page_width';
 const WIDESCREEN_STORAGE_KEY = 'flipbase_widescreen';
 
@@ -31,8 +30,6 @@ export function pageContentMaxWidth(width: PageWidth): string | null {
 
 @Injectable({ providedIn: 'root' })
 export class PageLayoutService {
-  private readonly design = signal(this.readFlag(DESIGN_KEY));
-  readonly newDesign = this.design.asReadonly();
   private readonly selectedWidth = signal<PageWidth>(this.readWidth());
   private readonly widescreenEnabled = signal(this.readFlag(WIDESCREEN_STORAGE_KEY));
   private readonly viewportLockedState = signal(false);
@@ -46,11 +43,6 @@ export class PageLayoutService {
 
   setViewportLocked(locked: boolean): void {
     this.viewportLockedState.set(locked);
-  }
-
-  setNewDesign(enabled: boolean): void {
-    this.design.set(enabled);
-    this.store(DESIGN_KEY, String(enabled));
   }
 
   setWidth(width: PageWidth): void {

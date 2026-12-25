@@ -2,45 +2,38 @@
   <p role="alert" class="text-sm text-fb-critical">{{ error }}</p>
 }
 @let saleDrafts = entries();
-@if (newDesign()) {
-  <details class="group linear-surface overflow-hidden rounded-2xl" [open]="saleDrafts.length > 0">
-    <summary
-      class="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold text-fb-text-primary focus-visible:-outline-offset-2"
-    >
-      Entwürfe
-      <span class="rounded-full bg-fb-well px-2 py-0.5 text-xs tabular-nums" aria-live="polite">
-        {{ saleDrafts.length || (drafts.loadError() || ebay.error() ? '!' : pending() ? '…' : 0) }}
-      </span>
-      <svg
-        [lucideIcon]="chevron"
-        aria-hidden="true"
-        class="ml-auto size-4 group-open:rotate-180"
-      ></svg>
-    </summary>
-    @if (saleDrafts.length) {
-      <ng-container *ngTemplateOutlet="list" />
-    } @else {
-      <p class="px-4 pb-4 text-sm text-fb-text-secondary">
-        @if (drafts.loadError() || ebay.error()) {
-          Entwürfe konnten nicht vollständig geladen werden.
-        } @else if (pending()) {
-          Entwürfe werden geladen …
-        } @else {
-          Keine offenen Entwürfe. Hier findest du auch automatisch übernommene Verkäufe von Vinted
-          und eBay.
-        }
-      </p>
-    }
-  </details>
-} @else if (saleDrafts.length) {
-  <app-card title="Entwürfe" variant="section" padding="none">
+<details class="group linear-surface overflow-hidden rounded-2xl" [open]="saleDrafts.length > 0">
+  <summary
+    class="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold text-fb-text-primary focus-visible:-outline-offset-2"
+  >
+    Entwürfe
+    <span class="rounded-full bg-fb-well px-2 py-0.5 text-xs tabular-nums" aria-live="polite">
+      {{ saleDrafts.length || (drafts.loadError() || ebay.error() ? '!' : pending() ? '…' : 0) }}
+    </span>
+    <svg
+      [lucideIcon]="chevron"
+      aria-hidden="true"
+      class="ml-auto size-4 group-open:rotate-180"
+    ></svg>
+  </summary>
+  @if (saleDrafts.length) {
     <ng-container *ngTemplateOutlet="list" />
-  </app-card>
-}
+  } @else {
+    <p class="px-4 pb-4 text-sm text-fb-text-secondary">
+      @if (drafts.loadError() || ebay.error()) {
+        Entwürfe konnten nicht vollständig geladen werden.
+      } @else if (pending()) {
+        Entwürfe werden geladen …
+      } @else {
+        Keine offenen Entwürfe. Hier findest du auch automatisch übernommene Verkäufe von Vinted und
+        eBay.
+      }
+    </p>
+  }
+</details>
 <ng-template #list>
   <app-data-table
-    [class.mt-3]="!newDesign()"
-    [class.merchandise-table]="newDesign()"
+    class="merchandise-table"
     [embedded]="true"
     [toolbarVisible]="false"
     [hasRows]="true"
@@ -70,10 +63,7 @@
                   <div>
                     <div class="flex items-center gap-2">
                       @if (entry.platform; as platform) {
-                        <app-marketplace-platform-identity
-                          [platform]="platform"
-                          [iconOnly]="!newDesign()"
-                        />
+                        <app-marketplace-platform-identity [platform]="platform" />
                       }
                       <span>{{ entry.title }}</span>
                     </div>

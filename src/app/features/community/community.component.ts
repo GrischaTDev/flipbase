@@ -103,13 +103,8 @@ export class CommunityComponent {
   });
   private readonly chat = viewChild(CommunityChatComponent);
   private readonly tickets = viewChild(CommunityTicketsComponent);
-  protected readonly newDesign = inject(PageLayoutService).newDesign;
   protected readonly supportPage = computed(
-    () =>
-      this.newDesign() &&
-      !this.admin &&
-      !this.accountOnly &&
-      this.params().get('area') === 'tickets',
+    () => !this.admin && !this.accountOnly && this.params().get('area') === 'tickets',
   );
   private readonly menuItems = computed<readonly RouteTab[]>(() => {
     const [chat, feedback] = communityLinks(this.base);
@@ -137,7 +132,7 @@ export class CommunityComponent {
           ...(permissions.includes('feedback') ? [feedback] : []),
           ...(permissions.includes('moderate') ? [chat] : []),
         ]
-      : !this.newDesign() || this.accountOnly
+      : this.accountOnly
         ? [chat, feedback, tickets]
         : this.supportPage()
           ? [{ ...tickets, label: 'Hilfe & Kontakt', icon: LucideCircleHelp }]
@@ -154,7 +149,7 @@ export class CommunityComponent {
       this.menuItems().find((tab) => tab.id === id)?.id ??
       (this.admin
         ? this.menuItems()[0]?.id
-        : (this.accountOnly || !this.newDesign()) && !this.state()?.paid
+        : this.accountOnly && !this.state()?.paid
           ? 'tickets'
           : 'chat')
     );

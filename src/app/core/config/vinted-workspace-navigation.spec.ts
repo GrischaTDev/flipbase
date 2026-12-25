@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  VINTED_WORKSPACE_NAVIGATION,
+  VINTED_WORKSPACE_MAIN_LINKS,
   VINTED_WORKSPACE_NAVIGATION_GROUPS,
   isVintedNavigationActive,
   isVintedWorkspaceRoute,
@@ -8,8 +8,7 @@ import {
 
 describe('Vinted-Bereichsgrenzen', () => {
   it('trennt feste Vinted-Ziele von den aufklappbaren Aufgaben', () => {
-    expect(VINTED_WORKSPACE_NAVIGATION.slice(0, 3).map((item) => item.label)).toEqual([
-      'Inserat erstellen',
+    expect(VINTED_WORKSPACE_MAIN_LINKS.map((item) => item.label)).toEqual([
       'Übersicht',
       'Postfach',
     ]);
@@ -22,14 +21,6 @@ describe('Vinted-Bereichsgrenzen', () => {
       ['Feed-Bot', 'Feed', 'Favoriten'],
       ['Konto', 'Konten', 'Verlauf', 'Einstellungen'],
     ]);
-    const labels = VINTED_WORKSPACE_NAVIGATION.map((item) => item.label);
-    const monitor = labels.indexOf('Vinted-Monitor');
-    expect(labels.slice(monitor - 1, monitor + 2)).toEqual([
-      'Favoritennachrichten',
-      'Vinted-Monitor',
-      'Feed',
-    ]);
-    expect(new Set(VINTED_WORKSPACE_NAVIGATION.map((item) => item.path)).size).toBe(17);
   });
   it('führt Feed und Favoriten als eigenen Bereich mit genau einem aktiven Link', () => {
     const feed = VINTED_WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'feed');
@@ -63,7 +54,9 @@ describe('Vinted-Bereichsgrenzen', () => {
   });
   it('behält Einrichtung außerhalb des täglichen Menüs', () => {
     expect(
-      VINTED_WORKSPACE_NAVIGATION.some((item) => item.path === '/marketplaces/vinted/setup'),
+      VINTED_WORKSPACE_NAVIGATION_GROUPS.flatMap((group) => group.items).some(
+        (item) => item.path === '/marketplaces/vinted/setup',
+      ),
     ).toBe(false);
   });
   it.each([

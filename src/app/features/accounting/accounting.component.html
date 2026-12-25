@@ -9,11 +9,7 @@
     class="hidden"
   />
 
-  <app-page-header
-    [appearance]="newDesign() ? 'overview' : 'content'"
-    title="Steuer & DATEV"
-    [icon]="receiptIcon"
-  />
+  <app-page-header appearance="overview" title="Steuer & DATEV" [icon]="receiptIcon" />
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div
       class="fb-page-tabs grid grid-cols-2 sm:inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-fb-subtle p-1"
@@ -185,79 +181,10 @@
       <!-- KPI Summary Cards (When transactions are loaded) -->
       @if (bankService.transactions().length > 0) {
         @let sum = bankService.summary();
-        @if (newDesign()) {
-          <app-merchandise-summary [metrics]="bankMetrics()" />
-        } @else {
-          <app-card variant="section" padding="none"
-            ><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-fb-border-subtle">
-              <!-- Total Count -->
-              <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-                <span class="text-xs font-medium text-fb-text-muted">Umsätze importiert</span>
-                <div
-                  data-finance-value
-                  class="mt-1 tabular-nums text-lg font-semibold text-fb-text-primary"
-                >
-                  {{ sum.totalCount }}
-                </div>
-                <span class="mt-0.5 text-xs text-fb-text-muted">
-                  {{ sum.bookedCount }} gebucht • {{ sum.openCount }} offen
-                </span>
-              </div>
-
-              <!-- Total Income -->
-              <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-                <span class="flex items-center gap-1 text-xs font-medium text-fb-success">
-                  <svg [lucideIcon]="incomeIcon" class="w-3.5 h-3.5"></svg>
-                  <span>Gutschriften</span>
-                </span>
-                <div
-                  data-finance-value
-                  class="mt-1 tabular-nums text-lg font-semibold text-fb-success"
-                >
-                  {{ sum.totalIncome | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-                </div>
-                <span class="mt-0.5 text-xs text-fb-text-muted">Zahlungseingänge</span>
-              </div>
-
-              <!-- Total Expenses -->
-              <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-                <span class="flex items-center gap-1 text-xs font-medium text-fb-finance-negative">
-                  <svg [lucideIcon]="expenseIcon" class="w-3.5 h-3.5"></svg>
-                  <span>Lastschriften / Ausgaben</span>
-                </span>
-                <div
-                  data-finance-value
-                  class="mt-1 tabular-nums text-lg font-semibold text-fb-finance-negative"
-                >
-                  -{{ sum.totalExpense | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-                </div>
-                <span class="mt-0.5 text-xs text-fb-text-muted">Einkäufe & Gebühren</span>
-              </div>
-
-              <!-- Auto Match Rate -->
-              <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-                <span class="text-xs font-medium text-fb-text-muted">Auto-Match-Rate</span>
-                <div
-                  data-finance-value
-                  class="mt-1 tabular-nums text-lg font-semibold text-fb-text-primary flex items-baseline gap-1"
-                >
-                  <span>{{ sum.autoMatchRate }}%</span>
-                  <span class="text-xs text-fb-success font-normal"
-                    >({{ sum.matchedCount }} bereit)</span
-                  >
-                </div>
-                <div class="w-full h-1.5 rounded-full bg-fb-surface-alt overflow-hidden mt-1.5">
-                  <div
-                    class="h-full bg-fb-success transition-all duration-300"
-                    [style.width.%]="sum.autoMatchRate"
-                  ></div>
-                </div>
-              </div></div
-          ></app-card>
-        }
+        <app-merchandise-summary [metrics]="bankMetrics()" />
 
         <app-data-table
-          [class.merchandise-table]="newDesign()"
+          class="merchandise-table"
           ariaLabel="Banktransaktionen"
           [searchValue]="bankSearchQuery()"
           searchAriaLabel="Banktransaktionen durchsuchen"
@@ -493,18 +420,10 @@
 
   @if (activeTab() === 'journal') {
     <div class="min-w-0 space-y-5">
-      @if (newDesign()) {
-        <app-merchandise-summary
-          [metrics]="taxMetrics()"
-          [pending]="salesService.loadedWorkspaceId() !== workspaceId()"
-        />
-      } @else {
-        <app-tax-period-summary
-          [summary]="periodSummary()"
-          [salesCount]="salesCount()"
-          [reviewCount]="reviewCount()"
-        />
-      }
+      <app-merchandise-summary
+        [metrics]="taxMetrics()"
+        [pending]="salesService.loadedWorkspaceId() !== workspaceId()"
+      />
       <!-- Tax Calculations Table -->
       <app-card variant="section" padding="none" rounded="xl">
         <div card-header class="flex flex-wrap items-center justify-between gap-3">

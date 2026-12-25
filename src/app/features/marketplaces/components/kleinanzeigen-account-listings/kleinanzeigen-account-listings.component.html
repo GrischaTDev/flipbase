@@ -1,0 +1,366 @@
+<app-card padding="none">
+  <div
+    class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 p-4 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,1fr)_10rem]"
+  >
+    <div class="grid min-w-0 grid-cols-1 items-center gap-2 xl:grid-cols-[minmax(0,1fr)_9.5rem]">
+      <div class="flex min-w-0 items-center gap-2">
+        <h3 class="min-w-0 break-words text-sm font-semibold text-fb-text-primary">
+          <a
+            routerLink="/marketplaces/kleinanzeigen/listings"
+            class="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
+            >{{ section().account.displayName }}</a
+          >
+        </h3>
+      </div>
+      @if (section().account.connectionStatus; as status) {
+        <app-badge data-account-status class="justify-self-start" [tone]="status.tone">{{
+          status.label
+        }}</app-badge>
+      }
+    </div>
+    <dl
+      class="col-span-2 row-start-2 grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-4 border-t border-fb-line pt-3 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:border-t-0 lg:border-l lg:pl-5 lg:pt-0"
+    >
+      <div class="min-w-0 space-y-1">
+        <dt class="text-xs text-fb-text-secondary">Inserate</dt>
+        <dd class="text-sm font-semibold tabular-nums text-fb-text-primary">
+          @if (section().account.listingCount !== null) {
+            {{ section().account.listingCount | number }}
+          } @else {
+            <span class="font-normal text-fb-text-muted">Unbekannt</span>
+          }
+        </dd>
+      </div>
+      <div class="min-w-0 space-y-1">
+        <dt class="text-xs text-fb-text-secondary">Letzter Abgleich</dt>
+        <dd class="text-sm tabular-nums text-fb-text-primary">
+          @if (section().account.observedAt; as observedAt) {
+            {{ observedAt | date: 'dd.MM.yyyy, HH:mm' }}
+          } @else {
+            <span class="text-fb-text-muted">Noch nicht abgeglichen</span>
+          }
+        </dd>
+      </div>
+    </dl>
+    <div
+      class="col-start-2 row-start-1 flex shrink-0 items-center justify-end gap-1 lg:col-start-3"
+    >
+      <app-button
+        variant="ghost"
+        size="slim"
+        [iconOnly]="true"
+        [icon]="settingsIcon"
+        [ariaLabel]="'Konto ' + section().account.displayName + ' verwalten'"
+        [title]="'Konto ' + section().account.displayName + ' verwalten'"
+        (clicked)="accountManagementRequested.emit()"
+      />
+    </div>
+  </div>
+  @if (section().account.error) {
+    <p class="px-4 pb-3 text-xs text-fb-text-secondary" role="status">
+      {{ section().account.error }}
+    </p>
+  }
+</app-card>
+@if (section().expanded) {
+  <div class="mt-4 min-w-0">
+    @if (section().selection.length) {
+      <div class="mb-3 flex min-w-0 justify-end" [class.invisible]="relisting.busy()">
+        <app-kleinanzeigen-relisting-action [section]="section()" (changed)="retried.emit()" />
+      </div>
+    }
+    <app-data-table
+      [ariaLabel]="'Inserate von ' + section().account.displayName"
+      [searchEnabled]="section().account.supportsSearch"
+      [searchValue]="section().query.search"
+      [searchAriaLabel]="'Inserate von ' + section().account.displayName + ' durchsuchen'"
+      searchPlaceholder="Inserattitel suchen …"
+      (searchValueChange)="search($event)"
+      [loading]="section().loading"
+      [confirmed]="!!section().page"
+      [errorMessage]="section().error"
+      [hasRows]="!!section().page?.items?.length"
+      emptyTitle="Keine Inserate gefunden"
+      emptyText="Prüfe deine Auswahl oder aktualisiere die Kontodaten auf der Marktplatzseite."
+    >
+      <ng-container table-view>
+        @if (section().account.supportsStatus) {
+          <app-custom-select
+            variant="toolbar"
+            widthClass="w-auto"
+            [options]="stateOptions"
+            [value]="section().query.state"
+            [ariaLabel]="'Inseratstatus für ' + section().account.displayName"
+            (valueChange)="changeState($event)"
+          />
+        }
+      </ng-container>
+      <div
+        table-filter-panel
+        class="flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3"
+      >
+        <app-custom-checkbox
+          [checked]="allChecked()"
+          [indeterminate]="partiallyChecked()"
+          [disabled]="section().loading || !!section().error || !section().page?.items?.length"
+          [ariaLabel]="
+            'Alle Inserate auf dieser Seite von ' + section().account.displayName + ' auswählen'
+          "
+          label="Alle auf dieser Seite"
+          (checkedChange)="allSelected.emit($event)"
+        />
+        <p class="text-xs text-fb-text-secondary" role="status">
+          {{ section().selection.length }} ausgewählt
+        </p>
+      </div>
+      <app-button
+        table-error-action
+        class="mt-3"
+        variant="secondary"
+        [icon]="retryIcon"
+        (clicked)="retried.emit()"
+        >Erneut versuchen</app-button
+      >
+      <div table-content class="hidden min-w-0 overflow-x-auto md:block">
+        <table class="w-full min-w-[38rem] text-left text-sm">
+          <caption class="sr-only">
+            Inserate von
+            {{
+              section().account.displayName
+            }}
+          </caption>
+          <thead class="border-y border-fb-border-subtle text-xs text-fb-text-secondary">
+            <tr>
+              <th scope="col" class="w-12 p-3"><span class="sr-only">Auswahl</span></th>
+              <th scope="col" class="p-3">Inserat</th>
+              <th scope="col" class="p-2">Eingestellt</th>
+              <th scope="col" class="p-2 text-right">Preis</th>
+              <th scope="col" class="p-2 text-right">Aktionen</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of section().page?.items ?? []; track listingKey(item.reference)) {
+              @let running = kleinanzeigenActions.isRunning(item.reference);
+              <tr
+                class="relative border-b border-fb-border-subtle align-middle"
+                [class]="running ? 'bg-fb-scrim/5 dark:bg-fb-scrim/15 grayscale' : ''"
+                [attr.aria-busy]="running ? 'true' : null"
+              >
+                <td class="p-3">
+                  <app-custom-checkbox
+                    [checked]="selected().has(listingKey(item.reference))"
+                    [disabled]="running"
+                    [ariaLabel]="item.title + ' auswählen'"
+                    (checkedChange)="
+                      selectionChanged.emit({ reference: item.reference, checked: $event })
+                    "
+                  />
+                  @if (running) {
+                    <ng-container
+                      [ngTemplateOutlet]="progress"
+                      [ngTemplateOutletContext]="{ $implicit: item }"
+                    />
+                  }
+                </td>
+                <td class="p-3">
+                  <div class="flex min-w-0 items-center gap-3">
+                    <app-product-thumbnail
+                      [src]="item.imageUrl"
+                      [alt]="item.title"
+                      size="sm"
+                      [neutralPlaceholder]="true"
+                      fit="cover"
+                    />
+                    <div class="min-w-0">
+                      <p class="break-words font-medium text-fb-text-primary">
+                        {{ item.title }}
+                      </p>
+                      <span class="text-xs text-fb-text-secondary">{{
+                        stateLabel(item.state)
+                      }}</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="p-2">
+                  <div [class.invisible]="running">
+                    <ng-container
+                      [ngTemplateOutlet]="listingAge"
+                      [ngTemplateOutletContext]="{ $implicit: item }"
+                    />
+                  </div>
+                </td>
+                <td class="whitespace-nowrap p-2 text-right font-semibold tabular-nums">
+                  <ng-container
+                    [ngTemplateOutlet]="price"
+                    [ngTemplateOutletContext]="{ $implicit: item }"
+                  />
+                </td>
+                <td class="p-2">
+                  <ng-container
+                    [ngTemplateOutlet]="actions"
+                    [ngTemplateOutletContext]="{ $implicit: item }"
+                  />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div table-mobile class="divide-y divide-fb-border-subtle md:hidden">
+        @for (item of section().page?.items ?? []; track listingKey(item.reference)) {
+          @let running = kleinanzeigenActions.isRunning(item.reference);
+          <article
+            class="relative flex min-w-0 flex-col gap-3 border-fb-border-subtle p-3"
+            [attr.aria-label]="item.title"
+            [class]="running ? 'bg-fb-scrim/5 dark:bg-fb-scrim/15 grayscale' : ''"
+            [attr.aria-busy]="running ? 'true' : null"
+          >
+            @if (running) {
+              <ng-container
+                [ngTemplateOutlet]="progress"
+                [ngTemplateOutletContext]="{ $implicit: item }"
+              />
+            }
+            <div class="flex min-w-0 items-start gap-2">
+              <app-custom-checkbox
+                [checked]="selected().has(listingKey(item.reference))"
+                [disabled]="running"
+                [ariaLabel]="item.title + ' auswählen'"
+                (checkedChange)="
+                  selectionChanged.emit({ reference: item.reference, checked: $event })
+                "
+              />
+              <app-product-thumbnail
+                [src]="item.imageUrl"
+                [alt]="item.title"
+                size="sm"
+                [neutralPlaceholder]="true"
+                fit="cover"
+              />
+              <div class="min-w-0 flex-1">
+                <h4 class="break-words text-sm font-medium text-fb-text-primary">
+                  {{ item.title }}
+                </h4>
+                <p class="mt-1 text-sm text-fb-text-primary">
+                  <ng-container
+                    [ngTemplateOutlet]="price"
+                    [ngTemplateOutletContext]="{ $implicit: item }"
+                  />
+                </p>
+                <p class="mt-1 text-xs text-fb-text-secondary">{{ stateLabel(item.state) }}</p>
+              </div>
+            </div>
+            <div class="text-xs text-fb-text-secondary" [class.invisible]="running">
+              <ng-container
+                [ngTemplateOutlet]="listingAge"
+                [ngTemplateOutletContext]="{ $implicit: item }"
+              />
+            </div>
+            <ng-container
+              [ngTemplateOutlet]="actions"
+              [ngTemplateOutletContext]="{ $implicit: item }"
+            />
+          </article>
+        }
+      </div>
+    </app-data-table>
+    @if (section().page) {
+      <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <p class="text-xs text-fb-text-secondary">
+          {{ section().page!.items.length }} von {{ section().page!.total ?? 'unbekannt vielen' }}
+          Inseraten
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <app-button
+            variant="secondary"
+            [disabled]="section().loading || !section().history.length"
+            (clicked)="previousRequested.emit()"
+            >Zurück</app-button
+          >
+          <app-button
+            variant="secondary"
+            [disabled]="section().loading || !section().page!.nextCursor"
+            (clicked)="nextRequested.emit()"
+            >Weiter</app-button
+          >
+        </div>
+      </div>
+    }
+  </div>
+}
+<ng-template #price let-item>
+  @if (item.priceCents === null) {
+    Preis unbekannt
+  } @else if (item.currency) {
+    {{ item.priceCents / 100 | currency: item.currency }}
+  } @else {
+    {{ item.priceCents / 100 | number: '1.2-2' }}
+    <span class="text-xs text-fb-text-secondary">(Währung unbekannt)</span>
+  }
+</ng-template>
+<ng-template #progress let-item>
+  <div
+    class="absolute inset-0 z-10 flex items-center justify-center bg-fb-surface/65"
+    role="status"
+  >
+    <span
+      class="inline-flex items-center gap-2 rounded-md bg-fb-surface px-2 py-1 text-xs font-medium text-fb-text-primary shadow-sm"
+    >
+      <app-loading-indicator /> {{ kleinanzeigenActions.runningLabel(item.reference) }}
+    </span>
+  </div>
+</ng-template>
+<ng-template #listingAge let-item>
+  @if (item.publishedAt || item.publishedOn) {
+    <span class="block whitespace-nowrap text-xs tabular-nums text-fb-text-secondary">{{
+      item.publishedAt ?? item.publishedOn | date: 'dd.MM.yyyy'
+    }}</span>
+  }
+  <app-vinted-listing-age
+    [publishedAt]="item.publishedAt"
+    [publishedOn]="item.publishedOn ?? null"
+    [compact]="true"
+  />
+</ng-template>
+<ng-template #actions let-item>
+  <div class="flex justify-end">
+    <app-table-action-menu
+      [label]="'Aktionen für ' + item.title"
+      [disabled]="relisting.busy() || kleinanzeigenActions.isRunning(item.reference)"
+    >
+      @if (item.externalUrl) {
+        <app-button
+          variant="list-row"
+          density="menu"
+          [fullWidth]="true"
+          contentAlign="start"
+          [icon]="viewIcon"
+          [href]="item.externalUrl"
+          target="_blank"
+          >Ansehen</app-button
+        >
+      }
+      <app-button
+        variant="list-row"
+        density="menu"
+        [fullWidth]="true"
+        contentAlign="start"
+        [icon]="retryIcon"
+        [disabled]="item.state !== 'active'"
+        (clicked)="relistOne(item.reference)"
+        >Neu inserieren</app-button
+      >
+      <app-button
+        variant="list-row"
+        density="menu"
+        [fullWidth]="true"
+        contentAlign="start"
+        [icon]="deleteIcon"
+        tone="critical"
+        [disabled]="item.state !== 'active'"
+        (clicked)="deleteOne(item.reference)"
+        >Inserat löschen</app-button
+      >
+    </app-table-action-menu>
+  </div>
+</ng-template>

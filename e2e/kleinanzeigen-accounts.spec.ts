@@ -1,9 +1,7 @@
-import { useNewDesign } from './support/new-design';
 import { expect, test } from '@playwright/test';
 import axe from 'axe-core';
 import { mockKleinanzeigen } from './support/kleinanzeigen-fixture';
 test.use({ hasTouch: true, storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
-test.beforeEach(useNewDesign);
 
 for (const theme of ['light', 'dark'] as const)
   for (const width of [390, 1440])
@@ -51,7 +49,7 @@ for (const theme of ['light', 'dark'] as const)
           .locator('[data-kleinanzeigen-navigation]')
           .getByRole('link', { name: 'Inserate', exact: true })
           .click();
-        const section = page.locator('app-marketplace-listing-section').filter({
+        const section = page.locator('app-kleinanzeigen-account-listings').filter({
           has: page.getByRole('heading', { name: 'Kleinanzeigen Testkonto A', exact: true }),
         });
         const selection = section.getByRole('checkbox', {
@@ -270,7 +268,7 @@ for (const theme of ['light', 'dark'] as const)
         ).toBeVisible();
         await expect(page.getByText('Browserprofil verbinden', { exact: true })).toHaveCount(0);
         await expect(page.getByText('Gespeicherte Inserate', { exact: true })).toHaveCount(0);
-        const listings = page.locator('app-marketplace-listing-section').filter({
+        const listings = page.locator('app-kleinanzeigen-account-listings').filter({
           has: page.getByRole('heading', { name: 'Kleinanzeigen Testkonto A', exact: true }),
         });
         await expect(listings.locator('dl').getByText('26', { exact: true })).toBeVisible();

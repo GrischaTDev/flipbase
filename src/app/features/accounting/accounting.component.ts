@@ -3,8 +3,6 @@ import {
   MerchandiseSummaryComponent,
   type MerchandiseMetric,
 } from '../../shared/components/merchandise-summary/merchandise-summary.component';
-import { PageLayoutService } from '../../core/services/page-layout.service';
-import { TaxPeriodSummaryComponent } from './components/tax-period-summary/tax-period-summary.component';
 import { BankAssignmentDialogComponent } from './components/bank-assignment-dialog/bank-assignment-dialog.component';
 import {
   ChangeDetectionStrategy,
@@ -87,7 +85,6 @@ export type BankTxFilter = 'all' | 'matched' | 'pending' | 'booked' | 'ignored';
     FinancialCloseComponent,
     MerchandiseSummaryComponent,
     BankAssignmentDialogComponent,
-    TaxPeriodSummaryComponent,
     PageHeaderComponent,
     CardComponent,
     ModalShellComponent,
@@ -108,7 +105,6 @@ export type BankTxFilter = 'all' | 'matched' | 'pending' | 'booked' | 'ignored';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountingComponent {
-  readonly newDesign = inject(PageLayoutService).newDesign;
   private readonly tablePreferencesService = inject(TablePreferencesService);
   /**
    * Vorgaben fuer die eigenen Auswahlfelder.

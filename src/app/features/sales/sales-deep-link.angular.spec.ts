@@ -239,9 +239,9 @@ async function openSales(url = '/sales'): Promise<RouterTestingHarness> {
 }
 
 describe('SalesComponent – verlinkter Verkauf', () => {
-  it('zeigt Entwürfe im neuen Design auch ohne offene Verkäufe', () => {
+  it('zeigt Entwürfe auch ohne offene Verkäufe', () => {
     TestBed.overrideProvider(PageLayoutService, {
-      useValue: { widescreen: signal(false), newDesign: signal(true) },
+      useValue: { widescreen: signal(false) },
     });
     TestBed.inject(SaleDraftService).loadedWorkspaceId.set(workspace.id);
     const fixture = TestBed.createComponent(SalesComponent);
@@ -258,7 +258,7 @@ describe('SalesComponent – verlinkter Verkauf', () => {
       .mockResolvedValue({ entries: [], nextCursor: null });
     TestBed.overrideProvider(RecordTimelineService, { useValue: { list } });
     TestBed.overrideProvider(PageLayoutService, {
-      useValue: { widescreen: signal(true), newDesign: signal(true) },
+      useValue: { widescreen: signal(true) },
     });
     sales.set([
       linkedSale,
@@ -397,7 +397,7 @@ describe('SalesComponent – verlinkter Verkauf', () => {
         label,
       })),
     ).toEqual([
-      { value: 'all', label: 'Alle' },
+      { value: 'all', label: 'Alle Plattformen' },
       { value: 'returned', label: 'Retouren' },
       ...SALE_PLATFORM_OPTIONS.map(({ value, label }) => ({ value, label })),
     ]);
@@ -532,7 +532,7 @@ describe('SalesComponent – verlinkter Verkauf', () => {
     expect(harness.routeNativeElement?.textContent).toContain('Kosten noch offen');
     expect(
       harness.routeNativeElement?.querySelector('[data-testid="sales-result-kpi"]')?.textContent,
-    ).toContain('Kosten noch offen');
+    ).toContain('Zu prüfen');
     expect(
       saleMetricCell(harness.routeNativeElement as HTMLElement, 'tbody tr', 'Gewinn')?.className,
     ).not.toMatch(/text-fb-finance-(positive|negative)/);

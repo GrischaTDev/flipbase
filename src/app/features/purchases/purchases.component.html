@@ -8,17 +8,11 @@
   <div data-purchases-master class="min-w-0 space-y-5">
     <!-- Header & Actions -->
     <app-page-header
-      [appearance]="newDesign() ? 'overview' : 'default'"
+      appearance="overview"
       [title]="'PURCHASES.TITLE' | translate"
       [icon]="bagIcon"
       subtitle="Einkäufe und enthaltene Artikel verwalten."
     >
-      @if (!newDesign()) {
-        <app-badge header-badge tone="neutral" [mono]="true">
-          {{ filteredPurchases().length }} Einkäufe
-        </app-badge>
-      }
-
       <div header-actions class="flex min-w-0 flex-wrap items-center gap-2">
         <!-- Standard Einkauf erfassen -->
         @if (widescreen()) {
@@ -53,18 +47,16 @@
       </div>
     }
 
-    @if (newDesign()) {
-      <app-merchandise-summary
-        [metrics]="metrics()"
-        [pending]="purchaseService.loadedWorkspaceId() !== workspaceId()"
-      />
-    }
+    <app-merchandise-summary
+      [metrics]="metrics()"
+      [pending]="purchaseService.loadedWorkspaceId() !== workspaceId()"
+    />
     <app-data-table
-      [class.merchandise-table]="newDesign()"
+      class="merchandise-table"
       data-purchase-list
       ariaLabel="Einkäufe"
       [searchValue]="searchQuery()"
-      [searchPlaceholder]="newDesign() ? 'Nummer, Beschreibung oder Verkäufer' : 'Suchen …'"
+      [searchPlaceholder]="'Nummer, Beschreibung oder Verkäufer'"
       searchAriaLabel="Einkäufe durchsuchen"
       [columns]="tablePrefs().columns"
       [sortOptions]="purchasesTableConfig.sortOptions"
@@ -269,14 +261,12 @@
                         >
                           {{ row.reference }}
                         </a>
-                        @if (newDesign()) {
-                          <span class="mt-1 block text-xs text-fb-text-muted"
-                            >{{ row.typeLabel }}
-                            @if (row.totalUnits) {
-                              · {{ row.totalUnits }} Stk.
-                            }
-                          </span>
-                        }
+                        <span class="mt-1 block text-xs text-fb-text-muted"
+                          >{{ row.typeLabel }}
+                          @if (row.totalUnits) {
+                            · {{ row.totalUnits }} Stk.
+                          }
+                        </span>
                       </td>
                     }
                     @case ('description') {

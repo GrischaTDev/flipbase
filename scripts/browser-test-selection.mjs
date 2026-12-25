@@ -70,9 +70,9 @@ export const uiBrowserFiles = [
   'platform-system-vinted-access',
 ].map((name) => `e2e/${name}.spec.ts`);
 
-// UI-Dateien mit eigenem Mock teilen keine Datenbank. Ein Job übernimmt bis zu sechs
+// UI-Dateien mit eigenem Mock teilen keine Datenbank. Ein Job übernimmt bis zu fünf
 // Dateien und testet sie mit drei Browserfenstern (playwright.ui.config.ts).
-export const uiBrowserFilesPerJob = 6;
+export const uiBrowserFilesPerJob = 5;
 // Nach dem Auslagern der UI-Fixtures bleiben 140 Backendfälle in 47 Dateien.
 // Ein Fenster je Datenbank. Die Auflistungstests prüfen die tatsächliche Last je Job.
 export const databaseBrowserFilesPerJob = 16;

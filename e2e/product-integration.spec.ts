@@ -68,7 +68,7 @@ for (const theme of ['light', 'dark'] as const)
       const background = await page
         .locator('.fb-admin')
         .evaluate((element) => getComputedStyle(element).getPropertyValue('--fb-bg-app').trim());
-      expect(background).toBe(theme === 'dark' ? '#1c1c1e' : '#f5f5f7');
+      expect(background).toBe(theme === 'dark' ? '#14161b' : '#f6f7fa');
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
       const title = 'SehrLangerProduktnameOhneTrennzeichenFürDieMobileEinkaufserfassung';

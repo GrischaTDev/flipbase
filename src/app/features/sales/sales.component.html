@@ -8,7 +8,7 @@
   <div data-sales-master class="min-w-0 space-y-4">
     <!-- Page Header -->
     <app-page-header
-      [appearance]="newDesign() ? 'overview' : 'default'"
+      appearance="overview"
       [title]="('NAV.SALES' | translate) + ' & Retouren'"
       [icon]="trendingIcon"
       subtitle="Verkaufsbetrag, Gewinn und Marge im Überblick."
@@ -45,44 +45,17 @@
         >
       </div>
     }
-    @if (newDesign()) {
-      <app-merchandise-summary [metrics]="metrics()" [pending]="!list.page()" />
-    } @else {
-      <section aria-label="Kennzahlen">
-        <app-card variant="overview" padding="none">
-          <div class="grid grid-cols-2 divide-x divide-fb-line">
-            <app-summary-metric
-              data-testid="sales-result-kpi"
-              [label]="salesLabels.profit"
-              [icon]="profitIcon"
-              [title]="salesHelp.profit"
-              [value]="
-                !list.page()
-                  ? '–'
-                  : ((list.page()?.result | currency: 'EUR' : 'symbol' : '1.2-2' : 'de') ??
-                    'Kosten noch offen')
-              "
-              [negative]="(list.page()?.result ?? 0) < 0"
-            />
-            <app-summary-metric
-              label="Verkäufe"
-              [icon]="salesIcon"
-              [value]="list.page()?.total?.toString() ?? '–'"
-            />
-          </div>
-        </app-card>
-      </section>
-    }
+    <app-merchandise-summary [metrics]="metrics()" [pending]="!list.page()" />
 
     <app-sale-draft-list />
 
     <app-ebay-sale-drafts />
 
     <app-data-table
-      [class.merchandise-table]="newDesign()"
+      class="merchandise-table"
       ariaLabel="Verkäufe"
       [searchValue]="searchQuery()"
-      [searchPlaceholder]="newDesign() ? 'Artikel, Verkaufsnummer oder Plattform' : 'Suchen …'"
+      searchPlaceholder="Artikel, Verkaufsnummer oder Plattform"
       searchAriaLabel="Verkäufe durchsuchen"
       [columns]="tablePrefs().columns"
       [sortOptions]="salesTableConfig.sortOptions"
@@ -266,10 +239,7 @@
                       </td>
                     }
                     @case ('title') {
-                      <td
-                        [class.w-60]="!newDesign()"
-                        class="max-w-60 px-4 py-3 font-semibold text-fb-text-primary"
-                      >
+                      <td class="max-w-60 px-4 py-3 font-semibold text-fb-text-primary">
                         <div class="flex items-start gap-2">
                           <div class="min-w-0 flex-1 space-y-0.5">
                             @for (line of sale.lines; track line.id) {

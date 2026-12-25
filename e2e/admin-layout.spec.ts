@@ -76,7 +76,7 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
         .evaluate((node) => parseFloat(getComputedStyle(node).paddingInlineStart));
       await layout.getByRole('button', { name: 'Volle Breite', exact: true }).click();
       await expect(content).toHaveCSS('max-width', 'none');
-      expect((await content.boundingBox())!.width).toBeGreaterThan(2100);
+      expect((await content.boundingBox())!.width).toBeGreaterThan(2000);
       await expect
         .poll(() =>
           content
@@ -93,7 +93,7 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
       await page.goto('/marketplaces/overview');
       await expect(content).toHaveCSS('max-width', 'none');
       const overview = content.locator('app-marketplace-overview > div');
-      expect((await overview.boundingBox())!.width).toBeGreaterThan(2100);
+      expect((await overview.boundingBox())!.width).toBeGreaterThan(2000);
       await page.keyboard.press('Escape');
       expect(await page.evaluate(horizontalOverflow)).toBe(0);
     },

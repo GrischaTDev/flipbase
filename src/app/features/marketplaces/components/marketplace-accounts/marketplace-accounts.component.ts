@@ -6,7 +6,6 @@ import {
   computed,
   effect,
   inject,
-  input,
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -26,7 +25,6 @@ import { CLOUD_PURCHASE_PENDING_MESSAGE } from '../../services/marketplace-cloud
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedLocalExtensionBridge } from '../../services/vinted-local-extension-bridge';
 import { LucideCloud, LucideDynamicIcon, LucideLaptop, LucideLink2 } from '@lucide/angular';
-import { VintedLocalConnectComponent } from '../vinted-local-connect/vinted-local-connect.component';
 import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/marketplace-browser-test.component';
 
 @Component({
@@ -34,7 +32,6 @@ import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/mar
   imports: [
     NgTemplateOutlet,
     LucideDynamicIcon,
-    VintedLocalConnectComponent,
     ReactiveFormsModule,
     ButtonComponent,
     LoadingIndicatorComponent,
@@ -49,7 +46,6 @@ import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/mar
   host: { class: 'block min-w-0' },
 })
 export class MarketplaceAccountsComponent {
-  readonly embedded = input(false);
   readonly store = inject(MarketplaceAccountStore);
   readonly cloud = inject(MarketplaceCloudSetupStore);
   readonly extension = inject(VintedLocalExtensionBridge);
@@ -98,7 +94,7 @@ export class MarketplaceAccountsComponent {
   private readonly dialogState = signal<{
     context: string;
     connectionId: string | null;
-    mode: 'create' | 'rename' | 'login' | 'local_login' | 'delete';
+    mode: 'create' | 'rename' | 'login' | 'delete';
     newAccount: boolean;
     cloudSetupId?: string;
     resumeCloudSetup?: boolean;
@@ -132,7 +128,6 @@ export class MarketplaceAccountsComponent {
     if (this.checkingCloud()) return 2;
     const current = this.dialog();
     if (!current || current.mode === 'create') return 1;
-    if (current.mode === 'local_login') return 2;
     if (current.mode === 'login') return this.loginWizardStep();
     return 1;
   });
@@ -140,10 +135,7 @@ export class MarketplaceAccountsComponent {
     if (this.loginPreviewActive()) return false;
     if (this.checkingCloud()) return true;
     const current = this.dialog();
-    return (
-      current !== null &&
-      (current.mode === 'create' || current.mode === 'login' || current.mode === 'local_login')
-    );
+    return current !== null && (current.mode === 'create' || current.mode === 'login');
   });
   readonly modalOpen = computed(() => this.checkingCloud() || this.dialog() !== null);
   readonly modalTitle = computed(() => {
@@ -152,10 +144,7 @@ export class MarketplaceAccountsComponent {
     if (!currentDialog) return '';
     if (currentDialog.mode === 'rename') return 'Kontoverbindung umbenennen';
     if (currentDialog.mode === 'delete') return 'Vinted-Verknüpfung entfernen';
-    if (
-      (currentDialog.mode === 'login' || currentDialog.mode === 'local_login') &&
-      !currentDialog.newAccount
-    )
+    if (currentDialog.mode === 'login' && !currentDialog.newAccount)
       return `Vinted-Anmeldung – ${this.dialogConnection()?.displayName ?? ''}`;
     if (currentDialog.registration) return 'Neues Vinted-Konto registrieren';
     return 'Vinted-Konto hinzufügen';
@@ -180,17 +169,13 @@ export class MarketplaceAccountsComponent {
     const currentDialog = this.dialog();
     if (!currentDialog) return 'sm';
     if (currentDialog.mode === 'login') return this.loginPreviewActive() ? '2xl' : 'xl';
-    if (currentDialog.mode === 'create' || currentDialog.mode === 'local_login') return 'xl';
+    if (currentDialog.mode === 'create') return 'xl';
     return 'sm';
   });
   readonly modalHasFooter = computed(() => {
     if (this.checkingCloud()) return false;
     const currentDialog = this.dialog();
-    return (
-      currentDialog !== null &&
-      currentDialog.mode !== 'login' &&
-      currentDialog.mode !== 'local_login'
-    );
+    return currentDialog !== null && currentDialog.mode !== 'login';
   });
   readonly form = new FormGroup({ name: this.name, connectionMethod: this.connectionMethod });
   readonly submitted = signal(false);
@@ -262,22 +247,6 @@ export class MarketplaceAccountsComponent {
     const dialog = this.dialogState();
     if (dialog?.mode === 'create') this.dialogState.set({ ...dialog, registration: true });
   }
-  openLocalLogin(connection: MarketplaceConnection): void {
-    if (
-      this.controlsDisabled() ||
-      !this.hasConnection(connection) ||
-      connection.status === 'paused' ||
-      connection.status === 'blocked'
-    )
-      return;
-    this.dialogRevision++;
-    this.dialogState.set({
-      context: this.context(),
-      connectionId: connection.connectionId,
-      mode: 'local_login',
-      newAccount: false,
-    });
-  }
   async openLogin(connection: MarketplaceConnection): Promise<void> {
     if (
       this.controlsDisabled() ||
@@ -289,15 +258,7 @@ export class MarketplaceAccountsComponent {
     const context = this.context();
     const revision = ++this.dialogRevision;
     if (connection.executionMode === 'local') {
-      if (this.embedded())
-        this.dialogState.set({
-          context,
-          connectionId: connection.connectionId,
-          mode: 'local_login',
-          newAccount: false,
-        });
-      else
-        await this.router.navigate(['/marketplaces/vinted/local-connect', connection.connectionId]);
+      await this.router.navigate(['/marketplaces/vinted/local-connect', connection.connectionId]);
       return;
     }
     this.store.clearMutationError();
@@ -406,7 +367,6 @@ export class MarketplaceAccountsComponent {
     if (
       !dialog ||
       dialog.mode === 'login' ||
-      dialog.mode === 'local_login' ||
       dialog.mode === 'delete' ||
       this.name.invalid ||
       this.store.busy() ||
@@ -418,11 +378,8 @@ export class MarketplaceAccountsComponent {
       if (this.connectionMethod.value === 'local' && !dialog.registration) {
         const connectionId = await this.store.createConnection(this.name.value);
         if (!connectionId || this.dialog() !== dialog || !this.store.canManage()) return;
-        if (this.embedded()) this.dialogState.set({ ...dialog, connectionId, mode: 'local_login' });
-        else {
-          this.closeDialog();
-          await this.router.navigate(['/marketplaces/vinted/local-connect', connectionId]);
-        }
+        this.closeDialog();
+        await this.router.navigate(['/marketplaces/vinted/local-connect', connectionId]);
         return;
       }
       await this.beginCloud({ displayName: this.name.value.trim() }, dialog);
@@ -489,7 +446,7 @@ export class MarketplaceAccountsComponent {
       }
       if (setup?.state === 'completed') {
         this.dialogState.set(null);
-        if (!this.embedded()) await this.router.navigate(['/marketplaces/vinted/overview']);
+        await this.router.navigate(['/marketplaces/vinted/overview']);
         return;
       }
       if (setup) {

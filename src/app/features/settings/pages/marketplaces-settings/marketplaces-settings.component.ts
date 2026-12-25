@@ -1,4 +1,3 @@
-import { PageLayoutService } from '../../../../core/services/page-layout.service';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { LucideArrowRight } from '@lucide/angular';
@@ -17,7 +16,6 @@ import { ButtonComponent } from '../../../../shared/components/button/button.com
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MarketplacesSettingsComponent {
-  protected readonly newDesign = inject(PageLayoutService).newDesign;
   // Die Routenbindung setzt fehlende Eingänge auf undefined; nur ausdrücklich false blendet aus.
   readonly showAccountManagement = input(true, {
     transform: (value: unknown) => (typeof value === 'boolean' ? value : true),

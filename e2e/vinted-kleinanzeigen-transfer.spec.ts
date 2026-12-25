@@ -399,23 +399,17 @@ test('Zentrale Übersicht zeigt echte Kleinanzeigen-Konten und den bestätigten 
 }) => {
   const f = await mockKleinanzeigenTransfer(page);
   await page.goto('/marketplaces/overview');
-  await page.getByRole('tab', { name: 'Kleinanzeigen', exact: true }).click();
-  const target = page.getByRole('region', { name: 'Kleinanzeigen', exact: true });
-  await expect(
-    target.getByRole('heading', { name: 'Kleinanzeigen Privatkonto', exact: true }),
-  ).toBeVisible();
+  const list = page.locator('app-marketplace-listings');
+  await list.getByRole('combobox', { name: 'Konto', exact: true }).click();
+  await expect(page.getByRole('option', { name: /Kleinanzeigen Privatkonto/ })).toBeVisible();
   const { dialog } = await ready(page);
   await dialog.getByRole('button', { name: 'Inserieren', exact: true }).click();
   await expect(dialog.getByText('Bei Kleinanzeigen veröffentlicht', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Schließen', exact: true }).last().click();
-  await page.getByRole('tab', { name: 'Kleinanzeigen', exact: true }).click();
-  await target
-    .getByRole('button', { name: 'Aktionen für Vinted-Jacke vollständig', exact: true })
-    .click();
+  await list.getByRole('combobox', { name: 'Marktplatz', exact: true }).click();
+  await page.getByRole('option', { name: 'Kleinanzeigen', exact: true }).click();
   await expect(
-    target
-      .getByRole('dialog', { name: 'Aktionen für Vinted-Jacke vollständig', exact: true })
-      .getByRole('link', { name: 'Ansehen', exact: true }),
+    list.getByRole('link', { name: 'Vinted-Jacke vollständig ansehen', exact: true }),
   ).toHaveAttribute('href', 'https://www.kleinanzeigen.de/s-anzeige/jacke/999-1-2');
   expect(f.job?.externalId).toBe('999');
 });

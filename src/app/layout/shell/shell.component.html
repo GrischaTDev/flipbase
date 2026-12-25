@@ -8,23 +8,12 @@
   "
 >
   <!-- Desktop & Mobile Sidebar -->
-  @if (newDesign()) {
-    <app-sidebar
-      workspace
-      data-shell-sidebar
-      id="app-sidebar"
-      [isOpen]="isSidebarOpen()"
-      (closed)="closeSidebar()"
-    ></app-sidebar>
-  } @else {
-    <app-sidebar
-      classic
-      data-shell-sidebar
-      id="app-sidebar"
-      [isOpen]="isSidebarOpen()"
-      (closed)="closeSidebar()"
-    ></app-sidebar>
-  }
+  <app-sidebar
+    data-shell-sidebar
+    id="app-sidebar"
+    [isOpen]="isSidebarOpen()"
+    (closed)="closeSidebar()"
+  ></app-sidebar>
 
   <!-- Main Content Area -->
   <div
@@ -102,16 +91,7 @@
   </div>
 
   <!-- Mobile Bottom Navigation -->
-  @if (newDesign()) {
-    <app-bottom-nav workspace data-shell-bottom-nav />
-  } @else {
-    <app-bottom-nav
-      classic
-      data-shell-bottom-nav
-      [isMenuOpen]="isSidebarOpen()"
-      (toggleMenu)="toggleSidebar()"
-    />
-  }
+  <app-bottom-nav data-shell-bottom-nav />
 
   <!-- Rueckfragen und Hinweise der ganzen Anwendung. Steht genau einmal hier;
        jede Stelle, die etwas fragen will, ruft den ConfirmDialogService. -->

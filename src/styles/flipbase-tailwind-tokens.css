@@ -218,7 +218,7 @@
   --color-media-success-100: var(--fb-c-emerald-100);
   --color-media-success-400: var(--fb-c-emerald-400);
 
-  /* Kennfarben der Vinted-Konten (Initialen-Kreise): fest, in beiden Designs gleich. */
+  /* Kennfarben der Vinted-Konten (Initialen-Kreise): fest, hell und dunkel gleich. */
   --color-account-blue: oklch(93.2% 0.032 255.585);
   --color-account-blue-ink: oklch(37.9% 0.146 265.522);
   --color-account-teal: oklch(95.3% 0.051 180.801);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RevenueChartRenderer, type RevenueChartHandle } from './revenue-chart.renderer';
+import { BarChartRenderer, type BarChartHandle } from './bar-chart-renderer';
 
 const hosts: HTMLDivElement[] = [];
 
@@ -29,18 +29,18 @@ function setup(render = vi.fn().mockResolvedValue(undefined)) {
     render,
     updateOptions: vi.fn().mockResolvedValue(undefined),
     destroy: vi.fn(),
-  } as unknown as RevenueChartHandle;
+  } as unknown as BarChartHandle;
   const factory = vi.fn((element: HTMLElement) => {
     element.append(document.createElement('span'));
     return handle;
   });
   const status = vi.fn();
   const host = createHost();
-  const renderer = new RevenueChartRenderer(host, async () => factory, status);
+  const renderer = new BarChartRenderer(host, async () => factory, status);
   return { handle, factory, status, renderer, host };
 }
 
-describe('RevenueChartRenderer', () => {
+describe('BarChartRenderer', () => {
   it('behält den Renderfehler bei zusätzlichem Aufräumfehler und wirft beim Verlassen nicht', async () => {
     const original = Error('render');
     const cleanup = Error('destroy');
@@ -94,7 +94,7 @@ describe('RevenueChartRenderer', () => {
     const { factory, status } = setup();
     const load = deferred<typeof factory>();
     const host = createHost();
-    const renderer = new RevenueChartRenderer(host, () => load.promise, status);
+    const renderer = new BarChartRenderer(host, () => load.promise, status);
     const update = renderer.update({});
     renderer.destroy();
     load.resolve(factory);
@@ -107,7 +107,7 @@ describe('RevenueChartRenderer', () => {
     const { handle, status } = setup();
     const host = createHost();
     let attempt = 0;
-    const renderer = new RevenueChartRenderer(
+    const renderer = new BarChartRenderer(
       host,
       async () => {
         attempt++;

@@ -1,74 +1,27 @@
 import '@angular/compiler';
 import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
-import { signal, ɵresolveComponentResources } from '@angular/core';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 import type { InventoryItem, Purchase, Sale, Workspace } from '../../core/models/flipbase.models';
 import { AnalyticsService } from './services/analytics.service';
 import { InventoryService } from '../../core/services/inventory.service';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { SalesService } from '../../core/services/sales.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
-import { ButtonComponent } from '../../shared/components/button/button.component';
-import { TableActionButtonComponent } from '../../shared/components/table-action-button/table-action-button.component';
-import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
 import { AnalyticsComponent } from './analytics.component';
-import { readTestComponentResource } from '../../../test-support/test-component-resources';
 
-interface InputMetadata {
-  inputs: Record<string, unknown>;
-  declaredInputs: Record<string, string>;
-}
-
-const inputMetadataSnapshots = new Map<unknown, InputMetadata>();
-
-function registerSignalInputs(component: unknown, inputNames: readonly string[]): void {
-  const metadata = (component as { ɵcmp: InputMetadata }).ɵcmp;
-  inputMetadataSnapshots.set(component, {
-    inputs: metadata.inputs,
-    declaredInputs: metadata.declaredInputs,
-  });
-  metadata.inputs = {
-    ...metadata.inputs,
-    ...Object.fromEntries(inputNames.map((name) => [name, [name, 1, null]])),
-  };
-  metadata.declaredInputs = {
-    ...metadata.declaredInputs,
-    ...Object.fromEntries(inputNames.map((name) => [name, name])),
-  };
-}
-
+let restoreBindings: (() => void) | undefined;
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(readTestComponentResource);
-  registerSignalInputs(ButtonComponent, ['tone']);
-  registerSignalInputs(CustomSelectComponent, [
-    'ariaLabel',
-    'variant',
-    'widthClass',
-    'options',
-    'value',
-  ]);
-  registerSignalInputs(TableActionButtonComponent, [
-    'icon',
-    'label',
-    'tone',
-    'disabled',
-    'loading',
-    'link',
-    'href',
-    'queryParams',
+  restoreBindings = await prepareMarketplaceRendering([
+    { type: AnalyticsComponent, path: 'src/app/features/analytics/analytics.component.ts' },
   ]);
 });
 afterEach(() => TestBed.resetTestingModule());
-afterAll(() => {
-  for (const [component, snapshot] of inputMetadataSnapshots) {
-    const metadata = (component as { ɵcmp: InputMetadata }).ɵcmp;
-    metadata.inputs = snapshot.inputs;
-    metadata.declaredInputs = snapshot.declaredInputs;
-  }
-});
+afterAll(() => restoreBindings?.());
 
 const workspace: Workspace = {
   id: 'ws-1',
@@ -145,12 +98,11 @@ function setup(initialSales: Sale[] = [known, open], initialItems: InventoryItem
 }
 
 function cardText(host: HTMLElement, label: string): string {
-  const labels = [...host.querySelectorAll('span, strong')];
-  const target = labels.find((node) => node.textContent?.trim() === label);
-  expect(target, label).toBeDefined();
-  return (
-    (target!.closest('[data-finance-metric]') ?? target!.closest('app-card'))!.textContent ?? ''
+  const target = [...host.querySelectorAll('span, strong, app-summary-metric h2')].find(
+    (node) => node.textContent?.trim() === label,
   );
+  expect(target, label).toBeDefined();
+  return (target!.closest('app-summary-metric') ?? target!.closest('app-card'))!.textContent ?? '';
 }
 
 describe('Analytics: offene Kosten bis zur sichtbaren Auswertung', () => {
@@ -171,16 +123,16 @@ describe('Analytics: offene Kosten bis zur sichtbaren Auswertung', () => {
     expect(fixture.componentInstance.totalRevenue()).toBe(130);
     expect(fixture.componentInstance.totalNetProfit()).toBeNull();
     expect(fixture.componentInstance.avgRoi()).toBeNull();
-    expect(cardText(host, 'Reingewinn (Netto)')).toContain('Offen');
-    expect(cardText(host, 'Durchschnittl. ROI')).toContain('Offen');
+    expect(cardText(host, 'Verkaufsgewinn')).toContain('Zu prüfen');
+    expect(cardText(host, 'Ø Rendite')).toContain('Zu prüfen');
     expect(host.textContent).toContain('ROI: Offen');
     expect(host.textContent).not.toMatch(/Offen%|\+Offen/);
     sales.set([{ ...known, sale_price: 0, net_profit: 0, roi: 0 }]);
     fixture.detectChanges();
     expect(fixture.componentInstance.totalNetProfit()).toBe(0);
-    expect(cardText(host, 'Reingewinn (Netto)')).toContain('0,00');
-    expect(cardText(host, 'Durchschnittl. ROI')).toContain('0%');
-    expect(cardText(host, 'Reingewinn (Netto)')).not.toContain('Offen');
+    expect(cardText(host, 'Verkaufsgewinn')).toContain('0,00');
+    expect(cardText(host, 'Ø Rendite')).toContain('0 %');
+    expect(cardText(host, 'Verkaufsgewinn')).not.toContain('Zu prüfen');
   });
 
   it.each(['platforms', 'velocity', 'categories'] as const)(

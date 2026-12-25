@@ -2,7 +2,6 @@ import {
   MerchandiseSummaryComponent,
   type MerchandiseMetric,
 } from '../../shared/components/merchandise-summary/merchandise-summary.component';
-import { PageLayoutService } from '../../core/services/page-layout.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { LucideBoxes, LucideBookmark, LucideWallet } from '@lucide/angular';
 import { TablePreferencesService } from '../../core/services/table-preferences.service';
@@ -98,7 +97,6 @@ interface CatalogImportRow {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogComponent {
-  readonly newDesign = inject(PageLayoutService).newDesign;
   readonly metrics = computed<MerchandiseMetric[]>(() => {
     const rows = this.filteredProducts();
     const sum = (key: 'onHand' | 'reserved' | 'inventoryValue') => {

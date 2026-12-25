@@ -1,9 +1,8 @@
 @let teamAccess = !headerAdminRole() && communityNotifications.teamAccess();
-@let compactTeam = teamAccess && !accountOnly() && !pageLayout.newDesign();
 <header
   class="fb-safe-header transition-none min-h-14 border-b border-fb-border-subtle bg-fb-header/95 backdrop-blur-md px-3 py-2 md:px-6 flex flex-wrap items-center justify-between gap-0 sm:gap-2 select-none shadow-xs"
 >
-  <div class="flex shrink-0 items-center sm:gap-2.5" [class.xs:gap-1]="!compactTeam">
+  <div class="flex shrink-0 items-center xs:gap-1 sm:gap-2.5">
     @if (!accountOnly()) {
       <app-button
         class="shrink-0 md:hidden"
@@ -12,15 +11,15 @@
         [iconOnly]="true"
         [ariaExpanded]="isSidebarOpen()"
         ariaControls="app-sidebar"
-        [ariaLabel]="pageLayout.newDesign() ? 'Menü' : 'Hauptmenü öffnen'"
+        ariaLabel="Menü"
         (clicked)="toggleSidebar.emit()"
       />
     }
-    @if (accountOnly() || !pageLayout.newDesign()) {
+    @if (accountOnly()) {
       <span class="relative inline-flex" data-community-link>
         <app-button
           size="search"
-          [link]="personalOnly() ? '/support/home' : '/community'"
+          link="/support/home"
           [icon]="communityIcon"
           [ariaLabel]="communityLabel()"
           [title]="communityLabel()"
@@ -44,27 +43,13 @@
         [iconOnly]="true"
         ariaLabel="Support-Center öffnen"
         title="Support-Center"
-        [class]="compactTeam ? 'shrink-0 max-xs:hidden' : 'shrink-0'"
+        class="shrink-0"
       />
     }
   </div>
 
   <!-- Rechts: Benachrichtigungen, Design und Profil -->
-  <div
-    class="flex min-w-0 flex-1 flex-wrap items-center justify-end sm:gap-2"
-    [class.xs:gap-1]="!compactTeam"
-  >
-    <app-button
-      data-header-action="design"
-      class="shrink-0 max-w-11 tablet:max-w-32"
-      [fullWidth]="true"
-      size="search"
-      [icon]="designIcon"
-      [ariaLabel]="designLabel()"
-      [title]="designLabel()"
-      (clicked)="pageLayout.setNewDesign(!pageLayout.newDesign())"
-      ><span class="hidden tablet:inline">{{ designLabel() }}</span></app-button
-    >
+  <div class="flex min-w-0 flex-1 flex-wrap items-center justify-end xs:gap-1 sm:gap-2">
     <!-- Offline Indicator -->
     @if (!pwaService.isOnline()) {
       <span
@@ -426,16 +411,11 @@
         (click)="toggleUserDropdown()"
         [attr.aria-expanded]="isUserDropdownOpen()"
         aria-controls="header-user-menu"
-        [class]="
-          pageLayout.newDesign()
-            ? 'inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-fb-text-primary'
-            : 'flex h-9 min-w-0 max-w-full items-center justify-center gap-2 rounded-lg border border-fb-border bg-fb-surface max-sm:w-11 sm:pl-1.5 sm:pr-2.5 pointer-coarse:min-h-11 hover:bg-fb-surface-hover hover:border-fb-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60 transition cursor-pointer shadow-xs'
-        "
+        class="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-fb-text-primary"
       >
         <span class="sr-only">Benutzermenü öffnen</span>
         <div
-          [class]="pageLayout.newDesign() ? 'size-9 rounded-full' : 'size-7 rounded-md'"
-          class="overflow-hidden bg-fb-brand-strong text-fb-on-accent font-black text-xs flex items-center justify-center shadow-xs shrink-0"
+          class="size-9 overflow-hidden rounded-full bg-fb-brand-strong text-fb-on-accent font-black text-xs flex items-center justify-center shadow-xs shrink-0"
           aria-hidden="true"
         >
           @if (profileAvatar.avatarUrl(); as avatarUrl) {
@@ -444,21 +424,6 @@
             {{ auth.userName().charAt(0).toUpperCase() }}
           }
         </div>
-        @if (!pageLayout.newDesign()) {
-          <div class="hidden sm:flex min-w-0 items-center gap-1.5">
-            <span class="text-xs font-semibold text-fb-text-primary truncate">
-              {{
-                workspace.currentRole() && workspace.currentRole() !== 'owner'
-                  ? activeName()
-                  : auth.userName()
-              }}
-            </span>
-            @if (headerAdminRole()) {
-              <app-badge tone="admin" size="sm">Admin</app-badge>
-            }
-          </div>
-          <span class="hidden sm:inline text-micro text-fb-text-muted">▾</span>
-        }
       </button>
 
       @if (isUserDropdownOpen()) {
@@ -595,19 +560,6 @@
             </div>
           </div>
 
-          @if (compactTeam) {
-            <app-button
-              class="xs:hidden"
-              variant="list-row"
-              density="menu"
-              contentAlign="start"
-              [fullWidth]="true"
-              link="/team/community/home"
-              [icon]="ShieldCheckIcon"
-              (clicked)="isUserDropdownOpen.set(false)"
-              >Support-Center öffnen</app-button
-            >
-          }
           <a
             routerLink="/settings"
             (click)="isUserDropdownOpen.set(false)"

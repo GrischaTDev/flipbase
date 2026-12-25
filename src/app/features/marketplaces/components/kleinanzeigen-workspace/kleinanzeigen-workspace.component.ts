@@ -22,7 +22,7 @@ import type { MarketplaceOverviewAccount } from '../../models/marketplace-overvi
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { KleinanzeigenAccountsComponent } from '../kleinanzeigen-accounts/kleinanzeigen-accounts.component';
-import { MarketplaceListingSectionComponent } from '../marketplace-listing-section/marketplace-listing-section.component';
+import { KleinanzeigenAccountListingsComponent } from '../kleinanzeigen-account-listings/kleinanzeigen-account-listings.component';
 import { MarketplaceOverviewStore } from '../../services/marketplace-overview.store';
 import { KleinanzeigenActionStore } from '../../services/kleinanzeigen-action.store';
 import { overviewAccountKey } from '../../models/marketplace-overview-normalization';
@@ -36,7 +36,7 @@ import { overviewAccountKey } from '../../models/marketplace-overview-normalizat
     ButtonComponent,
     CardComponent,
     KleinanzeigenAccountsComponent,
-    MarketplaceListingSectionComponent,
+    KleinanzeigenAccountListingsComponent,
   ],
   providers: [MarketplaceOverviewStore],
   templateUrl: './kleinanzeigen-workspace.component.html',

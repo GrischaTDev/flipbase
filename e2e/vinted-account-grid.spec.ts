@@ -1,4 +1,3 @@
-import { useNewDesign } from './support/new-design';
 import { expect, test } from '@playwright/test';
 import axe from 'axe-core';
 import { mkdir } from 'node:fs/promises';
@@ -6,7 +5,6 @@ import { join } from 'node:path';
 import { accountIds, mockMarketplace, workspaceId } from './support/marketplace-account-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
-test.beforeEach(useNewDesign);
 
 // Je eine Telefon- und Desktopvariante; das Farbschema wechselt zwischen beiden.
 for (const [width, theme] of [

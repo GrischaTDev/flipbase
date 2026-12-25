@@ -84,9 +84,19 @@ for (const [width, height, colorScheme] of [
       ]);
       await page.goto('/settings/store');
       const toggle = page.getByRole('checkbox', { name: 'Shop-System aktivieren', exact: true });
-      await toggle.click();
+      const switchShop = async () => {
+        // Erst die gespeicherte Änderung abwarten; ein früherer Seitenwechsel bricht sie ab.
+        const saved = page.waitForResponse((response) =>
+          response.url().endsWith('/rpc/set_workspace_shop_enabled'),
+        );
+        await toggle.click();
+        expect((await saved).ok()).toBe(true);
+      };
+      const stockLink = page.getByRole('link', { name: 'Bestand', exact: true });
+      await switchShop();
       await expect(toggle).toBeChecked();
-      await expect(page.getByRole('link', { name: 'Bestand', exact: true })).toBeVisible();
+      await page.goto('/purchases');
+      await expect(stockLink).toBeVisible();
       await page.goto('/purchases/new');
       await expect(
         page.getByRole('button', { name: 'Position hinzufügen', exact: true }),
@@ -95,13 +105,12 @@ for (const [width, height, colorScheme] of [
         page.getByRole('button', { name: 'Artikel suchen oder hinzufügen', exact: true }),
       ).toBeVisible();
       await page.goto('/settings/store');
-      await toggle.click();
+      await switchShop();
       await expect(toggle).not.toBeChecked();
-      // Erst nach dem gespeicherten Pausieren verschwindet „Bestand“; ein früherer
-      // Seitenwechsel kann die laufende Speicheranfrage abbrechen.
-      await expect(page.getByRole('link', { name: 'Bestand', exact: true })).toBeHidden();
       await page.goto('/catalog');
       await expect(page).toHaveURL(/\/purchases$/);
+      await expect(page.getByRole('heading', { name: 'Einkäufe', level: 1 })).toBeVisible();
+      await expect(stockLink).toHaveCount(0);
       const inventory = await workspace.client
         .from('inventory_items')
         .select('id')

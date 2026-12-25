@@ -46,7 +46,7 @@ export interface DashboardTrendPoint {
   sales: number;
 }
 type OverviewReport = DashboardReport & {
-  trend?: { current: DashboardTrendPoint[]; previous: DashboardTrendPoint[] };
+  trend: { current: DashboardTrendPoint[]; previous: DashboardTrendPoint[] };
 };
 interface ReportRecords {
   readonly purchases: readonly Purchase[];
@@ -120,7 +120,6 @@ export class DashboardReportService {
     range: DashboardRange,
     platform: DashboardPlatform = 'all',
     now = new Date(),
-    withTrend = false,
   ): OverviewReport {
     return this.createReportForRecords(
       range,
@@ -133,7 +132,6 @@ export class DashboardReportService {
         expenses: this.expenseService.expenses(),
       },
       now,
-      withTrend,
     );
   }
 
@@ -143,7 +141,6 @@ export class DashboardReportService {
     platform: DashboardPlatform,
     records: ReportRecords,
     now = new Date(),
-    withTrend = false,
   ): OverviewReport {
     const window = windowFor(range, now);
     const previousWindow = this.previousWindowFor(range, window);
@@ -168,18 +165,14 @@ export class DashboardReportService {
 
     const points = this.points(this.chartWindowFor(range, window), current, platform === 'all');
     return {
-      ...(withTrend
-        ? {
-            trend: {
-              current: this.trendPoints(window, current, points),
-              previous: this.trendPoints(
-                previousWindow,
-                previous,
-                this.points(previousWindow, previous, platform === 'all'),
-              ),
-            },
-          }
-        : {}),
+      trend: {
+        current: this.trendPoints(window, current, points),
+        previous: this.trendPoints(
+          previousWindow,
+          previous,
+          this.points(previousWindow, previous, platform === 'all'),
+        ),
+      },
       grossProfit: current.grossProfit,
       revenue: current.revenue,
       revenueWithoutCost: current.revenueWithoutCost,

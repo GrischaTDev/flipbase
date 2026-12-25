@@ -30,7 +30,6 @@ import {
   LucideMenu as Menu,
   LucideMessagesSquare,
   LucideSun as Sun,
-  LucidePanelsTopLeft,
   LucideMoon as Moon,
   LucideBell as Bell,
   LucideCheckCheck as CheckCheck,
@@ -76,7 +75,6 @@ import { ToastService } from '../../shared/components/toast/toast.service';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { AccountCreditUsageService } from '../../features/subscriptions/account-credit-usage.service';
-import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { MarketplaceFeedbackNotificationStore } from '../../features/marketplaces/services/marketplace-feedback-notification.store';
 import { MarketplaceFavoriteNotificationStore } from '../../features/marketplaces/services/marketplace-favorite-notification.store';
 import { MarketplaceMessageNotificationStore } from '../../features/marketplaces/services/marketplace-message-notification.store';
@@ -101,7 +99,6 @@ export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
     TranslatePipe,
     LucideDynamicIcon,
     NgTemplateOutlet,
-    BadgeComponent,
     ProductThumbnailComponent,
     VintedActionOverviewMenuComponent,
     TeamAccessComponent,
@@ -393,10 +390,7 @@ export class HeaderComponent {
     visibleHeaderRole(this.workspace.currentRole() !== 'member' && this.operatorService.operator()),
   );
   readonly communityLabel = computed(() =>
-    communityLinkLabel(
-      this.communityNotifications.unreadDirectCount(),
-      !this.pageLayout.newDesign() || this.personalOnly() ? 'Community & Support' : 'Community',
-    ),
+    communityLinkLabel(this.communityNotifications.unreadDirectCount(), 'Community & Support'),
   );
 
   // Icons
@@ -405,10 +399,6 @@ export class HeaderComponent {
   readonly UserIcon = UserIcon;
   readonly MenuIcon = Menu;
   readonly communityIcon = LucideMessagesSquare;
-  readonly designIcon = LucidePanelsTopLeft;
-  readonly designLabel = computed(() =>
-    this.pageLayout.newDesign() ? 'Altes Design' : 'Neues Design',
-  );
   readonly SunIcon = Sun;
   readonly MoonIcon = Moon;
   readonly settingsIcon = Settings;

@@ -1,4 +1,3 @@
-import { useNewDesign } from './support/new-design';
 import { expect, test, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -11,7 +10,6 @@ import {
 } from './support/marketplace-account-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
-test.beforeEach(useNewDesign);
 
 async function openVintedSection(page: Page, label: string, width: number): Promise<void> {
   const target = label === 'Inserate' ? 'Kleiderschrank' : label;

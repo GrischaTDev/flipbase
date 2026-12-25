@@ -1,4 +1,3 @@
-import { PageLayoutService } from '../../../core/services/page-layout.service';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -59,7 +58,6 @@ import { ticketTones, ticketLabel } from './ticket-status';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CommunityTicketsComponent {
-  protected readonly newDesign = inject(PageLayoutService).newDesign;
   readonly sidebar = viewChild<TemplateRef<unknown>>('sidebar');
   readonly ticketSelected = output<number | undefined>();
   protected readonly helpIcon = LucideHeadset;
@@ -75,7 +73,7 @@ export class CommunityTicketsComponent {
     return ticketTones[ticket.status];
   }
   protected readonly label = ticketLabel;
-  protected readonly helpPage = computed(() => this.newDesign() && !this.admin());
+  protected readonly helpPage = computed(() => !this.admin());
   protected readonly filters = computed(() => [
     { value: 'all', label: 'Alle Tickets' },
     ...(this.admin()
@@ -118,8 +116,6 @@ export class CommunityTicketsComponent {
       const target = Number(this.target());
       this.messageId();
       this.admin();
-      // Beim Designwechsel nur das per URL gewählte Ticket übernehmen, nicht die erste Tabellenzeile.
-      this.helpPage();
       this.selected.set(Number.isSafeInteger(target) && target > 0 ? target : null);
     });
     effect(() => {

@@ -1,5 +1,4 @@
 import { LucideClock, LucideCalendarClock, LucideReceipt, LucideRepeat } from '@lucide/angular';
-import { PageLayoutService } from '../../core/services/page-layout.service';
 import {
   MerchandiseSummaryComponent,
   type MerchandiseMetric,
@@ -40,7 +39,6 @@ import { nextOccurrence as nextExpenseOccurrence } from '../../core/utils/expens
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { TableActionButtonComponent } from '../../shared/components/table-action-button/table-action-button.component';
-import { CardComponent } from '../../shared/components/card/card.component';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
 import {
   CustomSelectComponent,
@@ -85,7 +83,6 @@ function shiftMonthKey(monthKey: string, offset: number): string {
     PageHeaderComponent,
     ButtonComponent,
     TableActionButtonComponent,
-    CardComponent,
     BadgeComponent,
     CustomSelectComponent,
     DataTableComponent,
@@ -100,7 +97,6 @@ function shiftMonthKey(monthKey: string, offset: number): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExpensesComponent {
-  readonly newDesign = inject(PageLayoutService).newDesign;
   readonly expenseService = inject(ExpenseService);
   readonly categoryService = inject(ExpenseCategoryService);
   readonly recurringService = inject(ExpenseRecurringService);

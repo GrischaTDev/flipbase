@@ -1,4 +1,3 @@
-import { useNewDesign } from './support/new-design';
 import { expect, test, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { mkdir } from 'node:fs/promises';
@@ -591,7 +590,6 @@ for (const cloud of [true, false]) {
   test(`Geöffnetes ${cloud ? 'Cloud' : 'Extension'}-Gespräch wird vor Abschluss des Abgleichs gelesen @core-smoke`, async ({
     page,
   }) => {
-    await useNewDesign({ page });
     const fixture = await inboxFixture(page, false, cloud);
     fixture.pauseDetails();
     fixture.pauseStoredMessages();

@@ -854,7 +854,7 @@ test('Kleiderschrank hat gleichmäßige Kachelabstände in Normal und Volle Brei
   };
 
   const normal = await checkGrid();
-  expect(normal.columns).toBe(5);
+  expect(normal.columns).toBe(4);
 
   listingCount = 1;
   await page.reload();

@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ShellComponent } from './shell.component';
 
 class SidebarStubComponent {
@@ -35,26 +35,6 @@ Component({ selector: 'router-outlet', template: '' })(RouterOutletStubComponent
 afterEach(() => TestBed.resetTestingModule());
 
 describe('ShellComponent', () => {
-  it('behält den Umschalter auch bei blockiertem Browserspeicher bedienbar', () => {
-    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked');
-    });
-    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked');
-    });
-    try {
-      const layout = TestBed.inject(PageLayoutService);
-      expect(layout.newDesign()).toBe(false);
-      layout.setNewDesign(true);
-      expect(layout.newDesign()).toBe(true);
-      layout.setNewDesign(false);
-      expect(layout.newDesign()).toBe(false);
-    } finally {
-      read.mockRestore();
-      write.mockRestore();
-    }
-  });
-
   it('wendet die Layoutwahl an und behält für Tarife die Standardbreite', async () => {
     TestBed.configureTestingModule({
       providers: [

@@ -1,4 +1,4 @@
-import { expect, openDashboard, test } from './support/fixtures';
+import { expect, test } from './support/fixtures';
 
 test('speichert Verkaufsplattformen und übernimmt Namen und Reihenfolge in alle Auswahllisten', async ({
   page,
@@ -27,10 +27,6 @@ test('speichert Verkaufsplattformen und übernimmt Namen und Reihenfolge in alle
   await expect(
     page.locator('table tbody tr td:first-child app-marketplace-platform-identity'),
   ).toHaveText(expected);
-  await openDashboard(page);
-  await page.getByRole('combobox', { name: 'Plattform filtern' }).click();
-  await expect(page.getByRole('option')).toHaveText(['Alle Plattformen', ...expected]);
-  await page.keyboard.press('Escape');
   await page.goto('/sales/new');
   await page.getByRole('combobox', { name: 'Verkaufsplattform', exact: true }).click();
   await expect(page.getByRole('option')).toHaveText(expected);

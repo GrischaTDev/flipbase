@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-25 - Juna - Altes Design entfernt
+
+- Das neue Design ist das einzige. Der Umschalter in der Kopfzeile, die gespeicherte Auswahl und die alte Darstellung von Menü, Übersicht, Marktplatzübersicht, Kontoseiten, Finanzen, Auswertung und Community sind entfernt. Damit entfallen auch das alte Umsatzdiagramm und die Widescreen-Spalten der beiden Übersichten, die es nur im alten Design gab.
+- 180 Bildvergleiche des neuen Designs vor und nach dem Umbau (45 Seiten, hell und dunkel, 1440 und 390 px) zeigen außer dem fehlenden Umschalter nur Abweichungen einzelner Bildpunkte.
+- Viele Browsertests liefen bisher im alten Design und prüfen jetzt das neue. Dabei fiel auf, dass gewählte Farben und Materialien im Vinted-Formular im hellen Design kaum erkennbar waren (Kontrast 1,06). Ihr Hintergrund ist jetzt kräftiger.
+- Die Bilder der Übersicht auf der Startseite zeigen noch das alte Design. Das Aufnahmeskript ist angepasst, neue Aufnahmen stehen aus.
+
 ## 2026-12-25 - Juna - Verkaufsliste seitenweise laden
 
 - Die Verkaufsliste lud bisher alle Verkäufe mit allen Einzelheiten. Ab 1001 Verkäufen fehlten ältere Einträge ohne Hinweis, auch in Auswertung, Steuer, Bankabgleich und CSV-Export. Die Datenbank sucht, filtert, sortiert und summiert jetzt alle Verkäufe und liefert je Seite 50. Einzelheiten lädt die App erst beim Öffnen eines Verkaufs.

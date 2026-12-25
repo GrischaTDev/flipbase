@@ -8,12 +8,8 @@
     </header>
   }
 
-  @if (!newDesign() || currentPath() !== 'store') {
-    <div
-      data-section-fallback
-      class="shrink-0 print:hidden"
-      [class]="newDesign() ? '' : '@min-[58rem]/settings:hidden'"
-    >
+  @if (currentPath() !== 'store') {
+    <div data-section-fallback class="shrink-0 print:hidden">
       <app-custom-select
         ariaLabel="Einstellungsbereich auswählen"
         [options]="mobileOptions()"
@@ -22,37 +18,7 @@
       />
     </div>
   }
-  <div
-    class="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-5 print:block"
-    [class]="newDesign() ? '' : '@min-[58rem]/settings:grid-cols-[17rem_minmax(0,1fr)]'"
-  >
-    @if (!newDesign()) {
-      <nav
-        aria-label="Einstellungsbereiche"
-        class="hidden max-h-full min-h-0 self-start overflow-y-auto overscroll-contain rounded-2xl border border-fb-border bg-fb-surface p-2 @min-[58rem]/settings:block print:hidden"
-      >
-        <ul class="space-y-1">
-          @for (item of navigation(); track item.path) {
-            <li>
-              <a
-                [routerLink]="['/settings', item.path]"
-                routerLinkActive="bg-fb-brand-surface text-fb-text-primary border-fb-brand-border"
-                #activeLink="routerLinkActive"
-                [attr.aria-current]="activeLink.isActive ? 'page' : null"
-                class="flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 py-3 text-fb-text-secondary outline-none transition hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:ring-2 focus-visible:ring-fb-primary"
-              >
-                <svg [lucideIcon]="item.icon" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
-                <span class="min-w-0">
-                  <span class="block text-sm font-semibold">{{ item.label }}</span>
-                  <span class="block text-xs text-fb-text-muted">{{ item.description }}</span>
-                </span>
-              </a>
-            </li>
-          }
-        </ul>
-      </nav>
-    }
-
+  <div class="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-5 print:block">
     <div
       #settingsContent
       data-settings-content

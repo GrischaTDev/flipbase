@@ -31,7 +31,6 @@ import {
   MarketplaceCloudSetupApiService,
 } from '../../services/marketplace-cloud-setup-api.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
-import { VintedLocalConnectComponent } from '../vinted-local-connect/vinted-local-connect.component';
 import { MarketplaceAccountsComponent } from './marketplace-accounts.component';
 import {
   VintedLocalExtensionBridge,
@@ -737,10 +736,6 @@ beforeAll(async () => {
     {
       type: MarketplaceAccountHeaderComponent,
       path: 'src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component.ts',
-    },
-    {
-      type: VintedLocalConnectComponent,
-      path: 'src/app/features/marketplaces/components/vinted-local-connect/vinted-local-connect.component.ts',
     },
     {
       type: MarketplaceAccountsComponent,

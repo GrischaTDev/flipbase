@@ -1,4 +1,3 @@
-import { PageLayoutService } from '../../../core/services/page-layout.service';
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -94,7 +93,6 @@ describe('Private Support-Tickets', () => {
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],
     }).compileComponents();
-    TestBed.inject(PageLayoutService).setNewDesign(true);
     const fixture = TestBed.createComponent(CommunityTicketsComponent);
     fixture.componentRef.setInput('admin', admin);
     fixture.componentRef.setInput('target', '2');
@@ -121,12 +119,6 @@ describe('Private Support-Tickets', () => {
     expect(element.querySelector('[role=log]')).toBeNull();
     expect(element.querySelector('[data-support-home]')?.textContent).toContain('Häufige Fragen');
     expect(button('Ticket erstellen')).toBeDefined();
-    const layout = TestBed.inject(PageLayoutService);
-    layout.setNewDesign(false);
-    await settle();
-    expect(element.querySelector('[role=log]')).not.toBeNull();
-    layout.setNewDesign(true);
-    await settle();
     expect(
       element.querySelector('[data-support-home] [aria-label="Tickets suchen"]'),
     ).not.toBeNull();

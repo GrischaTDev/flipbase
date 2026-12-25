@@ -123,7 +123,7 @@ Bei den zwei vorgerenderten Formularen wurde die Überschrift früher sichtbar (
 
 | Aussage im Entwurf                                 | Befund                                                                                                                                                                                  |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| „Heute im Fokus“ steht im gelieferten HTML         | Den Bereich gibt es nur im neuen Design. Ohne Auswahl ist es aus, und die Wahl liegt nur im Browser. Der Server kennt sie nicht.                                                        |
+| „Heute im Fokus“ steht im gelieferten HTML         | Stand 24.12.2026: nur im neuen Design, die Wahl lag im Browser. Seit dem 25.12.2026 ist es das einzige Design.                                                                          |
 | Inkrementelle Hydration erproben                   | Seit Angular 22 Standard. Flipbase schaltet sie wegen der Sicherheitsrichtlinie bewusst ab.                                                                                             |
 | Eindeutige Nonce je Antwort löst das Skriptproblem | Unvollständig. Eines der beiden Angular-Skripte wird schon beim Bau eingesetzt und erhält die Nonce der Antwort nicht. Ohne Ereigniswiedergabe ist keine nötig.                         |
 | Daten einmalig über TransferState übergeben        | Möglich. Neu überträgt auch `resource` mit `id` Daten. Die Konto-ID muss Teil der `id` sein, sonst drohen falsche Daten bei zwei Tabs. Angular rät bei persönlichen Daten zur Vorsicht. |

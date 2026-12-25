@@ -1,4 +1,3 @@
-import { PageLayoutService } from '../../../../core/services/page-layout.service';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -61,7 +60,6 @@ export class TeamSettingsComponent {
   private readonly dialog = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly syncStatus = inject(SyncStatusService);
-  readonly newDesign = inject(PageLayoutService).newDesign;
   readonly usersIcon = LucideUsers;
   readonly userPlusIcon = LucideUserPlus;
   readonly mailIcon = LucideMail;

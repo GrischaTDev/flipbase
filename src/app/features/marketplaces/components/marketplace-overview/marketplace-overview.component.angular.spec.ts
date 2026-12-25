@@ -26,7 +26,7 @@ const account: MarketplaceOverviewAccount = {
   canEdit: false,
   error: null,
 };
-describe('Kontoverwaltung in der Marktplatzübersicht', () => {
+describe('Inserat aus der Marktplatzübersicht erstellen', () => {
   const currentUser = signal<{ id: string } | null>({ id: 'user-a' });
   const currentWorkspace = signal<{ id: string; archived_at?: string } | null>({ id: 'ws-a' });
   const navigate = vi.fn();
@@ -63,18 +63,6 @@ describe('Kontoverwaltung in der Marktplatzübersicht', () => {
     const component = TestBed.runInInjectionContext(() => new MarketplaceOverviewComponent());
     expect(component.enabledPlatforms()).toContain('vinted');
   });
-  it('öffnet Vinted im Modal der Übersicht statt zur Kontenseite zu navigieren', async () => {
-    const component = TestBed.runInInjectionContext(() => new MarketplaceOverviewComponent());
-    await component.manageAccount(account);
-    expect(component.managedAccount()?.connectionId).toBe('account-a');
-    expect(navigate).not.toHaveBeenCalled();
-  });
-  it('verwirft die geöffnete Verwaltung beim Arbeitsbereichwechsel', async () => {
-    const component = TestBed.runInInjectionContext(() => new MarketplaceOverviewComponent());
-    await component.manageAccount(account);
-    currentWorkspace.set({ id: 'ws-b' });
-    expect(component.managedAccount()).toBeNull();
-  });
   it('wählt selbst bei einem Konto erst nach ausdrücklichem Klick und übergibt dessen Kontext', async () => {
     const component = TestBed.runInInjectionContext(() => new MarketplaceOverviewComponent());
     component.openCreate();
@@ -92,40 +80,5 @@ describe('Kontoverwaltung in der Marktplatzübersicht', () => {
     currentWorkspace.set({ id: 'ws-b' });
     await component.createForAccount(account);
     expect(navigate).not.toHaveBeenCalled();
-  });
-  it('löst per Drag-and-Drop eines Vinted-Inserats auf Kleinanzeigen den Übertragungsdialog aus', () => {
-    const ready = TestBed.inject(MarketplaceSettingsService).ready as ReturnType<
-      typeof signal<boolean>
-    >;
-    ready.set(true);
-    const component = TestBed.runInInjectionContext(() => new MarketplaceOverviewComponent());
-    const vintedRef = {
-      platform: 'vinted' as const,
-      workspaceId: 'ws-a',
-      connectionId: 'account-a',
-      externalId: '12345',
-    };
-    const kleinanzeigenAccount: MarketplaceOverviewAccount = {
-      ...account,
-      platform: 'kleinanzeigen',
-      connectionId: 'ka-1',
-    };
-
-    component.onListingDragStart(vintedRef);
-    expect(component.canAcceptListingDrop('kleinanzeigen')).toBe(true);
-    expect(component.canAcceptListingDrop('ebay')).toBe(false);
-
-    const dropEvent = {
-      preventDefault: vi.fn(),
-      stopPropagation: vi.fn(),
-    } as unknown as DragEvent;
-    component.onDropOnAccount(dropEvent, kleinanzeigenAccount);
-
-    expect(dropEvent.preventDefault).toHaveBeenCalled();
-    expect(component.draggedListing()).toBeNull();
-    expect(component.dragTransfer()).toEqual({
-      source: vintedRef,
-      targetConnectionId: 'ka-1',
-    });
   });
 });

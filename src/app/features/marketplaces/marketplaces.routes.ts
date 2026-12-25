@@ -66,7 +66,7 @@ export const MARKETPLACES_ROUTES: Routes = [
       },
       ...['listings', 'orders', 'statistics', 'connection'].map((page) => ({
         path: page,
-        data: { showData: true, page },
+        data: { page },
         loadComponent: () =>
           import('./components/ebay-account/ebay-account.component').then(
             (module) => module.EbayAccountComponent,

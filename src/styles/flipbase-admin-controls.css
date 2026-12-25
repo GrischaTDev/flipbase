@@ -48,28 +48,6 @@ html:not(.dark) .fb-admin :is(.linear-card, .linear-card-interactive, .linear-kp
   background: var(--fb-bg-surface);
 }
 
-.fb-admin app-bottom-nav[classic] a[aria-current='page'] {
-  border-radius: 0.375rem;
-  background-color: var(--fb-color-brand);
-  color: var(--fb-nav-badge-text);
-}
-
-/* Navigation: schmal, ruhig und auf dem 4-Pixel-Raster des Shopify-Admins. */
-.fb-admin app-sidebar[classic] nav {
-  gap: 0.125rem;
-}
-
-.fb-admin app-sidebar[classic] nav > div {
-  font-size: 0.75rem;
-  line-height: 1rem;
-  letter-spacing: 0.01em;
-}
-
-.fb-admin app-sidebar[classic] nav a > svg {
-  width: 1rem;
-  height: 1rem;
-}
-
 .fb-field-label {
   font-family: var(--fb-control-font);
   font-size: var(--fb-field-label-size);

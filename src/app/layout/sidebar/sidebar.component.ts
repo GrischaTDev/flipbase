@@ -191,7 +191,7 @@ const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
 };
 
 @Component({
-  selector: 'app-sidebar[workspace]',
+  selector: 'app-sidebar',
   imports: [
     ButtonComponent,
     ModalDialogDirective,
@@ -225,7 +225,7 @@ export class SidebarComponent {
 
   private readonly layout = inject(PageLayoutService);
   private readonly settingsGroups = computed(() =>
-    settingsGroups(this.workspace.currentRole(), !this.demoOnly(), true),
+    settingsGroups(this.workspace.currentRole(), !this.demoOnly()),
   );
   private readonly masterDataMenu = settingsSectionMenu(
     this.settingsGroups,

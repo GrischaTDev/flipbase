@@ -466,18 +466,6 @@ describe('Gemeinsamer Übertragungsdialog', () => {
         );
     },
   );
-  it('fordert auch bei einem vorgegebenen Zielkonto eine bewusste Kontoauswahl', async () => {
-    const fixture = TestBed.createComponent(ListingTransferDialogComponent);
-    fixture.componentRef.setInput('source', source);
-    fixture.componentRef.setInput('targetConnectionId', '9');
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect(transfers.prepare).not.toHaveBeenCalled();
-    expect(fixture.componentInstance.selectedPlatform()).toBe('kleinanzeigen');
-    expect(fixture.componentInstance.target.value).toBe('');
-    fixture.componentInstance.target.setValue('9');
-    await expect.poll(() => fixture.componentInstance.preview()).toEqual(prepared);
-  });
   it('meldet dieselbe bestätigte Veröffentlichung nur einmal', async () => {
     const f = await create();
     const c = f.componentInstance;

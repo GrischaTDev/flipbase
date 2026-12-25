@@ -5,8 +5,6 @@ import {
 } from '../../shared/components/merchandise-summary/merchandise-summary.component';
 import { EbaySaleDraftsComponent } from './components/ebay-sale-drafts/ebay-sale-drafts.component';
 import { SaleDraftListComponent } from './components/sale-draft-list/sale-draft-list.component';
-import { CardComponent } from '../../shared/components/card/card.component';
-import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
 import { SalePlatformsService } from '../../core/services/sale-platforms.service';
 import { SALES_LABELS, SALES_HELP } from '../../core/config/sales-table.config';
 import {
@@ -112,8 +110,6 @@ function validatedSaleTargetId(value: string | null): string | null {
     SaleDraftListComponent,
     ProductThumbnailComponent,
     EbaySaleDraftsComponent,
-    CardComponent,
-    SummaryMetricComponent,
     RouterLink,
     CurrencyPipe,
     DecimalPipe,
@@ -139,7 +135,6 @@ function validatedSaleTargetId(value: string | null): string | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SalesComponent {
-  readonly newDesign = inject(PageLayoutService).newDesign;
   readonly metrics = computed<MerchandiseMetric[]>(() => {
     const page = this.list.page();
     return [
@@ -321,7 +316,7 @@ export class SalesComponent {
 
   readonly salePlatforms = inject(SalePlatformsService);
   readonly platformFilterOptions = computed<SelectOption<string>[]>(() => [
-    { value: 'all', label: this.newDesign() ? 'Alle Plattformen' : 'Alle' },
+    { value: 'all', label: 'Alle Plattformen' },
     { value: 'returned', label: 'Retouren' },
     ...(this.channels().length ? [{ value: 'dashboard-group', label: 'Weitere Verkäufe' }] : []),
     ...this.salePlatforms.options(),

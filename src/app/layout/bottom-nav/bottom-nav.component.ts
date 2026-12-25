@@ -80,7 +80,7 @@ const SHOP_LINKS = [
 ];
 
 @Component({
-  selector: 'app-bottom-nav[workspace]',
+  selector: 'app-bottom-nav',
   imports: [RouterLink, LucideDynamicIcon],
   templateUrl: './bottom-nav.component.html',
   styleUrl: './bottom-nav.component.css',

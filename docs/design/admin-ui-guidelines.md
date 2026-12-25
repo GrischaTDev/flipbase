@@ -146,7 +146,7 @@ Das Logo-Gelb **#fcc601** bleibt der primäre Markenakzent. Keine ungefragte Ers
 
 ## Bewusst erhaltene Sonderrollen
 
-Die ausdrücklich freigegebene Übersicht behält ihre 20px-Kartenradien und kapselartigen Schnellaktionen als opt-in-Varianten. Diagramm: Gelb #fcc601, Grau #9ca3af, Petrol #006b73; dunkler Gewinnton #288b78, Grau #a8b0bb. Kennzahlen, letzte drei Verkäufe mit eigener Datumsspalte, kompakte Plattformlogos und ausgewogene untere Karten bleiben bestehen. Gedämpfte Kleidungsplatzhalter erhalten.
+Die Übersicht zeigt Fokus, Marktplätze, Kennzahlen mit Verlauf und letzte Verkäufe untereinander. Der Verlauf ist eine Linie in der Bereichsfarbe `--fb-nav-0`, der Vorzeitraum eine gestrichelte graue Linie. Gedämpfte Kleidungsplatzhalter und kompakte Plattformlogos bleiben erhalten.
 
 Papier-/Belegansichten behalten ihre Druckgestaltung. Der Nutzerauftrag vom 19.10.2026 erweitert den Umfang auf die vollständigen Oberflächen von Ausgaben, Steuer/DATEV einschließlich Bankabgleich und Auswertung samt ihren Dialogen. Die frühere Begrenzung auf Steuertabellen ist damit aufgehoben. Für diese drei Finanzbereiche ist auch die grundlegende Neuordnung ausdrücklich freigegeben: Filter, Summen, Navigation und Aktionen werden gemeinsam überarbeitet. Berechnungen und Speicher-/Exportabläufe bleiben erhalten. Diese Ausnahme gilt nicht für den Artikelbereich.
 
