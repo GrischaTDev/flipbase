@@ -199,6 +199,7 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
         {
           provide: SalesService,
           useValue: {
+            keepAllLoaded: vi.fn(),
             sales: signal([]),
             loadedWorkspaceId: signal('w'),
             isLoading: signal(false),

@@ -110,7 +110,6 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
     Object.assign(dienst, {
       workspaceService: { currentWorkspace: () => workspace },
       syncStatus,
-      returns: signal([]),
       supabase: {
         client: {
           from: () => ({
@@ -133,7 +132,6 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
 
     expect(ergebnis.status).toBe('error');
     expect(ergebnis.data).toBeNull();
-    expect(dienst.returns()).toEqual([]);
   });
 
   it('merkt eine E-Mail erst nach bestätigter Datenbankspeicherung als versendet vor', async () => {
@@ -187,6 +185,9 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
       webhookService: { sendSaleNotification: vi.fn() },
       syncStatus,
       sales: signal<Sale[]>([]),
+      changeCount: signal(0),
+      isLoading: signal(false),
+      loadedWorkspaceId: signal(workspace.id),
       supabase: {
         client: { rpc: recordSale },
       },
@@ -210,7 +211,6 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
     Object.assign(dienst, {
       workspaceService: { currentWorkspace: () => workspace },
       syncStatus,
-      returns: signal([]),
       salesService: {
         recordReturn: async () => ({
           data: {
@@ -247,7 +247,6 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
     });
 
     expect(ergebnis).toMatchObject({ status: 'success', data: { id: 'return-db-1' } });
-    expect(dienst.returns().map((retoure) => retoure.id)).toEqual(['return-db-1']);
     expect(planeArtikelstatusNachholung).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,5 @@
 import { PendingRead, readContext, workspaceValue } from './pending-read';
-import { Injectable, untracked, effect, inject, signal } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
 import { ProfitEngineService } from './profit-engine.service';
@@ -23,6 +23,46 @@ import { readCreditNoteCompanySnapshot } from '../models/company-document.models
 import { INVENTORY_RECONCILIATION_AUDIT_REASONS } from '../models/inventory-reconciliation';
 import { calculateStoredSaleMetrics } from '../utils/sale-metrics';
 import { saleCostBasisStatus } from '../utils/cost-basis';
+
+/** PostgREST liefert höchstens 1000 Zeilen je Antwort; kleinere Blöcke halten jede Antwort kurz. */
+const SALES_BLOCK_SIZE = 500;
+const MAX_LOAD_ATTEMPTS = 3;
+
+const SALE_COLUMNS = `
+  *,
+  inventory_item:inventory_items(
+    *,
+    purchase:purchases(*, source:sources(*), supplier:suppliers(*)),
+    costs:item_costs(*),
+    media:item_media(*),
+    purchase_line:purchase_lines!inventory_items_purchase_line_id_fkey(
+      purchase_id,
+      catalog_product:catalog_products!purchase_lines_catalog_product_id_fkey(
+        catalog_product_media(storage_path, is_primary, sort_order, created_at, id)
+      )
+    )
+  ),
+  sale_lines:sale_lines!sale_lines_sale_id_fkey(
+    *,
+    inventory_item:inventory_items!sale_lines_inventory_item_id_fkey(
+      *, purchase:purchases(*), costs:item_costs(*), media:item_media(*),
+      purchase_line:purchase_lines!inventory_items_purchase_line_id_fkey(
+        purchase_id,
+        catalog_product:catalog_products!purchase_lines_catalog_product_id_fkey(
+          catalog_product_media(storage_path, is_primary, sort_order, created_at, id)
+        )
+      )
+    ),
+    catalog_product:catalog_products!sale_lines_catalog_product_id_fkey(
+      catalog_product_media(storage_path, is_primary, sort_order, created_at, id)
+    ),
+    lot_allocations:sale_line_lot_allocations!sale_line_lot_allocations_sale_line_id_fkey(*, stock_lot:stock_lots!sale_line_lot_allocations_stock_lot_id_fkey(*, purchase:purchases!stock_lots_purchase_id_fkey(*))),
+    stock_movements:stock_movements!stock_movements_sale_line_id_fkey(*)
+  ),
+  correction:sale_corrections!sale_corrections_original_sale_id_fkey(*),
+  refunds:returns!returns_sale_id_fkey(id, return_date, refund_amount, is_full_refund),
+  cost_entries:sale_cost_entries!sale_cost_entries_sale_id_fkey(*)
+`;
 
 export interface CreateSalePayload {
   inventory_item_id: string;
@@ -95,7 +135,7 @@ interface LegacySaleRpcClient {
 
 export interface RecordReturnInput {
   readonly bookingKey?: string;
-  readonly saleId: string;
+  readonly sale: Pick<Sale, 'id' | 'refunds' | 'cost_entries'>;
   readonly refundAmount: number;
   readonly restock: boolean;
   readonly restockAction?: 'restock_ready' | 'restock_repair' | 'write_off' | 'keep_with_buyer';
@@ -118,6 +158,37 @@ export interface SaleMutationResult {
   readonly problems: readonly [];
 }
 
+interface SalesControlTotals {
+  readonly count: number;
+  readonly voidedCount: number;
+  readonly refundAmount: number;
+  readonly newestCreatedAt: string | null;
+}
+
+/** Erkennt Buchungen, Korrekturen und Erstattungen, die zwischen zwei Blöcken passiert sind. */
+function matchesControlTotals(sales: readonly Sale[], totals: SalesControlTotals): boolean {
+  const cents = (amount: number): number => Math.round(amount * 100);
+  const newest = sales.reduce(
+    (latest, sale) => Math.max(latest, Date.parse(sale.created_at ?? '') || 0),
+    0,
+  );
+  return (
+    sales.length === totals.count &&
+    sales.filter((sale) => sale.voided_at).length === totals.voidedCount &&
+    sales.reduce((sum, sale) => sum + cents(Number(sale.refund_amount ?? 0)), 0) ===
+      cents(totals.refundAmount) &&
+    newest === (Date.parse(totals.newestCreatedAt ?? '') || 0)
+  );
+}
+
+function newestSaleFirst(first: Sale, second: Sale): number {
+  return (
+    second.sale_date.localeCompare(first.sale_date) ||
+    (second.created_at ?? '').localeCompare(first.created_at ?? '') ||
+    second.id.localeCompare(first.id)
+  );
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -134,10 +205,16 @@ export class SalesService {
   }
   private readonly stockService = inject(StockService);
 
+  /** Alle Verkäufe des Kontos. Nur nach `keepAllLoaded` oder `loadSales` gefüllt. */
   readonly sales = workspaceValue<Sale[]>(this.workspaceService, []);
   readonly isLoading = signal<boolean>(false);
   readonly loadError = workspaceValue<Error | null>(this.workspaceService, null);
+  /** Erst gesetzt, wenn jeder Verkauf dieses Kontos vorliegt. */
   readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspaceService, null);
+  /** Steigt mit jeder gebuchten Änderung; seitenweise Ansichten lesen danach neu. */
+  readonly changeCount = signal(0);
+  private readonly allSalesUsers = signal(0);
+  private readonly allSalesNeeded = computed(() => this.allSalesUsers() > 0);
   private loadRequestId = 0;
 
   constructor() {
@@ -150,23 +227,33 @@ export class SalesService {
       effect(() => {
         readContext(this.workspaceService);
         const ws = this.workspaceService.currentWorkspace();
-        if (ws) {
-          untracked(() => void this.loadSales(ws.id));
-        } else {
-          this.loadRequestId += 1;
-          this.isLoading.set(false);
-          this.loadError.set(null);
-          this.loadedWorkspaceId.set(null);
-          this.sales.set([]);
-        }
+        const needed = this.allSalesNeeded();
+        untracked(() => {
+          if (!ws) {
+            this.discardLoadedSales();
+            this.loadError.set(null);
+          } else if (needed && this.loadedWorkspaceId() !== ws.id) {
+            void this.loadSales(ws.id);
+          }
+        });
       });
     } catch {
       // nur Testumgebung ohne Scheduler
     }
   }
 
+  /**
+   * Hält alle Verkäufe geladen, solange der Aufrufer lebt. Nur für Ansichten, die mit
+   * sämtlichen Verkäufen rechnen; Listen und Einzelansichten lesen gezielt.
+   */
+  keepAllLoaded(): void {
+    this.allSalesUsers.update((count) => count + 1);
+    inject(DestroyRef).onDestroy(() => this.allSalesUsers.update((count) => count - 1));
+  }
+
   private pendingList?: PendingRead<void>;
 
+  /** Lädt alle Verkäufe vollständig. Bei einem Fehler bleibt kein Teilergebnis stehen. */
   loadSales(workspaceId: string, afterMutation = false): Promise<void> {
     const context = readContext(this.workspaceService);
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return Promise.resolve();
@@ -175,11 +262,60 @@ export class SalesService {
     return this.pendingList.run(context, () => this.fetchSales(workspaceId, context));
   }
 
+  /** Liefert alle Verkäufe für eine einzelne Aktion oder bricht ab, statt mit einem Teil zu rechnen. */
+  async requireAllSales(workspaceId: string): Promise<readonly Sale[]> {
+    await this.loadSales(workspaceId);
+    const error = this.loadError();
+    if (error) throw error;
+    if (this.loadedWorkspaceId() !== workspaceId)
+      throw new Error('Die Verkäufe konnten nicht vollständig geladen werden.');
+    return this.sales();
+  }
+
+  /** Nach einer Buchung außerhalb dieses Dienstes: alle Verkäufe nur neu laden, wenn sie gebraucht werden. */
+  async refreshSales(workspaceId: string): Promise<void> {
+    if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
+    this.changeCount.update((count) => count + 1);
+    if (this.allSalesNeeded()) await this.loadSales(workspaceId, true);
+    else this.discardLoadedSales();
+  }
+
+  private discardLoadedSales(): void {
+    this.loadRequestId += 1;
+    this.pendingList?.invalidate();
+    this.isLoading.set(false);
+    this.loadedWorkspaceId.set(null);
+    this.sales.set([]);
+  }
+
+  /** Liest einen Verkauf mit allen Einzelheiten für Detailansicht, Belege und Retoure. */
+  async loadSale(saleId: string): Promise<Sale> {
+    const context = readContext(this.workspaceService);
+    const workspaceId = this.workspaceService.currentWorkspace()?.id;
+    if (!workspaceId) throw new Error('Kein aktives Konto');
+    const { data, error } = await this.supabase.client
+      .from('sales')
+      .select(SALE_COLUMNS)
+      .eq('workspace_id', workspaceId)
+      .eq('id', saleId)
+      .maybeSingle();
+    if (context !== readContext(this.workspaceService))
+      throw new Error('Das aktive Konto hat sich geändert.');
+    if (error || !data)
+      throw this.syncStatus.melde(
+        'Laden des Verkaufs',
+        error ?? new Error('Der Verkauf wurde nicht gefunden.'),
+      );
+    return this.mapLoadedSale(data);
+  }
+
   private async fetchSales(
     workspaceId: string,
     context: ReturnType<typeof readContext>,
   ): Promise<void> {
     const requestId = ++this.loadRequestId;
+    const isCurrent = (): boolean =>
+      context === readContext(this.workspaceService) && this.isCurrentLoad(requestId, workspaceId);
     this.isLoading.set(true);
     this.loadError.set(null);
     if (this.loadedWorkspaceId() !== workspaceId) {
@@ -187,72 +323,52 @@ export class SalesService {
       this.sales.set([]);
     }
     try {
-      const { data, error } = await this.supabase.client
-        .from('sales')
-        .select(
-          `
-          *,
-          inventory_item:inventory_items(
-            *,
-            purchase:purchases(*, source:sources(*), supplier:suppliers(*)),
-            costs:item_costs(*),
-            media:item_media(*),
-            purchase_line:purchase_lines!inventory_items_purchase_line_id_fkey(
-              purchase_id,
-              catalog_product:catalog_products!purchase_lines_catalog_product_id_fkey(
-                catalog_product_media(storage_path, is_primary, sort_order, created_at, id)
-              )
-            )
-          ),
-          sale_lines:sale_lines!sale_lines_sale_id_fkey(
-            *,
-            inventory_item:inventory_items!sale_lines_inventory_item_id_fkey(
-              *, purchase:purchases(*), costs:item_costs(*), media:item_media(*),
-              purchase_line:purchase_lines!inventory_items_purchase_line_id_fkey(
-                purchase_id,
-                catalog_product:catalog_products!purchase_lines_catalog_product_id_fkey(
-                  catalog_product_media(storage_path, is_primary, sort_order, created_at, id)
-                )
-              )
-            ),
-            catalog_product:catalog_products!sale_lines_catalog_product_id_fkey(
-              catalog_product_media(storage_path, is_primary, sort_order, created_at, id)
-            ),
-            lot_allocations:sale_line_lot_allocations!sale_line_lot_allocations_sale_line_id_fkey(*, stock_lot:stock_lots!sale_line_lot_allocations_stock_lot_id_fkey(*, purchase:purchases!stock_lots_purchase_id_fkey(*))),
-            stock_movements:stock_movements!stock_movements_sale_line_id_fkey(*)
-          ),
-          correction:sale_corrections!sale_corrections_original_sale_id_fkey(*),
-          refunds:returns!returns_sale_id_fkey(id, return_date, refund_amount, is_full_refund),
-          cost_entries:sale_cost_entries!sale_cost_entries_sale_id_fkey(*)
-        `,
-        )
-        .eq('workspace_id', workspaceId)
-        .order('sale_date', { ascending: false })
-        .order('created_at', { ascending: false });
-
-      if (
-        context !== readContext(this.workspaceService) ||
-        !this.isCurrentLoad(requestId, workspaceId)
-      )
-        return;
-
-      if (error) {
-        this.loadError.set(this.syncStatus.melde('Laden der Verkäufe', error));
-      } else if (data) {
-        const enriched = (data as unknown[]).map((sale) => this.mapLoadedSale(sale));
-        this.sales.set(enriched);
-        this.loadedWorkspaceId.set(workspaceId);
-      }
+      const sales = await this.readAllSales(workspaceId, isCurrent);
+      if (!sales || !isCurrent()) return;
+      this.sales.set(sales.map((sale) => this.mapLoadedSale(sale)).sort(newestSaleFirst));
+      this.loadedWorkspaceId.set(workspaceId);
     } catch (err: unknown) {
-      if (
-        context !== readContext(this.workspaceService) ||
-        !this.isCurrentLoad(requestId, workspaceId)
-      )
-        return;
-      this.loadError.set(this.syncStatus.melde('Laden der Verkäufe', err));
+      if (isCurrent()) this.loadError.set(this.syncStatus.melde('Laden der Verkäufe', err));
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);
     }
+  }
+
+  /** `null`, wenn Konto oder Rechte während des Ladens gewechselt haben. */
+  private async readAllSales(
+    workspaceId: string,
+    isCurrent: () => boolean,
+  ): Promise<Sale[] | null> {
+    for (let attempt = 1; attempt <= MAX_LOAD_ATTEMPTS; attempt++) {
+      const sales: Sale[] = [];
+      let blocks = 0;
+      let remaining: number;
+      do {
+        let query = this.supabase.client
+          .from('sales')
+          .select(SALE_COLUMNS, { count: 'exact' })
+          .eq('workspace_id', workspaceId);
+        const lastSale = sales.at(-1);
+        if (lastSale) query = query.gt('id', lastSale.id);
+        const { data, error, count } = await query.order('id').limit(SALES_BLOCK_SIZE);
+        if (!isCurrent()) return null;
+        if (error) throw error;
+        if (!data || count === null || (data.length === 0 && count > 0))
+          throw new Error('Die Verkäufe konnten nicht vollständig geladen werden.');
+        sales.push(...(data as unknown as Sale[]));
+        remaining = count - data.length;
+        blocks++;
+      } while (remaining > 0);
+      // Eine einzelne Antwort zeigt immer einen einheitlichen Stand.
+      if (blocks === 1) return sales;
+      const { data, error } = await this.supabase.client.rpc('read_sales_control_totals', {
+        p_workspace_id: workspaceId,
+      });
+      if (!isCurrent()) return null;
+      if (error) throw error;
+      if (matchesControlTotals(sales, data as unknown as SalesControlTotals)) return sales;
+    }
+    throw new Error('Die Verkäufe haben sich beim Laden mehrfach geändert. Bitte neu laden.');
   }
 
   private isCurrentLoad(requestId: number, workspaceId: string): boolean {
@@ -404,13 +520,10 @@ export class SalesService {
         );
       }
       const result = this.mapRecordSaleResult(data as Record<string, unknown>);
-      this.sales.update((sales) => [
-        result.sale,
-        ...sales.filter((sale) => sale.id !== result.sale.id),
-      ]);
+      this.showBookedSale(result.sale);
       if (input.lines.some((line) => line.positionKind !== 'free'))
         await this.refreshAffectedState(workspaceId);
-      if (input.correctionSaleId) await this.loadSales(workspaceId, true);
+      if (input.correctionSaleId) await this.refreshSales(workspaceId);
       const refreshedResult = this.refreshRecordedSale(result);
       return { data: refreshedResult, error: null, reportedBySyncStatus: false };
     } catch (error: unknown) {
@@ -468,10 +581,7 @@ export class SalesService {
         return this.mutationFailure(operation, visibleError);
       }
       const result = this.mapRecordSaleResult(data);
-      this.sales.update((sales) => [
-        result.sale,
-        ...sales.filter((sale) => sale.id !== result.sale.id),
-      ]);
+      this.showBookedSale(result.sale);
       await this.refreshAffectedState(workspaceId);
       const refreshedResult = this.refreshRecordedSale(result);
       return { data: refreshedResult, error: null, reportedBySyncStatus: false };
@@ -489,7 +599,7 @@ export class SalesService {
     try {
       const parameters = {
         p_workspace_id: workspaceId,
-        p_sale_id: input.saleId,
+        p_sale_id: input.sale.id,
         p_refund_amount: input.refundAmount,
         p_restock: input.restock,
         p_reason: input.reason,
@@ -503,7 +613,7 @@ export class SalesService {
             p_workspace_id: workspaceId,
             p_refund: {
               booking_key: input.bookingKey,
-              sale_id: input.saleId,
+              sale_id: input.sale.id,
               amount: input.refundAmount,
               restock: input.restock,
               reason: input.reason,
@@ -521,10 +631,7 @@ export class SalesService {
       }
       const response = data as Record<string, unknown>;
       const returnRecord = this.returnRecordValue(response['return']);
-      const previous = this.sales().find(
-        (entry) => entry.id === input.saleId && entry.workspace_id === workspaceId,
-      );
-      const refunds = [...(previous?.refunds ?? [])];
+      const refunds = [...(input.sale.refunds ?? [])];
       if (returnRecord && !refunds.some((refund) => refund.id === returnRecord.id)) {
         const { id, return_date, refund_amount, is_full_refund } = returnRecord;
         refunds.push({ id, return_date, refund_amount, is_full_refund });
@@ -532,13 +639,13 @@ export class SalesService {
       const sale = this.enrichSaleMetrics({
         ...(response['sale'] as Sale),
         refunds,
-        cost_entries: previous?.cost_entries,
+        cost_entries: input.sale.cost_entries,
         lines: this.arrayValue<SaleLine>(response['sale_lines']),
         has_persisted_lines: true,
         lot_allocations: this.arrayValue<SaleLineLotAllocation>(response['lot_allocations']),
         stock_movements: this.arrayValue<StockMovement>(response['stock_movements']),
       });
-      this.sales.update((sales) => sales.map((entry) => (entry.id === sale.id ? sale : entry)));
+      this.showBookedSale(sale);
       if (!sale.lines?.length || sale.lines.some((line) => line.position_kind !== 'free'))
         await this.refreshAffectedState(workspaceId);
       return {
@@ -569,6 +676,18 @@ export class SalesService {
       stock_movements: movements,
     });
     return { sale, saleLines: lines, lotAllocations: allocations, stockMovements: movements };
+  }
+
+  /** Übernimmt eine bestätigte Buchung in die vollständige Liste und meldet sie den Seitenansichten. */
+  private showBookedSale(sale: Sale): void {
+    const workspaceId = this.workspaceService.currentWorkspace()?.id;
+    this.changeCount.update((count) => count + 1);
+    // Ein laufendes Laden kann den Stand vor der Buchung enthalten.
+    if (this.isLoading() && workspaceId) void this.loadSales(workspaceId, true);
+    if (this.loadedWorkspaceId() !== sale.workspace_id) return;
+    this.sales.update((sales) =>
+      [sale, ...sales.filter((entry) => entry.id !== sale.id)].sort(newestSaleFirst),
+    );
   }
 
   private refreshRecordedSale(result: RecordSaleResult): RecordSaleResult {
@@ -629,11 +748,16 @@ export class SalesService {
       throw new Error('Das aktive Konto hat sich geändert.');
     }
     await Promise.all([
-      this.loadSales(workspaceId, true),
+      this.refreshSales(workspaceId),
       this.stockService.loadPositions(workspaceId, true),
       this.inventoryService.loadInventory(workspaceId, true),
     ]);
-    for (const service of [this, this.stockService, this.inventoryService]) {
+    const refreshed = [
+      ...(this.allSalesNeeded() ? [this] : []),
+      this.stockService,
+      this.inventoryService,
+    ];
+    for (const service of refreshed) {
       const error = service.loadError();
       if (error) throw error;
       if (service.loadedWorkspaceId() !== workspaceId) {
@@ -692,16 +816,8 @@ export class SalesService {
     saleId: string,
     updates: Partial<CreateSalePayload>,
   ): Promise<SaleMutationResult> {
+    void saleId;
     void updates;
-    if (!this.sales().some((sale) => sale.id === saleId)) {
-      return {
-        data: null,
-        error: new Error('Verkauf nicht gefunden'),
-        status: 'error',
-        problems: [],
-      };
-    }
-
     return {
       data: null,
       error: new Error(

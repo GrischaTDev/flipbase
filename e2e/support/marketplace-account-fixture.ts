@@ -1,3 +1,5 @@
+import { salesPage } from '../../src/test-support/sales-page.fixture';
+import { salesTableResponse } from './sales-fixture';
 import type { Page } from '@playwright/test';
 import { mockMarketplaceAccountActions } from './marketplace-account-action-fixture';
 
@@ -575,7 +577,10 @@ export async function mockMarketplace(
         json: { Id: name, Key: `vinted-media-library/${name}` },
       });
     }
+    if (name === 'sales' && route.request().method() === 'GET')
+      return route.fulfill(salesTableResponse([]));
     let json: unknown = [];
+    if (name === 'read_sales_page') json = salesPage([]);
     if (name === 'vinted_media_library' && route.request().method() === 'POST') {
       json = { ...body, created_at: new Date().toISOString() };
     }

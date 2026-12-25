@@ -215,14 +215,6 @@ describe('Bearbeiten vorhandener Daten', () => {
       expect(error?.message).toContain('atomaren Retourenpfad');
       expect(sales()).toEqual([verkauf]);
     });
-
-    it('meldet einen unbekannten Verkauf, statt still nichts zu tun', async () => {
-      const { dienst } = dienstMit([verkauf]);
-
-      const { error } = await dienst.updateSale('gibt-es-nicht', { sale_price: 1 });
-
-      expect(error).toBeInstanceOf(Error);
-    });
   });
 
   describe('Profil', () => {

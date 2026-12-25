@@ -303,6 +303,10 @@ export class BankReconciliationService {
         };
       }
 
+      if (context.workspaceId) await this.salesService.requireAllSales(context.workspaceId);
+      if (!this.isCurrentContext(context))
+        throw new Error('Das Konto wurde inzwischen gewechselt.');
+
       // Run automatic matching for all imported transactions
       const matched = parsed.map((tx) => this.runMatchingEngine(tx));
 

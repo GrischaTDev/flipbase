@@ -754,7 +754,7 @@ export class StoreService {
           status: data.status as StoreOrder['status'],
         };
         await Promise.all([
-          this.salesService?.loadSales(ws.id, true),
+          this.salesService?.refreshSales(ws.id),
           this.stockService?.loadPositions(ws.id, true),
         ]);
       } catch (error: unknown) {

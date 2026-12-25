@@ -26,6 +26,7 @@ interface PendingRead {
 describe('workspace and account isolation of finance data', () => {
   const workspace = signal<{ id: string } | null>(null);
   const currentUser = signal<{ id: string } | null>(null);
+  const requireAllSales = vi.fn(async (_workspaceId: string) => []);
   let reads: PendingRead[];
   let rpc: ReturnType<typeof vi.fn>;
   let bank: BankReconciliationService;
@@ -58,7 +59,7 @@ describe('workspace and account isolation of finance data', () => {
         { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
         { provide: AuthService, useValue: { currentUser } },
         { provide: StoreService, useValue: { orders: signal([]) } },
-        { provide: SalesService, useValue: { sales: signal([]) } },
+        { provide: SalesService, useValue: { sales: signal([]), requireAllSales } },
         { provide: PurchaseService, useValue: { purchases: signal([]) } },
         { provide: TaxEngineService, useValue: {} },
         { provide: WebhookService, useValue: {} },
@@ -151,6 +152,22 @@ describe('workspace and account isolation of finance data', () => {
       'Buchungstag;Beguenstigter/Zahlungspflichtiger;Verwendungszweck;Betrag\n07.10.2026;Private A;Payment;10,00',
     );
     await pending;
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('imports no bank statement when the sales for matching are incomplete', async () => {
+    requireAllSales.mockRejectedValueOnce(new Error('Verkäufe unvollständig'));
+    const file = new File([], 'bank.csv');
+    Object.defineProperty(file, 'text', {
+      value: async () =>
+        'Buchungstag;Beguenstigter/Zahlungspflichtiger;Verwendungszweck;Betrag\n07.10.2026;Private A;Payment;10,00',
+    });
+
+    await expect(bank.importBankStatementFile(file)).resolves.toMatchObject({
+      success: false,
+      message: expect.stringContaining('Verkäufe unvollständig'),
+    });
+    expect(requireAllSales).toHaveBeenCalledWith('workspace-a');
     expect(rpc).not.toHaveBeenCalled();
   });
 

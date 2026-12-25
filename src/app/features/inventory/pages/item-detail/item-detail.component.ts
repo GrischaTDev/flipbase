@@ -267,6 +267,7 @@ export class ItemDetailComponent {
   readonly statusOptions: SelectOption<ItemStatus>[] = [...editableItemStatusOptions];
 
   constructor() {
+    this.salesService.keepAllLoaded();
     effect(() => {
       const itemId = this.id();
       this.resetRouteLocalState();

@@ -1,5 +1,23 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-25 - Juna - Verkaufsliste seitenweise laden
+
+- Die Verkaufsliste lud bisher alle Verkäufe mit allen Einzelheiten. Ab 1001 Verkäufen fehlten ältere Einträge ohne Hinweis, auch in Auswertung, Steuer, Bankabgleich und CSV-Export. Die Datenbank sucht, filtert, sortiert und summiert jetzt alle Verkäufe und liefert je Seite 50. Einzelheiten lädt die App erst beim Öffnen eines Verkaufs.
+- Ansichten, die mit allen Verkäufen rechnen, laden sie in Blöcken zu 500 und vergleichen sie danach mit Anzahl, Stornos, Erstattungssumme und jüngstem Verkauf in der Datenbank. Nach einer Änderung zwischen zwei Blöcken wird neu gelesen, höchstens dreimal. Bei einem Fehler erscheinen keine Teilsummen, und der CSV-Export und der Bankimport brechen ab.
+- In der gebauten App mit lokaler Datenbank gemessen, jeweils mittlerer von drei Läufen bis zur sichtbaren Anzeige:
+
+| Ansicht       | Verkäufe | Vorher                                 | Nachher                    |
+| ------------- | -------: | -------------------------------------- | -------------------------- |
+| Verkaufsliste |     1000 | 2078 ms, 5958 KB                       | 440 ms, 36 KB              |
+| Verkaufsliste |     1001 | 2091 ms, 5940 KB, 1 Verkauf fehlte     | 426 ms, 35 KB, vollständig |
+| Verkaufsliste |     3000 | 2309 ms, 5932 KB, 2000 fehlten         | 432 ms, 35 KB, vollständig |
+| Auswertung    |     1000 | 527 ms, 5958 KB                        | 579 ms, 5958 KB            |
+| Auswertung    |     1001 | 533 ms, 5940 KB, 1 Verkauf fehlte      | 632 ms, 5948 KB            |
+| Auswertung    |     3000 | 693 ms, 5932 KB, 2000 Verkäufe fehlten | 1373 ms, 17728 KB          |
+
+- Die Datenbankwerte stimmen in 71.945 Vergleichen mit der bisherigen Berechnung überein. Gesamtumsatz der Auswertung und CSV-Zeilenzahl sind bei 1000, 1001 und 3000 Verkäufen vollständig. Geprüft sind außerdem die Suche nach dem ältesten Verkauf, eine Buchung und eine Löschung zwischen zwei Blöcken, ein Fehler im zweiten Block und ein Kontowechsel während des Ladens.
+- Große Konten laden in Auswertung, Buchhaltung und Übersicht mehr Daten als vorher, weil nichts mehr fehlt. Artikel und Einkäufe laden noch wie bisher.
+
 ## 2026-12-25 - Juna - Zugriffsregeln der großen Listen einmal je Abfrage prüfen
 
 - Die Leseregeln riefen Rechtefunktionen für jede einzelne Zeile auf. Bei 1000 Verkäufen brach die Verkaufsabfrage deshalb nach 8 Sekunden ab. `readable_workspace_ids` und `team_readable_workspace_ids` bestimmen die lesbaren Konten jetzt einmal je Abfrage mit denselben Rechtefunktionen wie bisher. Umgestellt sind 31 Tabellen, die mit dem Geschäft wachsen. Schreibregeln und Rechte bleiben unverändert.

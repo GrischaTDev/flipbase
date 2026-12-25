@@ -301,7 +301,7 @@ beforeEach(() => {
       provideRouter([]),
       {
         provide: SalesService,
-        useValue: { sales, ...sourceState, loadSales: vi.fn() },
+        useValue: { sales, ...sourceState, keepAllLoaded: vi.fn(), loadSales: vi.fn() },
       },
       { provide: WorkspaceService, useValue: { currentWorkspace } },
       { provide: AuthService, useValue: { currentUser: signal({ id: 'dashboard-test' }) } },

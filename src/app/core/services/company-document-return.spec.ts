@@ -37,7 +37,7 @@ describe('Gutschriften verwenden gespeicherte Unternehmensdaten', () => {
     () => new ReturnService(),
   );
   it('erfindet ohne Snapshot keinen Absender', () => {
-    expect(service.generateCreditNoteInvoice(record, sale, null)).toBeNull();
+    expect(service.generateCreditNoteInvoice(record, sale)).toBeNull();
   });
   it('bewahrt Originalabsender, Rechnungsnummer und Steuerhinweis', () => {
     const seller = {
@@ -59,7 +59,6 @@ describe('Gutschriften verwenden gespeicherte Unternehmensdaten', () => {
         },
       },
       sale,
-      null,
     );
     expect(invoice?.seller).toEqual(seller);
     expect(invoice?.taxMode).toBe('regular_19');

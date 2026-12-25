@@ -327,6 +327,7 @@ export class DashboardComponent {
   readonly viewAllIcon = LucideArrowRight;
 
   constructor() {
+    this.salesService.keepAllLoaded();
     effect(() => {
       this.newDesign();
       this.createOpen.set(false);

@@ -214,6 +214,11 @@ export class AccountingComponent {
     this.smallBusiness() ? 'all' : String(this.today.getMonth() + 1).padStart(2, '0'),
   );
 
+  constructor() {
+    // Steuer, Finanzabschluss und Bankabgleich rechnen immer mit allen Verkäufen.
+    this.salesService.keepAllLoaded();
+  }
+
   selectSection(bereich: AccountingTab) {
     void this.router.navigate([], {
       relativeTo: this.route,

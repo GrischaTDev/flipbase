@@ -1,3 +1,5 @@
+import type { Sale } from '../src/app/core/models/flipbase.models';
+import { mockSales } from './support/sales-fixture';
 import { useNewDesign } from './support/new-design';
 import { expect, test } from '@playwright/test';
 import axe from 'axe-core';
@@ -849,20 +851,16 @@ test('Dashboard zeigt den gesamten Vergleichszeitraum, verkaufte Plattformen und
       ],
     },
   };
-  await page.route('**/rest/v1/sales?**', (r) =>
-    r.fulfill({
-      json: [
-        sale,
-        {
-          ...sale,
-          id: '25000000-0000-4000-8000-000000000053',
-          sale_date: '2026-09-04',
-          sale_price: 42,
-          platform: 'ebay',
-        },
-      ],
-    }),
-  );
+  await mockSales(page, [
+    sale,
+    {
+      ...sale,
+      id: '25000000-0000-4000-8000-000000000053',
+      sale_date: '2026-09-04',
+      sale_price: 42,
+      platform: 'ebay',
+    },
+  ] as unknown as Sale[]);
   await page.route('**/rest/v1/shipping_orders?**', (r) =>
     r.fulfill({
       json: [

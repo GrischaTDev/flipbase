@@ -53,6 +53,7 @@ import {
   SourcePerformance,
 } from './services/analytics.service';
 import { SalesService } from '../../core/services/sales.service';
+import { WorkspaceService } from '../../core/services/workspace.service';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { InventoryService } from '../../core/services/inventory.service';
 
@@ -113,6 +114,7 @@ export class AnalyticsComponent {
   );
   readonly analyticsService = inject(AnalyticsService);
   readonly salesService = inject(SalesService);
+  private readonly workspace = inject(WorkspaceService);
   readonly purchaseService = inject(PurchaseService);
   readonly inventoryService = inject(InventoryService);
 
@@ -143,6 +145,13 @@ export class AnalyticsComponent {
   readonly activeSection = signal<AnalyticsSection>('overview');
 
   readonly platformAppearance = marketplacePlatformAppearance;
+  readonly workspaceId = computed(() => this.workspace.currentWorkspace()?.id ?? null);
+  readonly salesReady = computed(
+    () =>
+      !!this.workspaceId() &&
+      !this.salesService.loadError() &&
+      this.salesService.loadedWorkspaceId() === this.workspaceId(),
+  );
   readonly completedSales = computed(() =>
     this.salesService
       .sales()
@@ -245,6 +254,15 @@ export class AnalyticsComponent {
       this.currentSales(),
     ),
   );
+
+  constructor() {
+    this.salesService.keepAllLoaded();
+  }
+
+  reloadSales(): void {
+    const workspaceId = this.workspaceId();
+    if (workspaceId) void this.salesService.loadSales(workspaceId);
+  }
 
   setTimeRange(range: AnalyticsTimeRange): void {
     this.timeRange.set(range);

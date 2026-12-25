@@ -3,7 +3,7 @@ import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { InventoryItem, Purchase, Sale, Workspace } from '../../core/models/flipbase.models';
 import { AnalyticsService } from './services/analytics.service';
 import { InventoryService } from '../../core/services/inventory.service';
@@ -110,6 +110,9 @@ const item: InventoryItem = {
 function setup(initialSales: Sale[] = [known, open], initialItems: InventoryItem[] = [item]) {
   const sales = signal(initialSales);
   const items = signal(initialItems);
+  const loadedWorkspaceId = signal<string | null>(workspace.id);
+  const loadError = signal<Error | null>(null);
+  const loadSales = vi.fn();
   const workspaceService = Object.create(WorkspaceService.prototype) as WorkspaceService;
   Object.assign(workspaceService, {
     currentWorkspace: signal(workspace),
@@ -118,7 +121,10 @@ function setup(initialSales: Sale[] = [known, open], initialItems: InventoryItem
     imports: [AnalyticsComponent],
     providers: [
       AnalyticsService,
-      { provide: SalesService, useValue: { sales } },
+      {
+        provide: SalesService,
+        useValue: { sales, loadedWorkspaceId, loadError, loadSales, keepAllLoaded: vi.fn() },
+      },
       { provide: InventoryService, useValue: { items } },
       { provide: PurchaseService, useValue: { purchases: signal<Purchase[]>([]) } },
       { provide: WorkspaceService, useValue: workspaceService },
@@ -127,7 +133,15 @@ function setup(initialSales: Sale[] = [known, open], initialItems: InventoryItem
   const fixture = TestBed.createComponent(AnalyticsComponent);
   fixture.componentInstance.setTimeRange('all');
   fixture.detectChanges();
-  return { fixture, sales, items, host: fixture.nativeElement as HTMLElement };
+  return {
+    fixture,
+    sales,
+    items,
+    loadedWorkspaceId,
+    loadError,
+    loadSales,
+    host: fixture.nativeElement as HTMLElement,
+  };
 }
 
 function cardText(host: HTMLElement, label: string): string {
@@ -190,6 +204,25 @@ describe('Analytics: offene Kosten bis zur sichtbaren Auswertung', () => {
     fixture.detectChanges();
     expect(host.textContent).toContain('Ergebnis offen');
     expect(host.textContent).not.toContain('Break-Even erreicht');
+  });
+
+  it('zeigt ohne vollständige Verkäufe keine Summen, sondern Ladezustand oder Fehler', () => {
+    const { fixture, host, loadedWorkspaceId, loadError, loadSales } = setup([known]);
+    expect(host.querySelector('section[aria-label="Aktuelle Auswertung"]')).not.toBeNull();
+
+    loadedWorkspaceId.set(null);
+    fixture.detectChanges();
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('geladen');
+    expect(host.querySelector('section[aria-label="Aktuelle Auswertung"]')).toBeNull();
+    expect(host.textContent).not.toMatch(/€|Verkauf im Zeitraum/);
+
+    loadError.set(new Error('offline'));
+    fixture.detectChanges();
+    const alert = host.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Verkäufe konnten nicht geladen werden');
+    expect(host.textContent).not.toMatch(/€|Verkauf im Zeitraum/);
+    alert?.querySelector('button')?.click();
+    expect(loadSales).toHaveBeenCalledWith(workspace.id);
   });
 
   it('vertraut keinem Gewinn bei offenem Snapshot und lässt retournierte/stornierte Vorgänge weg', () => {
