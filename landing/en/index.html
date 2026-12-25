@@ -25,8 +25,26 @@
       content="Spot great items first, create studio photos with AI, automate your daily Vinted workflow, and track purchases, sales, and profits across marketplaces."
     />
     <meta property="og:image" content="https://flipbase.de/images/og-flipbase.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Flipbase Reselling Software for Vinted, eBay and Kleinanzeigen"
+    />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Flipbase: Reselling Software for Vinted, eBay &amp; Kleinanzeigen"
+    />
+    <meta
+      name="twitter:description"
+      content="Vinted feed bot, AI photo studio, automatic offers, relistings, and profit &amp; margin tracking in one workspace."
+    />
     <meta name="twitter:image" content="https://flipbase.de/images/og-flipbase.jpg" />
+    <meta
+      name="twitter:image:alt"
+      content="Flipbase Reselling Software for Vinted, eBay and Kleinanzeigen"
+    />
     <meta name="theme-color" content="#111214" />
     <link rel="icon" href="/favicon.ico" />
     <link rel="stylesheet" href="/fonts/fonts.css" />
@@ -66,6 +84,67 @@
                 { "@type": "Offer", "name": "Ultra", "price": "59.99", "priceCurrency": "EUR" }
               ]
             }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Who is Flipbase built for?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Flipbase is built for professional resellers and second-hand sellers — from side hustles to full-time shops. Whether you focus on vintage clothing or other categories, you manage Vinted, eBay, and Kleinanzeigen in one place."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does the Vinted feed bot help with sourcing?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "You define search filters for specific brands, categories, sizes, and price limits. Newly listed Vinted items land straight in your personal feed so you can react much faster than manual browsing."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How much does the beta cost?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "The local beta is free. You do not need a Vinted cloud account for eBay or Kleinanzeigen. Optional cloud plans can be added starting at €9.99/month, cancel anytime."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do automatic favorite messages and offers work?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "When someone favorites your Vinted item, Flipbase sends one of your templates and optionally a discount offer in euro or percent. Earlier favorites and existing conversations are skipped."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does connecting ChatGPT or Claude (MCP) work?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Connect a compatible AI app via MCP to your Flipbase account and choose exactly which data and accounts it can access. Sales or updates only happen when you explicitly grant write permission."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does Flipbase work with eBay and Kleinanzeigen?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "For eBay, orders and active listings sync with your inventory (including a fee calculator). For Kleinanzeigen, copy text and original photos from your own Vinted listings via a connected browser extension into a draft for a supported private target account."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Flipbase also support taxes and accounting exports?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. It includes settings for small business (§ 19 UStG), margin scheme (§ 25a UStG), and standard taxation, a preliminary income-surplus overview, bank reconciliation, and structured exports. Invite your tax advisor with free read-only access."
+                }
+              }
+            ]
           }
         ]
       }
@@ -321,6 +400,118 @@
               height="963"
               alt="Flipbase Overview with open items in Today in Focus, marketplace totals, KPIs, and full-year chart."
             />
+          </div>
+        </div>
+      </section>
+
+      <!-- Factual trust strip -->
+      <div class="trust-strip-wrap">
+        <div class="trust-strip" role="list" aria-label="Flipbase at a glance">
+          <div class="trust-item" role="listitem">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M8 12h8M12 8v8" />
+            </svg>
+            <span>Vinted, eBay &amp; Kleinanzeigen</span>
+          </div>
+          <div class="trust-item" role="listitem">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+            <span>Hosted in Germany</span>
+          </div>
+          <div class="trust-item" role="listitem">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+            <span>Free local beta</span>
+          </div>
+          <div class="trust-item" role="listitem">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M3 10h18" />
+            </svg>
+            <span>Cancel monthly</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- EVERYDAY COMPARISON: Without vs With Flipbase -->
+      <section id="comparison" class="feature-band" aria-labelledby="compare-title">
+        <div class="container">
+          <div class="section-head section-head--center">
+            <p class="section-kicker">Why Flipbase</p>
+            <h2 id="compare-title" class="section-title">Less busywork. More profit.</h2>
+          </div>
+          <div class="compare-grid">
+            <div class="compare-col compare-col--before">
+              <span class="compare-badge">Without Flipbase</span>
+              <h3>Fragmented daily workflow</h3>
+              <ul class="compare-list">
+                <li>
+                  <span class="compare-icon" aria-hidden="true">−</span>
+                  <span>10 open browser tabs &amp; constantly refreshing manually</span>
+                </li>
+                <li>
+                  <span class="compare-icon" aria-hidden="true">−</span>
+                  <span>Phone photos in dim light on a bed or floor</span>
+                </li>
+                <li>
+                  <span class="compare-icon" aria-hidden="true">−</span>
+                  <span>Typing favorite messages, offers &amp; relistings one by one</span>
+                </li>
+                <li>
+                  <span class="compare-icon" aria-hidden="true">−</span>
+                  <span>Spreadsheets for purchases, fees, and real profit</span>
+                </li>
+              </ul>
+            </div>
+            <div class="compare-col compare-col--after">
+              <span class="compare-badge">With Flipbase</span>
+              <h3>One fast workspace</h3>
+              <ul class="compare-list">
+                <li>
+                  <span class="compare-icon" aria-hidden="true">✓</span>
+                  <span>Personal Vinted live feed driven by your search filters</span>
+                </li>
+                <li>
+                  <span class="compare-icon" aria-hidden="true">✓</span>
+                  <span>Consistent second-hand AI studio photos right on the item</span>
+                </li>
+                <li>
+                  <span class="compare-icon" aria-hidden="true">✓</span>
+                  <span>Automatic messages, negotiations &amp; scheduled relistings</span>
+                </li>
+                <li>
+                  <span class="compare-icon" aria-hidden="true">✓</span>
+                  <span>Purchases, inventory, revenue &amp; margin across marketplaces</span>
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
       </section>
@@ -973,7 +1164,8 @@
           <div class="pricing-beta-note">
             <span>
               <strong>Local beta: free.</strong>
-              You do not need a cloud account for eBay or Kleinanzeigen.
+              You do not need a cloud account for eBay or Kleinanzeigen. Cancel monthly · No credit
+              card for the local beta.
             </span>
             <a class="btn-ghost btn-sm" href="https://app.flipbase.de/plans"
               >View plans in the app →</a
@@ -1112,7 +1304,7 @@
                   </li>
                 </ul>
                 <div class="plan-action">
-                  <a href="https://app.flipbase.de/plans">Choose Beta →</a>
+                  <a href="#beta-anmeldung">Choose Beta →</a>
                 </div>
               </div>
             </article>
@@ -1148,7 +1340,10 @@
                 </span>
               </div>
               <div class="plan-inside">
-                <p class="plan-status">Monthly plan</p>
+                <p class="plan-status plan-status-row">
+                  <span>Monthly plan</span>
+                  <span class="plan-popular-pill">Popular</span>
+                </p>
                 <div class="plan-price">€19.99 <small>/ month</small></div>
                 <p class="plan-audience">For selling with a single Vinted account.</p>
                 <div class="plan-quota">
@@ -1677,6 +1872,29 @@
       <!-- 10. BETA APPLICATION -->
       <section id="beta-anmeldung" class="feature-band">
         <div class="container">
+          <div class="steps-strip" aria-label="Get started in 3 steps">
+            <div class="step-card">
+              <span class="step-num" aria-hidden="true">1</span>
+              <div>
+                <strong>Apply for the beta</strong>
+                <p>Leave your details and we will activate your access.</p>
+              </div>
+            </div>
+            <div class="step-card">
+              <span class="step-num" aria-hidden="true">2</span>
+              <div>
+                <strong>Connect your marketplace</strong>
+                <p>Start free locally or enable Vinted cloud accounts.</p>
+              </div>
+            </div>
+            <div class="step-card">
+              <span class="step-num" aria-hidden="true">3</span>
+              <div>
+                <strong>Automate your workflow</strong>
+                <p>Use feed filters, the AI photo studio, and rules right away.</p>
+              </div>
+            </div>
+          </div>
           <div class="beta-banner">
             <div class="beta-layout">
               <div class="beta-banner-copy">
@@ -1754,6 +1972,9 @@
                     <span class="hero-beta-progress" aria-hidden="true"></span>
                   </span>
                 </button>
+                <p class="beta-trust-note">
+                  Free local beta · No credit card required · Cancel anytime
+                </p>
                 <p
                   class="hero-beta-meldung"
                   id="zweit-bewerbung-meldung"

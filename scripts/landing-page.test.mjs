@@ -78,15 +78,69 @@ test('serves separate canonical German and English URLs with hreflang and valid 
       'https://flipbase.de/',
     );
     assert.equal(doc.querySelectorAll('h1').length, 1);
+    assert.equal(doc.querySelector('meta[property="og:image:width"]').content, '1200');
+    assert.equal(doc.querySelector('meta[property="og:image:height"]').content, '630');
+    assert.ok(doc.querySelector('meta[name="twitter:title"]').content.length > 0);
+    assert.ok(doc.querySelector('meta[name="twitter:description"]').content.length > 0);
+    assert.ok(doc.querySelector('.trust-strip'), 'factual trust strip present');
+    assert.ok(doc.querySelector('.compare-grid'), 'without vs with Flipbase comparison present');
+    assert.ok(doc.querySelector('.steps-strip'), '3-step onboarding strip present');
+    assert.ok(doc.querySelector('.plan-popular-pill'), 'popular plan marker present');
     const ld = JSON.parse(doc.querySelector('script[type="application/ld+json"]').textContent);
     const software = ld['@graph'].find((item) => item['@type'] === 'SoftwareApplication');
     assert.equal(software.offers.lowPrice, '9.99');
     assert.equal(software.offers.highPrice, '59.99');
     assert.equal(software.offers.offers.length, 4);
+    const faqPage = ld['@graph'].find((item) => item['@type'] === 'FAQPage');
+    assert.ok(faqPage, 'FAQPage JSON-LD present');
+    assert.equal(faqPage.mainEntity.length, 7);
+    assert.equal(doc.querySelectorAll('.faq-item').length, 7);
   }
 
   assert.match(sitemapXml, /<loc>https:\/\/flipbase\.de\/<\/loc>/u);
   assert.match(sitemapXml, /<loc>https:\/\/flipbase\.de\/en\/<\/loc>/u);
+  for (const slug of ['vinted-feed', 'ki-fotostudio', 'reselling-software']) {
+    assert.match(sitemapXml, new RegExp(`<loc>https://flipbase\\.de/${slug}/</loc>`, 'u'));
+  }
+});
+
+test('serves dedicated SEO topic pages with metadata, structured data, and local assets only', async () => {
+  for (const slug of ['vinted-feed', 'ki-fotostudio', 'reselling-software']) {
+    const html = await readFile(path.join(landingDirectory, slug, 'index.html'), 'utf8');
+    const doc = new JSDOM(html, { url: `https://flipbase.de/${slug}/` }).window.document;
+    assert.equal(doc.documentElement.lang, 'de', `${slug}: lang=de`);
+    assert.equal(doc.querySelectorAll('h1').length, 1, `${slug}: single h1`);
+    assert.equal(
+      doc.querySelector('link[rel="canonical"]').href,
+      `https://flipbase.de/${slug}/`,
+      `${slug}: canonical URL`,
+    );
+    const ld = JSON.parse(doc.querySelector('script[type="application/ld+json"]').textContent);
+    assert.ok(
+      ld['@graph'].some((item) => item['@type'] === 'BreadcrumbList'),
+      `${slug}: BreadcrumbList`,
+    );
+    const faq = ld['@graph'].find((item) => item['@type'] === 'FAQPage');
+    assert.ok(faq && faq.mainEntity.length >= 3, `${slug}: FAQPage with >=3 items`);
+
+    for (const el of doc.querySelectorAll('*')) {
+      for (const attr of el.attributes) {
+        assert.equal(/^on/iu.test(attr.name), false, `${slug}: inline handler ${attr.name}`);
+      }
+    }
+    for (const script of doc.querySelectorAll('script')) {
+      if (script.type === 'application/ld+json') continue;
+      const src = script.getAttribute('src');
+      assert.ok(src && src.startsWith('/'), `${slug}: local script only (${src})`);
+      assert.ok(script.hasAttribute('defer'), `${slug}: deferred script (${src})`);
+    }
+    for (const node of doc.querySelectorAll('img[src], link[rel="stylesheet"][href]')) {
+      const ref = node.getAttribute('src') || node.getAttribute('href');
+      if (!ref || /^(?:data:|https?:)/iu.test(ref)) continue;
+      const info = await stat(path.join(landingDirectory, ref.replace(/^\//u, '')));
+      assert.ok(info.isFile(), `${slug}: asset ${ref} exists`);
+    }
+  }
 });
 
 test('keeps pricing, seats, team limits, feature rows, and AI credits in sync with subscription-plans.ts', async () => {
