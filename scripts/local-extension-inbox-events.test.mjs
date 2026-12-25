@@ -100,7 +100,7 @@ test('nonempty inbox without verifiable partners cannot establish a baseline', a
       async (path) => {
         paths.push(path);
         if (path === '/api/v2/users/current') return { user: { id: 90, login: 'testkonto' } };
-        if (path.startsWith('/api/v2/inbox'))
+        if (path.startsWith('inbox:'))
           return {
             conversations: isEmpty
               ? []
@@ -123,7 +123,7 @@ test('nonempty inbox without verifiable partners cannot establish a baseline', a
     assert.equal(batch.inboxEvents.complete, isEmpty);
     assert.deepEqual(batch.inboxEvents.coveredConversationIds, []);
     assert.equal(
-      paths.some((path) => path.startsWith('/api/v2/conversations/')),
+      paths.some((path) => path.startsWith('conversation:')),
       false,
     );
   }
@@ -142,7 +142,7 @@ test('extension imports changed unread snapshots with the same events and checks
     async (path) => {
       paths.push(path);
       if (path === '/api/v2/users/current') return { user: { id: 90, login: 'testkonto' } };
-      if (path.startsWith('/api/v2/inbox'))
+      if (path.startsWith('inbox:'))
         return {
           conversations: [
             {
@@ -154,7 +154,7 @@ test('extension imports changed unread snapshots with the same events and checks
           ],
           pagination: { total_pages: 1 },
         };
-      if (path === '/api/v2/conversations/700') return fixture;
+      if (path === 'conversation:700') return fixture;
       assert.fail('Unexpected provider request');
     },
     '90',
@@ -163,7 +163,7 @@ test('extension imports changed unread snapshots with the same events and checks
   );
   assert.equal(batch.inboxEvents.events.length, 2);
   assert.deepEqual(batch.inboxEvents.coveredConversationIds, ['700']);
-  assert.equal(paths.filter((path) => path.startsWith('/api/v2/inbox')).length, 2);
+  assert.equal(paths.filter((path) => path.startsWith('inbox:')).length, 2);
   assert.equal(batch.entries.find((entry) => entry.kind === 'conversation').body.unread, true);
 });
 
@@ -177,7 +177,7 @@ test('extension imports an identified platform payment notice and awaits its sta
   const batch = await core.readInbox(
     async (path) => {
       if (path === '/api/v2/users/current') return { user: { id: 90, login: 'testkonto' } };
-      if (path.startsWith('/api/v2/inbox'))
+      if (path.startsWith('inbox:'))
         return {
           conversations: [
             {
@@ -189,7 +189,7 @@ test('extension imports an identified platform payment notice and awaits its sta
           ],
           pagination: { total_pages: 1 },
         };
-      if (path === '/api/v2/conversations/700') return snapshot;
+      if (path === 'conversation:700') return snapshot;
       assert.fail('Unexpected provider request');
     },
     '90',

@@ -9,7 +9,7 @@ import {
 import { BrowserActionFailedError, unexpectedFailureDetail } from './vinted-listing-read-error.ts';
 import type { ChromiumProfileStore, ChromiumProfileLease } from './chromium-profile-store.ts';
 import type { ChromiumBrokerClient } from './chromium-broker-client.ts';
-import type { ChromiumProfileNetwork } from './chromium-persistent-browser.ts';
+import type { ChromiumProfileNetwork } from './vinted-login-network.ts';
 import {
   openVintedSyncDirectOrBrowser,
   type VintedReadAttempt,

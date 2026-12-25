@@ -125,7 +125,7 @@ describe('MarketplacesSettingsComponent', () => {
     await fixture.componentInstance.onToggle('vinted', false);
     fixture.detectChanges();
 
-    expect(service.isVintedEnabled()).toBe(false);
+    expect(service.isMarketplaceEnabled('vinted')).toBe(false);
     const platformButton = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
         'button[aria-pressed]',
@@ -162,7 +162,7 @@ describe('MarketplacesSettingsComponent', () => {
     platformButton?.click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(TestBed.inject(MarketplaceSettingsService).isEbayEnabled()).toBe(false);
+    expect(TestBed.inject(MarketplaceSettingsService).isMarketplaceEnabled('ebay')).toBe(false);
     expect(platformButton?.getAttribute('aria-pressed')).toBe('false');
     expect(platformButton?.textContent).toContain('Ausgeblendet');
     expect(element.querySelector('a[href="/marketplaces/overview"]')).not.toBeNull();

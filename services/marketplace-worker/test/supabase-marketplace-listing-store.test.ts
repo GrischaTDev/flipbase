@@ -23,6 +23,7 @@ const response = {
 function fixture(
   overrides: Record<string, unknown> = {},
   receiptOverrides: Record<string, unknown> = {},
+  lostFinishes = 0,
 ) {
   const calls: { path: string; body: Record<string, unknown> }[] = [];
   const store = new SupabaseMarketplaceListingStore({
@@ -42,6 +43,7 @@ function fixture(
           absoluteExpiresAt: binding.absoluteExpiresAt,
         });
       if (path.endsWith('_begin')) return Response.json({ ok: true });
+      if (path.endsWith('_finish') && lostFinishes-- > 0) throw new Error('lost');
       return Response.json({
         id: fixtureClaim.jobId,
         workspaceId: fixtureClaim.scope.workspaceId,
@@ -65,7 +67,11 @@ test('only a bound cloud claim becomes a tokenless frozen listing scope', async 
   assert.ok(Object.isFrozen(claim.snapshot.content));
   assert.equal(await f.store.check(claim), true);
   await f.store.begin(claim);
-  await f.store.finish(claim, { outcome: 'outcome_unknown', errorCode: 'timeout' });
+  await f.store.finish(
+    claim,
+    { outcome: 'outcome_unknown', errorCode: 'timeout' },
+    { isRetryable: false },
+  );
   assert.equal(f.calls.at(-1)?.body.p_job_id, '9007199254740993');
   assert.deepEqual(f.calls.at(-1)?.body.p_result, {
     outcome: 'outcome_unknown',
@@ -74,11 +80,19 @@ test('only a bound cloud claim becomes a tokenless frozen listing scope', async 
   assert.equal('p_stage' in (f.calls.at(-1)?.body ?? {}), false);
   // Die nachgebildete Antwort gehört zum vorigen Ergebnis; hier zählt nur die gesendete Anfrage.
   await f.store
-    .finish(claim, { outcome: 'failed', errorCode: 'provider_unavailable' }, 'values')
+    .finish(
+      claim,
+      { outcome: 'failed', errorCode: 'provider_unavailable' },
+      { stage: 'values', isRetryable: false },
+    )
     .catch(() => undefined);
   assert.equal(f.calls.at(-1)?.body.p_stage, 'values');
   await assert.rejects(
-    f.store.finish(claim, { outcome: 'failed', errorCode: 'provider_unavailable' }, 'Werte!'),
+    f.store.finish(
+      claim,
+      { outcome: 'failed', errorCode: 'provider_unavailable' },
+      { stage: 'Werte!', isRetryable: false },
+    ),
   );
 });
 
@@ -160,7 +174,7 @@ test('receipt confirms the same external item, provider state and verification t
     );
     const claim = await f.store.claim(binding.workerId, 4, binding.runnerId);
     assert.ok(claim);
-    await assert.rejects(f.store.finish(claim, result), /ungültig/);
+    await assert.rejects(f.store.finish(claim, result, { isRetryable: false }), /ungültig/);
   }
 });
 
@@ -168,7 +182,11 @@ test('a preparation cancelled by revocation can acknowledge failure without reco
   const f = fixture({}, { state: 'cancelled' }),
     claim = await f.store.claim(binding.workerId, 4, binding.runnerId);
   assert.ok(claim);
-  await f.store.finish(claim, { outcome: 'failed', errorCode: 'authorization_expired' });
+  await f.store.finish(
+    claim,
+    { outcome: 'failed', errorCode: 'authorization_expired' },
+    { isRetryable: false },
+  );
 });
 test('claim rejects rounded identifiers, foreign worker, account, connection and unsafe photos', async () => {
   const cases = [
@@ -269,40 +287,81 @@ test('mixed write permissions and wrong-account receipts are rejected before the
     }),
   );
   await assert.rejects(
-    f.store.finish(claim, {
-      outcome: 'confirmed',
-      action: 'publish',
-      externalAccountId: '124',
-      externalId: '999',
-      providerState: 'active',
-      verifiedAt: '2026-10-09T12:00:00.000Z',
-    }),
+    f.store.finish(
+      claim,
+      {
+        outcome: 'confirmed',
+        action: 'publish',
+        externalAccountId: '124',
+        externalId: '999',
+        providerState: 'active',
+        verifiedAt: '2026-10-09T12:00:00.000Z',
+      },
+      { isRetryable: false },
+    ),
   );
   assert.deepEqual(f.calls, []);
 });
 
-test('a deletion receipt queues the publish phase and is accepted only for its matching delete claim', async () => {
-  const receipt = {
-    outcome: 'relisting_deleted' as const,
-    externalId: '98765',
-    externalAccountId: '123',
-    verifiedAt: '2026-10-09T12:00:00.000Z',
-  };
-  for (const stage of ['delete', 'publish'] as const) {
+test('a deletion receipt is stored only for its delete claim and tells whether to publish now', async () => {
+  const receipt = { externalId: '98765', verifiedAt: '2026-10-09T12:00:00.000Z' };
+  for (const [stage, state] of [
+    ['delete', 'claimed'],
+    ['delete', 'queued'],
+    ['delete', 'cancelled'],
+    ['publish', 'claimed'],
+  ] as const) {
     const f = fixture(
       { snapshot: { ...fixtureClaim.snapshot, relistExternalId: '98765', relistStage: stage } },
-      { state: 'queued' },
+      { state },
     );
     const claim = await f.store.claim(binding.workerId, 4, binding.runnerId);
     assert.ok(claim);
-    if (stage === 'delete') {
-      await f.store.finish(claim, receipt);
-      assert.deepEqual(f.calls.at(-1)?.body.p_result, receipt);
-    } else {
-      const before = f.calls.length;
-      await assert.rejects(f.store.finish(claim, receipt));
+    const before = f.calls.length;
+    if (stage === 'publish') {
+      await assert.rejects(f.store.recordSourceDeletion(claim, receipt));
       assert.equal(f.calls.length, before);
+      continue;
     }
-    await assert.rejects(f.store.finish(claim, { ...receipt, externalId: '99999' }));
+    if (state === 'cancelled') await assert.rejects(f.store.recordSourceDeletion(claim, receipt));
+    else assert.equal(await f.store.recordSourceDeletion(claim, receipt), state === 'claimed');
+    assert.deepEqual(f.calls.at(-1)?.body.p_result, {
+      outcome: 'relisting_deleted',
+      externalAccountId: '123',
+      ...receipt,
+    });
+    assert.equal(f.calls.at(-1)?.body.p_can_continue, true);
+    await assert.rejects(f.store.recordSourceDeletion(claim, { ...receipt, externalId: '99999' }));
+  }
+});
+
+test('a lost deletion receipt answer is requested once more with the same proof', async () => {
+  const f = fixture(
+    { snapshot: { ...fixtureClaim.snapshot, relistExternalId: '98765', relistStage: 'delete' } },
+    { state: 'claimed' },
+    1,
+  );
+  const claim = await f.store.claim(binding.workerId, 4, binding.runnerId);
+  assert.ok(claim);
+  const receipt = { externalId: '98765', verifiedAt: '2026-10-09T12:00:00.000Z' };
+  assert.equal(await f.store.recordSourceDeletion(claim, receipt), true);
+  const finishes = f.calls.filter((call) => call.path.endsWith('_finish'));
+  assert.equal(finishes.length, 2);
+  assert.deepEqual(finishes[0], finishes[1]);
+});
+
+test('only a retryable failure may leave the job queued for another attempt', async () => {
+  for (const isRetryable of [true, false]) {
+    const f = fixture({}, { state: 'queued' });
+    const claim = await f.store.claim(binding.workerId, 4, binding.runnerId);
+    assert.ok(claim);
+    const finish = f.store.finish(
+      claim,
+      { outcome: 'failed', errorCode: 'provider_unavailable' },
+      { stage: 'photo_upload_network', isRetryable },
+    );
+    if (isRetryable) await finish;
+    else await assert.rejects(finish);
+    assert.equal(f.calls.at(-1)?.body.p_is_retryable, isRetryable || undefined);
   }
 });

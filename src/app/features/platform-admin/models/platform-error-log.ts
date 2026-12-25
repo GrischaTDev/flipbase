@@ -74,6 +74,7 @@ const CODE_LABELS: Readonly<Record<string, string>> = {
   provider_unconfirmed_saved_item_check: listingCheckUnclearLabel,
   provider_unavailable: 'Die Verbindung zum Anbieter oder die Verarbeitung ist fehlgeschlagen',
   provider_unconfirmed_save_response: 'Vinted hat das Speichern nicht sofort bestätigt',
+  publish_released_after_review: 'Nach eigener Prüfung nicht auf Vinted gefunden',
   source_partial: 'Kleiderschrank oder Postfach konnte nicht vollständig geprüft werden',
   reply_unconfirmed: 'Versand der Antwort ist unbestätigt',
   conversations: 'Gesprächsliste konnte nicht abgerufen werden',
@@ -164,10 +165,6 @@ const VALUE_LABELS: Readonly<Record<string, string>> = {
 
 export function platformErrorSourceLabel(source: string): string {
   return SOURCE_LABELS[source] ?? source;
-}
-
-export function platformErrorCodeLabel(code: string): string {
-  return CODE_LABELS[code] ?? code;
 }
 
 export function platformErrorSeverity(event: PlatformErrorEvent): {

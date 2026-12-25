@@ -17,6 +17,8 @@ const messageId = identifier(4);
 const workerId = identifier(6);
 const runnerId = identifier(7);
 const sessionId = identifier(8);
+const messagingId = '01a27931-53aa-7c31-89e1-a33a69f1a777';
+const messagingConversation = `https://api.vinted.de/messaging/main/conversations/${messagingId}`;
 const observedAt = '2026-10-08T12:00:00.000Z';
 
 function fixture(lostReply = false) {
@@ -46,8 +48,19 @@ function fixture(lostReply = false) {
         fetch: async (path: string, init: RequestInit = {}) => {
           lifecycle.push(`${init.method ?? 'GET'} ${path}`);
           if (path === '/api/v2/users/current') return Response.json({ user: { id: 123 } });
-          if (path === '/api/v2/conversations/777') return Response.json(snapshot());
-          assert.equal(path, '/api/v2/conversations/777/replies');
+          if (path === messagingConversation)
+            return Response.json({
+              id: messagingId,
+              core_id_deprecated: '777',
+              allow_reply: true,
+              messages: messages.map((message) => ({
+                id: identifier(message.id),
+                conversation_id: messagingId,
+                sender_id: String(message.entity.user_id),
+                data: message,
+              })),
+            });
+          assert.equal(path, `${messagingConversation}/replies`);
           assert.equal(init.method, 'POST');
           assert.ok(lifecycle.includes('begin'));
           messages.push({
@@ -57,7 +70,13 @@ function fixture(lostReply = false) {
             entity: { id: 11, user_id: 123, body: 'Ja, sie ist verfügbar.' },
           });
           if (lostReply) throw new Error('synthetic lost reply');
-          return Response.json({ code: 0 });
+          return Response.json({
+            id: identifier(11),
+            conversation_id: messagingId,
+            sender_id: '123',
+            message_type: 'reply_plain',
+            data: { id: '11', content: 'Ja, sie ist verfügbar.' },
+          });
         },
       }),
   } as unknown as Page;
@@ -66,7 +85,12 @@ function fixture(lostReply = false) {
     serviceRoleKey: 'synthetic-server-key',
     now: () => Date.parse(observedAt),
     fetch: async (input, init) => {
-      const path = new URL(String(input)).pathname;
+      const url = new URL(String(input));
+      const path = url.pathname;
+      if (path === '/rest/v1/marketplace_account_entries') {
+        assert.equal(url.searchParams.get('external_id'), 'eq.777');
+        return Response.json([{ messagingId }]);
+      }
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       if (path.endsWith('_claim'))
         return Response.json({

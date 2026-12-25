@@ -34,12 +34,12 @@ import {
   createMarketplaceRegistrationForm,
   MarketplaceRegistrationFormComponent,
 } from './marketplace-registration-form.component';
-import { MarketplaceBrowserTestStore } from '../../services/marketplace-browser-test.store';
+import { VintedCloudBrowserStore } from '../../services/vinted-cloud-browser.store';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import type {
   BrowserDragPoint,
   BrowserSessionTarget,
-} from '../../services/marketplace-browser-test-api.service';
+} from '../../services/vinted-cloud-browser-api.service';
 
 import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 interface BrowserPointerGesture {
@@ -56,7 +56,7 @@ interface BrowserPointerGesture {
 }
 
 @Component({
-  selector: 'app-marketplace-browser-test',
+  selector: 'app-vinted-cloud-browser',
   imports: [
     SegmentedChoiceComponent,
     NgTemplateOutlet,
@@ -69,12 +69,12 @@ interface BrowserPointerGesture {
     MarketplaceRegistrationFormComponent,
     ReactiveFormsModule,
   ],
-  providers: [MarketplaceBrowserTestStore],
-  templateUrl: './marketplace-browser-test.component.html',
+  providers: [VintedCloudBrowserStore],
+  templateUrl: './vinted-cloud-browser.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-w-0 flex-1 flex-col' },
 })
-export class MarketplaceBrowserTestComponent {
+export class VintedCloudBrowserComponent {
   private credentialsConnectionId: string | undefined;
   private pageStartedFor: string | undefined;
   private pointerGesture: BrowserPointerGesture | null = null;
@@ -82,7 +82,7 @@ export class MarketplaceBrowserTestComponent {
   private readonly browserPreview = viewChild<ElementRef<HTMLElement>>('browserPreview');
   readonly pointerPosition = signal<{ x: number; y: number } | null>(null);
   readonly pointerMessage = signal<string | null>(null);
-  readonly store = inject(MarketplaceBrowserTestStore);
+  readonly store = inject(VintedCloudBrowserStore);
   readonly accounts = inject(MarketplaceAccountStore);
   readonly compact = input(false);
   readonly reconnectOnOpen = input(false);

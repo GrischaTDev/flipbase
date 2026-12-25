@@ -75,7 +75,7 @@
   async function hasConversation(adapter, recipientId) {
     const eventsApi = root.FlipbaseVintedInboxEvents;
     for (let page = 1; page <= 25; page++) {
-      const inbox = await adapter.read(`/api/v2/inbox?page=${page}&per_page=20`);
+      const inbox = await adapter.read(`inbox:${page}`);
       const totalPages = inbox?.pagination?.total_pages;
       if (
         !Array.isArray(inbox?.conversations) ||
@@ -359,16 +359,6 @@
       : null;
   }
   async function readOfferConversation(adapter, command) {
-    try {
-      return (await adapter.read(`/api/v2/conversations/${command.conversationId}`))?.conversation;
-    } catch (error) {
-      if (
-        error?.httpStatus !== 404 &&
-        error?.httpStatus !== 410 &&
-        error?.code !== 'provider_rejected'
-      )
-        throw error;
-    }
     // Der gemeinsame Postfachleser kennt Vinteds Cursorparameter (next_cursor) für Folgeseiten.
     const eventsApi = root.FlipbaseVintedInboxEvents;
     if (!eventsApi?.createInboxReader) return null;

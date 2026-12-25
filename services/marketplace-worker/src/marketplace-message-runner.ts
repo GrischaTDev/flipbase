@@ -34,6 +34,8 @@ interface MessageBroker {
 }
 
 interface MessageStore {
+  /** Beim Abgleich gespeicherte Messaging-Kennung des Gesprächs, sofern bekannt. */
+  readMessagingId(claim: CloudMessageClaim): Promise<string | undefined>;
   check(claim: CloudMessageClaim): Promise<boolean>;
   begin(claim: CloudMessageClaim): Promise<void>;
   finish(claim: CloudMessageClaim, result: MarketplaceMessageResult): Promise<void>;
@@ -81,6 +83,8 @@ export class MarketplaceMessageRunner {
         sessionId = await this.broker.open(scope);
         if (sessionId !== binding.sessionId) throw new Error('Versandclaim ungültig');
         if (await this.store.check(claim)) {
+          const messagingId = await this.store.readMessagingId(claim).catch(() => undefined);
+          const command = messagingId ? { ...claim.command, messagingId } : claim.command;
           result = await this.broker.run(scope, sessionId, async (browser) => {
             if (!browser.sendMessage) return { outcome: 'failed', errorCode: 'unsupported' };
             beginAttempted = true;
@@ -94,7 +98,7 @@ export class MarketplaceMessageRunner {
             const currentSessionId = sessionId;
             if (!currentSessionId) throw new Error('Versandclaim ungültig');
             try {
-              return await browser.sendMessage(claim.accountId, claim.command, async () => {
+              return await browser.sendMessage(claim.accountId, command, async () => {
                 if (!(await this.store.check(claim)))
                   throw new Error('Nachrichtenfreigabe ungültig');
                 await this.broker.run(scope, currentSessionId, async () => undefined);

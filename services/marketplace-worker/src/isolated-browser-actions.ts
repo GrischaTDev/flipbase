@@ -23,7 +23,11 @@ import {
   isVintedNegotiationResult,
   isVintedNegotiationEvent,
 } from './vinted-negotiation-contracts.ts';
-import type { BrowserInfo, BrowserDragPoint } from './cloud-browser-contracts.ts';
+import type {
+  BrowserInfo,
+  BrowserDragPoint,
+  VintedListingDeletionReceipt,
+} from './cloud-browser-contracts.ts';
 import type { MarketplaceSyncStageProgress } from './supabase-marketplace-operation-store.ts';
 
 import {
@@ -112,16 +116,18 @@ type BrowserImportStageCallback = (
 ) => Promise<void>;
 export const browserCommandLimit = 8 * 1024 * 1024;
 export type BrowserActionName = Exclude<keyof BrowserInfo, 'version'>;
-export interface BrowserAction {
-  name: BrowserActionName;
-  arguments: unknown[];
-}
 export type BrowserActionEvent =
   | { kind: 'wait' }
   | { kind: 'authorize'; sequence: number }
   | { kind: 'before_write'; sequence: number; preparedPhotos?: readonly string[] }
   | { kind: 'offer_price'; sequence: number; original: number; offered: number }
   | { kind: 'listing_begin'; sequence: number }
+  | {
+      kind: 'listing_source_deleted';
+      sequence: number;
+      externalId: string;
+      verifiedAt: string;
+    }
   | {
       kind: 'listing_photo';
       sequence: number;
@@ -199,7 +205,10 @@ function fields(input: unknown) {
 
 function messageCommand(input: unknown): MarketplaceMessageCommand {
   const command = commandRecord(input);
-  if (Object.keys(command).length !== 3 || !Object.hasOwn(command, 'attachment'))
+  if (
+    Object.keys(command).length !== (command.messagingId === undefined ? 3 : 4) ||
+    !Object.hasOwn(command, 'attachment')
+  )
     throw new Error('Ungültiger Nachrichtenauftrag');
   let attachment: MarketplaceMessageCommand['attachment'] = null;
   if (command.attachment !== null) {
@@ -217,6 +226,7 @@ function messageCommand(input: unknown): MarketplaceMessageCommand {
   }
   const parsed = {
     externalConversationId: identifier(command.externalConversationId),
+    ...(command.messagingId === undefined ? {} : { messagingId: text(command.messagingId, 36) }),
     text: text(command.text, 5000),
     attachment,
   };
@@ -283,7 +293,8 @@ export async function executeBrowserAction(
   onStage: BrowserImportStageCallback,
   confirmPrice: (original: number, offered: number) => Promise<boolean> = async () => false,
   listing?: {
-    beforeWrite: () => Promise<void>;
+    beginWrite: () => Promise<void>;
+    recordSourceDeletion: (receipt: VintedListingDeletionReceipt) => Promise<unknown>;
     onSavedPhotos?: (urls: readonly string[]) => void;
     onPreparedPhotos?: (urls: readonly string[]) => Promise<void>;
     readPhotoChunk: (
@@ -502,7 +513,7 @@ export async function executeBrowserAction(
         identifier(argumentsList[0]),
         kind as 'publish' | 'vinted_draft',
         snapshot,
-        listing.beforeWrite,
+        listing.beginWrite,
         authorize,
         (id) => {
           const original = snapshot.images.find((image) => image.id === id);
@@ -510,7 +521,15 @@ export async function executeBrowserAction(
           return receiveVintedListingPhoto(original, listing.readPhotoChunk, snapshot.photoOptions);
         },
         parents as number[],
-        listing.onSaveUnconfirmed,
+        {
+          recordSourceDeletion: async (receipt) => {
+            const answer = commandRecord(await listing.recordSourceDeletion(receipt));
+            if (Object.keys(answer).length !== 1 || typeof answer.isPublishDue !== 'boolean')
+              throw new Error('Löschbeleg nicht bestätigt');
+            return answer.isPublishDue;
+          },
+          onSaveUnconfirmed: listing.onSaveUnconfirmed,
+        },
       );
     }
     case 'sendNegotiation': {
@@ -1127,7 +1146,8 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     },
     confirmPrice?: (original: number, offered: number) => Promise<boolean>,
     listing?: {
-      beforeWrite?: () => Promise<void>;
+      beginWrite?: () => Promise<void>;
+      recordSourceDeletion?: (receipt: VintedListingDeletionReceipt) => Promise<boolean>;
       onSavedPhotos?: (urls: readonly string[]) => void;
       onPreparedPhotos?: (urls: readonly string[]) => Promise<void>;
       photoChunk: (imageId: string, offset: number, asset?: ListingPhotoAsset) => Promise<unknown>;
@@ -1185,24 +1205,36 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
           event.kind === 'stage' ||
           event.kind === 'offer_price' ||
           event.kind === 'listing_begin' ||
+          event.kind === 'listing_source_deleted' ||
           event.kind === 'listing_photo'
         ) {
           if (event.sequence !== sequence + 1 || sequence >= 10000)
             throw new Error('Ungültige Browserfreigabe');
-          await authorize();
+          // Eine bereits bestätigte Löschung wird auch nach einer entzogenen Freigabe festgehalten.
+          if (event.kind !== 'listing_source_deleted') await authorize();
           if (event.kind === 'before_write') {
             if (name === 'updateListingContent' && listing?.onPreparedPhotos)
               await listing.onPreparedPhotos(photoReceipt(event.preparedPhotos, true));
             await beforeVintedWrite(authorize);
           }
           if (event.kind === 'listing_begin') {
+            if (name !== 'submitListing' || !listing?.beginWrite || Object.keys(event).length !== 2)
+              throw new Error('Inseratbeginn ungültig');
+            await listing.beginWrite();
+          }
+          if (event.kind === 'listing_source_deleted') {
             if (
               name !== 'submitListing' ||
-              !listing?.beforeWrite ||
-              Object.keys(event).length !== 2
+              !listing?.recordSourceDeletion ||
+              Object.keys(event).length !== 4
             )
-              throw new Error('Inseratbeginn ungültig');
-            await listing.beforeWrite();
+              throw new Error('Löschbeleg ungültig');
+            payload = {
+              isPublishDue: await listing.recordSourceDeletion({
+                externalId: identifier(event.externalId),
+                verifiedAt: text(event.verifiedAt, 24),
+              }),
+            };
           }
           if (event.kind === 'listing_photo') {
             const asset = event.asset;
@@ -1312,18 +1344,15 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       account,
       action,
       snapshot,
-      beforeWrite,
+      beginWrite,
       authorize,
       loadPhoto,
       categoryPath,
-      onSaveUnconfirmed,
+      reports,
     ) => {
-      let beginReserved = false,
-        beginConfirmed = false;
       const sender = createVintedListingPhotoSender(
         snapshot.images,
         loadPhoto,
-        authorize,
         snapshot.photoOptions,
       );
       try {
@@ -1333,21 +1362,9 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
           authorize,
           undefined,
           undefined,
-          {
-            beforeWrite: async () => {
-              if (beginReserved) throw new Error('Inseratversuch bereits begonnen');
-              beginReserved = true;
-              await beforeWrite();
-              beginConfirmed = true;
-            },
-            photoChunk: sender.chunk,
-            ...(onSaveUnconfirmed ? { onSaveUnconfirmed } : {}),
-          },
+          { ...reports, beginWrite, photoChunk: sender.chunk },
         );
-        if (
-          !isVintedListingResult(result, action, account) ||
-          (result.outcome === 'confirmed' && !beginConfirmed)
-        )
+        if (!isVintedListingResult(result, action, account))
           throw new Error('Inseratergebnis nicht gebunden');
         return result;
       } finally {
@@ -1523,7 +1540,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
         args.push(arrangement);
       }
       const sender = replacements.length
-        ? createVintedListingEditPhotoSender(replacements, authorize)
+        ? createVintedListingEditPhotoSender(replacements)
         : undefined;
       try {
         if (sender) args.push(sender.originals);

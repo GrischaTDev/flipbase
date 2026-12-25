@@ -396,12 +396,11 @@ describe('Gesicherte Inseratoriginale', () => {
   }
   it('verwendet für einen späteren Relist die gesicherte Datei statt des Anbieterbildes', async () => {
     const f = originalService();
-    const photos = await f.service.read(
+    const source = await f.service.readSource(
       { workspaceId: 'workspace-a', connectionId: 'account-a' },
       '98765',
     );
-    expect(photos?.[0].storagePath).toBe(f.image.storagePath);
-    expect(photos?.[0].previewUrl).toBe('https://private.example.test/original');
+    expect(source?.images[0].storagePath).toBe(f.image.storagePath);
     expect(f.rpc).toHaveBeenCalledWith(
       'marketplace_read_listing_photo_sources',
       expect.objectContaining({ p_external_ids: ['98765'] }),
@@ -410,14 +409,17 @@ describe('Gesicherte Inseratoriginale', () => {
   it('lehnt Originale einer anderen Kontozuordnung ab', async () => {
     const f = originalService('account-b');
     await expect(
-      f.service.read({ workspaceId: 'workspace-a', connectionId: 'account-a' }, '98765'),
+      f.service.readSource({ workspaceId: 'workspace-a', connectionId: 'account-a' }, '98765'),
     ).rejects.toThrow('gewählten Konto');
   });
   it('liefert ohne bisherige Sicherung ausdrücklich keine erfundenen Originale', async () => {
     const f = originalService();
     f.rpc.mockResolvedValueOnce({ data: { items: [] }, error: null });
     expect(
-      await f.service.read({ workspaceId: 'workspace-a', connectionId: 'account-a' }, '98765'),
+      await f.service.readSource(
+        { workspaceId: 'workspace-a', connectionId: 'account-a' },
+        '98765',
+      ),
     ).toBeNull();
   });
   it('zeigt nach einem Anbieterabgleich weiter die private Originalgalerie', async () => {
@@ -528,10 +530,11 @@ describe('Gesicherte Inseratoriginale', () => {
     expect(entry.localImageCrops).toEqual({});
     expect(entry.localImagePaths).toEqual({ '9': replacement.storagePath });
     expect(f.createSignedUrls.mock.calls[0][0]).toEqual([replacement.storagePath]);
-    const [source] = (await f.service.read(scope, '98765', true))!;
-    expect(source).toMatchObject({ storagePath: replacement.storagePath, crop: null });
-    const [original] = (await f.service.read(scope, '98765'))!;
-    expect(original.crop?.rotation).toBe(0);
+    const current = (await f.service.readSource(scope, '98765', true))!;
+    expect(current.images[0].storagePath).toBe(replacement.storagePath);
+    expect(current.photoOptions?.crops).toEqual({});
+    const original = (await f.service.readSource(scope, '98765'))!;
+    expect(Object.values(original.photoOptions?.crops ?? {})[0]?.rotation).toBe(0);
     const first = { ...response, currentImages: null, currentPhotoOptions: null };
     f.rpc.mockResolvedValue({ data: { items: [first] }, error: null });
     const [newEntry] = await f.service.entries(scope, [
@@ -580,7 +583,9 @@ describe('Gesicherte Inseratoriginale', () => {
     expect(entry.imageUrls).toEqual(['https://private.example.test/current']);
     expect(entry.imageUrl).toBe('https://private.example.test/current');
     expect(entry.providerImageUrls).toEqual([]);
-    expect((await f.service.read(scope, '98765'))?.[0].storagePath).toBe(f.image.storagePath);
+    expect((await f.service.readSource(scope, '98765'))?.images[0].storagePath).toBe(
+      f.image.storagePath,
+    );
   });
   it('zeigt eine bestätigte Fotoänderung an und verwendet für Relists weiterhin die Originale', async () => {
     const f = originalService();
@@ -606,7 +611,9 @@ describe('Gesicherte Inseratoriginale', () => {
     const [entry] = await f.service.entries(scope, page.items);
     expect(entry.imageUrl).toBe(remaining);
     expect(entry.imageUrls).toEqual([remaining]);
-    expect((await f.service.read(scope, '98765'))?.[0].storagePath).toBe(f.image.storagePath);
+    expect((await f.service.readSource(scope, '98765'))?.images[0].storagePath).toBe(
+      f.image.storagePath,
+    );
   });
   it('erhält aktuelle Datenbank-Artikeldetails unabhängig von älteren Originalfotos', async () => {
     const f = originalService();

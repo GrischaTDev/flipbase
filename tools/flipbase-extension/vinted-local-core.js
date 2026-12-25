@@ -612,6 +612,7 @@
     };
   }
 
+  // `inbox:<Seite>` und `conversation:<Nummer>` löst der Vinted-Tab über Vinteds Messaging-Adressen auf.
   async function readInbox(readJson, expectedId, state, now = () => new Date().toISOString()) {
     if (
       !record(state) ||
@@ -626,7 +627,7 @@
     if (identity.id !== expectedId) throw identityChangedError();
     const observedAt = now();
     const page = state.mode === 'latest' ? 1 : state.nextPage;
-    const response = await readJson(`/api/v2/inbox?page=${page}&per_page=20`);
+    const response = await readJson(`inbox:${page}`);
     if (
       !record(response) ||
       !Array.isArray(response.conversations) ||
@@ -714,7 +715,7 @@
         continue;
       if (parseIdentity(await readJson('/api/v2/users/current')).id !== expectedId)
         throw identityChangedError();
-      const detail = await readJson(`/api/v2/conversations/${externalId}`);
+      const detail = await readJson(`conversation:${externalId}`);
       detailReads++;
       if (
         !record(detail) ||
@@ -724,7 +725,7 @@
       )
         throw new Error('Vinted lieferte einen anderen oder unvollständigen Gesprächsverlauf.');
       if (canReadUnread) {
-        const check = await readJson(`/api/v2/inbox?page=${page}&per_page=20`);
+        const check = await readJson(`inbox:${page}`);
         const same = check?.conversations?.find(
           (candidate) => identifier(candidate.id) === externalId,
         );
@@ -935,8 +936,8 @@
     let detail;
     const batch = await readInbox(
       async (path) => {
-        if (path.startsWith('/api/v2/inbox?')) {
-          detail = await readJson(`/api/v2/conversations/${externalId}`);
+        if (path.startsWith('inbox:')) {
+          detail = await readJson(`conversation:${externalId}`);
           if (identifier(detail?.conversation?.id) !== externalId)
             throw new Error('Das Gespräch wurde gewechselt.');
           // Details enthalten nicht immer updated_at. Keine Abrufzeit erfinden:
@@ -953,7 +954,7 @@
             pagination: { total_pages: 1 },
           };
         }
-        if (path === `/api/v2/conversations/${externalId}`) return detail;
+        if (path === `conversation:${externalId}`) return detail;
         return readJson(path);
       },
       expectedId,

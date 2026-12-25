@@ -21,7 +21,7 @@ import { VintedBrandSearchService } from '../../../../core/services/vinted-brand
 import { emptyVintedListingContent } from '../../models/vinted-listing-content';
 import { VintedListingCatalogError } from '../../models/vinted-listing-draft';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import { MarketplaceBrowserTestApiService } from '../../services/marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from '../../services/vinted-cloud-browser-api.service';
 import { VintedListingCategoryService } from '../../services/vinted-listing-category.service';
 import { VintedListingJobService } from '../../services/vinted-listing-job.service';
 import { VintedListingPublicationPreviewComponent } from './vinted-listing-publication-preview.component';
@@ -183,7 +183,7 @@ function setup(allowed = false) {
       { provide: VintedListingJobService, useValue: api },
       { provide: VintedListingCategoryService, useValue: { read } },
       { provide: VintedBrandSearchService, useValue: { search } },
-      { provide: MarketplaceBrowserTestApiService, useValue: { available } },
+      { provide: VintedCloudBrowserApiService, useValue: { available } },
     ],
   });
   const fixture = TestBed.createComponent(VintedListingPublicationPreviewComponent);

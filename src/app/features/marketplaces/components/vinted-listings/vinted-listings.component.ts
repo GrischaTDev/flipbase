@@ -35,6 +35,7 @@ import {
   LucideList,
   LucideBadgeEuro,
   LucideBadgePercent,
+  LucideCopy,
   LucideRotateCcw,
   LucideEllipsis,
   LucideExternalLink,
@@ -47,7 +48,7 @@ import { TableActionMenuComponent } from '../../../../shared/components/table-ac
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import {
   VintedListingRelistPlanNavigation,
-  VintedListingTemplateNavigation,
+  VintedListingCopyNavigation,
 } from '../../models/vinted-listing-source';
 import { AuthService } from '../../../../core/services/auth.service';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -158,6 +159,7 @@ export class VintedListingsComponent {
   readonly priceIcon = LucideBadgeEuro;
   readonly favoriteDiscountIcon = LucideBadgePercent;
   readonly relistIcon = LucideRotateCcw;
+  readonly draftFromListingIcon = LucideCopy;
   readonly editIcon = LucidePencil;
   readonly deleteIcon = LucideTrash2;
   readonly discardIcon = LucideX;
@@ -193,7 +195,7 @@ export class VintedListingsComponent {
       .find((candidate) => candidate.connectionId === connectionId);
     return account?.accountBanned === true && account.status !== 'disconnected';
   }
-  canCreateFrom(entry: MarketplaceEntry): boolean {
+  canRunListingAction(entry: MarketplaceEntry): boolean {
     return this.actionsVisible(entry) && !this.actionsBlocked(entry);
   }
   actionsVisible(entry: MarketplaceEntry): boolean {
@@ -214,7 +216,7 @@ export class VintedListingsComponent {
   relistActionVisible(entry: MarketplaceEntry, plan?: VintedRelistingPlan): boolean {
     return this.actionsVisible(entry) && (!!plan || entry.publicationState === 'active');
   }
-  templateActionVisible(entry: MarketplaceEntry): boolean {
+  draftCopyActionVisible(entry: MarketplaceEntry): boolean {
     return this.actionsVisible(entry) || (!!entry.externalId && this.canReuseBannedEntry(entry));
   }
   private canManageEntry(entry: MarketplaceEntry): boolean {
@@ -288,16 +290,25 @@ export class VintedListingsComponent {
       countdownSeconds: waitMs > 0 && waitMs < 60_000 ? Math.ceil(waitMs / 1000) : undefined,
     };
   }
-  openTemplate(entry: MarketplaceEntry): void {
+  /** Ersetzt das bisherige Inserat: Der Auftrag löscht es und veröffentlicht es neu. */
+  openRelisting(entry: MarketplaceEntry): void {
+    if (this.relistActionVisible(entry)) this.openListingCopy(entry, true);
+  }
+  /** Legt aus dem Inserat einen unabhängigen Entwurf an; das bisherige Inserat bleibt online. */
+  createDraftFromListing(entry: MarketplaceEntry): void {
+    if (this.draftCopyActionVisible(entry)) this.openListingCopy(entry, false);
+  }
+  private openListingCopy(entry: MarketplaceEntry, relist: boolean): void {
     const userId = this.auth.currentUser()?.id;
-    if (!userId || !this.templateActionVisible(entry) || this.actionsBlocked(entry)) return;
+    if (!userId || this.actionsBlocked(entry)) return;
     void this.router.navigate(['/marketplaces/vinted/listings/new'], {
       queryParams: {
         workspaceId: entry.workspaceId,
         connectionId: entry.connectionId,
         templateListingId: entry.id,
+        ...(relist ? { mode: 'relist' } : {}),
       },
-      info: new VintedListingTemplateNavigation(entry, userId),
+      info: new VintedListingCopyNavigation(entry, userId),
     });
   }
   editPlan(entry: MarketplaceEntry, plan: VintedRelistingPlan): void {
@@ -703,7 +714,7 @@ export class VintedListingsComponent {
   }
 
   async deleteListing(entry: MarketplaceEntry): Promise<void> {
-    if (!this.canCreateFrom(entry)) return;
+    if (!this.canRunListingAction(entry)) return;
     const confirmed = await this.confirm.frage({
       titel: 'Inserat löschen?',
       text: this.accountList.showAllAccounts()
@@ -712,7 +723,7 @@ export class VintedListingsComponent {
       bestaetigenText: 'Löschen',
       gefahr: true,
     });
-    if (!confirmed || !this.canCreateFrom(entry)) return;
+    if (!confirmed || !this.canRunListingAction(entry)) return;
     if (this.needsEntryAccount(entry) && !(await this.useEntryAccount(entry))) return;
     // Fehler bleiben in „Laufende Aktionen“ sichtbar, auch nach dem Schließen des Dialogs.
     await this.operations
@@ -737,7 +748,7 @@ export class VintedListingsComponent {
       this.favoriteDiscountActionVisible(entry) ||
       this.actionsVisible(entry) ||
       this.relistActionVisible(entry, plan) ||
-      this.templateActionVisible(entry)
+      this.draftCopyActionVisible(entry)
     );
   }
   openMobileActions(

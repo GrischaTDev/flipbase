@@ -379,38 +379,6 @@ export class VintedLocalExtensionStore {
       };
     });
   }
-  async approveSend(): Promise<boolean> {
-    const binding = this.binding();
-    if (!binding || !this.hasValidBinding() || !this.messagesAllowed() || this.busy()) return false;
-    await this.run(async (scope, valid) => {
-      this.assertMatchingBrowserBinding(scope);
-      const prepared = parseLocalExtensionPreparedIdentity(
-        await this.bridge.request('FLIPBASE_VINTED_LOCAL_PREPARE'),
-      );
-      if (!valid()) return {};
-      if (!prepared || prepared.identity.id !== binding.externalAccountId)
-        throw new Error('Prüfe das angemeldete Vinted-Konto in diesem Browserprofil.');
-      const approval = await this.api.approveMessaging(
-        scope,
-        prepared.tokenHash,
-        prepared.identity.id,
-      );
-      if (!valid()) return {};
-      if (Date.parse(approval.expiresAt) !== Date.parse(binding.expiresAt))
-        throw new MarketplaceResponseError();
-      const currentBinding = await this.api.read(scope);
-      if (
-        !currentBinding ||
-        currentBinding.revoked ||
-        !currentBinding.messagesSend ||
-        currentBinding.externalAccountId !== binding.externalAccountId ||
-        Date.parse(currentBinding.expiresAt) !== Date.parse(binding.expiresAt)
-      )
-        throw new MarketplaceResponseError();
-      return { binding: currentBinding };
-    });
-    return this.hasValidBinding() && this.binding()?.messagesSend === true && !this.error();
-  }
   async openInboxConversation(
     conversationId: string,
     isCurrent: () => boolean = () => true,

@@ -5,7 +5,7 @@ import {
   isVintedListingContentUnchanged,
   mapVintedListingPhotoIds,
   parseVintedListingItemRecord,
-  readVintedListingItem,
+  readVintedListingItemWithExtras,
 } from '../src/vinted-browser-listing-item.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
 
@@ -32,7 +32,7 @@ const page = (value: unknown, address = 'https://www.vinted.de/items/98765/edit'
   ({ url: () => address, evaluate: () => Promise.resolve(value) }) as unknown as Page;
 
 test('reads the saved state of an own listing from the item query', async () => {
-  assert.deepEqual(await readVintedListingItem(page(item), '98765'), {
+  assert.deepEqual((await readVintedListingItemWithExtras(page(item), '98765'))?.item, {
     title: 'Meine Schuhe',
     description: 'Erste Zeile\nZweite Zeile',
     priceCents: 2050,
@@ -47,10 +47,12 @@ test('reads the saved state of an own listing from the item query', async () => 
     photos: [{ id: 7, urls: [photo + '?s=1', photo, photo] }],
   });
   // Ein ganzzahliger Betrag und fehlende Merkmale sind gültig.
-  const plain = await readVintedListingItem(
-    page({ ...item, price: { amount: 10 }, brand_id: null, item_attributes: [] }),
-    '98765',
-  );
+  const plain = (
+    await readVintedListingItemWithExtras(
+      page({ ...item, price: { amount: 10 }, brand_id: null, item_attributes: [] }),
+      '98765',
+    )
+  )?.item;
   assert.equal(plain?.priceCents, 1000);
   assert.equal(plain?.brandId, null);
   assert.equal(plain?.sizeId, null);
@@ -69,14 +71,17 @@ test('returns nothing for a foreign listing, another shape, currency or page', a
     { ...item, item_attributes: [{ code: 'material', ids: ['x'] }] },
     { ...item, item_attributes: null },
   ])
-    assert.equal(await readVintedListingItem(page(value), '98765'), null);
-  assert.equal(await readVintedListingItem(page(item, 'https://example.org/'), '98765'), null);
-  assert.equal(await readVintedListingItem(page(item), '../98765'), null);
+    assert.equal(await readVintedListingItemWithExtras(page(value), '98765'), null);
+  assert.equal(
+    await readVintedListingItemWithExtras(page(item, 'https://example.org/'), '98765'),
+    null,
+  );
+  assert.equal(await readVintedListingItemWithExtras(page(item), '../98765'), null);
   const failing = {
     url: () => 'https://www.vinted.de/items/98765',
     evaluate: () => Promise.reject(new Error('navigation')),
   } as unknown as Page;
-  assert.equal(await readVintedListingItem(failing, '98765'), null);
+  assert.equal(await readVintedListingItemWithExtras(failing, '98765'), null);
 });
 
 test('maps grid photos to their ids only with matching count, order and address', () => {
@@ -166,11 +171,11 @@ test('retains the native accessory department and rejects ambiguous target group
       { code: 'size', ids: [207] },
     ],
   };
-  const saved = await readVintedListingItem(page(scarf), '98765');
-  assert.equal(saved?.accessoryDepartmentId, 575);
-  assert.equal(saved?.sizeId, 207);
+  const saved = await readVintedListingItemWithExtras(page(scarf), '98765');
+  assert.equal(saved?.item.accessoryDepartmentId, 575);
+  assert.equal(saved?.item.sizeId, 207);
   assert.equal(
-    await readVintedListingItem(
+    await readVintedListingItemWithExtras(
       page({ ...scarf, item_attributes: [{ code: 'accessory_department', ids: [575, 576] }] }),
       '98765',
     ),

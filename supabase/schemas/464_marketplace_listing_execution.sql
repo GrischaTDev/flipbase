@@ -1,19 +1,3 @@
--- Lokale Übernahme und einmaliger Schreibbeginn. Keine Anbieteraktion wird aus SQL ausgelöst.
-create or replace function public.marketplace_local_listing_authorized(p_workspace_id uuid,p_connection_id uuid,p_token_hash text)
-returns public.marketplace_local_extension_grants language plpgsql volatile security invoker set search_path='' as $$
-declare v_grant public.marketplace_local_extension_grants; v_permission public.marketplace_listing_permissions;
-begin
-  perform pg_advisory_xact_lock(91731,1);
-  select * into v_grant from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id and token_hash=p_token_hash for update;
-  if not found then raise exception 'Lokale Inseratfreigabe ungültig.' using errcode='42501'; end if;
-  select * into v_permission from public.marketplace_listing_permissions where workspace_id=p_workspace_id and connection_id=p_connection_id and execution_mode='local';
-  if not public.marketplace_listing_permission_valid(v_permission.id,v_grant.approved_by) or v_permission.local_grant_generation<>v_grant.grant_generation then
-    raise exception 'Lokale Inseratfreigabe ungültig.' using errcode='42501';
-  end if;
-  return v_grant;
-end;
-$$;
-
 create or replace function public.marketplace_listing_job_valid(p_job public.marketplace_listing_jobs)
 returns boolean language plpgsql volatile security invoker set search_path='' as $$
 declare v_image jsonb; v_inventory_id uuid;
@@ -33,71 +17,6 @@ begin
 end;
 $$;
 
-create or replace function public.marketplace_expire_local_listing_attempts(p_workspace_id uuid default null,p_connection_id uuid default null)
-returns void language plpgsql volatile security invoker set search_path='' as $$
-begin
-  perform pg_advisory_xact_lock(91731,1);
-  -- Nur Vorbereitungen ohne Schreibbeginn dürfen nach einem Ausfall erneut übernommen werden.
-  update public.marketplace_listing_jobs set state='outcome_unknown',error_code='timeout',lease_expires_at=null
-    where (p_workspace_id is null or workspace_id=p_workspace_id) and (p_connection_id is null or connection_id=p_connection_id) and execution_mode='local' and state in ('claimed','writing') and lease_expires_at<=clock_timestamp() and started_at is not null;
-  update public.marketplace_listing_jobs set state='queued',claim_token=null,lease_expires_at=null,absolute_expires_at=null,claim_local_token_hash=null,claim_local_grant_generation=null
-    where (p_workspace_id is null or workspace_id=p_workspace_id) and (p_connection_id is null or connection_id=p_connection_id) and execution_mode='local' and state='claimed' and lease_expires_at<=clock_timestamp() and started_at is null;
-end;
-$$;
-revoke all on function public.marketplace_expire_local_listing_attempts(uuid,uuid) from public,anon,authenticated;
-grant execute on function public.marketplace_expire_local_listing_attempts(uuid,uuid) to service_role;
-
-create or replace function public.marketplace_local_listing_claim(p_workspace_id uuid,p_connection_id uuid,p_token_hash text)
-returns jsonb language plpgsql volatile security invoker set search_path='' as $$
-declare v_grant public.marketplace_local_extension_grants; v_job public.marketplace_listing_jobs;
-begin
-  v_grant:=public.marketplace_local_listing_authorized(p_workspace_id,p_connection_id,p_token_hash);
-  -- Betreiber-Not-Aus: keine neuen Aufträge, solange Vinted abgeschaltet ist.
-  if not public.platform_feature_enabled('vinted') then return null; end if;
-  perform public.marketplace_expire_local_listing_attempts(p_workspace_id,p_connection_id);
-  update public.marketplace_listing_jobs job set state='cancelled',error_code='authorization_revoked'
-    where workspace_id=p_workspace_id and connection_id=p_connection_id and execution_mode='local' and state in ('queued','paused','claimed') and not public.marketplace_listing_job_valid(job);
-  update public.marketplace_listing_jobs job set state='paused',error_code='schedule_late'
-    where workspace_id=p_workspace_id and connection_id=p_connection_id and execution_mode='local' and state='queued' and public.marketplace_listing_job_timing(job.scheduled_at,job.late_policy,clock_timestamp())='paused';
-  if exists(select 1 from public.marketplace_listing_jobs where workspace_id=p_workspace_id and connection_id=p_connection_id and state in ('claimed','writing') and lease_expires_at>clock_timestamp()) then return null; end if;
-  select * into v_job from public.marketplace_listing_jobs job where workspace_id=p_workspace_id and connection_id=p_connection_id and execution_mode='local' and state='queued'
-    and requested_by=v_grant.approved_by and public.marketplace_listing_job_valid(job) and public.marketplace_listing_job_timing(job.scheduled_at,job.late_policy,clock_timestamp())='due'
-    order by scheduled_at nulls first,created_at,id limit 1 for update skip locked;
-  if not found then return null; end if;
-  update public.marketplace_listing_jobs set state='claimed',claim_token=gen_random_uuid(),lease_expires_at=least(v_grant.expires_at,clock_timestamp()+interval '90 seconds'),
-    absolute_expires_at=least(v_grant.expires_at,clock_timestamp()+interval '10 minutes'),claim_local_token_hash=p_token_hash,claim_local_grant_generation=v_grant.grant_generation where id=v_job.id returning * into v_job;
-  return jsonb_build_object('jobId',v_job.id::text,'claimToken',v_job.claim_token,'workspaceId',v_job.workspace_id,'connectionId',v_job.connection_id,'externalAccountId',v_job.external_account_id,
-    'action',v_job.action,'snapshot',v_job.snapshot-'favoriteDiscountPercent','expiresAt',v_job.lease_expires_at,'absoluteExpiresAt',v_job.absolute_expires_at);
-end;
-$$;
-
-create or replace function public.marketplace_local_listing_check(p_workspace_id uuid,p_connection_id uuid,p_token_hash text,p_job_id text,p_claim_token uuid)
-returns jsonb language plpgsql volatile security invoker set search_path='' as $$
-declare v_grant public.marketplace_local_extension_grants; v_job public.marketplace_listing_jobs;
-begin
-  v_grant:=public.marketplace_local_listing_authorized(p_workspace_id,p_connection_id,p_token_hash);
-  select * into v_job from public.marketplace_listing_jobs where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_job_id::bigint and execution_mode='local'
-    and claim_token=p_claim_token and claim_local_token_hash=p_token_hash and claim_local_grant_generation=v_grant.grant_generation and requested_by=v_grant.approved_by
-    and state in ('claimed','writing') and lease_expires_at>clock_timestamp() and absolute_expires_at>clock_timestamp() for update;
-  if not found or not public.marketplace_listing_job_valid(v_job) then return jsonb_build_object('active',false); end if;
-  if v_job.state='claimed' and public.marketplace_listing_job_timing(v_job.scheduled_at,v_job.late_policy,clock_timestamp())<>'due' then
-    update public.marketplace_listing_jobs set state='paused',error_code='schedule_late',lease_expires_at=null where id=v_job.id;
-    return jsonb_build_object('active',false);
-  end if;
-  update public.marketplace_listing_jobs set lease_expires_at=least(v_grant.expires_at,v_job.absolute_expires_at,clock_timestamp()+interval '90 seconds') where id=v_job.id returning * into v_job;
-  return jsonb_build_object('active',true,'expiresAt',v_job.lease_expires_at,'absoluteExpiresAt',v_job.absolute_expires_at);
-end;
-$$;
-
-create or replace function public.marketplace_local_listing_begin(p_workspace_id uuid,p_connection_id uuid,p_token_hash text,p_job_id text,p_claim_token uuid)
-returns jsonb language plpgsql volatile security invoker set search_path='' as $$
-begin
-  if public.marketplace_local_listing_check(p_workspace_id,p_connection_id,p_token_hash,p_job_id,p_claim_token)->>'active'<>'true' then raise exception 'Inseratversuch ungültig.' using errcode='42501'; end if;
-  update public.marketplace_listing_jobs set state='writing',started_at=clock_timestamp() where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_job_id::bigint and claim_token=p_claim_token and state='claimed' and started_at is null;
-  if not found then raise exception 'Inseratversuch wurde bereits begonnen oder beendet.' using errcode='42501'; end if;
-  return jsonb_build_object('ok',true);
-end;
-$$;
 
 -- Bestätigtes Relisten wechselt die Anbieterkennung derselben Flipbase-Zeile.
 -- Eine schon importierte neue Anzeige liefert echte Daten; fremde Lebenszyklen werden nicht gelöscht.
@@ -391,22 +310,8 @@ begin
 end;
 $$;
 
-create or replace function public.marketplace_local_listing_finish(p_workspace_id uuid,p_connection_id uuid,p_token_hash text,p_job_id text,p_claim_token uuid,p_result jsonb)
-returns jsonb language plpgsql volatile security invoker set search_path='' as $$
-declare v_job public.marketplace_listing_jobs;
-begin
-  perform pg_advisory_xact_lock(91731,1);
-  -- Eine bereits ausgelöste Aktion darf auch nach Widerruf noch ihrem alten Versuch zugeordnet werden.
-  -- Das erlaubt keine neue Schreibaktion und verlangt weiterhin das ursprüngliche Geheimnis und die Versuchkennung.
-  select * into v_job from public.marketplace_listing_jobs where workspace_id=p_workspace_id and (connection_id=p_connection_id or (connection_id is null and snapshot->>'connectionId'=p_connection_id::text)) and id=p_job_id::bigint and execution_mode='local'
-    and claim_token=p_claim_token and claim_local_token_hash=p_token_hash for update;
-  if not found then raise exception 'Inseratversuch ungültig.' using errcode='42501'; end if;
-  return public.marketplace_listing_finish_job(v_job,p_result);
-end;
-$$;
-
-revoke all on function public.marketplace_local_listing_authorized(uuid,uuid,text),public.marketplace_listing_job_valid(public.marketplace_listing_jobs),public.marketplace_local_listing_claim(uuid,uuid,text),public.marketplace_local_listing_check(uuid,uuid,text,text,uuid),public.marketplace_local_listing_begin(uuid,uuid,text,text,uuid),public.marketplace_listing_finish_job(public.marketplace_listing_jobs,jsonb),public.marketplace_local_listing_finish(uuid,uuid,text,text,uuid,jsonb) from public,anon,authenticated;
-grant execute on function public.marketplace_local_listing_authorized(uuid,uuid,text),public.marketplace_listing_job_valid(public.marketplace_listing_jobs),public.marketplace_local_listing_claim(uuid,uuid,text),public.marketplace_local_listing_check(uuid,uuid,text,text,uuid),public.marketplace_local_listing_begin(uuid,uuid,text,text,uuid),public.marketplace_listing_finish_job(public.marketplace_listing_jobs,jsonb),public.marketplace_local_listing_finish(uuid,uuid,text,text,uuid,jsonb) to service_role;
+revoke all on function public.marketplace_listing_job_valid(public.marketplace_listing_jobs),public.marketplace_listing_finish_job(public.marketplace_listing_jobs,jsonb) from public,anon,authenticated;
+grant execute on function public.marketplace_listing_job_valid(public.marketplace_listing_jobs),public.marketplace_listing_finish_job(public.marketplace_listing_jobs,jsonb) to service_role;
 
 -- Ein Rückwechsel zur alten Konfiguration darf bereits entzogene Rechte nicht wiederbeleben.
 -- SECURITY DEFINER entzieht nur Rechte der geänderten Verbindung; deren Nutzer haben keine direkten Auftrags-Schreibrechte.
@@ -535,7 +440,10 @@ begin
   if v_job.version<>p_expected_version or v_job.execution_mode<>'cloud' or v_job.action<>'publish'
     or v_job.state<>'outcome_unknown' or v_job.error_code is distinct from 'provider_unconfirmed_save_response'
     or v_job.external_id is not null or v_job.started_at is null or v_job.finished_at is null
-    or v_job.snapshot ? 'relistExternalId' or coalesce(v_job.provider_result ? 'uploadedPhotoFolders',false) then
+    or coalesce(v_job.provider_result ? 'uploadedPhotoFolders',false)
+    -- Ohne belegte Löschung kann ein gleiches Inserat noch das Original sein.
+    or (v_job.snapshot ? 'relistExternalId' and not exists(select 1 from public.marketplace_listing_drafts draft
+      where draft.id=v_job.draft_id and draft.relist_deleted_at is not null)) then
     return jsonb_build_object('status','unavailable');
   end if;
   v_content:=v_job.snapshot->'content';
@@ -573,9 +481,14 @@ begin
   end if;
   if p_external_id is distinct from v_entry.external_id then return jsonb_build_object('status','unavailable'); end if;
   v_observed:=v_entry.observed_at;
-  return jsonb_build_object('status','confirmed','job', public.marketplace_listing_finish_job(v_job,jsonb_build_object(
+  perform public.marketplace_listing_finish_job(v_job,jsonb_build_object(
     'outcome','confirmed','action','publish','externalId',v_entry.external_id,'externalAccountId',v_job.external_account_id,
-    'providerState',v_entry.body->>'publicationState','verifiedAt',to_char(v_observed at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))));
+    'providerState',v_entry.body->>'publicationState','verifiedAt',to_char(v_observed at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')));
+  if v_job.snapshot ? 'relistExternalId' then
+    update public.marketplace_listing_jobs set relist_imported_at=v_observed where id=v_job.id;
+  end if;
+  select * into v_job from public.marketplace_listing_jobs where id=v_job.id;
+  return jsonb_build_object('status','confirmed','job',public.marketplace_listing_job_document(v_job));
 end;
 $$;
 revoke all on function public.marketplace_reconcile_existing_publication(uuid,text,bigint,text) from public,anon,authenticated;
@@ -640,7 +553,7 @@ begin
     raise exception 'Ungültige Auftragszuordnung.' using errcode='22023';
   end if;
   v_draft:=public.marketplace_lock_listing_draft(p_id);
-  if v_draft.workspace_id<>p_workspace_id or v_draft.relist_external_id is not null then
+  if v_draft.workspace_id<>p_workspace_id then
     raise exception 'Kein Zugriff auf diesen Entwurf.' using errcode='42501';
   end if;
   select * into v_job from public.marketplace_listing_jobs
@@ -648,7 +561,9 @@ begin
     for update;
   if not found or v_draft.revision<>p_expected_revision or v_job.version<>p_expected_job_version
     or v_job.state<>'outcome_unknown' or v_job.action<>'publish' or v_job.execution_mode<>'cloud'
-    or v_job.snapshot ? 'relistExternalId' or v_job.external_id is not null
+    or v_job.external_id is not null
+    -- Ein Relist bleibt nach bestätigter Löschung als wiederaufnehmbarer Arbeitsstand bestehen.
+    or (v_job.snapshot ? 'relistExternalId' and v_draft.relist_deleted_at is null)
     or v_job.finished_at is null or coalesce(v_job.lease_expires_at>clock_timestamp(),false)
     or coalesce((public.marketplace_listing_job_document(v_job)->>'confirmationPending')::boolean,false)
     or exists(select 1 from public.marketplace_listing_jobs other
@@ -672,13 +587,15 @@ begin
   if coalesce(v_title,'')='' or exists(
     select 1 from public.marketplace_account_entries entry
     where entry.workspace_id=p_workspace_id and entry.connection_id=v_job.connection_id and entry.kind='publication'
+      and entry.external_id is distinct from v_job.snapshot->>'relistExternalId'
       and lower(btrim(regexp_replace(entry.body->>'title','[[:space:]]+',' ','g')))=v_title
   ) then
     raise exception 'Im Vinted-Kleiderschrank könnte bereits ein passendes Inserat stehen. Prüfe den Auftrag erneut.' using errcode='55000';
   end if;
   update public.marketplace_listing_jobs
-    set state='cancelled', error_code='publish_released_after_review', lease_expires_at=null,
-      claim_token=null, cloud_worker_id=null, cloud_worker_epoch=null
+    -- Ein Relist gilt als gescheitert, damit er über „Relist fortsetzen“ mit demselben Arbeitsstand weiterläuft.
+    set state=case when v_job.snapshot ? 'relistExternalId' then 'failed' else 'cancelled' end,
+      error_code='publish_released_after_review', lease_expires_at=null, claim_token=null, cloud_worker_id=null, cloud_worker_epoch=null
     where id=v_job.id;
 end;
 $$;

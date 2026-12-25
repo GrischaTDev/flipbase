@@ -694,32 +694,43 @@ test('Browser CSRF reads current Next.js frames and legacy metadata without exec
     assert.equal(messages.readCsrfToken(invalid.window.document), null);
   }
 });
+const chatId = '01a27931-53aa-7c31-89e1-a33a69f10051';
+const chatUrl = `https://api.vinted.de/messaging/main/conversations/${chatId}`;
+const chatReplyId = '01a27dca-9044-79ad-ba33-fabf96b05a41';
+const chatReply = (id, data, uuid = chatReplyId) => ({
+  id: uuid,
+  conversation_id: chatId,
+  sender_id: '123',
+  message_type: 'reply_plain',
+  data: { id, ...data },
+});
+function readChat(path, chatMessages = []) {
+  if (path.endsWith('/current')) return profile;
+  if (path === 'https://api.vinted.de/messaging/main/inbox')
+    return {
+      conversations: [{ id: chatId, is_unread_by_current_user: false, opposite_users: [] }],
+      pagination: { has_next: false },
+    };
+  assert.equal(path, chatUrl);
+  return { id: chatId, core_id_deprecated: 51, allow_reply: true, messages: chatMessages };
+}
 test('Message send performs exactly one reply POST and confirms a new own message by readback', async () => {
-  let detailReads = 0;
   const writes = [];
   const outcome = await messages.send(
     {
       csrf: 'real-token',
       read: async (path) =>
-        path.endsWith('/current')
-          ? profile
-          : {
-              conversation: {
-                id: 51,
-                messages:
-                  detailReads++ === 0 ? [] : [{ id: 62, entity: { body: 'Hallo', user_id: 123 } }],
-              },
-            },
+        readChat(path, writes.length ? [chatReply('62', { content: 'Hallo' })] : []),
       write: async (path, request) => {
         writes.push({ path, request });
-        return {};
+        return { id: chatReplyId, sender_id: '123', data: { content: 'Hallo' } };
       },
     },
     '123',
     { externalConversationId: '51', text: 'Hallo', attachment: null },
   );
   assert.equal(writes.length, 1);
-  assert.equal(writes[0].path, '/api/v2/conversations/51/replies');
+  assert.equal(writes[0].path, `${chatUrl}/replies`);
   assert.equal(outcome.outcome, 'sent');
   assert.equal(outcome.externalMessageId, '62');
 });
@@ -728,8 +739,7 @@ test('Ambiguous provider timeout is never retried', async () => {
   const outcome = await messages.send(
     {
       csrf: 'real-token',
-      read: async (path) =>
-        path.endsWith('/current') ? profile : { conversation: { id: 51, messages: [] } },
+      read: async (path) => readChat(path),
       write: async () => {
         writes++;
         throw new Error('timeout');
@@ -753,11 +763,11 @@ test('A rejected readback after an accepted reply does not claim the message was
           error.code = 'login_required';
           throw error;
         }
-        return path.endsWith('/current') ? profile : { conversation: { id: 51, messages: [] } };
+        return readChat(path);
       },
       write: async () => {
         writes++;
-        return {};
+        return { id: chatReplyId, sender_id: '123', data: { content: 'Hallo' } };
       },
     },
     '123',
@@ -789,7 +799,7 @@ const item = {
 const scope = { workspaceId, connectionId };
 test('Inbox reader output satisfies the real Edge import contract', async () => {
   const reader = inboxReader([inboxConversation], {
-    '/api/v2/conversations/51': { conversation: { id: 51, messages: [inboxMessage] } },
+    'conversation:51': { conversation: { id: 51, messages: [inboxMessage] } },
   });
   const batch = await core.readInbox(
     reader.read,
@@ -807,7 +817,7 @@ test('Inbox limits UTF-8 batches without claiming truncated details are current'
     entity: { body: 'ä'.repeat(8000), user_id: 456 },
   }));
   const reader = inboxReader([inboxConversation], {
-    '/api/v2/conversations/51': { conversation: { id: 51, messages } },
+    'conversation:51': { conversation: { id: 51, messages } },
   });
   const batch = await core.readInbox(
     reader.read,
@@ -842,8 +852,7 @@ function inboxReader(conversations, details, pages = 1) {
     read: async (path) => {
       calls.push(path);
       if (path === '/api/v2/users/current') return profile;
-      if (path.startsWith('/api/v2/inbox?'))
-        return { conversations, pagination: { total_pages: pages } };
+      if (path.startsWith('inbox:')) return { conversations, pagination: { total_pages: pages } };
       const detail = details[path];
       if (detail instanceof Error) throw detail;
       if (!detail) throw new Error(`Unexpected request: ${path}`);
@@ -854,7 +863,7 @@ function inboxReader(conversations, details, pages = 1) {
 
 test('Opening a detail without updated_at uses the dated messages and imports its article and activity', async () => {
   const reader = inboxReader([], {
-    '/api/v2/conversations/51': {
+    'conversation:51': {
       conversation: {
         id: 51,
         opposite_user: { id: 456, login: 'Anna', last_logged_in_at: '2026-10-04T08:00:00Z' },
@@ -901,7 +910,7 @@ test('Opening a detail without updated_at uses the dated messages and imports it
 
 test('Offer import preserves both prices and a textual decision in the existing message contract', async () => {
   const reader = inboxReader([inboxConversation], {
-    '/api/v2/conversations/51': {
+    'conversation:51': {
       conversation: {
         id: 51,
         messages: [
@@ -932,7 +941,7 @@ test('Offer import preserves both prices and a textual decision in the existing 
 
 test('Inbox reads preserve unread state and normalize only permitted message fields', async () => {
   const reader = inboxReader([inboxConversation, { ...inboxConversation, id: 52, unread: true }], {
-    '/api/v2/conversations/51': { conversation: { id: 51, messages: [inboxMessage] } },
+    'conversation:51': { conversation: { id: 51, messages: [inboxMessage] } },
   });
   const batch = await core.readInbox(
     reader.read,
@@ -957,7 +966,7 @@ test('Inbox reads preserve unread state and normalize only permitted message fie
   });
   assert.equal(batch.conversationsComplete, true);
   assert.equal(batch.nextPage, 1);
-  assert.ok(!reader.calls.includes('/api/v2/conversations/52'));
+  assert.ok(!reader.calls.includes('conversation:52'));
   assert.ok(!reader.calls.some((path) => path.includes('wardrobe')));
 });
 
@@ -981,7 +990,7 @@ test('Inbox skips unchanged recent details and retains their longer preview', as
     () => observedAt,
   );
   assert.equal(batch.entries[0].body.text, 'Längere gespeicherte Nachricht');
-  assert.equal(reader.calls.filter((path) => path.startsWith('/api/v2/conversations/')).length, 0);
+  assert.equal(reader.calls.filter((path) => path.startsWith('conversation:')).length, 0);
 });
 
 test('Inbox resumes pages and bounds detail reads without claiming historical message completeness', async () => {
@@ -991,7 +1000,7 @@ test('Inbox resumes pages and bounds detail reads without claiming historical me
   }));
   const details = Object.fromEntries(
     conversations.map((entry) => [
-      `/api/v2/conversations/${entry.id}`,
+      `conversation:${entry.id}`,
       {
         conversation: { id: entry.id, messages: [{ ...inboxMessage, id: entry.id + 100 }] },
       },
@@ -1004,8 +1013,8 @@ test('Inbox resumes pages and bounds detail reads without claiming historical me
     { nextPage: 2, versions: [] },
     () => observedAt,
   );
-  assert.ok(reader.calls.includes('/api/v2/inbox?page=2&per_page=20'));
-  assert.equal(reader.calls.filter((path) => path.startsWith('/api/v2/conversations/')).length, 3);
+  assert.ok(reader.calls.includes('inbox:2'));
+  assert.equal(reader.calls.filter((path) => path.startsWith('conversation:')).length, 3);
   assert.equal(batch.nextPage, 3);
   assert.equal(batch.conversationsComplete, false);
   assert.equal(batch.entries.find((entry) => entry.externalId === '54').body.detailCheckedAt, null);
@@ -1016,7 +1025,7 @@ test('Inbox rejects changed account, wrong detail identity, ambiguous rows and p
     { conversation: { id: 52, messages: [] } },
     new Error('Vinted begrenzt gerade die Abrufe.'),
   ]) {
-    const reader = inboxReader([inboxConversation], { '/api/v2/conversations/51': detail });
+    const reader = inboxReader([inboxConversation], { 'conversation:51': detail });
     await assert.rejects(
       core.readInbox(reader.read, '123', { nextPage: 1, versions: [] }, () => observedAt),
     );
@@ -1052,7 +1061,7 @@ test('Inbox truncation does not certify details and system events have stable ID
     id: index + 1000,
   }));
   const reader = inboxReader([inboxConversation], {
-    '/api/v2/conversations/51': {
+    'conversation:51': {
       conversation: { id: 51, messages: [event, ...messages] },
     },
   });
@@ -1065,7 +1074,7 @@ test('Inbox truncation does not certify details and system events have stable ID
   assert.equal(batch.entries.filter((entry) => entry.kind === 'message').length, 200);
   assert.equal(batch.entries[0].body.detailCheckedAt, null);
   const eventReader = inboxReader([inboxConversation], {
-    '/api/v2/conversations/51': {
+    'conversation:51': {
       conversation: { id: 51, messages: [event] },
     },
   });
@@ -1096,7 +1105,7 @@ test('Inbox truncation does not certify details and system events have stable ID
 
 test('Local inbox combines simultaneous delivery notices and keeps real duplicate texts', async () => {
   const reader = inboxReader([inboxConversation], {
-    '/api/v2/conversations/51': {
+    'conversation:51': {
       conversation: {
         id: 51,
         messages: [
@@ -1192,7 +1201,7 @@ test('Local and cloud imports use the same system event identities', async () =>
     },
   ];
   const reader = inboxReader([inboxConversation], {
-    '/api/v2/conversations/51': { conversation: { id: 51, messages: sourceMessages } },
+    'conversation:51': { conversation: { id: 51, messages: sourceMessages } },
   });
   const localBatch = await core.readInbox(
     reader.read,
@@ -1775,7 +1784,7 @@ test('Website bridge checks source and origin, preserves request correlation and
   assert.equal(replies.at(-1).origin, appOrigin);
   assert.ok(!JSON.stringify(replies).includes(secret));
   const announcement = replies.findLast(({ reply }) => reply.type === 'FLIPBASE_EXTENSION_STATUS');
-  assert.equal(announcement.reply.version, '1.14.21');
+  assert.equal(announcement.reply.version, '1.14.22');
   assert.equal(announcement.reply.localAccount.boundUsername, 'maike');
   assert.equal(announcement.reply.localAccount.boundConnectionId, connectionId);
 });
@@ -1998,7 +2007,7 @@ test('Manifest narrows application and provider access and keeps Kleinanzeigen a
     script.matches.includes('https://www.vinted.de/*'),
   );
   assert.equal(vintedContent.js.at(-1), 'vinted-local-account.js');
-  assert.equal(manifest.version, '1.14.21');
+  assert.equal(manifest.version, '1.14.22');
   assert.ok(
     manifest.content_scripts.some(
       (script) =>
@@ -3413,18 +3422,13 @@ test('Content sends with the current Next.js CSRF frame and verifies the provide
     (path, options) => {
       if (path === '/api/v2/users/current') return profile;
       if (options?.method === 'POST') {
-        assert.equal(path, '/api/v2/conversations/51/replies');
+        assert.equal(path, `${chatUrl}/replies`);
         assert.equal(options.headers['X-Csrf-Token'], 'synthetic-token');
         assert.equal(sent, false);
         sent = true;
-        return {};
+        return chatReply('62', { content: 'Hallo' });
       }
-      return {
-        conversation: {
-          id: 51,
-          messages: sent ? [{ id: 62, entity: { body: 'Hallo', user_id: 123 } }] : [],
-        },
-      };
+      return readChat(path);
     },
   );
   try {
@@ -3671,7 +3675,7 @@ test('Latest inbox always reads page one while preserving pending backfill curso
     { nextPage: 3, versions: [], mode: 'latest' },
     () => observedAt,
   );
-  assert.ok(reader.calls.includes('/api/v2/inbox?page=1&per_page=20'));
+  assert.ok(reader.calls.includes('inbox:1'));
   assert.equal(batch.nextPage, 3);
   assert.ok(!reader.calls.some((path) => path.includes('/conversations/')));
 });
@@ -3682,7 +3686,7 @@ test('Explicit detail uses normal GET and preserves unread and the global cursor
     async (path) => {
       calls.push(path);
       if (path === '/api/v2/users/current') return profile;
-      if (path === '/api/v2/conversations/51')
+      if (path === 'conversation:51')
         return {
           conversation: {
             ...inboxConversation,
@@ -3698,7 +3702,7 @@ test('Explicit detail uses normal GET and preserves unread and the global cursor
     { externalConversationId: '51', nextPage: 3, versions: [] },
     () => observedAt,
   );
-  assert.equal(calls.filter((path) => path === '/api/v2/conversations/51').length, 1);
+  assert.equal(calls.filter((path) => path === 'conversation:51').length, 1);
   assert.ok(!calls.some((path) => path.includes('mark_as_read')));
   assert.equal(batch.nextPage, 3);
   assert.equal(batch.conversationsComplete, false);
@@ -4266,8 +4270,7 @@ test('Image send validates binary signature and uploads and posts at most once',
   const result = await messages.send(
     {
       csrf: 'synthetic-token',
-      read: async (path) =>
-        path.endsWith('/current') ? profile : { conversation: { id: 51, messages: [] } },
+      read: async (path) => readChat(path),
       write: async (path, options) => {
         writes.push(path);
         if (path === '/api/v2/photos') {
@@ -4275,19 +4278,18 @@ test('Image send validates binary signature and uploads and posts at most once',
           return { photo_temp_uuid: anotherId };
         }
         assert.deepEqual(JSON.parse(options.body), {
-          reply: {
-            body: null,
-            photo_temp_uuids: [anotherId],
-            is_personal_data_sharing_check_skipped: false,
-          },
+          content: '',
+          is_personal_data_sharing_check_skipped: false,
+          photo_temp_uuids: [anotherId],
         });
         return {};
       },
     },
     '123',
     { externalConversationId: '51', text: null, attachment },
+    async () => undefined,
   );
-  assert.deepEqual(writes, ['/api/v2/photos', '/api/v2/conversations/51/replies']);
+  assert.deepEqual(writes, ['/api/v2/photos', `${chatUrl}/replies`]);
   assert.equal(result.outcome, 'outcome_unknown');
 });
 
@@ -4302,28 +4304,18 @@ test('Two image replies are confirmed by their own reply IDs while the conversat
   const adapter = {
     csrf: 'synthetic-token',
     read: async (path) => {
-      if (path.endsWith('/current')) return profile;
-      detailReads++;
-      return { conversation: { id: 51, messages: [] } };
+      if (path === chatUrl) detailReads++;
+      return readChat(path);
     },
     write: async (path) => {
       if (path === '/api/v2/photos') return { photo_temp_uuid: anotherId };
-      assert.equal(path, '/api/v2/conversations/51/replies');
+      assert.equal(path, `${chatUrl}/replies`);
       replied++;
-      return {
-        code: 0,
-        data: {
-          entity_type: 'message',
-          entity: {
-            id: 60 + replied,
-            user_id: 123,
-            body: '',
-            photos: [
-              { id: 90 + replied, url: 'https://images.vinted.net/test.jpg', temp_uuid: null },
-            ],
-          },
-        },
-      };
+      return chatReply(
+        String(60 + replied),
+        { photos: [{ id: 90 + replied, url: 'https://images.vinted.net/test.jpg' }] },
+        `01a27dca-9044-79ad-ba33-fabf96b05a4${replied}`,
+      );
     },
   };
   const command = { externalConversationId: '51', text: null, attachment };
@@ -4608,7 +4600,7 @@ async function activityImports(
     await import('../services/marketplace-worker/src/vinted-account-import.ts');
   const conversation = { ...inboxConversation, updated_at: unavailableActivityTime, description };
   const detail = { conversation: { id: 51, messages } };
-  const reader = inboxReader([conversation], { '/api/v2/conversations/51': detail });
+  const reader = inboxReader([conversation], { 'conversation:51': detail });
   const cloud = parseVintedAccountImport(
     { id: '123', username: 'testkonto' },
     profile,
@@ -4683,7 +4675,7 @@ test('Unavailable list revisions preserve known activity until bounded details a
 test('A detail containing only unavailable status preserves earlier activity, including explicitly opened details', async () => {
   const snapshots = await activityImports([unavailableNotice()], { previous: [previousActivity] });
   const reader = inboxReader([], {
-    '/api/v2/conversations/51': { conversation: { id: 51, messages: [unavailableNotice()] } },
+    'conversation:51': { conversation: { id: 51, messages: [unavailableNotice()] } },
   });
   snapshots.push(
     await core.readInboxDetail(
@@ -4741,7 +4733,7 @@ test('Previously polluted local chat previews are repaired even while their deta
       },
     ],
     {
-      '/api/v2/conversations/51': {
+      'conversation:51': {
         conversation: {
           id: 51,
           messages: [
@@ -4806,7 +4798,7 @@ test('Opening a truncated history provides dated preview evidence without confir
     })),
   ];
   const reader = inboxReader([], {
-    '/api/v2/conversations/51': { conversation: { id: 51, messages } },
+    'conversation:51': { conversation: { id: 51, messages } },
   });
   const snapshot = await core.readInboxDetail(
     reader.read,
@@ -4850,7 +4842,7 @@ test('Local message sending falls back to messaging/main when legacy v2 conversa
     async read(path) {
       calls.push({ method: 'GET', path });
       if (path === '/api/v2/users/current') return { user: { id: 123 } };
-      if (path === '/api/v2/conversations/909') {
+      if (path === 'conversation:909') {
         const error = new Error('Not found');
         error.httpStatus = 404;
         throw error;
@@ -4949,7 +4941,7 @@ test('Local photo sending is confirmed from the conversation when the direct rep
       csrf: 'local-csrf',
       async read(path) {
         if (path === '/api/v2/users/current') return { user: { id: 123 } };
-        if (path === `/api/v2/conversations/${conversationId}`)
+        if (path === `conversation:${conversationId}`)
           throw Object.assign(new Error('Not found'), { httpStatus: 404 });
         if (path === 'https://api.vinted.de/messaging/main/inbox')
           return {

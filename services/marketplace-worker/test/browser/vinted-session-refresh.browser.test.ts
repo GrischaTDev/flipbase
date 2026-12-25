@@ -6,6 +6,7 @@ import {
   VintedImportReadError,
   VintedImportRequestError,
 } from '../../src/vinted-account-import.ts';
+import { knownConversations, messagingIdFor } from '../messaging-conversation-fixture.ts';
 import { waitForOpenVintedSessionRenewals } from '../../src/vinted-session-renewal.ts';
 
 /**
@@ -26,10 +27,17 @@ test('a conversation removed between inbox and detail GET does not fail other me
         const path = new URL(route.request().url()).pathname;
         if (path === '/')
           return route.fulfill({ contentType: 'text/html', body: '<body>Fixture</body>' });
-        if (path === '/api/v2/conversations/700')
+        if (path === `/messaging/main/conversations/${messagingIdFor(700)}`)
           return route.fulfill({ status, json: { code: 100 } });
-        if (path === '/api/v2/conversations/701')
-          return route.fulfill({ json: { conversation: { id: 701, messages: [] } } });
+        if (path === `/messaging/main/conversations/${messagingIdFor(701)}`)
+          return route.fulfill({
+            json: {
+              id: messagingIdFor(701),
+              core_id_deprecated: 701,
+              is_unread_by_current_user: false,
+              messages: [],
+            },
+          });
         const json =
           path === '/api/v2/users/current'
             ? { user: { id: 123, login: 'fixture' } }
@@ -37,7 +45,10 @@ test('a conversation removed between inbox and detail GET does not fail other me
                 items: [],
                 conversations:
                   path === '/messaging/main/inbox'
-                    ? (++inboxReads === 1 ? [700, 701] : [701]).map((id) => ({ id, unread: false }))
+                    ? (++inboxReads === 1 ? [700, 701] : [701]).map((id) => ({
+                        id: messagingIdFor(id),
+                        unread: false,
+                      }))
                     : [],
                 user_feedbacks: [],
                 pagination: { total_pages: 1 },
@@ -45,7 +56,12 @@ test('a conversation removed between inbox and detail GET does not fail other me
         return route.fulfill({ json });
       });
       await page.goto('https://www.vinted.de/');
-      const snapshot = await readVintedAccountImport(page, async () => undefined);
+      const snapshot = await readVintedAccountImport(
+        page,
+        async () => undefined,
+        undefined,
+        knownConversations([700, 701]),
+      );
       assert.equal(inboxReads, 2);
       assert.deepEqual(
         snapshot.entries
@@ -77,7 +93,7 @@ test('distinguishes HTTP, content type, JSON and conversation shape failures wit
         'conversation_shape',
         200,
         'application/json',
-        '{"conversation":{"id":700,"private":"provider-content"}}',
+        '{"id":"other","private":"provider-content"}',
       ],
     ] as const) {
       const page = await browser.newPage();
@@ -85,21 +101,29 @@ test('distinguishes HTTP, content type, JSON and conversation shape failures wit
         const path = new URL(route.request().url()).pathname;
         if (path === '/')
           return route.fulfill({ contentType: 'text/html', body: '<body>Fixture</body>' });
-        if (path === '/api/v2/conversations/700')
+        if (path === `/messaging/main/conversations/${messagingIdFor(700)}`)
           return route.fulfill({ status, contentType, body });
         const json =
           path === '/api/v2/users/current'
             ? { user: { id: 123, login: 'fixture' } }
             : {
                 items: [],
-                conversations: path === '/messaging/main/inbox' ? [{ id: 700, unread: false }] : [],
+                conversations:
+                  path === '/messaging/main/inbox'
+                    ? [{ id: messagingIdFor(700), unread: false }]
+                    : [],
                 user_feedbacks: [],
                 pagination: { total_pages: 1 },
               };
         return route.fulfill({ json });
       });
       await page.goto('https://www.vinted.de/');
-      const snapshot = await readVintedAccountImport(page, async () => undefined);
+      const snapshot = await readVintedAccountImport(
+        page,
+        async () => undefined,
+        undefined,
+        knownConversations([700]),
+      );
       const stillListedButUnavailable = status === 404 || status === 410;
       const expectedFailure = stillListedButUnavailable ? undefined : 'invalid_response';
       assert.equal(snapshot.areas.messages.failure, expectedFailure, `${issue} ${status}`);

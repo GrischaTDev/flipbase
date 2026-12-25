@@ -2,9 +2,9 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import { MarketplaceBrowserTestStore } from '../../services/marketplace-browser-test.store';
+import { VintedCloudBrowserStore } from '../../services/vinted-cloud-browser.store';
 import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
-import { MarketplaceBrowserTestComponent } from './marketplace-browser-test.component';
+import { VintedCloudBrowserComponent } from './vinted-cloud-browser.component';
 
 const [account] = createMarketplaceFixtures().connections;
 const session = signal<{ id: string; frameUrl: string | null } | null>(null);
@@ -20,7 +20,7 @@ const register = vi.fn(async (details: object) => {
   registrations.push({ ...details });
 });
 let browserImage: HTMLButtonElement;
-let component: MarketplaceBrowserTestComponent;
+let component: VintedCloudBrowserComponent;
 
 function pointer(type: string, x: number, y: number, timestamp: number, pointerId = 1): void {
   const event = new MouseEvent(type, {
@@ -64,7 +64,7 @@ beforeEach(async () => {
         },
       },
       {
-        provide: MarketplaceBrowserTestStore,
+        provide: VintedCloudBrowserStore,
         useValue: {
           session,
           dragSupported,
@@ -94,7 +94,7 @@ beforeEach(async () => {
       },
     ],
   });
-  component = TestBed.runInInjectionContext(() => new MarketplaceBrowserTestComponent());
+  component = TestBed.runInInjectionContext(() => new VintedCloudBrowserComponent());
   TestBed.tick();
   browserImage = document.createElement('button');
   vi.spyOn(browserImage, 'getBoundingClientRect').mockReturnValue({

@@ -178,7 +178,7 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
           assert.equal(diagnostics[0]?.relist, true);
           assert.equal('uploadedPhotoFolders' in result, false);
         } else {
-          assert.equal(result.outcome, 'outcome_unknown', mode);
+          assert.equal(result.outcome, mode === 'rejected' ? 'failed' : 'outcome_unknown', mode);
           const diagnostic = diagnostics[0]!;
           assert.equal(
             diagnostic.step,
@@ -345,6 +345,8 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
       'reserved',
       'draft',
       'unconfirmed',
+      'missing',
+      'missing_but_sold',
     ] as const) {
       const context = await browser.newContext();
       const page = await context.newPage();
@@ -355,7 +357,9 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
       if (mode === 'delayed_confirmation')
         await context.route('**/items/456/edit', (route) => route.abort());
       let deletes = 0;
-      let removed = false;
+      const isMissing = mode === 'missing' || mode === 'missing_but_sold';
+      let removed = isMissing;
+      const steps: string[] = [];
       await context.route('**/fixture/deletion-hydration', async (route) => {
         await new Promise((resolve) => setTimeout(resolve, 800));
         await route.fulfill({
@@ -384,13 +388,13 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
         route.fulfill({
           json: {
             items:
-              mode === 'foreign'
+              mode === 'foreign' || mode === 'missing'
                 ? []
                 : [
                     {
                       id: 98765,
                       is_draft: mode === 'draft',
-                      is_closed: mode === 'closed',
+                      is_closed: mode === 'closed' || mode === 'missing_but_sold',
                       is_reserved: mode === 'reserved',
                     },
                   ],
@@ -406,6 +410,7 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
           'Alle Fotos wurden vor der Löschung vorbereitet',
         );
         deletes++;
+        steps.push('delete');
         removed =
           mode === 'delayed_confirmation' ||
           mode === 'confirmed' ||
@@ -448,7 +453,9 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
               ? { relistStage: 'publish' as const }
               : {}),
         },
-        async () => undefined,
+        async () => {
+          steps.push('begin');
+        },
         async () => undefined,
         mode === 'staged'
           ? await sweaterPhotoLoader(page)
@@ -459,8 +466,27 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
               bytes: new Uint8Array(123),
             }),
         [5],
-        { saveTimeoutMs: 500 },
+        {
+          saveTimeoutMs: 500,
+          recordSourceDeletion: async (receipt) => {
+            assert.equal(receipt.externalId, '98765');
+            assert.equal(
+              form.saves(),
+              0,
+              'Der Löschbeleg wird vor dem Veröffentlichen gespeichert',
+            );
+            steps.push('record');
+            // Bei einem späteren Termin endet der Versuch nach dem gespeicherten Beleg.
+            return mode !== 'staged';
+          },
+        },
       );
+      if (mode === 'confirmed')
+        assert.deepEqual(
+          steps.filter((step, index) => step !== steps[index - 1]),
+          ['begin', 'delete', 'record', 'begin'],
+        );
+      if (mode === 'missing') assert.deepEqual(steps, ['record', 'begin']);
       assert.equal(
         deletes,
         mode === 'delayed_confirmation' ||
@@ -477,6 +503,7 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
         mode === 'delayed_confirmation' ||
           mode === 'confirmed' ||
           mode === 'hydrated' ||
+          mode === 'missing' ||
           mode === 'publish'
           ? 1
           : 0,
@@ -488,12 +515,16 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
           : mode === 'delayed_confirmation' ||
               mode === 'confirmed' ||
               mode === 'hydrated' ||
+              mode === 'missing' ||
               mode === 'publish'
             ? 'confirmed'
-            : mode === 'unconfirmed'
-              ? 'outcome_unknown'
-              : 'failed',
+            : 'failed',
       );
+      if (mode === 'unconfirmed')
+        assert.deepEqual(result, {
+          outcome: 'failed',
+          errorCode: 'relisting_delete_verify_unconfirmed',
+        });
       await context.close();
     }
   } finally {
@@ -981,7 +1012,7 @@ test('Ohne erkannte Speicherantwort bestätigt der eigene Kleiderschrank Relist 
   }
 });
 
-test('Neues Inserat merkt sich Fotos nach fehlender, nicht nach abgelehnter Speicherantwort', async () => {
+test('Neues Inserat bleibt nur nach fehlender Speicherantwort offen, eine Ablehnung ist endgültig', async () => {
   const browser = await firefox.launch();
   try {
     const folders = ['a'.repeat(33)];
@@ -992,6 +1023,7 @@ test('Neues Inserat merkt sich Fotos nach fehlender, nicht nach abgelehnter Spei
         uploadedPhotoFolders: folders,
         lostSaveResponse: status === 200,
         saveStatus: status,
+        noSaveNavigation: status === 422,
       });
       await page.goto('about:blank');
       const result = await submitVintedListing(
@@ -1010,11 +1042,17 @@ test('Neues Inserat merkt sich Fotos nach fehlender, nicht nach abgelehnter Spei
         [5],
         { saveTimeoutMs: 1200 },
       );
-      assert.deepEqual(result, {
-        outcome: 'outcome_unknown',
-        errorCode: 'provider_unconfirmed_save_response',
-        ...(status === 422 ? {} : { uploadedPhotoFolders: folders, externalAccountId: '123' }),
-      });
+      assert.deepEqual(
+        result,
+        status === 422
+          ? { outcome: 'failed', errorCode: 'provider_rejected' }
+          : {
+              outcome: 'outcome_unknown',
+              errorCode: 'provider_unconfirmed_save_response',
+              uploadedPhotoFolders: folders,
+              externalAccountId: '123',
+            },
+      );
       assert.equal(form.saves(), 1);
       assert.equal(form.uploads(), 1);
     }
@@ -1023,13 +1061,14 @@ test('Neues Inserat merkt sich Fotos nach fehlender, nicht nach abgelehnter Spei
   }
 });
 
-test('Eine ausdrücklich abgelehnte Relist-Veröffentlichung liefert keinen Fotobeleg', async () => {
+test('Eine ausdrücklich abgelehnte Relist-Veröffentlichung ist gescheitert und damit fortsetzbar', async () => {
   const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingFormFixture(page, {
       publishing: true,
       saveStatus: 422,
+      noSaveNavigation: true,
       uploadedPhotoFolders: ['a'.repeat(33)],
     });
     await page.goto('about:blank');
@@ -1049,10 +1088,7 @@ test('Eine ausdrücklich abgelehnte Relist-Veröffentlichung liefert keinen Foto
       [5],
       { saveTimeoutMs: 400 },
     );
-    assert.deepEqual(result, {
-      outcome: 'outcome_unknown',
-      errorCode: 'provider_unconfirmed_save_response',
-    });
+    assert.deepEqual(result, { outcome: 'failed', errorCode: 'provider_rejected' });
     assert.equal(form.saves(), 1);
   } finally {
     await browser.close();
@@ -1127,18 +1163,21 @@ test('a missing or invalid creation response and a foreign landing never confirm
           onSaveUnconfirmed: (diagnostic) => diagnostics.push(diagnostic),
         },
       );
-      assert.deepEqual(
-        result,
-        {
-          outcome: 'outcome_unknown',
-          errorCode:
-            'provider_unconfirmed_' + (code === 'saved_url' ? 'saved_item_mismatch' : code),
-          ...(['save_navigation', 'saved_url'].includes(code)
-            ? { externalId: '456', externalAccountId: '123' }
-            : {}),
-        },
-        JSON.stringify(options),
-      );
+      if (status === 422)
+        assert.deepEqual(result, { outcome: 'failed', errorCode: 'provider_rejected' });
+      else
+        assert.deepEqual(
+          result,
+          {
+            outcome: 'outcome_unknown',
+            errorCode:
+              'provider_unconfirmed_' + (code === 'saved_url' ? 'saved_item_mismatch' : code),
+            ...(['save_navigation', 'saved_url'].includes(code)
+              ? { externalId: '456', externalAccountId: '123' }
+              : {}),
+          },
+          JSON.stringify(options),
+        );
       assert.equal(diagnostics.length, 1, JSON.stringify(options));
       const { invalidFields, destination, ...diagnostic } = diagnostics[0]!;
       assert.deepEqual(
@@ -1373,7 +1412,7 @@ test('publishing writes once after Begin and confirms only the saved content, ph
       const pageErrors: string[] = [];
       page.on('pageerror', (error) => pageErrors.push(error.message));
       let identityReads = 0;
-      let identityReadsBeforeUpload = 0;
+      let identityReadsBeforePublication = 0;
       page.on('request', (request) => {
         if (new URL(request.url()).pathname === '/api/v2/users/current') identityReads++;
       });
@@ -1405,8 +1444,9 @@ test('publishing writes once after Begin and confirms only the saved content, ph
             : listingClaimFixture.snapshot,
         () => {
           begin++;
-          identityReadsBeforeUpload = identityReads;
-          assert.equal(f.writes(), 0);
+          identityReadsBeforePublication = identityReads;
+          assert.equal(f.saves(), 0);
+          assert.equal(f.uploads(), 1);
           return Promise.resolve();
         },
         () => Promise.resolve(),
@@ -1422,8 +1462,8 @@ test('publishing writes once after Begin and confirms only the saved content, ph
       );
       assert.equal(begin, 1);
       assert.ok(
-        identityReadsBeforeUpload <= 50,
-        `Account lookup budget before first upload: ${identityReadsBeforeUpload}`,
+        identityReadsBeforePublication <= 50,
+        `Account lookup budget before publication: ${identityReadsBeforePublication}`,
       );
       assert.equal(f.uploads(), 1);
       assert.equal(f.saves(), 1);
@@ -1524,7 +1564,7 @@ test('does not save or confirm when photo metadata stays absent after upload', a
         () => 'failed',
       );
       assert.notEqual(outcome, 'confirmed');
-      assert.equal(begins, 1);
+      assert.equal(begins, 0);
       assert.equal(form.uploads(), 1);
       assert.equal(form.saves(), 0);
     }
@@ -1534,7 +1574,7 @@ test('does not save or confirm when photo metadata stays absent after upload', a
 });
 
 for (const photoCount of [10, 13])
-  test(`publishes ${photoCount} original photos in order with bounded account lookups between uploads`, async () => {
+  test(`publishes ${photoCount} original photos in order without account lookups between uploads`, async () => {
     const browser = await firefox.launch({ headless: true });
     try {
       const page = await browser.newPage();
@@ -1563,7 +1603,8 @@ for (const photoCount of [10, 13])
         { ...listingClaimFixture.snapshot, images },
         async () => {
           begins++;
-          assert.equal(form.uploads(), 0);
+          assert.equal(form.uploads(), photoCount);
+          assert.equal(form.saves(), 0);
         },
         async () => undefined,
         async (id) => {
@@ -1596,7 +1637,7 @@ for (const photoCount of [10, 13])
           previous = lookupsAtUpload[index - 1];
         assert.ok(current !== undefined && previous !== undefined);
         assert.ok(
-          current - previous <= 5,
+          current - previous === 0,
           `Account lookups between uploads: ${current - previous}`,
         );
       }
@@ -1679,13 +1720,50 @@ test('native draft, existing user page, missing Begin acknowledgment and foreign
       if (mode === 'draft')
         assert.deepEqual(await operation(), { outcome: 'failed', errorCode: 'unsupported' });
       else await assert.rejects(operation());
-      assert.equal(f.writes(), 0);
+      assert.equal(f.saves(), 0);
+      assert.equal(f.uploads(), mode === 'begin' ? 1 : 0);
       if (mode === 'existing') {
         assert.equal(page.isClosed(), false);
         assert.equal(await page.locator('#title').inputValue(), '');
         await page.close();
       }
     }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('ein während des Uploads gewechseltes Konto verhindert Beginn und Veröffentlichung', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await browser.newPage();
+    const form = await createVintedListingFormFixture(page, { publishing: true });
+    await page.goto('about:blank');
+    let begins = 0;
+    await assert.rejects(
+      submitVintedListing(
+        page,
+        '123',
+        'publish',
+        listingClaimFixture.snapshot,
+        async () => {
+          begins++;
+        },
+        async () => undefined,
+        async (id) => {
+          form.changeAccount();
+          return {
+            id,
+            fileName: 'jacke.jpg',
+            mimeType: 'image/jpeg',
+            bytes: new Uint8Array(123),
+          };
+        },
+        [5],
+      ),
+    );
+    assert.equal(begins, 0);
+    assert.equal(form.saves(), 0);
   } finally {
     await browser.close();
   }
@@ -1800,7 +1878,8 @@ async function verifyIsolatedUpload(localPreview: boolean, direct?: 'direct' | '
       },
       () => {
         begins++;
-        assert.equal(f.writes(), 0);
+        assert.equal(f.uploads(), 1);
+        assert.equal(f.saves(), 0);
         return Promise.resolve();
       },
       () => Promise.resolve(),
@@ -1812,6 +1891,7 @@ async function verifyIsolatedUpload(localPreview: boolean, direct?: 'direct' | '
           bytes: new Uint8Array(originalPhoto),
         }),
       [5],
+      { recordSourceDeletion: async () => true },
     );
     assert.equal(result.outcome, direct === 'changed' ? 'outcome_unknown' : 'confirmed');
     if (direct) assert.ok(!JSON.stringify(result).includes('blob:'));
@@ -1857,6 +1937,7 @@ test('preflight failures preserve a fixed step through isolated transport withou
           throw new Error('Private storage response');
         },
         [5],
+        { recordSourceDeletion: async () => true },
       ),
       (error: unknown) => error instanceof VintedListingReadError && error.step === 'verify_size',
     );
@@ -1930,11 +2011,8 @@ test('defers package choices until photos exist and never saves without the comp
         if (mode === 'missing')
           assert.ok(error instanceof VintedListingReadError && error.step === 'package');
       }
-      assert.equal(
-        begins,
-        1,
-        'Die vor dem Upload fehlende Paketwahl darf die Vorbereitung nicht abbrechen',
-      );
+      // Ohne vollständige Paketwahl beginnt keine Veröffentlichung.
+      assert.equal(begins, mode === 'native' || mode === 'local' ? 1 : 0);
       assert.equal(form.uploads(), 1);
       assert.equal(form.saves(), mode === 'native' || mode === 'local' ? 1 : 0);
       if (mode === 'native' || mode === 'local')

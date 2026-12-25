@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   inject,
+  Injector,
   input,
   output,
   signal,
@@ -18,8 +19,10 @@ import type { VintedListingDraft } from '../../models/vinted-listing-draft';
 import { vintedListingJobIndicator } from '../../models/vinted-action-drawer';
 import {
   canDiscardFailedRelisting,
+  canReleaseUnclearRelisting,
   canResumeRelisting,
   canReconcileListingPublication,
+  isRelistingAwaitingDecision,
   isVintedListingConfirmationPending,
   vintedListingFailureLabel,
   vintedRelistingJobLabel,
@@ -30,9 +33,11 @@ import {
   vintedListingDismissKey,
   type VintedListingActionEntry,
 } from '../../services/vinted-action-overview-header.store';
+import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { VintedListingDraftService } from '../../services/vinted-listing-draft.service';
 import { VintedListingJobService } from '../../services/vinted-listing-job.service';
+import { VintedUncertainPublicationService } from '../../services/vinted-uncertain-publication.service';
 import {
   VintedListingScheduleDialogComponent,
   type VintedListingScheduleSelection,
@@ -48,6 +53,8 @@ import {
     VintedListingScheduleDialogComponent,
     ActionStatusThumbnailComponent,
   ],
+  // Die Übersicht steht auch außerhalb der Vinted-Arbeitsfläche und braucht dort einen eigenen Kontenstand.
+  providers: [MarketplaceAccountStore, VintedUncertainPublicationService],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VintedListingActionOverviewComponent {
@@ -59,6 +66,7 @@ export class VintedListingActionOverviewComponent {
   private readonly jobsApi = inject(VintedListingJobService);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly draftsApi = inject(VintedListingDraftService);
+  private readonly injector = inject(Injector);
   private readonly overview = inject(VintedActionOverviewHeaderStore);
   private readonly operations = inject(VintedListingOperationStore);
   readonly busy = signal<string | null>(null);
@@ -79,9 +87,11 @@ export class VintedListingActionOverviewComponent {
       discardable: canDiscardFailedRelisting(job),
       resumable: canResumeRelisting(job),
       reconcilable: canReconcileListingPublication(job),
+      releasable: canReleaseUnclearRelisting(job),
       dismissible:
-        (job.state === 'failed' && !canResumeRelisting(job)) ||
-        (job.state === 'outcome_unknown' && !isVintedListingConfirmationPending(job)),
+        !isRelistingAwaitingDecision(job) &&
+        (job.state === 'failed' ||
+          (job.state === 'outcome_unknown' && !isVintedListingConfirmationPending(job))),
       time: new Intl.DateTimeFormat('de-DE', {
         year: 'numeric',
         month: '2-digit',
@@ -104,8 +114,38 @@ export class VintedListingActionOverviewComponent {
     if (!this.current(job) || !canResumeRelisting(job) || this.busy()) return;
     this.busy.set(job.id);
     try {
-      if (await this.router.navigate(['/marketplaces/vinted/listings/relist-plan', job.id]))
-        this.resumed.emit();
+      await this.openRelistPlan(job);
+    } finally {
+      this.busy.set(null);
+    }
+  }
+  private async openRelistPlan(job: VintedListingJob): Promise<void> {
+    if (await this.router.navigate(['/marketplaces/vinted/listings/relist-plan', job.id]))
+      this.resumed.emit();
+  }
+  async release(job: VintedListingJob): Promise<void> {
+    if (!this.row().releasable || !this.current(job) || this.busy()) return;
+    const context = this.overview.context();
+    const stillCurrent = () => context === this.overview.context() && this.current(job);
+    // Erst hier entsteht der Kontenstand; vorher lädt die Übersicht keine Konten.
+    const uncertainPublications = this.injector.get(VintedUncertainPublicationService);
+    this.busy.set(job.id);
+    this.error.set(null);
+    try {
+      const accepted = await this.confirm.frage({
+        titel: 'Relist fortsetzen?',
+        text: `Bestätige, dass „${job.itemTitle ?? 'Dieses Inserat'}“ auf dem Vinted-Konto „${this.entry().accountName}“ weder aktiv noch verborgen oder in Prüfung ist. Flipbase gleicht den Kleiderschrank bei Bedarf vorher ab.`,
+        bestaetigenText: 'Geprüft und fortsetzen',
+      });
+      if (!accepted || !stillCurrent()) return;
+      const draft = await this.draftsApi.load(job.workspaceId, job.draftId);
+      if (!stillCurrent()) return;
+      if (!(await uncertainPublications.release(draft, job, stillCurrent))) return;
+      await this.overview.refresh();
+      if (context === this.overview.context()) await this.openRelistPlan(job);
+    } catch (error) {
+      if (context === this.overview.context())
+        this.error.set(uncertainPublications.errorMessage(error));
     } finally {
       this.busy.set(null);
     }
@@ -142,7 +182,7 @@ export class VintedListingActionOverviewComponent {
     }
   }
   async dismiss(job: VintedListingJob): Promise<void> {
-    if (canResumeRelisting(job)) return;
+    if (isRelistingAwaitingDecision(job)) return;
     if (!canDiscardFailedRelisting(job)) {
       this.overview.dismiss(vintedListingDismissKey(job));
       return;

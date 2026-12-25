@@ -74,21 +74,6 @@ export type EbayCacheRead = (
   page: number,
 ) => Promise<Pick<EbayPage<EbayOrder | EbayListing>, 'items' | 'total' | 'nextPage' | 'sync'>>;
 
-export interface EbayCacheRpcContract {
-  readonly ebay_cache_read: {
-    readonly args: EbayCacheReadArgs;
-    readonly result: EbayPage<EbayOrder | EbayListing>;
-  };
-  readonly ebay_cache_refresh: { readonly args: EbayCacheRefreshArgs; readonly result: void };
-  readonly ebay_cache_claim: {
-    readonly args: EbayCacheClaimArgs;
-    readonly result: EbayCacheClaim | null;
-  };
-  readonly ebay_cache_page: { readonly args: EbayCachePageArgs; readonly result: boolean };
-  readonly ebay_cache_delay: { readonly args: EbayCacheDelayArgs; readonly result: void };
-  readonly ebay_cache_finish: { readonly args: EbayCacheFinishArgs; readonly result: boolean };
-}
-
 // RPCs: ebay_cache_claim({p_environment}) → ObserverClaim|null;
 // ebay_cache_page(EbayCachePageArgs) → boolean; ebay_cache_delay(EbayCacheDelayArgs) → void.
 // ebay_cache_finish(EbayCacheFinishArgs) → boolean, gibt die Kontolease und Scanlease gemeinsam frei.

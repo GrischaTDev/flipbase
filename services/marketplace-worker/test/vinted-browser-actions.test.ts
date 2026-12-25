@@ -271,6 +271,7 @@ test('listing publication requires exactly one reserved browser context and curr
         () => Promise.resolve(),
         () => Promise.reject(),
         [5],
+        { recordSourceDeletion: () => Promise.reject() },
       ),
     );
   }
@@ -288,6 +289,7 @@ test('listing publication requires exactly one reserved browser context and curr
       () => Promise.reject(new Error('revoked')),
       () => Promise.reject(),
       [5],
+      { recordSourceDeletion: () => Promise.reject() },
     ),
     /revoked/,
   );
@@ -300,6 +302,7 @@ test('listing publication requires exactly one reserved browser context and curr
       () => Promise.reject(),
       () => Promise.reject(),
       [5],
+      { recordSourceDeletion: () => Promise.reject() },
     ),
     { outcome: 'failed', errorCode: 'unsupported' },
   );

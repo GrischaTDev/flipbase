@@ -130,27 +130,6 @@ $$;
 revoke all on function public.marketplace_browser_session_check(uuid, uuid, uuid) from public, anon;
 grant execute on function public.marketplace_browser_session_check(uuid, uuid, uuid) to authenticated;
 
-create or replace function public.marketplace_browser_session_revoke(p_workspace_id uuid, p_connection_id uuid, p_session_id uuid)
-returns jsonb language plpgsql volatile security definer set search_path = '' as $$
-declare v_session public.marketplace_browser_sessions;
-begin
-  if not public.marketplace_can_manage_cloud(p_workspace_id) then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
-  perform 1 from public.marketplace_connections where workspace_id = p_workspace_id and id = p_connection_id and marketplace = 'vinted' and execution_mode = 'cloud' for update;
-  if not found then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
-  select * into v_session from public.marketplace_browser_sessions
-    where public_id = p_session_id and workspace_id = p_workspace_id and connection_id = p_connection_id
-      and started_by = (select auth.uid()) for update;
-  if not found then raise exception 'Sitzungszugriff verweigert' using errcode = '42501'; end if;
-  if v_session.state = 'active' then
-    update public.marketplace_browser_sessions set state = 'stopping', stop_reason = 'requested'
-      where id = v_session.id returning * into v_session;
-  end if;
-  return jsonb_build_object('id', v_session.public_id, 'workspaceId', v_session.workspace_id,
-    'connectionId', v_session.connection_id, 'state', v_session.state, 'active', false);
-end;
-$$;
-revoke all on function public.marketplace_browser_session_revoke(uuid, uuid, uuid) from public, anon;
-grant execute on function public.marketplace_browser_session_revoke(uuid, uuid, uuid) to authenticated;
 
 create or replace function public.marketplace_revoke_live_browsers_on_pause()
 returns trigger language plpgsql volatile security invoker set search_path = '' as $$

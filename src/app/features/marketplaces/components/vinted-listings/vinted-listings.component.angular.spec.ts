@@ -256,7 +256,7 @@ it('öffnet die Vorlage eines anderen Kontos aus Alle Konten, ohne zuerst die Ko
     accountB,
   ).items[0];
 
-  component.openTemplate(entry);
+  component.createDraftFromListing(entry);
 
   expect(navigate).toHaveBeenCalledExactlyOnceWith(['/marketplaces/vinted/listings/new'], {
     queryParams: {
@@ -269,7 +269,7 @@ it('öffnet die Vorlage eines anderen Kontos aus Alle Konten, ohne zuerst die Ko
   expect(store.selectedConnection()).toBe(accountA);
 });
 
-it('öffnet „Neu einstellen“ immer in der vollen Inseratmaske mit dem Artikel als Vorlage', () => {
+it('trennt „Neu einstellen“ vom Entwurf aus einem Inserat', () => {
   const { component, navigate, store } = setup('');
   const entry = parseMarketplacePage(
     {
@@ -290,18 +290,32 @@ it('öffnet „Neu einstellen“ immer in der vollen Inseratmaske mit dem Artike
   store.connections.set([accountA, accountB]);
   TestBed.inject(VintedAccountViewService).selectAccountView(true);
   TestBed.tick();
+  const queryParams = {
+    workspaceId: entry.workspaceId,
+    connectionId: accountB.connectionId,
+    templateListingId: entry.id,
+  };
+  const info = expect.objectContaining({ entry, userId: 'price-user' });
 
-  component.openTemplate(entry);
-
-  expect(navigate).toHaveBeenCalledExactlyOnceWith(['/marketplaces/vinted/listings/new'], {
-    queryParams: {
-      workspaceId: entry.workspaceId,
-      connectionId: accountB.connectionId,
-      templateListingId: entry.id,
-    },
-    info: expect.objectContaining({ entry, userId: 'price-user' }),
+  component.openRelisting(entry);
+  expect(navigate).toHaveBeenLastCalledWith(['/marketplaces/vinted/listings/new'], {
+    queryParams: { ...queryParams, mode: 'relist' },
+    info,
+  });
+  component.createDraftFromListing(entry);
+  expect(navigate).toHaveBeenLastCalledWith(['/marketplaces/vinted/listings/new'], {
+    queryParams,
+    info,
   });
   expect(store.selectedConnection()).toBe(accountA);
+
+  // Ein reserviertes Inserat lässt sich kopieren, aber nicht löschen und neu veröffentlichen.
+  const reserved = { ...entry, publicationState: 'reserved' as const };
+  navigate.mockClear();
+  component.openRelisting(reserved);
+  expect(navigate).not.toHaveBeenCalled();
+  component.createDraftFromListing(reserved);
+  expect(navigate).toHaveBeenCalledOnce();
 });
 
 it('wählt das Konto aus einem Favoritenlink nach dem Laden einmalig und respektiert danach Deinen Kontowechsel', async () => {
@@ -1143,7 +1157,7 @@ it('gibt einen vor der Löschung gescheiterten Relist nach Bestätigung wieder z
   await component.discardFailedRelisting(entry, plan);
   expect(discard).toHaveBeenCalledWith(plan.job);
   expect(component.actionsBlocked(entry)).toBe(false);
-  expect(component.canCreateFrom(entry)).toBe(true);
+  expect(component.canRunListingAction(entry)).toBe(true);
 });
 
 it('bietet kein Verwerfen an, wenn Vinted die alte Anzeige bereits bestätigt gelöscht hat', async () => {
@@ -1232,7 +1246,8 @@ it('sperrt die angenommene Übergabe schon vor dem nächsten Component-Takt gege
   );
   expect(component.plans.plans()).toEqual([]);
   expect(component.actionsBlocked(entry)).toBe(true);
-  component.openTemplate(entry);
+  component.openRelisting(entry);
+  component.createDraftFromListing(entry);
   component.changePrice(entry, new MouseEvent('click'));
   expect(navigate).not.toHaveBeenCalled();
   expect(component.priceEditor.open()).toBe(false);
@@ -1263,15 +1278,15 @@ it('erhält Artikelstand und Position von Vorbereitung über Planung bis zur Aus
   const source = page.items[1]!;
   expect(component.tableRows().map((row) => row.entry.id)).toEqual(['vorher', 'quelle', 'nachher']);
   let finish!: () => void;
-  const preparing = component.operations.prepareRelisting(
+  const preparing = component.operations.updateListing(
     source,
     () => new Promise<void>((resolve) => (finish = resolve)),
   );
   expect(component.actionsVisible(source)).toBe(true);
   expect(component.priceActionVisible(source)).toBe(true);
-  expect(component.canCreateFrom(source)).toBe(false);
+  expect(component.canRunListingAction(source)).toBe(false);
   expect(component.tableRows()[1]?.running).toBe(true);
-  component.openTemplate(source);
+  component.createDraftFromListing(source);
   component.changePrice(source, new MouseEvent('click'));
   expect(navigate).not.toHaveBeenCalled();
   expect(component.priceEditor.open()).toBe(false);
@@ -1393,7 +1408,7 @@ it('hält den Preis-Aktionsplatz bei fehlendem Listenpreis sichtbar und verwende
   vi.spyOn(component, 'page').mockReturnValue({ ...page, items: [entry] });
   TestBed.tick();
   expect(vintedListingSourceContent(entry).priceCents).toBe(2000);
-  expect(component.canCreateFrom(entry)).toBe(true);
+  expect(component.canRunListingAction(entry)).toBe(true);
   expect(component.priceActionVisible(entry)).toBe(true);
   expect(component.priceEditor.available(entry)).toBe(false);
   component.changePrice(entry, new MouseEvent('click'));
@@ -1761,7 +1776,7 @@ it('kennzeichnet Inserate eines gesperrten Kontos, blendet sie ab und erlaubt nu
   expect(component.actionsVisible(row.entry)).toBe(false);
   expect(component.relistActionVisible(row.entry)).toBe(false);
   expect(component.vintedItemUrl(row.entry)).toBeNull();
-  expect(component.templateActionVisible(row.entry)).toBe(true);
+  expect(component.draftCopyActionVisible(row.entry)).toBe(true);
   expect(component.hasListingActions(row.entry)).toBe(true);
 });
 
@@ -1972,7 +1987,7 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
       button.getAttribute('aria-label'),
     );
     expect(actionLabels).toEqual([
-      'Gesperrter Pullover neu einstellen',
+      'Entwurf aus Gesperrter Pullover erstellen',
       'Aktionen für Gesperrter Pullover',
     ]);
 

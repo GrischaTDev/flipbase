@@ -3,7 +3,6 @@ import {
   parsePlatformErrorEvents,
   groupListingErrors,
   platformErrorAreaBySlug,
-  platformErrorCodeLabel,
   platformErrorSourceLabel,
 } from './platform-error-log';
 
@@ -64,19 +63,9 @@ describe('Fehlerprotokoll', () => {
     ]);
   });
 
-  it('nennt bekannte Codes und Quellen auf Deutsch und lässt Unbekanntes stehen', () => {
-    expect(platformErrorCodeLabel('retry_limit')).toBe('Automatik nach Fehlversuchen angehalten');
-    expect(platformErrorCodeLabel('inbox_read_failed')).toContain('Postfach');
-    expect(platformErrorCodeLabel('favorite_reply_rejected')).toContain('Favoritennachricht');
-    expect(platformErrorCodeLabel('reply_not_allowed')).toContain('Antwort');
-    expect(platformErrorCodeLabel('conversation_unconfirmed')).toContain('Gespräch');
-    expect(platformErrorCodeLabel('page_timeout')).toContain('nicht rechtzeitig');
-    expect(platformErrorCodeLabel('extension_unreachable')).toContain('Tab');
-    expect(platformErrorCodeLabel('listing_retention_failed')).toBe(
-      'Artikelbereinigung fehlgeschlagen',
-    );
-    expect(platformErrorCodeLabel('neuer_code')).toBe('neuer_code');
+  it('nennt bekannte Quellen auf Deutsch und lässt Unbekanntes stehen', () => {
     expect(platformErrorSourceLabel('marketplace_sync_schedules')).toBe('Automatik');
+    expect(platformErrorSourceLabel('neue_quelle')).toBe('neue_quelle');
   });
 
   it('trennt eine Feldabweichung, ungültige Auswahl und spätere Bestätigung', () => {

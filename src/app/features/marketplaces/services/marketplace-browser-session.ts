@@ -8,16 +8,16 @@ import {
   type VintedAccountAction,
 } from '../models/vinted-account-action';
 import {
-  BrowserTestInputDeniedError,
-  BrowserTestSessionBusyError,
-  BrowserTestSessionEndedError,
+  CloudBrowserInputDeniedError,
+  CloudBrowserSessionBusyError,
+  CloudBrowserSessionEndedError,
   BrowserPresenceUnavailableError,
   CloudNetworkUnavailableError,
-  MarketplaceBrowserTestApiService,
-  type BrowserTestInput,
-  type BrowserTestScope,
+  VintedCloudBrowserApiService,
+  type CloudBrowserInput,
+  type CloudBrowserScope,
   type BrowserSessionTarget,
-} from './marketplace-browser-test-api.service';
+} from './vinted-cloud-browser-api.service';
 
 /** Nachladezeitpunkte des Browserbilds nach einer bestätigten Eingabe (inkl. verzögerter Prüf-/Ladewechsel). */
 export const frameReloadDelaysAfterInputMs = [700, 2000, 4500, 8000] as const;
@@ -30,17 +30,17 @@ class CloudDialogDisconnectedError extends BrowserDialogDisconnectedError {
   }
 }
 
-export interface BrowserTestSession {
+export interface CloudBrowserSession {
   key: string;
   userId: string;
-  scope: BrowserTestScope;
+  scope: CloudBrowserScope;
   accessToken: string;
   id: string;
   frameUrl: string | null;
 }
 
 interface CloudDialogPresence {
-  scope: BrowserTestScope;
+  scope: CloudBrowserScope;
   key: string;
   dialogId: string;
 }
@@ -50,7 +50,7 @@ export class MarketplaceBrowserSession {
   private readonly accounts = inject(MarketplaceAccountStore);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
-  private readonly api = inject(MarketplaceBrowserTestApiService);
+  private readonly api = inject(VintedCloudBrowserApiService);
   private readonly cloudSetupId = signal<string | null>(null);
   private automaticallyCompleteCloud = false;
   private readonly cloudVerifiedKey = signal<string | null>(null);
@@ -62,7 +62,7 @@ export class MarketplaceBrowserSession {
   );
   readonly cloudCompleted = this.cloudCompletedState.asReadonly();
   readonly cloudSetup = this.cloudSetupId.asReadonly();
-  private readonly state = signal<BrowserTestSession | null>(null);
+  private readonly state = signal<CloudBrowserSession | null>(null);
   private readonly busyState = signal<string | null>(null);
   readonly errorState = signal<{ key: string; message: string } | null>(null);
   private readonly availableState = signal(false);
@@ -217,7 +217,7 @@ export class MarketplaceBrowserSession {
     if (!connection || !key || !token || !userId || !this.canStart()) return;
     this.accounts.clearMutationError();
     const setupId = this.cloudSetupId();
-    const scope: BrowserTestScope = {
+    const scope: CloudBrowserScope = {
       workspaceId: connection.workspaceId,
       connectionId: connection.connectionId,
       ...(setupId ? { cloudSetupId: setupId } : {}),
@@ -255,7 +255,7 @@ export class MarketplaceBrowserSession {
   }
 
   private async startConnectedSession(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     token: string,
     key: string,
     revision: number,
@@ -316,7 +316,7 @@ export class MarketplaceBrowserSession {
   }
 
   private async startCloud(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     token: string,
     key: string,
     revision: number,
@@ -449,7 +449,7 @@ export class MarketplaceBrowserSession {
   }
 
   private async reconnectSmsPresence(
-    active: BrowserTestSession,
+    active: CloudBrowserSession,
     dialog: CloudDialogPresence,
     expiresAt: number,
     reconnect: AbortController,
@@ -624,7 +624,7 @@ export class MarketplaceBrowserSession {
     }
   }
 
-  async input(input: BrowserTestInput): Promise<void> {
+  async input(input: CloudBrowserInput): Promise<void> {
     const active = this.session();
     if (
       !active ||
@@ -643,7 +643,7 @@ export class MarketplaceBrowserSession {
       this.reloadFrameAfterInput(active, revision, token);
     } catch (error) {
       if (this.isCurrent(active.key, revision) && !this.handleConfirmedEnd(error, active.key)) {
-        if (error instanceof BrowserTestInputDeniedError) {
+        if (error instanceof CloudBrowserInputDeniedError) {
           void this.loadFrame(
             active.key,
             revision,
@@ -671,7 +671,7 @@ export class MarketplaceBrowserSession {
    * Der Cloud-Browser zeichnet die Seite nach einer Eingabe oft erst kurz danach neu.
    * Deshalb wird das Bild zweimal nachgeladen, solange keine neuere Aktion begonnen hat.
    */
-  reloadFrameAfterInput(active: BrowserTestSession, revision: number, token: string): void {
+  reloadFrameAfterInput(active: CloudBrowserSession, revision: number, token: string): void {
     for (const delay of frameReloadDelaysAfterInputMs)
       setTimeout(() => {
         if (
@@ -690,7 +690,7 @@ export class MarketplaceBrowserSession {
   async loadFrame(
     key: string,
     revision: number,
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     id: string,
     token: string,
   ): Promise<void> {
@@ -709,7 +709,7 @@ export class MarketplaceBrowserSession {
     return token;
   }
 
-  private cleanupToken(active: BrowserTestSession): string {
+  private cleanupToken(active: CloudBrowserSession): string {
     return this.auth.currentUser()?.id === active.userId
       ? (this.auth.session()?.access_token ?? active.accessToken)
       : active.accessToken;
@@ -727,7 +727,7 @@ export class MarketplaceBrowserSession {
     this.errorState.set({
       key,
       message:
-        error instanceof BrowserTestSessionBusyError ||
+        error instanceof CloudBrowserSessionBusyError ||
         error instanceof CloudNetworkUnavailableError
           ? error.message
           : fallback,
@@ -735,7 +735,7 @@ export class MarketplaceBrowserSession {
   }
 
   handleConfirmedEnd(error: unknown, key: string): boolean {
-    if (!(error instanceof BrowserTestSessionEndedError)) return false;
+    if (!(error instanceof CloudBrowserSessionEndedError)) return false;
     const reason = this.cloudPresenceKey === key ? this.cloudPresence?.signal.reason : undefined;
     const disconnectedMessage = this.presenceLost() ? this.error() : null;
     this.stopPresence();
@@ -811,12 +811,12 @@ export class MarketplaceBrowserSession {
     return this.destroyed;
   }
 
-  clearFrame(active: BrowserTestSession): void {
+  clearFrame(active: CloudBrowserSession): void {
     this.releaseFrame(active.frameUrl);
     this.state.set({ ...active, frameUrl: null });
   }
 
-  endSession(active: BrowserTestSession): void {
+  endSession(active: CloudBrowserSession): void {
     this.releaseFrame(active.frameUrl);
     this.state.set(null);
   }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { firefox } from 'playwright';
 import { readVintedAccountImport } from '../../src/vinted-account-import.ts';
+import { knownConversations, messagingIdFor } from '../messaging-conversation-fixture.ts';
 
 test('beendet das Postfach nach 80 Gesprächen trotz fortlaufend wachsender Seitenangabe', async () => {
   const browser = await firefox.launch({ headless: true });
@@ -67,7 +68,7 @@ test('beendet das Postfach nach 80 Gesprächen trotz fortlaufend wachsender Seit
         return route.fulfill({
           json: {
             conversations: Array.from({ length: pageNumber <= 4 ? 20 : 0 }, (_, index) => ({
-              id: (pageNumber - 1) * 20 + index + 1,
+              id: messagingIdFor((pageNumber - 1) * 20 + index + 1),
               unread: true,
             })),
             pagination: {
@@ -95,7 +96,12 @@ test('beendet das Postfach nach 80 Gesprächen trotz fortlaufend wachsender Seit
       throw new Error('Unerwartete Testanfrage');
     });
     await page.goto('https://www.vinted.de/');
-    const snapshot = await readVintedAccountImport(page, async () => undefined);
+    const snapshot = await readVintedAccountImport(
+      page,
+      async () => undefined,
+      undefined,
+      knownConversations(Array.from({ length: 80 }, (_, index) => index + 1)),
+    );
     assert.deepEqual(snapshot.areas.conversations, { status: 'complete' });
     assert.deepEqual(inboxPages, [1, 2, 3, 4, 5]);
     assert.equal(snapshot.entries.filter((entry) => entry.kind === 'conversation').length, 80);

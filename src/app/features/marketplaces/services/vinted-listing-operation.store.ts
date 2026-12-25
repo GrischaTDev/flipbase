@@ -25,7 +25,7 @@ import {
 
 export interface VintedListingOperation {
   readonly key: string;
-  readonly kind: 'price' | 'delete' | 'relist' | 'edit';
+  readonly kind: 'price' | 'delete' | 'edit';
   readonly userId: string;
   readonly workspaceId: string;
   readonly connectionId: string;
@@ -291,7 +291,7 @@ export class VintedListingOperationStore {
     save: () => Promise<void>,
     targetPriceCents?: number,
   ): Promise<void> {
-    return this.run(entry, 'price', save, false, targetPriceCents);
+    return this.run(entry, 'price', save, targetPriceCents);
   }
 
   /**
@@ -323,7 +323,7 @@ export class VintedListingOperationStore {
     save: () => Promise<void>,
     photoEdit?: VintedPhotoEdit,
   ): Promise<void> {
-    return this.run(entry, 'edit', save, false, undefined, photoEdit);
+    return this.run(entry, 'edit', save, undefined, photoEdit);
   }
 
   /** Nur die noch nicht bestätigte Änderung desselben Kontos und Fotostands anbieten. */
@@ -343,18 +343,8 @@ export class VintedListingOperationStore {
     if (userId) storePhotoEdit(photoEditKey(userId, entry));
   }
 
-  async prepareRelisting(entry: MarketplaceEntry, prepare: () => Promise<void>): Promise<void> {
-    return this.run(entry, 'relist', prepare, true);
-  }
-
   label(kind: VintedListingOperation['kind']): string {
-    return kind === 'relist'
-      ? 'Relisting'
-      : kind === 'delete'
-        ? 'Löschung'
-        : kind === 'edit'
-          ? 'Aktualisierung'
-          : 'Preisänderung';
+    return kind === 'delete' ? 'Löschung' : kind === 'edit' ? 'Aktualisierung' : 'Preisänderung';
   }
 
   runningLabel(entry: MarketplaceEntry): string {
@@ -377,22 +367,19 @@ export class VintedListingOperationStore {
         action.connectionId === entry.connectionId &&
         action.state === 'running',
     );
-    return action?.kind === 'relist'
-      ? 'Relisting wird vorbereitet'
-      : action?.kind === 'delete'
-        ? 'Inserat wird gelöscht'
-        : action?.kind === 'edit'
-          ? 'Inserat wird aktualisiert'
-          : action?.targetPriceCents !== undefined
-            ? 'Preis wird übertragen'
-            : 'Preis wird geändert';
+    return action?.kind === 'delete'
+      ? 'Inserat wird gelöscht'
+      : action?.kind === 'edit'
+        ? 'Inserat wird aktualisiert'
+        : action?.targetPriceCents !== undefined
+          ? 'Preis wird übertragen'
+          : 'Preis wird geändert';
   }
 
   private async run(
     entry: MarketplaceEntry,
     kind: VintedListingOperation['kind'],
     action: () => Promise<void>,
-    removeWhenPrepared = false,
     targetPriceCents?: number,
     photoEdit?: VintedPhotoEdit,
   ): Promise<void> {
@@ -421,22 +408,16 @@ export class VintedListingOperationStore {
         state: 'running',
         ...(targetPriceCents !== undefined ? { targetPriceCents } : {}),
         message:
-          kind === 'relist'
-            ? 'Relisting wird vorbereitet …'
-            : kind === 'delete'
-              ? 'Inserat wird gelöscht …'
-              : kind === 'edit'
-                ? 'Inserat wird aktualisiert …'
-                : 'Preis wird geändert …',
+          kind === 'delete'
+            ? 'Inserat wird gelöscht …'
+            : kind === 'edit'
+              ? 'Inserat wird aktualisiert …'
+              : 'Preis wird geändert …',
       },
       ...actions,
     ]);
     try {
       await action();
-      if (removeWhenPrepared) {
-        this.actions.update((actions) => actions.filter((action) => action.key !== key));
-        return;
-      }
       this.finish(
         key,
         'success',

@@ -13,7 +13,7 @@ import { BadgeComponent } from '../../../../shared/components/badge/badge.compon
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import { MarketplaceApiError, MarketplaceApiService } from '../../services/marketplace-api.service';
-import { MarketplaceBrowserTestApiService } from '../../services/marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from '../../services/vinted-cloud-browser-api.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedInboxUnreadCountStore } from '../../services/vinted-inbox-unread-count.store';
 import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
@@ -304,7 +304,7 @@ beforeEach(() => {
       },
       { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
       { provide: MarketplaceApiService, useValue: api },
-      { provide: MarketplaceBrowserTestApiService, useValue: browserApi },
+      { provide: VintedCloudBrowserApiService, useValue: browserApi },
     ],
   });
   store = TestBed.inject(MarketplaceAccountStore);

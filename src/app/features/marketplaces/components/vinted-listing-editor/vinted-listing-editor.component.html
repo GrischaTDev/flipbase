@@ -75,8 +75,6 @@
       />
     }
   </app-vinted-photo-studio>
-} @else if (modalActions()) {
-  <ng-container [ngTemplateOutlet]="feedback" />
 } @else {
   <app-entry-page-layout
     [title]="session.pageTitle()"
@@ -85,36 +83,43 @@
   >
     <div entry-header-actions class="flex flex-wrap items-center gap-2">
       @if (!publication()) {
-        @if (session.relisting()) {
+        @if (session.editingRelistPlan()) {
           <app-button
             variant="primary"
             data-review-opener
-            [class.invisible]="session.activePlannedJob() && !relist.hasPlannedRelistingChanges()"
+            [class.invisible]="session.plannedJob() && !relist.hasPlannedRelistingChanges()"
             [disabled]="!checks.canStartPublication() || session.preparingPhotos()"
             [loading]="session.saving() || session.preparingPhotos() || session.preparingSource()"
-            (clicked)="submitRelisting()"
-            >{{ session.activePlannedJob() ? 'Änderungen speichern' : 'Relisten' }}</app-button
+            (clicked)="saveRelistPlan()"
+            >{{ session.plannedJob() ? 'Änderungen speichern' : 'Relisten' }}</app-button
           >
         } @else {
           <span
             aria-live="polite"
             class="text-xs text-fb-text-secondary"
-            [class.w-44]="session.copyingListing()"
-            [class.truncate]="session.copyingListing()"
-            [attr.title]="session.copyingListing() ? checks.status() : null"
+            [class.w-44]="session.startedFromListing()"
+            [class.truncate]="session.startedFromListing()"
+            [attr.title]="session.startedFromListing() ? checks.status() : null"
             >{{ checks.status() }}</span
           >
-          <div [class.w-36]="session.copyingListing()" [class.contents]="!session.copyingListing()">
-            <app-button
-              variant="secondary"
-              [fullWidth]="session.copyingListing()"
-              [class.invisible]="session.copyingListing() && !session.dirty() && !session.saving()"
-              [disabled]="!checks.canSave()"
-              [loading]="session.saving()"
-              (clicked)="drafts.save()"
-              >Entwurf speichern</app-button
+          @if (!session.relistingListing()) {
+            <div
+              [class.w-36]="session.startedFromListing()"
+              [class.contents]="!session.startedFromListing()"
             >
-          </div>
+              <app-button
+                variant="secondary"
+                [fullWidth]="session.startedFromListing()"
+                [class.invisible]="
+                  session.startedFromListing() && !session.dirty() && !session.saving()
+                "
+                [disabled]="!checks.canSave()"
+                [loading]="session.saving()"
+                (clicked)="drafts.save()"
+                >Entwurf speichern</app-button
+              >
+            </div>
+          }
           <app-button
             variant="primary"
             data-review-opener
@@ -206,7 +211,7 @@
       (accepted)="publicationAccepted($event)"
       (correctionRequired)="correctPublication($event, true)"
       (closed)="returnToEditor()"
-      [canCopy]="!session.activeSource() && !session.activePlannedJob()"
+      [canCopy]="!session.relistingListing() && !session.plannedJob()"
       (copyRequested)="drafts.copyAsNewDraft()"
     />
   }
@@ -216,7 +221,7 @@
     >
   } @else if (session.loading()) {
     <p role="status" class="text-sm text-fb-text-secondary">
-      {{ session.relisting() ? 'Inserat wird geladen …' : 'Entwurf wird geladen …' }}
+      {{ session.editingRelistPlan() ? 'Inserat wird geladen …' : 'Entwurf wird geladen …' }}
     </p>
   } @else if (!session.loadError()) {
     <div
@@ -228,7 +233,7 @@
       <app-two-column-layout ratio="2-1">
         <div main class="space-y-4">
           <app-card>
-            @if (session.relisting()) {
+            @if (session.editingRelistPlan()) {
               <div card-header class="flex w-full flex-wrap items-center justify-between gap-2">
                 <span class="text-sm font-semibold text-fb-text-primary">Fotos</span>
                 @if (photos.images().length) {
@@ -249,7 +254,7 @@
                 controlId="vinted-draft-photos"
               />
             }
-            @if (session.relisting()) {
+            @if (session.editingRelistPlan()) {
               <div data-publication-field="photos">
                 <app-vinted-listing-photo-preview
                   [compact]="false"
@@ -277,7 +282,7 @@
                     [disabled]="
                       session.saving() ||
                       session.preparingPhotos() ||
-                      session.preparingTemplatePhotos()
+                      session.preparingSourcePhotos()
                     "
                     (clicked)="studio.openMediaLibraryPicker()"
                     >Aus Mediathek wählen</app-button
@@ -297,10 +302,10 @@
                 [images]="photos.images()"
                 [invalidImageKeys]="checks.oversizedPhotoKeys()"
                 [previewOverrides]="photos.galleryPreviewOverrides()"
-                [disabled]="session.saving() || session.preparingTemplatePhotos()"
-                [attr.aria-busy]="session.preparingTemplatePhotos() ? 'true' : null"
+                [disabled]="session.saving() || session.preparingSourcePhotos()"
+                [attr.aria-busy]="session.preparingSourcePhotos() ? 'true' : null"
                 [(preparing)]="session.preparingPhotos"
-                [readCropFile]="photos.readCropPhoto"
+                [readCropFile]="photos.readEditablePhoto"
                 (imagesChange)="studio.changeImages($event)"
                 (editingChange)="studio.setImageEditing($event)"
               />
@@ -323,7 +328,7 @@
                   <app-button
                     size="slim"
                     variant="ghost"
-                    [disabled]="session.saving() || session.preparingTemplatePhotos()"
+                    [disabled]="session.saving() || session.preparingSourcePhotos()"
                     (clicked)="studio.openPhotoStudio()"
                     >Im KI-Fotostudio öffnen</app-button
                   >
@@ -355,10 +360,10 @@
               />
               <app-text-field
                 label="Beschreibung"
-                [requiredIndicator]="!session.relisting()"
+                [requiredIndicator]="!session.editingRelistPlan()"
                 data-publication-field="description"
                 placeholder="Beschreibe Deinen Artikel und seinen Zustand."
-                [multiline]="session.relisting() ? 10 : 12"
+                [multiline]="session.editingRelistPlan() ? 10 : 12"
                 [autoGrow]="true"
                 [error]="checks.visibleFieldErrors()['description'] ?? null"
                 [helpText]="fields.textLimitHelp('description')"
@@ -378,7 +383,7 @@
             <app-vinted-listing-ai
               [source]="input"
               [scope]="listingAiScope()"
-              [disabled]="!fields.canSelectBrand() || session.preparingTemplatePhotos()"
+              [disabled]="!fields.canSelectBrand() || session.preparingSourcePhotos()"
               (applied)="applyListingAi($event)"
             />
           }
@@ -388,7 +393,7 @@
             [replacementCount]="photos.photoStudioReplacedCount()"
             [hasEdits]="photos.hasPhotoStudioEdits()"
             [disabled]="
-              session.saving() || session.preparingPhotos() || session.preparingTemplatePhotos()
+              session.saving() || session.preparingPhotos() || session.preparingSourcePhotos()
             "
             (opened)="studio.openPhotoStudio()"
           />
@@ -398,10 +403,10 @@
             (fieldSelected)="focusPublicationField($event)"
           />
 
-          @if (session.relisting()) {
+          @if (session.editingRelistPlan()) {
             <app-card title="Veröffentlichung">
               <div class="space-y-4">
-                @if (!session.activePlannedJob()) {
+                @if (!session.plannedJob()) {
                   <div class="space-y-1.5" data-publication-field="account">
                     <app-custom-select
                       triggerId="vinted-relist-account"
@@ -416,12 +421,6 @@
                       "
                       formControlName="connectionId"
                     />
-                    @if (fields.relistingOnDifferentAccount()) {
-                      <p class="text-xs text-fb-text-secondary">
-                        Wird als neues Inserat auf dem gewählten Zielkonto veröffentlicht. Das
-                        bisherige Inserat bleibt auf seinem ursprünglichen Konto unverändert.
-                      </p>
-                    }
                   </div>
                 }
                 <app-custom-select
@@ -528,27 +527,15 @@
                     >Vinted-Konten verwalten</app-button
                   >
                 }
-                @if (
-                  relist.canReplaceOriginal() ||
-                  (session.copyingListing() && session.draft()?.relistExternalId)
-                ) {
-                  <app-custom-checkbox
-                    id="vinted-repost-delete-original"
-                    label="Bisheriges Inserat löschen"
-                    [checked]="relist.replacesOriginal()"
-                    [disabled]="session.saving() || !!session.draft()"
-                    (checkedChange)="relist.deleteOriginal.set($event)"
+                @if (session.relistingListing()) {
+                  <app-custom-select
+                    label="Wartezeit nach dem Löschen"
+                    ariaLabel="Wartezeit nach dem Löschen"
+                    [options]="relist.relistDelayOptions"
+                    [value]="relist.relistDelayMinutes()"
+                    (valueChange)="relist.relistDelayMinutes.set($event ?? 0)"
+                    [disabled]="session.saving()"
                   />
-                  @if (relist.replacesOriginal()) {
-                    <app-custom-select
-                      label="Wartezeit nach dem Löschen"
-                      ariaLabel="Wartezeit nach dem Löschen"
-                      [options]="relist.repostDelayOptions"
-                      [value]="relist.repostDelayMinutes()"
-                      (valueChange)="relist.repostDelayMinutes.set($event ?? 0)"
-                      [disabled]="session.saving()"
-                    />
-                  }
                 }
                 <div
                   data-publication-field="category"

@@ -7,7 +7,6 @@ create table public.marketplace_listing_permissions (
   external_account_id text not null check (external_account_id ~ '^[1-9][0-9]{0,31}$'),
   execution_mode text not null check (execution_mode in ('local','cloud')),
   authorization_version bigint not null default 1 check (authorization_version between 1 and 9007199254740991),
-  local_grant_generation bigint,
   browser_profile_id bigint references public.marketplace_browser_profiles(id) on delete set null,
   provider_profile_id text,
   revoked_at timestamptz,
@@ -15,10 +14,9 @@ create table public.marketplace_listing_permissions (
   updated_at timestamptz not null default now(),
   unique (workspace_id,connection_id),
   foreign key (workspace_id,connection_id) references public.marketplace_connections(workspace_id,id) on delete cascade,
-  check ((execution_mode='local' and local_grant_generation is not null and browser_profile_id is null and provider_profile_id is null)
-    or (execution_mode='cloud' and local_grant_generation is null and provider_profile_id is not null))
+  constraint marketplace_listing_permissions_cloud_only check (execution_mode='cloud' and provider_profile_id is not null)
 );
-comment on table public.marketplace_listing_permissions is 'Ausdrückliche Inseratfreigabe für Nutzer, Kontoidentität und lokale Installation oder Cloud-Browserprofil; keine Ableitung aus Nachrichtenrechten.';
+comment on table public.marketplace_listing_permissions is 'Ausdrückliche Inseratfreigabe für Nutzer, Kontoidentität und Cloud-Browserprofil; keine Ableitung aus Nachrichtenrechten.';
 create index marketplace_listing_permissions_user on public.marketplace_listing_permissions(approved_by);
 create index marketplace_listing_permissions_profile on public.marketplace_listing_permissions(browser_profile_id);
 alter table public.marketplace_listing_permissions enable row level security;
@@ -79,8 +77,6 @@ alter table public.marketplace_listing_jobs
   add column claim_token uuid,
   add column lease_expires_at timestamptz,
   add column absolute_expires_at timestamptz,
-  add column claim_local_token_hash text check(claim_local_token_hash ~ '^[0-9a-f]{64}$'),
-  add column claim_local_grant_generation bigint,
   add column started_at timestamptz,
   add column finished_at timestamptz,
   add column provider_result jsonb check(provider_result is null or (jsonb_typeof(provider_result)='object' and octet_length(provider_result::text)<=4096));
@@ -141,13 +137,8 @@ begin
     or not public.marketplace_local_extension_user_valid(p_user_id)
     or not public.marketplace_workspace_authorization_valid(v_permission.workspace_id,p_user_id) then return false; end if;
   select * into v_connection from public.marketplace_connections where workspace_id=v_permission.workspace_id and id=v_permission.connection_id
-    and marketplace='vinted' and status='connected' and execution_mode=v_permission.execution_mode and external_account_id=v_permission.external_account_id;
+    and marketplace='vinted' and status='connected' and execution_mode='cloud' and external_account_id=v_permission.external_account_id;
   if not found then return false; end if;
-  if v_permission.execution_mode='local' then
-    return exists(select 1 from public.marketplace_local_extension_grants where workspace_id=v_permission.workspace_id and connection_id=v_permission.connection_id
-      and approved_by=p_user_id and external_account_id=v_permission.external_account_id and grant_generation=v_permission.local_grant_generation
-      and revoked_at is null and expires_at>clock_timestamp());
-  end if;
   return public.marketplace_sync_authorization_valid(v_permission.workspace_id,p_user_id)
     and exists(select 1 from public.marketplace_browser_profiles where id=v_permission.browser_profile_id and workspace_id=v_permission.workspace_id
     and connection_id=v_permission.connection_id and provider_profile_id=v_permission.provider_profile_id)
@@ -173,28 +164,23 @@ $$;
 
 create or replace function public.marketplace_approve_listings(p_workspace_id uuid,p_connection_id uuid,p_expected_external_account_id text)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
-declare v_connection public.marketplace_connections; v_profile public.marketplace_browser_profiles; v_generation bigint; v_permission public.marketplace_listing_permissions;
+declare v_connection public.marketplace_connections; v_profile public.marketplace_browser_profiles; v_permission public.marketplace_listing_permissions;
 begin
   perform pg_advisory_xact_lock(91731,1);
   perform public.marketplace_lock_listing_workspace(p_workspace_id);
   if not public.marketplace_local_extension_user_valid((select auth.uid())) or not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) then raise exception 'Kontozugriff verweigert.' using errcode='42501'; end if;
   select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' for update;
   if not found or v_connection.status<>'connected' or p_expected_external_account_id is null or v_connection.external_account_id is distinct from p_expected_external_account_id then raise exception 'Kontozugriff verweigert.' using errcode='42501'; end if;
-  if v_connection.execution_mode='cloud' and not public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid())) then raise exception 'Kontozugriff verweigert.' using errcode='42501'; end if;
-  if v_connection.execution_mode='local' then
-    select grant_generation into v_generation from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id
-      and approved_by=(select auth.uid()) and external_account_id=p_expected_external_account_id and revoked_at is null and expires_at>clock_timestamp() for share;
-    if not found then raise exception 'Lokale Verbindung nicht freigegeben.' using errcode='42501'; end if;
-  else
-    select * into v_profile from public.marketplace_browser_profiles where workspace_id=p_workspace_id and connection_id=p_connection_id for share;
-    if not found or not public.marketplace_cloud_network_valid(p_workspace_id,p_connection_id) then raise exception 'Cloud-Verbindung nicht verfügbar.' using errcode='42501'; end if;
-  end if;
+  if v_connection.execution_mode<>'cloud' then raise exception 'Inserieren ist nur mit einer Cloud-Verbindung möglich.' using errcode='42501'; end if;
+  if not public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid())) then raise exception 'Kontozugriff verweigert.' using errcode='42501'; end if;
+  select * into v_profile from public.marketplace_browser_profiles where workspace_id=p_workspace_id and connection_id=p_connection_id for share;
+  if not found or not public.marketplace_cloud_network_valid(p_workspace_id,p_connection_id) then raise exception 'Cloud-Verbindung nicht verfügbar.' using errcode='42501'; end if;
   select * into v_permission from public.marketplace_listing_permissions where workspace_id=p_workspace_id and connection_id=p_connection_id;
   if public.marketplace_listing_permission_valid(v_permission.id,(select auth.uid())) then return public.marketplace_read_listing_permission(p_workspace_id,p_connection_id); end if;
-  insert into public.marketplace_listing_permissions(workspace_id,connection_id,approved_by,external_account_id,execution_mode,local_grant_generation,browser_profile_id,provider_profile_id)
-    values(p_workspace_id,p_connection_id,(select auth.uid()),p_expected_external_account_id,v_connection.execution_mode,v_generation,v_profile.id,v_profile.provider_profile_id)
+  insert into public.marketplace_listing_permissions(workspace_id,connection_id,approved_by,external_account_id,execution_mode,browser_profile_id,provider_profile_id)
+    values(p_workspace_id,p_connection_id,(select auth.uid()),p_expected_external_account_id,v_connection.execution_mode,v_profile.id,v_profile.provider_profile_id)
     on conflict (workspace_id,connection_id) do update set approved_by=excluded.approved_by,external_account_id=excluded.external_account_id,execution_mode=excluded.execution_mode,
-      local_grant_generation=excluded.local_grant_generation,browser_profile_id=excluded.browser_profile_id,provider_profile_id=excluded.provider_profile_id,
+      browser_profile_id=excluded.browser_profile_id,provider_profile_id=excluded.provider_profile_id,
       authorization_version=public.marketplace_listing_permissions.authorization_version+1,revoked_at=null,updated_at=clock_timestamp();
   return public.marketplace_read_listing_permission(p_workspace_id,p_connection_id);
 end;
@@ -230,6 +216,16 @@ begin
   return 'due';
 end;
 $$;
+-- Die Löschung des alten Inserats darf vor dem Termin beginnen. Danach gilt die Verspätungsregel nur
+-- für einen gewählten Termin: Ohne Termin würde eine Pause ein bereits gelöschtes Inserat verschwinden lassen.
+create or replace function public.marketplace_listing_next_step_timing(p_job public.marketplace_listing_jobs,p_now timestamptz)
+returns text language sql immutable security invoker set search_path='' as $$
+  select case when timing='not_due' and p_job.snapshot ? 'relistExternalId' and p_job.relist_publish_at is null then 'due' else timing end
+  from (select public.marketplace_listing_job_timing(coalesce(p_job.relist_publish_at,p_job.scheduled_at),
+    case when p_job.scheduled_at is null then 'publish_when_available' else p_job.late_policy end,p_now) as timing) schedule;
+$$;
+revoke all on function public.marketplace_listing_next_step_timing(public.marketplace_listing_jobs,timestamptz) from public,anon,authenticated;
+grant execute on function public.marketplace_listing_next_step_timing(public.marketplace_listing_jobs,timestamptz) to service_role;
 revoke all on function public.marketplace_listing_job_timing(timestamptz,text,timestamptz) from public,anon;
 grant execute on function public.marketplace_listing_job_timing(timestamptz,text,timestamptz) to authenticated,service_role;
 
@@ -511,7 +507,6 @@ declare v_items jsonb;
 begin
   perform pg_advisory_xact_lock(91731,1);
   perform public.marketplace_lock_listing_workspace(p_workspace_id);
-  perform public.marketplace_expire_local_listing_attempts(p_workspace_id);
   perform public.marketplace_expire_cloud_listing_attempts(p_workspace_id);
   if p_draft_id is not null and (p_draft_id !~ '^[1-9][0-9]{0,18}$' or not exists(
     select 1 from public.marketplace_listing_drafts where workspace_id=p_workspace_id and id=p_draft_id::bigint)) then
@@ -524,7 +519,7 @@ begin
       and not public.marketplace_listing_permission_valid(job.permission_id,job.requested_by,job.authorization_version);
   update public.marketplace_listing_jobs job set state='paused',error_code='schedule_late'
     where job.workspace_id=p_workspace_id and job.state='queued'
-      and public.marketplace_listing_job_timing(coalesce(job.relist_publish_at,job.scheduled_at),job.late_policy,clock_timestamp())='paused';
+      and public.marketplace_listing_next_step_timing(job,clock_timestamp())='paused';
   select coalesce(jsonb_agg(public.marketplace_listing_job_document(job) order by job.created_at desc,job.id desc),'[]'::jsonb)
     into v_items from (select * from public.marketplace_listing_jobs where workspace_id=p_workspace_id
       and (p_draft_id is null or draft_id=p_draft_id::bigint) order by created_at desc,id desc limit 50) job;

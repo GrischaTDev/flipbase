@@ -10,7 +10,6 @@ import { VintedOverviewComponent } from '../vinted-overview/vinted-overview.comp
 import { VintedProfileComponent } from '../vinted-profile/vinted-profile.component';
 import { VintedMessagesComponent } from '../vinted-messages/vinted-messages.component';
 import { VintedListingsComponent } from '../vinted-listings/vinted-listings.component';
-import type { MarketplaceEntryKind } from '../../models/marketplace-read.models';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { createVintedAccountList } from '../../services/vinted-addressed-list';
 import { vintedAccountEntryKey } from '../../models/vinted-account-list';
@@ -45,13 +44,6 @@ export class VintedAccountContentComponent {
     this.section() === 'activity' ? { kind: 'activity' } : null,
   );
   readonly entryKey = vintedAccountEntryKey;
-  readonly pageKind = computed<MarketplaceEntryKind>(() =>
-    this.section() === 'listings'
-      ? 'publication'
-      : this.section() === 'sales'
-        ? 'sale'
-        : 'activity',
-  );
   readonly page = computed(() => {
     if (this.accountList.showAllAccounts()) return this.accountList.page();
     const snapshot = this.store.snapshot();

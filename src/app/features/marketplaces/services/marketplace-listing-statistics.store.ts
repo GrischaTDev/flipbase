@@ -121,12 +121,6 @@ export class MarketplaceListingStatisticsStore {
       ? 'Änderungszahlen konnten nicht vollständig geladen werden.'
       : null,
   );
-  readonly missingHistory = computed(() =>
-    (this.entries()?.() ?? []).some((entry) => {
-      const observations = this.observations(entry);
-      return !!observations && !observations.items.get(entry.id)?.baselineAt;
-    }),
-  );
   private destroyed = false;
 
   constructor() {

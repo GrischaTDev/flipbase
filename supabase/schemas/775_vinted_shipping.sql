@@ -17,22 +17,6 @@ create policy "Verwaltung speichert Versandoptionen" on public.vinted_workspace_
 create policy "Verwaltung aktualisiert Versandoptionen" on public.vinted_workspace_shipping_settings for update to authenticated
   using (public.marketplace_can_manage(workspace_id)) with check (public.marketplace_can_manage(workspace_id));
 
--- Ehemalige Kontooptionen bleiben als gesperrter Altbestand erhalten.
-create table public.vinted_shipping_settings (
-  id bigint generated always as identity primary key,
-  workspace_id uuid not null,
-  connection_id uuid not null,
-  seller_id text not null,
-  auto_fetch boolean not null default true,
-  auto_request boolean not null default false,
-  prefer_print boolean not null default true,
-  allow_qr boolean not null default true,
-  sync_status boolean not null default true,
-  notify_issues boolean not null default true,
-  unique (workspace_id,connection_id,seller_id),
-  foreign key (workspace_id,connection_id) references public.marketplace_connections(workspace_id,id) on delete cascade
-);
-comment on table public.vinted_shipping_settings is 'Frühere Kontooptionen ohne Wirkung auf aktuelle Versandaufträge.';
 create table public.vinted_shipments (
   id bigint generated always as identity primary key,
   workspace_id uuid not null,
@@ -49,13 +33,12 @@ create table public.vinted_shipments (
 comment on table public.vinted_shipments is 'Letzter für den Versand übernommener Status. Die Transaktion und die private Datei bleiben an ihrer Quelle.';
 create index vinted_shipments_account on public.vinted_shipments(workspace_id,connection_id,seller_id);
 create index vinted_label_attempts on public.marketplace_account_actions(entry_id,created_at desc) where kind='shipping_label_request';
-alter table public.vinted_shipping_settings enable row level security;
 alter table public.vinted_shipments enable row level security;
-revoke all on public.vinted_shipments,public.vinted_shipping_settings from public,anon,authenticated;
-revoke all on sequence public.vinted_shipments_id_seq,public.vinted_shipping_settings_id_seq from public,anon,authenticated;
+revoke all on public.vinted_shipments from public,anon,authenticated;
+revoke all on sequence public.vinted_shipments_id_seq from public,anon,authenticated;
 grant select on public.vinted_shipments to authenticated;
-grant all on public.vinted_shipments,public.vinted_shipping_settings to service_role;
-grant usage,select on sequence public.vinted_shipments_id_seq,public.vinted_shipping_settings_id_seq to service_role;
+grant all on public.vinted_shipments to service_role;
+grant usage,select on sequence public.vinted_shipments_id_seq to service_role;
 
 create policy "Versand im freigegebenen Verkauf lesen" on public.vinted_shipments for select to authenticated using (
   exists(select from public.marketplace_connections c where c.workspace_id=vinted_shipments.workspace_id and c.id=vinted_shipments.connection_id

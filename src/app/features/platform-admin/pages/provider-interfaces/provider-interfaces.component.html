@@ -54,8 +54,8 @@
       (click)="toggleKpiFilter('ok')"
     >
       <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-medium text-fb-text-muted">Erreichbar &amp; stabil</span>
-        <app-badge tone="success">Stabil</app-badge>
+        <span class="text-xs font-medium text-fb-text-muted">Erreichbar</span>
+        <app-badge tone="success">Antwortet</app-badge>
       </div>
       <div class="flex items-baseline justify-between gap-2">
         <p class="text-2xl font-semibold tabular-nums text-fb-text-primary">
@@ -88,7 +88,9 @@
         <app-badge tone="caution">Beobachtung</app-badge>
       </div>
       <p class="text-2xl font-semibold tabular-nums text-fb-text-primary">{{ stats.warn }}</p>
-      <p class="truncate text-xs text-fb-text-muted">Alt-API &amp; core_id_deprecated</p>
+      <p class="truncate text-xs text-fb-text-muted">
+        {{ stats.firstWarning ?? 'Keine Warnung' }}
+      </p>
     </button>
 
     <button
@@ -99,42 +101,31 @@
       (click)="toggleKpiFilter('error')"
     >
       <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-medium text-fb-text-muted">Abgeschaltet / Gestört</span>
+        <span class="text-xs font-medium text-fb-text-muted">Gestört</span>
         <app-badge tone="critical">Handlung nötig</app-badge>
       </div>
       <p class="text-2xl font-semibold tabular-nums text-fb-text-primary">{{ stats.error }}</p>
       <p class="truncate text-xs text-fb-text-muted">
-        {{ stats.primaryErrorPath ?? 'Keine Störung gemeldet' }}
+        {{ stats.firstError ?? 'Keine Störung gemeldet' }}
       </p>
     </button>
   </div>
 
-  <div
-    class="linear-surface flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-fb-brand-strong px-4 py-3"
-  >
-    <div class="flex min-w-0 flex-1 items-center gap-2.5 text-body">
+  @if (bundleScan(); as scan) {
+    <div
+      class="linear-surface flex items-center gap-2.5 border-l-4 border-l-fb-brand-strong px-4 py-3 text-body"
+    >
       <app-badge tone="caution">Hinweis</app-badge>
       <p class="min-w-0 text-fb-text-secondary">
-        @if (bundleScan(); as scan) {
-          <span>{{ scan.note }}</span>
-          @if (scan.unknownPaths.length > 0) {
-            <span class="ml-1 font-mono text-xs text-fb-text-primary">
-              ({{ scan.unknownPaths.slice(0, 3).join(', ') }})
-            </span>
-          }
-        } @else {
-          <span>
-            Vinted verlagert Gespräche zu
-            <code class="font-mono text-xs">api.vinted.de/messaging/main</code> · 3 Pfade stehen
-            unter Beobachtung.
+        <span>{{ scan.note }}</span>
+        @if (scan.unknownPaths.length > 0) {
+          <span class="ml-1 font-mono text-xs text-fb-text-primary">
+            ({{ scan.unknownPaths.slice(0, 3).join(', ') }})
           </span>
         }
       </p>
     </div>
-    <app-button size="slim" variant="ghost" (clicked)="showWarnings()"
-      >Betroffene filtern</app-button
-    >
-  </div>
+  }
 
   <app-data-table
     ariaLabel="Überwachte Anbieter-Schnittstellen"
@@ -219,8 +210,8 @@
                     >
                       {{ entry.name }}
                     </button>
-                    <p class="truncate font-mono text-xs text-fb-text-muted" [title]="entry.path">
-                      {{ entry.path }}
+                    <p class="truncate font-mono text-xs text-fb-text-muted" [title]="entry.url">
+                      {{ entry.url }}
                     </p>
                   </div>
                 </div>
@@ -278,6 +269,7 @@
                   [icon]="icons.refresh"
                   [iconOnly]="true"
                   [loading]="busy"
+                  [disabled]="!canProbe(entry)"
                   [ariaLabel]="entry.name + ' prüfen'"
                   (clicked)="probeOne(entry.id, $event)"
                 />
@@ -312,7 +304,7 @@
           <span class="text-xs text-fb-text-muted">{{ detail.area }}</span>
         </div>
         <h2 class="text-title font-semibold text-fb-text-primary">{{ detail.name }}</h2>
-        <p class="break-all font-mono text-xs text-fb-text-muted">{{ detail.path }}</p>
+        <p class="break-all font-mono text-xs text-fb-text-muted">{{ detail.url }}</p>
       </div>
       <app-button
         size="slim"
@@ -327,7 +319,7 @@
     <div class="grid grid-cols-2 gap-3 text-xs">
       <div class="rounded-lg border border-fb-line bg-fb-subtle p-3">
         <div class="text-fb-text-muted">Letzter Befund</div>
-        <div class="mt-1 font-medium text-fb-text-primary">{{ detail.lastHttpSummary }}</div>
+        <div class="mt-1 font-medium text-fb-text-primary">{{ detail.lastFinding }}</div>
       </div>
       <div class="rounded-lg border border-fb-line bg-fb-subtle p-3">
         <div class="text-fb-text-muted">Antwortzeit · Stand</div>
@@ -341,16 +333,16 @@
     </div>
 
     <div class="space-y-1.5 rounded-lg border border-fb-line bg-fb-subtle p-3 text-xs">
-      <div class="font-semibold text-fb-text-primary">Bewertung &amp; Änderungsrisiko</div>
-      <p class="leading-relaxed text-fb-text-secondary">{{ detail.riskNote }}</p>
+      <div class="font-semibold text-fb-text-primary">Zweck</div>
+      <p class="leading-relaxed text-fb-text-secondary">{{ detail.note }}</p>
     </div>
 
     <div class="space-y-2 text-xs">
       <div class="font-semibold text-fb-text-primary">Erwartete Felder &amp; Header</div>
       <div class="flex flex-wrap gap-1.5">
-        @for (field of detail.expectedFields; track field) {
+        @for (field of detail.fields; track field) {
           <app-badge
-            [tone]="field.includes('core_id_deprecated') ? 'caution' : 'neutral'"
+            [tone]="field === detail.deprecatedField ? 'caution' : 'neutral'"
             [mono]="true"
           >
             {{ field }}
@@ -366,10 +358,10 @@
 
     <div class="space-y-1.5 text-xs">
       <div class="font-semibold text-fb-text-primary">
-        Verwendung in Flipbase ({{ detail.channels.join(' · ') }})
+        Verwendung in Flipbase ({{ channels(detail).join(' · ') }})
       </div>
       <div class="flex flex-wrap gap-1.5">
-        @for (ref of detail.codeRefs; track ref) {
+        @for (ref of files(detail); track ref) {
           <app-badge tone="neutral" [mono]="true">{{ ref }}</app-badge>
         }
       </div>
@@ -381,22 +373,18 @@
           variant="primary"
           [icon]="icons.refresh"
           [loading]="detailBusy"
+          [disabled]="!canProbe(detail)"
           (clicked)="probeOne(detail.id)"
         >
-          Preflight prüfen
+          Prüfen
         </app-button>
-        @if (detail.writeGuarded) {
+        @if (detail.writes) {
           <app-badge tone="neutral">
             <svg [lucideIcon]="icons.lock" class="size-3" aria-hidden="true"></svg>
-            Schreib-Test nur im Testkonto
+            Schreibender Aufruf
           </app-badge>
         }
       </div>
-      @if (detail.writeGuarded) {
-        <p class="text-xs text-fb-text-muted">
-          Die Preflight-Prüfung sendet keine Nachricht und löst keine echte Nutzeraktion aus.
-        </p>
-      }
     </div>
 
     @if (detail.liveSteps.length > 0) {

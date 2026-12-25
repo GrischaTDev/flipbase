@@ -27,7 +27,7 @@ import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-set
 import { VintedLocalExtensionBridge } from '../../services/vinted-local-extension-bridge';
 import { LucideCloud, LucideDynamicIcon, LucideLaptop, LucideLink2 } from '@lucide/angular';
 import { VintedLocalConnectComponent } from '../vinted-local-connect/vinted-local-connect.component';
-import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/marketplace-browser-test.component';
+import { VintedCloudBrowserComponent } from '../vinted-cloud-browser/vinted-cloud-browser.component';
 
 @Component({
   selector: 'app-marketplace-accounts',
@@ -41,7 +41,7 @@ import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/mar
     ModalShellComponent,
     NoticeBannerComponent,
     TextFieldComponent,
-    MarketplaceBrowserTestComponent,
+    VintedCloudBrowserComponent,
   ],
   templateUrl: './marketplace-accounts.component.html',
   providers: [MarketplaceCloudSetupStore],
@@ -88,10 +88,6 @@ export class MarketplaceAccountsComponent {
     () => this.canKeepDialogOpen() && this.checkingContext() === this.context(),
   );
   readonly platforms = [{ value: 'vinted', label: 'Vinted' }];
-  readonly connectionMethods = computed(() => [
-    { value: 'local', label: 'Lokale Erweiterung' },
-    ...(this.cloud.canSetup() ? [{ value: 'cloud', label: 'Cloudbrowser' }] : []),
-  ]);
   private readonly context = computed(() =>
     JSON.stringify([this.auth.currentUser()?.id, this.workspace.currentWorkspace()?.id]),
   );

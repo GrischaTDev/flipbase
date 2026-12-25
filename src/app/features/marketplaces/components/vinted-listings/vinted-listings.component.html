@@ -420,22 +420,41 @@
         (clicked)="closeMobileActions(); editPlan(entry, plan)"
         >Planung bearbeiten</app-button
       >
-    } @else if (templateActionVisible(entry)) {
-      <app-button
-        [variant]="sheet ? 'list-row' : 'table-action'"
-        tone="neutral"
-        [size]="sheet ? 'md' : 'slim'"
-        [density]="sheet ? 'compact' : 'default'"
-        [contentAlign]="sheet ? 'start' : 'center'"
-        [fullWidth]="!!sheet"
-        [icon]="relistIcon"
-        [iconOnly]="!sheet"
-        [disabled]="actionsBlocked(entry)"
-        [title]="sheet ? '' : 'Neu einstellen'"
-        [ariaLabel]="sheet ? '' : entry.title + ' neu einstellen'"
-        (clicked)="closeMobileActions(); openTemplate(entry)"
-        >Neu einstellen</app-button
-      >
+    } @else {
+      @if (relistActionVisible(entry)) {
+        <app-button
+          [variant]="sheet ? 'list-row' : 'table-action'"
+          tone="neutral"
+          [size]="sheet ? 'md' : 'slim'"
+          [density]="sheet ? 'compact' : 'default'"
+          [contentAlign]="sheet ? 'start' : 'center'"
+          [fullWidth]="!!sheet"
+          [icon]="relistIcon"
+          [iconOnly]="!sheet"
+          [disabled]="actionsBlocked(entry)"
+          [title]="sheet ? '' : 'Neu einstellen'"
+          [ariaLabel]="sheet ? '' : entry.title + ' neu einstellen'"
+          (clicked)="closeMobileActions(); openRelisting(entry)"
+          >Neu einstellen</app-button
+        >
+      }
+      @if (draftCopyActionVisible(entry)) {
+        <app-button
+          [variant]="sheet ? 'list-row' : 'table-action'"
+          tone="neutral"
+          [size]="sheet ? 'md' : 'slim'"
+          [density]="sheet ? 'compact' : 'default'"
+          [contentAlign]="sheet ? 'start' : 'center'"
+          [fullWidth]="!!sheet"
+          [icon]="draftFromListingIcon"
+          [iconOnly]="!sheet"
+          [disabled]="actionsBlocked(entry)"
+          [title]="sheet ? '' : 'Entwurf aus Inserat erstellen'"
+          [ariaLabel]="sheet ? '' : 'Entwurf aus ' + entry.title + ' erstellen'"
+          (clicked)="closeMobileActions(); createDraftFromListing(entry)"
+          >Entwurf aus Inserat erstellen</app-button
+        >
+      }
     }
     @if (actionsVisible(entry)) {
       @if (plan && canDiscardFailedRelisting(plan.job)) {

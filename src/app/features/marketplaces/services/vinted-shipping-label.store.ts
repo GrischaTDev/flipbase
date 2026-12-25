@@ -11,7 +11,7 @@ import {
   vintedShippingLabelFileName,
   type VintedShippingLabel,
 } from '../models/vinted-shipping-label';
-import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service';
 
 const signedUrlSeconds = 120;
 const workspacePageSize = 100;
@@ -25,7 +25,7 @@ interface ShippingLabelScope {
 export class VintedShippingLabelStore {
   private readonly client = inject(SupabaseService).client;
   private readonly auth = inject(AuthService);
-  private readonly api = inject(MarketplaceBrowserTestApiService);
+  private readonly api = inject(VintedCloudBrowserApiService);
   private readonly toast = inject(ToastService);
   private readonly workspace = inject(WorkspaceService);
   private readonly pending = new PendingRead<void>();

@@ -74,7 +74,6 @@ it('zeigt die neueste Aktion zuerst und eine laufende Aktualisierung mit eigenem
     ['Alte Jacke', 'error', 'Nicht bestätigt'],
   ]);
   expect(store.runningLabel(entry('b', 'Silver Jeans'))).toBe('Inserat wird aktualisiert');
-  expect(store.label('edit')).toBe('Aktualisierung');
   finish();
   await saving;
   expect(store.entries().map((action) => action.title)).toEqual(['Alte Jacke']);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseVintedAccountImport, readVintedAccountImport } from '../src/vinted-account-import.ts';
 import type { Page } from 'playwright';
+import { messagingIdFor, messagingResponses } from './messaging-conversation-fixture.ts';
 
 const observedAt = '2026-10-23T10:00:00Z';
 function system(group: string, type: string, title: string, at = '2026-10-22T10:00:00Z') {
@@ -253,42 +254,43 @@ test('ergänzt ältere unveränderte Chats einmalig um den Verkaufsablauf und ve
   t.mock.timers.enable({ apis: ['Date'], now: new Date(observedAt) });
   const calls: string[] = [];
   const updatedAt = '2026-10-23T09:00:00.000Z';
+  const respond = messagingResponses('123', (path) => {
+    calls.push(path);
+    if (path.includes('/users/current')) return { user: { id: 123, login: 'konto' } };
+    if (path.includes('/wardrobe/')) return { items: [], pagination: { total_pages: 1 } };
+    if (path.includes('/inbox'))
+      return {
+        conversations: [{ id: 51, unread: false, updated_at: updatedAt }],
+        pagination: { total_pages: 1 },
+      };
+    if (path === 'conversation:51')
+      return {
+        conversation: {
+          id: 51,
+          item_title: '6 Artikel',
+          messages: [system('sale', 'success', 'Verkauft')],
+          transaction: { id: 71, user_side: 'seller' },
+        },
+      };
+    if (path.includes('/transactions/71'))
+      return {
+        transaction: {
+          id: 71,
+          seller_id: 123,
+          order: { id: 81, item_ids: [41, 42, 43, 44, 45, 46] },
+        },
+      };
+    if (path.includes('/feedbacks')) return { user_feedbacks: [], pagination: { total_pages: 1 } };
+    return undefined;
+  });
   const page = {
     url: () => 'https://www.vinted.de/',
     goto: async () => undefined,
-    evaluate: async (_script: unknown, path: string) => {
-      calls.push(path);
-      if (path.includes('/users/current')) return { user: { id: 123, login: 'konto' } };
-      if (path.includes('/wardrobe/')) return { items: [], pagination: { total_pages: 1 } };
-      if (path.includes('/inbox'))
-        return {
-          conversations: [{ id: 51, unread: false, updated_at: updatedAt }],
-          pagination: { total_pages: 1 },
-        };
-      if (path.includes('/conversations/51'))
-        return {
-          conversation: {
-            id: 51,
-            item_title: '6 Artikel',
-            messages: [system('sale', 'success', 'Verkauft')],
-            transaction: { id: 71, user_side: 'seller' },
-          },
-        };
-      if (path.includes('/transactions/71'))
-        return {
-          transaction: {
-            id: 71,
-            seller_id: 123,
-            order: { id: 81, item_ids: [41, 42, 43, 44, 45, 46] },
-          },
-        };
-      if (path.includes('/feedbacks'))
-        return { user_feedbacks: [], pagination: { total_pages: 1 } };
-      throw new Error('Unerwarteter Abruf');
-    },
+    evaluate: async (_script: unknown, path: string) => respond(path),
   } as unknown as Page;
   const previous = {
     externalId: '51',
+    messagingId: messagingIdFor(51),
     sourceUpdatedAt: updatedAt,
     detailCheckedAt: '2026-10-23T09:30:00.000Z',
     text: 'Verkauft',

@@ -65,13 +65,13 @@ export class VintedProfileConflictError extends Error {
   }
 }
 
-export class BrowserTestSessionEndedError extends Error {
+export class CloudBrowserSessionEndedError extends Error {
   constructor() {
     super('Browsersitzung wurde beendet');
   }
 }
 
-export class BrowserTestInputDeniedError extends Error {
+export class CloudBrowserInputDeniedError extends Error {
   constructor() {
     super(
       'Eingaben im Browserfenster sind gerade gesperrt. Falls Du bereits bei Vinted angemeldet bist, klicke unten auf „Anmeldung prüfen & verbinden“.',
@@ -91,7 +91,7 @@ export class CloudSetupPresenceRequiredError extends Error {
   }
 }
 
-export class BrowserTestSessionBusyError extends Error {
+export class CloudBrowserSessionBusyError extends Error {
   constructor() {
     super(
       'Der Browser ist gerade durch eine andere Aktion belegt oder wird beendet. Versuche es gleich erneut.',

@@ -17,12 +17,9 @@ import { TextFieldComponent } from '../../../../shared/components/text-field/tex
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import { MarketplaceBrowserTestStore } from '../../services/marketplace-browser-test.store';
+import { VintedCloudBrowserStore } from '../../services/vinted-cloud-browser.store';
 import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
-import {
-  MarketplaceBrowserTestComponent,
-  nationalPhoneNumber,
-} from './marketplace-browser-test.component';
+import { VintedCloudBrowserComponent, nationalPhoneNumber } from './vinted-cloud-browser.component';
 
 const session = signal<{ id: string; frameUrl: string | null } | null>(null);
 const error = signal<string | null>(null);
@@ -110,16 +107,16 @@ beforeEach(async () => {
         },
       },
       {
-        provide: MarketplaceBrowserTestStore,
+        provide: VintedCloudBrowserStore,
         useValue: browserStore,
       },
     ],
   });
-  TestBed.overrideComponent(MarketplaceBrowserTestComponent, {
+  TestBed.overrideComponent(VintedCloudBrowserComponent, {
     set: {
-      providers: [{ provide: MarketplaceBrowserTestStore, useValue: browserStore }],
+      providers: [{ provide: VintedCloudBrowserStore, useValue: browserStore }],
       template: await readFile(
-        'src/app/features/marketplaces/components/marketplace-browser-test/marketplace-browser-test.component.html',
+        'src/app/features/marketplaces/components/vinted-cloud-browser/vinted-cloud-browser.component.html',
         'utf8',
       ),
       templateUrl: undefined,
@@ -141,8 +138,8 @@ beforeEach(async () => {
       path: 'src/app/features/marketplaces/components/marketplace-sync-progress/marketplace-sync-progress.component.ts',
     },
     {
-      type: MarketplaceBrowserTestComponent,
-      path: 'src/app/features/marketplaces/components/marketplace-browser-test/marketplace-browser-test.component.ts',
+      type: VintedCloudBrowserComponent,
+      path: 'src/app/features/marketplaces/components/vinted-cloud-browser/vinted-cloud-browser.component.ts',
     },
     { type: ButtonComponent, path: `${shared}/button/button.component.ts` },
     { type: CardComponent, path: `${shared}/card/card.component.ts` },
@@ -161,7 +158,7 @@ beforeEach(async () => {
 });
 
 it('places a single browser warning inside the preview and keeps credentials in their own full-width card', () => {
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   const preview = root.querySelector('[aria-label="Vinted-Browseransicht"]');
@@ -176,7 +173,7 @@ it('places a single browser warning inside the preview and keeps credentials in 
 
 it('keeps an error visible when a browser image has not loaded', () => {
   session.set({ id: 'fixture-session', frameUrl: null });
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   expect(root.querySelector('[aria-label="Vinted-Browseransicht"]')).toBeNull();
@@ -188,7 +185,7 @@ it('distinguishes a stored account link from an unconfirmed provider session aft
   session.set(null);
   error.set(null);
   mutationError.set('Die Aktualisierung ist beim Lesen des Profils fehlgeschlagen.');
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   expect(root.textContent).toContain('Die Kontoverknüpfung ist gespeichert.');
@@ -201,7 +198,7 @@ it('distinguishes a stored account link from an unconfirmed provider session aft
 it('zeigt den verknüpften Status ohne doppelte Kontoleiste und bietet die erneute Anmeldung an', () => {
   session.set(null);
   error.set(null);
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
@@ -220,7 +217,7 @@ it('zeigt den verknüpften Status ohne doppelte Kontoleiste und bietet die erneu
 
 it('keeps Cloud activation errors visible after a confirmed login', () => {
   cloudVerified.set(true);
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   expect(root.querySelector('[aria-label="Vinted-Browseransicht"]')).toBeNull();
@@ -230,7 +227,7 @@ it('keeps Cloud activation errors visible after a confirmed login', () => {
 
 it('offers retrying a new Cloud setup without claiming it was used locally', () => {
   cloudVerified.set(true);
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   vi.spyOn(fixture.componentInstance, 'completeCloudAutomatically').mockReturnValue(true);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
@@ -243,7 +240,7 @@ it('sperrt den SMS-Button nach Verbindungsverlust und zeigt den Grund', () => {
   awaitingVerification.set(true);
   presenceLost.set(true);
   error.set('Die Verbindung zur Vinted-Anmeldung wurde unterbrochen. Öffne den Dialog erneut.');
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   fixture.detectChanges();
   fixture.componentInstance.code.setValue('123456');
   fixture.detectChanges();
@@ -255,7 +252,7 @@ it('sperrt den SMS-Button nach Verbindungsverlust und zeigt den Grund', () => {
 });
 
 it('passes the DOM accessibility checks for the login and browser cards', async () => {
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   fixture.detectChanges();
   const result = await axe.run(fixture.nativeElement, {
     runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
@@ -268,7 +265,7 @@ it('passes the DOM accessibility checks for the login and browser cards', async 
 it('zeigt bei der Registrierung nur Vinteds Pflichtangaben mit AGB-Bestätigung', async () => {
   session.set({ id: 'fixture-session', frameUrl: null });
   error.set(null);
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
   vi.spyOn(fixture.componentInstance, 'registration').mockReturnValue(true);
   fixture.detectChanges();
@@ -303,7 +300,7 @@ it('zeigt bei der Registrierung nur Vinteds Pflichtangaben mit AGB-Bestätigung'
 it('bietet bei der Registrierung auch den Weg direkt im Browser an', () => {
   session.set({ id: 'fixture-session', frameUrl: null });
   error.set(null);
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
   vi.spyOn(fixture.componentInstance, 'registration').mockReturnValue(true);
   fixture.detectChanges();
@@ -323,7 +320,7 @@ it('bietet bei der Registrierung auch den Weg direkt im Browser an', () => {
 it('bietet in der Registrierungsansicht Eingaben für Vinted-Code und Handynummer', async () => {
   session.set({ id: 'fixture-session', frameUrl: 'blob:frame' });
   error.set(null);
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
   vi.spyOn(fixture.componentInstance, 'registration').mockReturnValue(true);
   fixture.detectChanges();
@@ -347,7 +344,7 @@ it('übergibt Vinted die Handynummer ohne Ländervorwahl und führende Null', ()
 it('zeigt nach Anmeldung den bestehenden Fortschrittsdialog mit dem tatsächlichen Abrufstand', () => {
   synchronizationOpen.set(true);
   error.set(null);
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   const progress = root.querySelector('app-marketplace-sync-progress');
@@ -362,7 +359,7 @@ it.each(['running', 'failed'] as const)(
     cloudCompleted.set(true);
     syncState.set(state);
     error.set(null);
-    const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+    const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
     fixture.componentRef.setInput('completeCloudAutomatically', true);
     fixture.componentRef.setInput('cloudSetupId', 'setup-a');
     const finished = vi.fn();
@@ -376,7 +373,7 @@ it.each(['running', 'failed'] as const)(
 it('zeigt im Auszahlmodus nur die Live-Ansicht mit Fertig statt der Anmeldung', async () => {
   accountPage.set('wallet_payout');
   error.set(null);
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
   vi.spyOn(fixture.componentInstance, 'accountPage').mockReturnValue('wallet_payout');
   let finished = 0;
@@ -405,7 +402,7 @@ it('zeigt im Auszahlmodus nur die Live-Ansicht mit Fertig statt der Anmeldung', 
 it('öffnet die Auszahlseite einmal automatisch und bietet danach nur einen erneuten Start an', () => {
   session.set(null);
   error.set(null);
-  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
   vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
   vi.spyOn(fixture.componentInstance, 'accountPage').mockReturnValue('wallet_payout');
   fixture.detectChanges();

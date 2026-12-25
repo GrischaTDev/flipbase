@@ -18,7 +18,9 @@ import { VintedListingJobService } from './vinted-listing-job.service';
 import type { VintedListingJob } from '../models/vinted-listing-job';
 import { VintedListingDraftService } from './vinted-listing-draft.service';
 import { VintedListingActionOverviewComponent } from '../components/vinted-listing-action-overview/vinted-listing-action-overview.component';
+import { MarketplaceAccountStore } from './marketplace-account.store';
 import { VintedListingOperationStore } from './vinted-listing-operation.store';
+import { VintedUncertainPublicationService } from './vinted-uncertain-publication.service';
 import { ConfirmDialogService } from '../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 
@@ -806,4 +808,72 @@ it('ordnet einen eindeutigen aktiven Treffer erst nach ausdrücklicher Bestätig
 
   entry.set({ job: { ...job, relistExternalId: '123' }, accountName: 'Konto' });
   expect(component.row().reconcilable).toBe(false);
+});
+
+it('setzt einen unklaren Relist erst nach eigener Prüfung mit demselben Entwurf fort', async () => {
+  const now = new Date().toISOString();
+  const job: VintedListingJob = {
+    id: '98',
+    workspaceId: accounts[0].workspaceId,
+    connectionId: accounts[0].connectionId,
+    draftId: '63',
+    draftRevision: 1,
+    executionMode: 'cloud',
+    externalAccountId: '123',
+    action: 'publish',
+    state: 'outcome_unknown',
+    version: 3,
+    scheduledAt: null,
+    timeZone: null,
+    latePolicy: 'pause_after_30_minutes',
+    errorCode: 'provider_unconfirmed_save_response',
+    externalId: null,
+    providerState: null,
+    verifiedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    replacesJobId: null,
+    relistExternalId: '456',
+    relistDeletedAt: now,
+  };
+  const draft = { id: '63', workspaceId: job.workspaceId };
+  const release = vi.fn().mockResolvedValue(true);
+  TestBed.configureTestingModule({
+    providers: [{ provide: VintedUncertainPublicationService, useValue: { release } }],
+  });
+  const overview = TestBed.inject(VintedActionOverviewHeaderStore);
+  vi.spyOn(overview, 'context').mockReturnValue('scope');
+  const refresh = vi.spyOn(overview, 'refresh').mockResolvedValue(undefined);
+  Object.assign(TestBed.inject(VintedListingDraftService), {
+    load: vi.fn().mockResolvedValue(draft),
+  });
+  const component = TestBed.runInInjectionContext(() => new VintedListingActionOverviewComponent());
+  vi.spyOn(component, 'entry').mockReturnValue({ job, accountName: 'Konto' });
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  const confirm = vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(false);
+
+  expect(component.row()).toMatchObject({ releasable: true, dismissible: false });
+  await component.release(job);
+  expect(release).not.toHaveBeenCalled();
+
+  confirm.mockResolvedValue(true);
+  await component.release(job);
+  expect(release).toHaveBeenCalledExactlyOnceWith(draft, job, expect.any(Function));
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(navigate).toHaveBeenCalledExactlyOnceWith([
+    '/marketplaces/vinted/listings/relist-plan',
+    '98',
+  ]);
+});
+
+it('stellt die Freigabe außerhalb der Vinted-Arbeitsfläche mit eigenem Kontenstand bereit', () => {
+  TestBed.overrideComponent(VintedListingActionOverviewComponent, {
+    set: { template: '', templateUrl: undefined, imports: [] },
+  });
+  const { injector } = TestBed.createComponent(VintedListingActionOverviewComponent).componentRef;
+
+  expect(TestBed.inject(MarketplaceAccountStore, null, { optional: true })).toBeNull();
+  expect(injector.get(VintedUncertainPublicationService)).toBeInstanceOf(
+    VintedUncertainPublicationService,
+  );
 });

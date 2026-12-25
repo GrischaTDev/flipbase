@@ -28,10 +28,9 @@ export class VintedListingFavoriteDiscount {
       : null;
   });
   private readonly relistingDiscountItemId = computed(() => {
-    const source = this.session.activeSource();
-    return source?.mode === 'relist'
-      ? (source.entry.externalId ?? undefined)
-      : (this.session.draft()?.relistExternalId ?? undefined);
+    // Ein neu eingestelltes Inserat behält den Rabatt des bisherigen, auch vor dem ersten Speichern.
+    const source = this.session.relistingListing() ? this.session.sourceListing() : null;
+    return source?.externalId ?? this.session.draft()?.relistExternalId ?? undefined;
   });
   private readonly favoriteDiscountScopeKey = computed(() => {
     const context = this.session.context();
@@ -74,7 +73,7 @@ export class VintedListingFavoriteDiscount {
     return value != null && !validateFavoriteOffer({ type: 'percentage', value });
   });
   readonly favoriteDiscountVisible = computed(
-    () => !this.session.relisting() || this.favoriteDiscountAccount() !== null,
+    () => !this.session.editingRelistPlan() || this.favoriteDiscountAccount() !== null,
   );
   readonly hasVisibleInvalidFavoriteDiscount = computed(
     () => this.favoriteDiscountVisible() && this.hasInvalidFavoriteDiscount(),

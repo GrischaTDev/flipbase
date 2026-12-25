@@ -49,9 +49,6 @@
     return bytes;
   }
   const messagingUrl = 'https://api.vinted.de/messaging/main';
-  const messagingInboxPageLimit = 5;
-  const messagingDetailLookupLimit = 50;
-  const cachedMessagingIds = new Map();
   const isMessagingId = (value) =>
     typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
   const normalizeLineEndings = (value) =>
@@ -63,26 +60,6 @@
     !/[\r\n]/.test(value)
       ? value.trim()
       : undefined;
-  function rememberMessagingId(accountId, coreId, messagingId) {
-    const key = `${accountId}:${coreId}`;
-    if (cachedMessagingIds.size >= 500 && !cachedMessagingIds.has(key)) {
-      const oldest = cachedMessagingIds.keys().next().value;
-      if (oldest !== undefined) cachedMessagingIds.delete(oldest);
-    }
-    cachedMessagingIds.set(key, messagingId);
-  }
-  function isLegacyRetired(error) {
-    return error?.httpStatus === 404 || error?.httpStatus === 410;
-  }
-  function isValidPhoto(photo) {
-    return (
-      !!identifier(photo?.id) &&
-      typeof photo?.url === 'string' &&
-      photo.url.startsWith('https://') &&
-      photo.is_hidden !== true &&
-      photo.hidden_at == null
-    );
-  }
   function hasVisiblePhoto(photos) {
     return (
       Array.isArray(photos) &&
@@ -133,31 +110,27 @@
         throw error;
       }
     }
-    function detail(response) {
+    function conversationDetail(body) {
+      const list = body?.messages;
       if (
-        identifier(response?.conversation?.id) !== conversationId ||
-        !Array.isArray(response.conversation.messages)
-      )
-        throw new Error('Vinted bestätigt den Gesprächsverlauf nicht.');
-      return response.conversation.messages;
-    }
-    async function readMessagingDetail(messagingId, readToken) {
-      const response = await adapter.read(
-        `${messagingUrl}/conversations/${messagingId}`,
-        readToken ? { readAfterWriteToken: readToken } : undefined,
-      );
-      const coreId = identifier(response?.core_id_deprecated);
-      const list = response?.messages;
-      if (
-        !coreId ||
-        response?.id !== messagingId ||
+        identifier(body?.core_id_deprecated) !== conversationId ||
+        !isMessagingId(body.id) ||
         !Array.isArray(list) ||
-        list.some((message) => message?.conversation_id !== messagingId)
+        list.some((message) => message?.conversation_id !== body.id)
       )
         throw Object.assign(new Error('Vinted bestätigt den Gesprächsverlauf nicht.'), {
           code: 'reply_unconfirmed',
         });
-      return { coreId, allowReply: response.allow_reply, messages: list };
+      return { messagingId: body.id, allowReply: body.allow_reply, messages: list };
+    }
+    async function readMessagesAfterReply(messagingId, readToken) {
+      const detail = conversationDetail(
+        await adapter.read(
+          `${messagingUrl}/conversations/${messagingId}`,
+          readToken ? { readAfterWriteToken: readToken } : undefined,
+        ),
+      );
+      return detail.messagingId === messagingId ? detail.messages : [];
     }
     function messagingMessageIds(list) {
       return new Set(
@@ -166,78 +139,8 @@
           .filter(Boolean),
       );
     }
-    async function resolveMessagingConversation() {
-      const cacheKey = `${accountId}:${conversationId}`;
-      const cachedId = cachedMessagingIds.get(cacheKey);
-      if (cachedId) {
-        try {
-          const found = await readMessagingDetail(cachedId);
-          if (found.coreId === conversationId) return { messagingId: cachedId, detail: found };
-          cachedMessagingIds.delete(cacheKey);
-        } catch (error) {
-          if (!isLegacyRetired(error)) throw error;
-          cachedMessagingIds.delete(cacheKey);
-        }
-      }
-      const eventsApi = root.FlipbaseVintedInboxEvents;
-      const readInbox = eventsApi?.createInboxReader
-        ? eventsApi.createInboxReader((url) => adapter.read(url))
-        : null;
-      const knownOtherMessagingIds = new Set();
-      const accountPrefix = `${accountId}:`;
-      for (const [key, uuid] of cachedMessagingIds) {
-        if (key.startsWith(accountPrefix) && key !== cacheKey) knownOtherMessagingIds.add(uuid);
-      }
-      let detailReads = 0;
-      let cursor = null;
-      let tempCursor = null;
-      for (let page = 1; page <= messagingInboxPageLimit; page++) {
-        let conversations;
-        let hasMore = false;
-        if (readInbox) {
-          const response = await readInbox(page);
-          if (!response || !Array.isArray(response.conversations)) break;
-          conversations = response.conversations;
-          hasMore = Number(response.pagination?.total_pages) > page;
-        } else {
-          const params = new URLSearchParams();
-          if (cursor) params.set('next_cursor', cursor);
-          if (tempCursor) params.set('next_cursor_temp', tempCursor);
-          const url = params.size ? `${messagingUrl}/inbox?${params}` : `${messagingUrl}/inbox`;
-          const response = await adapter.read(url);
-          conversations = response?.conversations;
-          if (!Array.isArray(conversations)) break;
-          hasMore = response?.pagination?.has_next === true && !!response?.pagination?.next_cursor;
-          cursor = response?.pagination?.next_cursor ?? null;
-          tempCursor = response?.pagination_temp?.next_cursor ?? null;
-        }
-        if (conversations.length === 0) break;
-        for (const row of conversations) {
-          const uuid = row?.id;
-          if (!isMessagingId(uuid) || knownOtherMessagingIds.has(uuid)) continue;
-          if (detailReads >= messagingDetailLookupLimit) break;
-          detailReads += 1;
-          let found;
-          try {
-            found = await readMessagingDetail(uuid);
-          } catch (error) {
-            if (isLegacyRetired(error)) continue;
-            throw error;
-          }
-          rememberMessagingId(accountId, found.coreId, uuid);
-          if (found.coreId === conversationId) return { messagingId: uuid, detail: found };
-        }
-        if (detailReads >= messagingDetailLookupLimit || !hasMore) break;
-      }
-      throw Object.assign(new Error('Vinted findet dieses Gespräch nicht mehr.'), {
-        code: 'provider_unavailable',
-        httpStatus: 404,
-      });
-    }
-    let temporaryPhotos = null;
-    async function ensureAttachmentUploaded() {
-      if (!bytes || temporaryPhotos) return;
-      await identity();
+    let temporaryPhotos = [];
+    async function uploadAttachment() {
       const form = new FormData();
       form.append('photo[type]', 'user_msg');
       form.append(
@@ -253,31 +156,45 @@
     }
     let replyAttempted = false;
     let replyAccepted = false;
-    async function sendViaMessaging(existingBaseline) {
-      const resolved = await resolveMessagingConversation();
-      if (resolved.detail.allowReply === false)
+    try {
+      if (typeof adapter.csrf !== 'string' || !adapter.csrf.trim() || adapter.csrf.length > 512) {
+        const error = new Error('Vinted bestätigt die Browserfreigabe nicht. Öffne Vinted erneut.');
+        error.code = 'login_required';
+        throw error;
+      }
+      await identity();
+      const found = await root.FlipbaseVintedInboxEvents.findMessagingConversation(
+        (url) => adapter.read(url),
+        accountId,
+        conversationId,
+      );
+      if (!found)
+        throw Object.assign(new Error('Vinted findet dieses Gespräch nicht mehr.'), {
+          code: 'conversation_unconfirmed',
+        });
+      const conversation = conversationDetail(found);
+      if (conversation.allowReply === false)
         throw Object.assign(new Error('Vinted erlaubt in diesem Gespräch keine Antwort.'), {
           code: 'provider_rejected',
           httpStatus: 403,
         });
-      const baseline = existingBaseline ?? messagingMessageIds(resolved.detail.messages);
-      await ensureAttachmentUploaded();
-      await identity();
+      const baseline = messagingMessageIds(conversation.messages);
+      if (bytes) await uploadAttachment();
       replyAttempted = true;
+      // Das Gespräch gehört dem eben geprüften Konto; ein anderes Konto lehnt Vinted hier ab.
       const result = await adapter.write(
-        `${messagingUrl}/conversations/${resolved.messagingId}/replies`,
+        `${messagingUrl}/conversations/${conversation.messagingId}/replies`,
         {
           body: JSON.stringify({
             content: command.text ?? '',
             is_personal_data_sharing_check_skipped: false,
-            photo_temp_uuids: temporaryPhotos ?? [],
+            photo_temp_uuids: temporaryPhotos,
           }),
           csrf: adapter.csrf,
           json: true,
         },
       );
       replyAccepted = true;
-      await identity();
       const replyId = result?.id;
       const replyData = result?.data;
       const replyEntity = replyData?.entity;
@@ -288,7 +205,7 @@
         const directId = newPhotoMessageId(result, accountId, expectedText, baseline);
         if (
           isMessagingId(replyId) &&
-          result?.conversation_id === resolved.messagingId &&
+          result?.conversation_id === conversation.messagingId &&
           identifier(result?.sender_id) === accountId &&
           directId
         )
@@ -296,16 +213,14 @@
         const replySender = identifier(result?.sender_id) ?? identifier(replyEntity?.user_id);
         if (
           (replySender && replySender !== accountId) ||
-          (result?.conversation_id != null && result.conversation_id !== resolved.messagingId)
+          (result?.conversation_id != null && result.conversation_id !== conversation.messagingId)
         )
           return { outcome: 'outcome_unknown', errorCode: 'reply_unconfirmed' };
         // Die direkte Antwort enthält das Bild nicht immer vollständig. Der Verlauf belegt den Versand,
         // wenn dort seit dem Ausgangsstand genau eine eigene Bildnachricht mit diesem Text neu ist.
         for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
-          await identity();
-          const after = await readMessagingDetail(resolved.messagingId, replyReadToken);
-          if (after.coreId !== conversationId) break;
-          const added = after.messages.flatMap((message) => {
+          const after = await readMessagesAfterReply(conversation.messagingId, replyReadToken);
+          const added = after.flatMap((message) => {
             const id = newPhotoMessageId(message, accountId, expectedText, baseline);
             return id ? [{ id, isReply: message.id === replyId }] : [];
           });
@@ -321,7 +236,7 @@
       if (
         !isMessagingId(replyId) ||
         identifier(result?.sender_id) !== accountId ||
-        (result?.conversation_id != null && result.conversation_id !== resolved.messagingId) ||
+        (result?.conversation_id != null && result.conversation_id !== conversation.messagingId) ||
         (replyType != null && replyType !== 'reply_plain') ||
         normalizeLineEndings(replyData?.content) !== expectedText
       )
@@ -330,16 +245,13 @@
       if (
         directExternalMessageId &&
         !baseline.has(directExternalMessageId) &&
-        result?.conversation_id === resolved.messagingId
+        result?.conversation_id === conversation.messagingId
       )
         return { outcome: 'sent', externalMessageId: directExternalMessageId };
       let matches = [];
       for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
-        await identity();
-        const after = await readMessagingDetail(resolved.messagingId, replyReadToken);
-        if (after.coreId !== conversationId)
-          return { outcome: 'outcome_unknown', errorCode: 'reply_unconfirmed' };
-        matches = after.messages.filter((raw) => raw?.id === replyId);
+        const after = await readMessagesAfterReply(conversation.messagingId, replyReadToken);
+        matches = after.filter((raw) => raw?.id === replyId);
         if (matches.length > 0 || attempt === retryDelays.length) break;
         await wait(retryDelays[attempt]);
       }
@@ -366,82 +278,6 @@
         (confirmedPlain || confirmedEntity)
         ? { outcome: 'sent', externalMessageId }
         : { outcome: 'outcome_unknown', errorCode: 'reply_unconfirmed' };
-    }
-    try {
-      if (typeof adapter.csrf !== 'string' || !adapter.csrf.trim() || adapter.csrf.length > 512) {
-        const error = new Error('Vinted bestätigt die Browserfreigabe nicht. Öffne Vinted erneut.');
-        error.code = 'login_required';
-        throw error;
-      }
-      await identity();
-      let baseline;
-      try {
-        baseline = new Set(
-          detail(await adapter.read(`/api/v2/conversations/${conversationId}`))
-            .map((message) => identifier(message.id) ?? identifier(message.entity?.id))
-            .filter(Boolean),
-        );
-      } catch (error) {
-        if (isLegacyRetired(error)) return await sendViaMessaging();
-        throw error;
-      }
-      await ensureAttachmentUploaded();
-      await identity();
-      const reply = { body: command.text, photo_temp_uuids: temporaryPhotos };
-      if (bytes) reply.is_personal_data_sharing_check_skipped = false;
-      replyAttempted = true;
-      let result;
-      try {
-        result = await adapter.write(`/api/v2/conversations/${conversationId}/replies`, {
-          body: JSON.stringify({ reply }),
-          csrf: adapter.csrf,
-          json: true,
-        });
-      } catch (error) {
-        if (!replyAccepted && isLegacyRetired(error)) {
-          replyAttempted = false;
-          return await sendViaMessaging(baseline);
-        }
-        throw error;
-      }
-      replyAccepted = true;
-      await identity();
-      if (bytes) {
-        // Die Antwort auf diesen POST bindet die Bildnachricht an den Auftrag.
-        // Im späteren Verlauf fehlt die temporäre Uploadkennung.
-        const data = result?.data;
-        const entity = data?.entity;
-        const id = identifier(data?.id) ?? identifier(entity?.id);
-        if (
-          (result?.code === undefined || result.code === 0) &&
-          id &&
-          !baseline.has(id) &&
-          identifier(entity?.user_id) === accountId &&
-          (entity?.body ?? '') === (command.text ?? '') &&
-          entity?.is_hidden !== true &&
-          Array.isArray(entity?.photos) &&
-          entity.photos.some(isValidPhoto)
-        )
-          return { outcome: 'sent', externalMessageId: id };
-        return { outcome: 'outcome_unknown', errorCode: 'reply_unconfirmed' };
-      }
-      const after = detail(await adapter.read(`/api/v2/conversations/${conversationId}`));
-      const matches = after.filter((message) => {
-        const id = identifier(message.id) ?? identifier(message.entity?.id);
-        return (
-          id &&
-          !baseline.has(id) &&
-          identifier(message.entity?.user_id) === accountId &&
-          message.entity?.body === command.text &&
-          !(Array.isArray(message.entity?.photos) && message.entity.photos.length)
-        );
-      });
-      if (matches.length === 1)
-        return {
-          outcome: 'sent',
-          externalMessageId: identifier(matches[0].id) ?? identifier(matches[0].entity.id),
-        };
-      return { outcome: 'outcome_unknown', errorCode: 'reply_unconfirmed' };
     } catch (error) {
       const failed =
         !replyAttempted ||
