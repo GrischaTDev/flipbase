@@ -16,6 +16,7 @@ const landingJs = await readFile(path.join(landingDirectory, 'landing.js'), 'utf
 const productDemoJs = await readFile(path.join(landingDirectory, 'product-demo.js'), 'utf8');
 const betaJs = await readFile(path.join(landingDirectory, 'beta-application.js'), 'utf8');
 const analyticsJs = await readFile(path.join(landingDirectory, 'analytics-consent.js'), 'utf8');
+const calculatorsJs = await readFile(path.join(landingDirectory, 'calculators.js'), 'utf8');
 const sitemapXml = await readFile(path.join(landingDirectory, 'sitemap.xml'), 'utf8');
 const llmsTxt = await readFile(path.join(landingDirectory, 'llms.txt'), 'utf8');
 const packageJson = JSON.parse(await readFile(path.join(repositoryRoot, 'package.json'), 'utf8'));
@@ -114,8 +115,16 @@ test('serves separate canonical German and English URLs with hreflang and valid 
     sitemapXml,
     /<xhtml:link rel="alternate" hreflang="x-default" href="https:\/\/flipbase\.de\/" \/>/u,
   );
-  assert.equal((sitemapXml.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/gu) ?? []).length, 5);
-  for (const slug of ['vinted-feed', 'ki-fotostudio', 'reselling-software']) {
+  assert.equal((sitemapXml.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/gu) ?? []).length, 9);
+  for (const slug of [
+    'vinted-feed',
+    'vinted-automatisierung',
+    'ki-fotostudio',
+    'reselling-software',
+    'reselling-buchhaltung',
+    'margenrechner',
+    'ebay-gebuehrenrechner',
+  ]) {
     assert.match(sitemapXml, new RegExp(`<loc>https://flipbase\\.de/${slug}/</loc>`, 'u'));
   }
   for (const legalSlug of ['impressum', 'datenschutz', 'agb', 'widerrufsbelehrung']) {
@@ -134,8 +143,12 @@ test('keeps llms.txt accurate and in sync with subscription-plans.ts and public 
     'https://flipbase.de/',
     'https://flipbase.de/en/',
     'https://flipbase.de/vinted-feed/',
+    'https://flipbase.de/vinted-automatisierung/',
     'https://flipbase.de/ki-fotostudio/',
     'https://flipbase.de/reselling-software/',
+    'https://flipbase.de/reselling-buchhaltung/',
+    'https://flipbase.de/margenrechner/',
+    'https://flipbase.de/ebay-gebuehrenrechner/',
   ]) {
     assert.ok(llmsTxt.includes(url), `llms.txt must include ${url}`);
   }
@@ -161,8 +174,16 @@ test('keeps llms.txt accurate and in sync with subscription-plans.ts and public 
   }
 });
 
-test('serves dedicated SEO topic pages with metadata, structured data, and local assets only', async () => {
-  for (const slug of ['vinted-feed', 'ki-fotostudio', 'reselling-software']) {
+test('serves dedicated SEO topic and calculator pages with metadata, structured data, and local assets only', async () => {
+  for (const slug of [
+    'vinted-feed',
+    'vinted-automatisierung',
+    'ki-fotostudio',
+    'reselling-software',
+    'reselling-buchhaltung',
+    'margenrechner',
+    'ebay-gebuehrenrechner',
+  ]) {
     const html = await readFile(path.join(landingDirectory, slug, 'index.html'), 'utf8');
     const doc = new JSDOM(html, { url: `https://flipbase.de/${slug}/` }).window.document;
     assert.equal(doc.documentElement.lang, 'de', `${slug}: lang=de`);
@@ -710,6 +731,115 @@ test('loads analytics only after explicit consent on flipbase.de and tracks CTA,
       topicEvent && topicEvent[2].topic_slug === 'vinted-feed',
       'topic_page_click with topic_slug=vinted-feed',
     );
+
+    // calculator_used feuert nach Einwilligung über das Custom Event
+    doc.dispatchEvent(
+      new dom.window.CustomEvent('flipbase:calculator-used', {
+        detail: { calculator_type: 'margin' },
+      }),
+    );
+    const calcEvent = events().find(([, name]) => name === 'calculator_used');
+    assert.ok(
+      calcEvent && calcEvent[2].calculator_type === 'margin',
+      'calculator_used with calculator_type=margin',
+    );
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('computes margin and § 25a / § 19 / regular tax figures accurately in the public margin calculator', async () => {
+  const marginHtml = await readFile(
+    path.join(landingDirectory, 'margenrechner/index.html'),
+    'utf8',
+  );
+  const dom = createDom(marginHtml, 'https://flipbase.de/margenrechner/');
+  try {
+    const events = [];
+    dom.window.document.addEventListener('flipbase:calculator-used', (e) =>
+      events.push(e.detail?.calculator_type),
+    );
+    dom.window.eval(calculatorsJs);
+    const doc = dom.window.document;
+    const text = (sel) => doc.querySelector(sel).textContent.replace(/\s+/gu, ' ').trim();
+
+    // Standard: § 25a, VK 45 €, EK 15 €, Vinted 0 %, Verpackung 0,80 €
+    assert.equal(text('[data-out="tax-base"]'), '25,21 €');
+    assert.equal(text('[data-out="vat"]'), '4,79 €');
+    assert.equal(text('[data-out="profit"]'), '+24,41 €');
+
+    // § 19 Kleinunternehmer
+    doc.querySelector('[data-tax-mode="kleinunternehmer_19"]').click();
+    assert.equal(text('[data-out="vat"]'), '0,00 €');
+    assert.equal(text('[data-out="profit"]'), '+29,20 €');
+    assert.equal(events.length, 1);
+    assert.equal(events[0], 'margin');
+
+    // Regelbesteuerung 19 %
+    doc.querySelector('[data-tax-mode="regular_19"]').click();
+    assert.equal(text('[data-out="vat"]'), '7,18 €');
+    assert.equal(text('[data-out="profit"]'), '+22,02 €');
+
+    // Negativer Rohgewinn unter § 25a -> 0,00 € USt
+    doc.querySelector('[data-tax-mode="diff_25a"]').click();
+    const sale = doc.getElementById('margin-sale-price');
+    const purchase = doc.getElementById('margin-purchase-price');
+    sale.value = '40';
+    purchase.value = '50';
+    sale.dispatchEvent(new dom.window.Event('input'));
+    assert.equal(text('[data-out="vat"]'), '0,00 €');
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('computes eBay.de 2026 fees accurately for business, sneaker, re-commerce, and private sales', async () => {
+  const ebayHtml = await readFile(
+    path.join(landingDirectory, 'ebay-gebuehrenrechner/index.html'),
+    'utf8',
+  );
+  const dom = createDom(ebayHtml, 'https://flipbase.de/ebay-gebuehrenrechner/');
+  try {
+    const events = [];
+    dom.window.document.addEventListener('flipbase:calculator-used', (e) =>
+      events.push(e.detail?.calculator_type),
+    );
+    dom.window.eval(calculatorsJs);
+    const doc = dom.window.document;
+    const text = (sel) => doc.querySelector(sel).textContent.replace(/\s+/gu, ' ').trim();
+    const setVal = (id, value) => {
+      const el = doc.getElementById(id);
+      el.value = value;
+      el.dispatchEvent(new dom.window.Event('change'));
+    };
+
+    // Default: Gewerblich Kleidung 49,99 € + 5,49 € = 55,48 € -> 12 % (6,66 €) + 0,45 € = 7,11 € + 19 % (1,35 €) = 8,46 €
+    assert.equal(text('[data-out="transaction-amount"]'), '55,48 €');
+    assert.equal(text('[data-out="variable-fee"]'), '6,66 €');
+    assert.equal(text('[data-out="order-fee"]'), '0,45 €');
+    assert.equal(text('[data-out="fee-vat"]'), '1,35 €');
+    assert.equal(text('[data-out="fees-total"]'), '8,46 €');
+
+    // Sneaker-Hinweis ab 100 € in Kleidung & Accessoires
+    assert.equal(doc.getElementById('ebay-sneaker-hint').hidden, true);
+    setVal('ebay-sale-price', '120');
+    assert.equal(doc.getElementById('ebay-sneaker-hint').hidden, false);
+    assert.equal(events[0], 'ebay_fees');
+
+    // Sneaker-Kategorie ab 100 € -> 7 %
+    setVal('ebay-category', 'sneakers');
+    assert.equal(doc.getElementById('ebay-sneaker-hint').hidden, true);
+    assert.match(text('[data-out="rule-label"]'), /7 % bis 990 €/u);
+
+    // Technik gebraucht -> 5 % Re-Commerce
+    setVal('ebay-category', 'electronics-devices');
+    setVal('ebay-condition', 'used');
+    assert.match(text('[data-out="rule-label"]'), /5 % Re-Commerce/u);
+
+    // Privat innerhalb Deutschlands -> 0,00 € Gebühren
+    doc.querySelector('[data-ebay-seller="private"]').click();
+    assert.equal(text('[data-out="fees-total"]'), '0,00 €');
+    assert.match(text('[data-out="rule-label"]'), /keine Verkaufsprovision/u);
   } finally {
     dom.window.close();
   }

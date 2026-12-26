@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - Kostenlose Rechner und fehlende SEO-Themenseiten auf flipbase.de ergänzen
+
+- Zwei ohne Anmeldung nutzbare Online-Rechner ergänzt: **Margen- & § 25a-Rechner** (`/margenrechner/`) mit Live-Vergleich von § 25a Differenzbesteuerung, § 19 Kleinunternehmer und 19 % Regelbesteuerung sowie **eBay-Gebührenrechner 2026** (`/ebay-gebuehrenrechner/`) als 1:1-Portierung aller 21 Kategorien, Re-Commerce-5-%-Regel, Sneaker-Sondertarif, Shop-Stufen, Auslandsgebühren und 19 % Gebühren-USt aus `src/app/features/ebay-fee-calculator/ebay-fees.ts`. Alle Berechnungen laufen lokal im Browser (`landing/calculators.js`).
+- Zwei fehlende SEO-Themenseiten ergänzt: **Vinted-Automatisierung** (`/vinted-automatisierung/` mit interaktivem Verhandlungs-Chat, Favoriten- und Relisting-Tabs) und **Buchhaltung & Steuern** (`/reselling-buchhaltung/` mit Beleg-/Kostenaufteilung, drei Steuermodi, Bankabgleich, vorläufiger EÜR und automatischer Hell/Dunkel-Vorschau über `data-demo-key` in `landing/product-demo.js`).
+- Footer auf allen Seiten (inkl. `en/`, bestehenden Themenseiten und Rechtsseiten — dort ausschließlich im `<footer>`) auf 5 Spalten mit eigener Spalte **Rechner** erweitert; Crosslinks und ein kompakter Rechner-Block auf der Startseite ergänzt.
+- `landing/sitemap.xml` (9 öffentliche URLs), `landing/llms.txt`, `deploy/Caddyfile` (`@seite` mit `no-cache`), `landing/analytics-consent.js` (`calculator_used` und neue `topic_page_click`-Ziele), `scripts/verify-landing-deployment.mjs`, `scripts/deployment-metadata.test.mjs` und `scripts/landing-page.test.mjs` (inkl. Rechentests für beide Rechner) entsprechend aktualisiert.
+
 ## 2026-12-26 - Juna - Vinteds Speicherantwort erkennen und Schals vollständig einlesen
 
 - Seit Anfang Dezember erkannte der Worker bei keiner Veröffentlichung Vinteds direkte Antwort auf das Absenden. Er verlangte eine feste Adresse und zusätzlich ein Kennzeichen im Anfragekopf. Eine der beiden Bedingungen passt nicht mehr; welche, geben die bisherigen Protokolle nicht her.

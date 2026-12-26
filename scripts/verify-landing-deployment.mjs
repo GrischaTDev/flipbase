@@ -119,6 +119,7 @@ async function verify() {
     throw new Error('Formularskript enthält nicht den erwarteten Beta-Endpunkt.');
   }
   await requireOkResponse(new URL('analytics-consent.js', baseUrl), 'Einwilligungsskript');
+  await requireOkResponse(new URL('calculators.js', baseUrl), 'Rechnerskript');
   const robots = await (
     await requireOkResponse(new URL('robots.txt', baseUrl), 'robots.txt')
   ).text();
@@ -135,9 +136,17 @@ async function verify() {
   if (!sitemap.includes('<loc>https://flipbase.de/en/</loc>')) {
     throw new Error('Die Sitemap enthält die englische Startseite nicht.');
   }
-  for (const slug of ['vinted-feed', 'ki-fotostudio', 'reselling-software']) {
+  for (const slug of [
+    'vinted-feed',
+    'vinted-automatisierung',
+    'ki-fotostudio',
+    'reselling-software',
+    'reselling-buchhaltung',
+    'margenrechner',
+    'ebay-gebuehrenrechner',
+  ]) {
     if (!sitemap.includes(`<loc>https://flipbase.de/${slug}/</loc>`)) {
-      throw new Error(`Die Sitemap enthält die Themenseite /${slug}/ nicht.`);
+      throw new Error(`Die Sitemap enthält die Seite /${slug}/ nicht.`);
     }
   }
   if (!llms.includes('# Flipbase')) {
