@@ -3,7 +3,12 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { LucideFolder, LucidePencil, LucideSparkles, LucideTrash2 } from '@lucide/angular';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
-import type { VintedMediaAsset, VintedMediaFolder } from '../../models/vinted-media-library';
+import { StoredImagePreviewDirective } from '../../../../shared/directives/stored-image-preview.directive';
+import {
+  vintedMediaPreview,
+  type VintedMediaAsset,
+  type VintedMediaFolder,
+} from '../../models/vinted-media-library';
 
 export const VINTED_MEDIA_DRAG_MIME = 'application/x-flipbase-vinted-media-ids';
 
@@ -22,7 +27,7 @@ export function readDraggedMediaAssetIds(dataTransfer: DataTransfer | null): rea
 
 @Component({
   selector: 'app-vinted-media-folder-card',
-  imports: [BadgeComponent, ButtonComponent, DatePipe],
+  imports: [BadgeComponent, ButtonComponent, DatePipe, StoredImagePreviewDirective],
   templateUrl: './vinted-media-folder-card.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
@@ -30,7 +35,6 @@ export function readDraggedMediaAssetIds(dataTransfer: DataTransfer | null): rea
 export class VintedMediaFolderCardComponent {
   readonly folder = input.required<VintedMediaFolder>();
   readonly items = input.required<readonly VintedMediaAsset[]>();
-  readonly priority = input(false);
   readonly canManage = input(false);
   readonly droppable = input(false);
   readonly showSelectAction = input(true);
@@ -42,6 +46,7 @@ export class VintedMediaFolderCardComponent {
   readonly filesDropped = output<readonly File[]>();
   readonly assetsDropped = output<readonly string[]>();
 
+  protected readonly preview = vintedMediaPreview;
   protected readonly icons = {
     folder: LucideFolder,
     ai: LucideSparkles,

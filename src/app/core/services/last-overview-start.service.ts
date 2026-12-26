@@ -10,11 +10,11 @@ import {
 import { ToastService } from '../../shared/components/toast/toast.service';
 import {
   type LastOverview,
-  clearLastOverviews,
   isCheckRequiredFirst,
   readLastOverview,
   requireCheckFirst,
 } from '../utils/last-overview-storage';
+import { clearDeviceViews } from '../utils/clear-device-views';
 import { loadRouteCode } from '../utils/load-route-code';
 import { AuthService } from './auth.service';
 import { PwaUpdateService } from './pwa-update.service';
@@ -100,7 +100,7 @@ export class LastOverviewStartService {
     );
     const result = await Promise.race([check, this.pageLoaded.then(() => null)]);
     if (result !== null) {
-      if (typeof result !== 'boolean') clearLastOverviews();
+      if (typeof result !== 'boolean') clearDeviceViews();
       return result;
     }
     if (this.state() === 'closed') this.open();
@@ -154,7 +154,7 @@ export class LastOverviewStartService {
   /** Abmeldung, abgelaufener Zugang oder eine Rolle ohne Übersicht. */
   private leave(target: UrlTree): void {
     this.reject();
-    clearLastOverviews();
+    clearDeviceViews();
     void this.router.navigateByUrl(target).finally(() => this.state.set('closed'));
   }
 

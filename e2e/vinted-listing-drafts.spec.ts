@@ -238,6 +238,7 @@ async function mockDrafts(
   const draftLists: Record<string, unknown>[] = [];
   const draftDeletes: Record<string, unknown>[] = [];
   const signedImageBatches: string[][] = [];
+  const previewPaths: string[] = [];
   const jobs = [
     {
       id: '3',
@@ -452,6 +453,10 @@ async function mockDrafts(
       uploads++;
       return route.fulfill({ json: { Key: 'marketplace-listing-media/fixture', Id: 'fixture' } });
     }
+    const preview = new URL(route.request().url()).pathname.split(
+      '/render/image/authenticated/marketplace-listing-media/',
+    )[1];
+    if (preview) previewPaths.push(preview);
     return route.fulfill({ contentType: 'image/png', body: pixel });
   });
   await page.route('**/marketplace-browser/listings/category/read', (route) =>
@@ -473,6 +478,7 @@ async function mockDrafts(
     draftLists,
     draftDeletes,
     signedImageBatches,
+    previewPaths,
     setOverviewDrafts: (items: (typeof draft)[]) => {
       overviewDrafts = items;
     },
@@ -640,14 +646,16 @@ test('Kleiderschrank zeigt den gespeicherten Zuschnitt auch nach Neuladen ohne s
   page,
 }) => {
   const state = await mockPublication(page);
+  // Verkleinerte Fassung eines Fotos mit 2268 x 4032 Pixeln, wie der Speicherdienst sie liefert.
   const photo = Buffer.from(
     await page.evaluate(() => {
       const canvas = document.createElement('canvas');
-      canvas.width = 2268;
-      canvas.height = 4032;
+      canvas.width = 600;
+      canvas.height = 1067;
       const context = canvas.getContext('2d')!;
+      context.scale(600 / 2268, 1067 / 4032);
       context.fillStyle = '#122348';
-      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillRect(0, 0, 2268, 4032);
       // Helles Motiv mit acht Pixeln Reserve um den Ausschnitt (32, 546, 1936, 2904).
       context.fillStyle = '#c4e6ff';
       context.fillRect(24, 538, 1952, 2920);
@@ -686,7 +694,7 @@ test('Kleiderschrank zeigt den gespeicherten Zuschnitt auch nach Neuladen ohne s
   await page.route('**/rest/v1/rpc/marketplace_read_listing_photo_sources', (route) =>
     route.fulfill({ json: { items: [{ externalId: entry.externalId, draft }] } }),
   );
-  await page.route('**/storage/v1/object/sign/marketplace-listing-media/**', (route) =>
+  await page.route('**/storage/v1/render/image/**/marketplace-listing-media/**', (route) =>
     route.fulfill({
       headers: { 'access-control-allow-origin': '*' },
       contentType: 'image/png',
@@ -695,7 +703,7 @@ test('Kleiderschrank zeigt den gespeicherten Zuschnitt auch nach Neuladen ohne s
   );
 
   const selector = '[data-wardrobe-grid] app-product-thumbnail img';
-  // Auch eine kurz eingeblendete Originaldatei vor der fertigen Vorschau erkennen.
+  // Auch ein kurz eingeblendetes Bild ohne Zuschnitt vor der fertigen Vorschau erkennen.
   await page.addInitScript((selector) => {
     document.addEventListener(
       'load',
@@ -704,9 +712,9 @@ test('Kleiderschrank zeigt den gespeicherten Zuschnitt auch nach Neuladen ohne s
         if (
           image instanceof HTMLImageElement &&
           image.matches(selector) &&
-          image.naturalWidth === 2268
+          image.naturalWidth === 600
         )
-          document.documentElement.dataset['originalLoaded'] = 'true';
+          document.documentElement.dataset['uncroppedLoaded'] = 'true';
       },
       true,
     );
@@ -730,15 +738,15 @@ test('Kleiderschrank zeigt den gespeicherten Zuschnitt auch nach Neuladen ohne s
         width: canvas.width,
         height: canvas.height,
         transform: getComputedStyle(image).transform,
-        originalLoaded: !!document.documentElement.dataset['originalLoaded'],
+        uncroppedLoaded: !!document.documentElement.dataset['uncroppedLoaded'],
         lightBlue: data.every((value, i) => Math.abs(value - expected[i % 4]) < 8),
       };
     });
     expect(preview).toEqual({
-      width: 800,
-      height: 1200,
+      width: 512,
+      height: 768,
       transform: 'none',
-      originalLoaded: false,
+      uncroppedLoaded: false,
       lightBlue: true,
     });
   }
@@ -2032,16 +2040,15 @@ for (const width of [1440, 390]) {
         await expect(listView).toHaveAttribute('aria-pressed', 'false');
         await checkRows();
         const mainImage = cards.first().locator('app-product-thumbnail img');
-        await expect(mainImage).toHaveAttribute(
-          'src',
-          new RegExp(`${newest.id}/main\\.png\\?token=fixture$`),
-        );
+        await expect(mainImage).toHaveAttribute('src', /^blob:/);
         await expect
           .poll(() => mainImage.evaluate((image) => (image as HTMLImageElement).naturalWidth > 0))
           .toBe(true);
-        expect(state.signedImageBatches).toEqual([
-          [newest.images[0].storagePath, unnamed.images[0].storagePath],
-        ]);
+        // Nur Titelbilder, jedes genau einmal und verkleinert statt als Original.
+        expect([...state.previewPaths].sort()).toEqual(
+          [newest.images[0].storagePath, unnamed.images[0].storagePath].sort(),
+        );
+        expect(state.signedImageBatches).toEqual([]);
         expect(state.draftLists.at(-1)).toMatchObject({ p_workspace_id: workspaceId, p_query: '' });
         const gridBounds = (await cards.first().boundingBox())!;
         const gridImageWidth = (await cards.first().locator('app-product-thumbnail').boundingBox())!
@@ -2070,10 +2077,7 @@ for (const width of [1440, 390]) {
         ).toBeLessThan(gridImageWidth);
         expect((await cards.first().boundingBox())!.height).toBeLessThan(gridBounds.height);
         expect((await cards.first().boundingBox())!.width).toBeGreaterThan(width / 2);
-        await expect(mainImage).toHaveAttribute(
-          'src',
-          new RegExp(`${newest.id}/main\\.png\\?token=fixture$`),
-        );
+        await expect(mainImage).toHaveAttribute('src', /^blob:/);
         await checkAccessibility();
         await page.screenshot({
           path: testInfo.outputPath(`draft-overview-list-${width}-${dark ? 'dark' : 'light'}.png`),
@@ -2086,7 +2090,7 @@ for (const width of [1440, 390]) {
         await listView.focus();
         await page.keyboard.press('Space');
         await expect(listView).toHaveAttribute('aria-pressed', 'true');
-        expect(state.signedImageBatches).toHaveLength(1);
+        expect(state.previewPaths).toHaveLength(2);
 
         await activate(deleteNewest);
         const dialog = page.getByRole('dialog', { name: 'Entwurf löschen?', exact: true });

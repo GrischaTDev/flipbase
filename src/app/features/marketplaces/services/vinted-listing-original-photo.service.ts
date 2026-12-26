@@ -1,4 +1,5 @@
-import { Injectable, inject, effect, computed, signal } from '@angular/core';
+import { Injectable, inject, effect, computed } from '@angular/core';
+import { StoredImagePreviewService } from '../../../core/services/stored-image-preview.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import {
   listingReadResponse,
@@ -14,6 +15,9 @@ import {
 } from '../models/vinted-listing-photo-options';
 import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
 import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
+
+export const VINTED_LISTING_MEDIA_BUCKET = 'marketplace-listing-media';
+
 interface PhotoScope {
   readonly workspaceId: string;
   readonly connectionId: string;
@@ -32,7 +36,7 @@ export class VintedListingOriginalPhotoService {
 
   /** Signiert Originalfotos stabil, damit Folgeabrufe keinen Browser-Neulauf auslösen. */
   private signPaths(paths: readonly string[]): Promise<ReadonlyMap<string, string>> {
-    return this.signedUrlCache.signPaths('marketplace-listing-media', paths, {
+    return this.signedUrlCache.signPaths(VINTED_LISTING_MEDIA_BUCKET, paths, {
       errorMessage: 'Die Originalfotos konnten nicht geladen werden.',
     });
   }
@@ -193,30 +197,20 @@ export class VintedListingOriginalPhotoService {
   }
 }
 
-/** Eine ältere Lesekopie darf nur noch gültige Signaturen für ihre gespeicherten Titelbilder verwenden. */
+/** Zeigt gespeicherte Titelbilder verkleinert; die Adressen aus älteren Lesekopien sind abgelaufen. */
 export function withVintedCoverUrls<
   T extends { imageUrl: string | null; originalCoverPath?: string },
 >(rows: () => readonly T[]) {
-  const cache = inject(MarketplaceSignedUrlCacheService);
-  const bucket = 'marketplace-listing-media';
-  const revision = signal(0);
-  effect((onCleanup) => {
-    const missing = rows().flatMap(({ originalCoverPath: path }) =>
-      path && !cache.cachedUrl(bucket, path) ? [path] : [],
-    );
-    if (!missing.length) return;
-    let active = true;
-    onCleanup(() => (active = false));
-    void cache.signPaths(bucket, missing, { ignoreErrors: true }).then((urls) => {
-      if (active && urls.size) revision.update((value) => value + 1);
-    });
+  const previews = inject(StoredImagePreviewService);
+  const paths = computed(() => rows().flatMap(({ originalCoverPath }) => originalCoverPath ?? []), {
+    equal: (a, b) => a.length === b.length && a.every((path, index) => path === b[index]),
   });
-  return computed(() => {
-    revision();
-    return rows().map((row) => {
+  effect(() => previews.request(VINTED_LISTING_MEDIA_BUCKET, paths(), 'card'));
+  return computed(() =>
+    rows().map((row) => {
       if (!row.originalCoverPath) return row;
-      const imageUrl = cache.cachedUrl(bucket, row.originalCoverPath) ?? null;
+      const imageUrl = previews.url(VINTED_LISTING_MEDIA_BUCKET, row.originalCoverPath, 'card');
       return row.imageUrl === imageUrl ? row : { ...row, imageUrl };
-    });
-  });
+    }),
+  );
 }

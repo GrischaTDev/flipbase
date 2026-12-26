@@ -1,14 +1,9 @@
 @let asset = item();
-@if (asset.previewUrl) {
-  <img
-    [src]="asset.previewUrl"
-    [alt]="asset.label"
-    [attr.loading]="priority() ? 'eager' : 'lazy'"
-    [attr.fetchpriority]="priority() ? 'high' : null"
-    decoding="async"
-    class="h-full w-full object-cover"
-  />
-}
+<img
+  [appStoredImagePreview]="preview(asset)"
+  [alt]="asset.label"
+  class="h-full w-full object-cover"
+/>
 <app-badge
   class="pointer-events-none absolute top-2 left-2"
   [tone]="tone()"

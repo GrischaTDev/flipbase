@@ -2,6 +2,7 @@ import '@angular/compiler';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import { MediaService } from './media.service';
+import { StoredImagePreviewService } from './stored-image-preview.service';
 import { SupabaseService } from './supabase.service';
 import { SyncStatusService } from './sync-status.service';
 
@@ -20,7 +21,8 @@ function injiziereDienst(client: unknown) {
   const syncStatus = new SyncStatusService();
   const injector = Injector.create({
     providers: [
-      { provide: SupabaseService, useValue: { client } },
+      { provide: SupabaseService, useValue: { client, storedUserId: () => null } },
+      { provide: StoredImagePreviewService, useClass: StoredImagePreviewService },
       { provide: SyncStatusService, useValue: syncStatus },
     ],
   });

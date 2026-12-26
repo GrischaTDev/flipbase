@@ -183,7 +183,7 @@ function createSupabaseMock() {
   };
 
   return {
-    client,
+    supabase: { client, storedUserId: () => null },
     createSignedUrls,
     upload,
     remove,
@@ -206,10 +206,10 @@ describe('VintedMediaLibraryService', () => {
     vi.restoreAllMocks();
   });
 
-  it('bündelt Metadatenabrufe, liefert sie vor der Signatur und verwendet gültige Vorschauen erneut', async () => {
+  it('bündelt Metadatenabrufe und liest dabei noch keine Bilddateien', async () => {
     const mock = createSupabaseMock();
     TestBed.configureTestingModule({
-      providers: [{ provide: SupabaseService, useValue: { client: mock.client } }],
+      providers: [{ provide: SupabaseService, useValue: mock.supabase }],
     });
     const service = TestBed.inject(VintedMediaLibraryService);
 
@@ -217,8 +217,7 @@ describe('VintedMediaLibraryService', () => {
     expect(second).toBe(snapshot);
     expect(mock.rpc).toHaveBeenCalledOnce();
     expect(mock.createSignedUrls).not.toHaveBeenCalled();
-    expect(snapshot.items[0].previewUrl).toBe('');
-    await service.previewUrls([snapshot.items[0].storagePath]);
+    expect(mock.download).not.toHaveBeenCalled();
     expect(snapshot.folders).toHaveLength(1);
     expect(snapshot.folders[0]).toMatchObject({
       id: 'folder-1',
@@ -226,22 +225,20 @@ describe('VintedMediaLibraryService', () => {
       name: 'Carhartt Jacket M',
     });
     expect(snapshot.items).toHaveLength(1);
-    expect(service.cachedItems(snapshot.items)[0]).toMatchObject({
+    expect(snapshot.items[0]).toMatchObject({
       id: 'asset-1',
       folderId: 'folder-1',
       source: 'ai_background',
-      previewUrl: 'https://cdn.test/asset-1.webp',
+      storagePath: 'ws-1/asset-1.webp',
     });
     expect(snapshot.usage.usedBytes).toBe(204800);
     expect(snapshot.usage.aiCount).toBe(1);
-    expect((await service.load('ws-1')).items[0].previewUrl).toBe('https://cdn.test/asset-1.webp');
-    expect(mock.createSignedUrls).toHaveBeenCalledOnce();
   });
 
   it('legt Ordner an, benennt sie um, verschiebt Bilder hinein und entfernt Ordner', async () => {
     const mock = createSupabaseMock();
     TestBed.configureTestingModule({
-      providers: [{ provide: SupabaseService, useValue: { client: mock.client } }],
+      providers: [{ provide: SupabaseService, useValue: mock.supabase }],
     });
     const service = TestBed.inject(VintedMediaLibraryService);
 
@@ -265,7 +262,7 @@ describe('VintedMediaLibraryService', () => {
   it('übergibt eine gewählte folderId beim Speichern eines Bildes', async () => {
     const mock = createSupabaseMock();
     TestBed.configureTestingModule({
-      providers: [{ provide: SupabaseService, useValue: { client: mock.client } }],
+      providers: [{ provide: SupabaseService, useValue: mock.supabase }],
     });
     const service = TestBed.inject(VintedMediaLibraryService);
     const photo = new Blob(['fake-image'], { type: 'image/webp' });
@@ -294,7 +291,7 @@ describe('VintedMediaLibraryService', () => {
       },
     });
     TestBed.configureTestingModule({
-      providers: [{ provide: SupabaseService, useValue: { client: mock.client } }],
+      providers: [{ provide: SupabaseService, useValue: mock.supabase }],
     });
     const service = TestBed.inject(VintedMediaLibraryService);
     const photo = new Blob(['fake-image'], { type: 'image/webp' });
@@ -308,7 +305,7 @@ describe('VintedMediaLibraryService', () => {
   it('erhält die Tragebild-Herkunft beim Import unabhängig von der Beschriftung', async () => {
     const mock = createSupabaseMock();
     TestBed.configureTestingModule({
-      providers: [{ provide: SupabaseService, useValue: { client: mock.client } }],
+      providers: [{ provide: SupabaseService, useValue: mock.supabase }],
     });
     const service = TestBed.inject(VintedMediaLibraryService);
     const { items } = await service.load('ws-1');
@@ -334,7 +331,7 @@ describe('VintedMediaLibraryService', () => {
       error: { code: '53100', message: 'Speicherlimit (500 MB)' },
     });
     TestBed.configureTestingModule({
-      providers: [{ provide: SupabaseService, useValue: { client: mock.client } }],
+      providers: [{ provide: SupabaseService, useValue: mock.supabase }],
     });
     const service = TestBed.inject(VintedMediaLibraryService);
 
@@ -347,7 +344,7 @@ describe('VintedMediaLibraryService', () => {
   it('merkt ausgewählte Bilder genau einmal für ein neues Inserat vor', () => {
     const mock = createSupabaseMock();
     TestBed.configureTestingModule({
-      providers: [{ provide: SupabaseService, useValue: { client: mock.client } }],
+      providers: [{ provide: SupabaseService, useValue: mock.supabase }],
     });
     const service = TestBed.inject(VintedMediaLibraryService);
     const asset = {
@@ -362,7 +359,6 @@ describe('VintedMediaLibraryService', () => {
       width: 100,
       height: 100,
       createdAt: '2026-12-07T12:00:00Z',
-      previewUrl: 'https://cdn.test/1.webp',
     };
 
     service.stageForNewListing([asset]);

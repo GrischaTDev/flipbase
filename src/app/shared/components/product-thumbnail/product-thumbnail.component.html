@@ -30,9 +30,9 @@
       [class.max-w-full]="adaptive()"
       [class.max-h-[320px]]="adaptive()"
       [class.sm:max-h-[560px]]="adaptive()"
-      [attr.loading]="priority() ? 'eager' : 'lazy'"
+      [attr.loading]="priority() || onDevice() ? 'eager' : 'lazy'"
       [attr.fetchpriority]="priority() ? 'high' : null"
-      decoding="async"
+      [attr.decoding]="onDevice() ? 'sync' : 'async'"
       (error)="failed.set(true); imageFailed.emit()"
     />
   } @else {

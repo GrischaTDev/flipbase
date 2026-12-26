@@ -301,6 +301,11 @@ export class VintedListingsComponent {
   private openListingCopy(entry: MarketplaceEntry, relist: boolean): void {
     const userId = this.auth.currentUser()?.id;
     if (!userId || this.actionsBlocked(entry)) return;
+    // Die Karte zeigt nur eine Vorschau; als Vorlage dient immer das Foto in voller Größe.
+    const stored = this.page()?.items.find((item) => this.entryKey(item) === this.entryKey(entry));
+    const source = entry.originalCoverPath
+      ? { ...entry, imageUrl: stored?.imageUrl ?? null }
+      : entry;
     void this.router.navigate(['/marketplaces/vinted/listings/new'], {
       queryParams: {
         workspaceId: entry.workspaceId,
@@ -308,7 +313,7 @@ export class VintedListingsComponent {
         templateListingId: entry.id,
         ...(relist ? { mode: 'relist' } : {}),
       },
-      info: new VintedListingCopyNavigation(entry, userId),
+      info: new VintedListingCopyNavigation(source, userId),
     });
   }
   editPlan(entry: MarketplaceEntry, plan: VintedRelistingPlan): void {
@@ -366,7 +371,7 @@ export class VintedListingsComponent {
     const account = this.store.selectedConnection();
     const allAccounts = this.accountList.showAllAccounts();
     const plans = this.plans
-      .plans()
+      .displayedPlans()
       .filter(
         (plan) =>
           allAccounts ||
@@ -396,13 +401,13 @@ export class VintedListingsComponent {
       }
       if (plan) remaining.delete(plan);
       return plan
-        ? [this.listingRow(plannedListingEntry(plan, this.page()?.items, source), plan)]
+        ? [this.listingRow(plannedListingEntry(plan, this.publications(), source), plan)]
         : visible.has(this.entryKey(source))
           ? [this.listingRow(source)]
           : [];
     });
     const planRow = (plan: VintedRelistingPlan) =>
-      this.listingRow(plannedListingEntry(plan, this.page()?.items), plan);
+      this.listingRow(plannedListingEntry(plan, this.publications()), plan);
     return [
       ...plans.filter(({ job }) => !job.relistExternalId).map(planRow),
       ...rows,
