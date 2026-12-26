@@ -35,7 +35,27 @@ Median aus fünf abwechselnden Aufrufen, in Millisekunden bis zum ersten richtig
 | `next-day`    |            660 |             401 |         2569 |          1570 |
 | `reload`      |            429 |             285 |         1770 |          1187 |
 
+## Ergebnis vom 26. Dezember 2026
+
+Kennzahlen aus der Datenbank statt aus vollständigen Tabellen, verglichen mit dem `master` desselben Tages. Ablauf und Einheit wie oben:
+
+| Fall          | Desktop vorher | Desktop nachher | Mobil vorher | Mobil nachher |
+| ------------- | -------------: | --------------: | -----------: | ------------: |
+| `first-visit` |            511 |             493 |         4500 |          4379 |
+| `next-day`    |            428 |             422 |         2003 |          1852 |
+| `reload`      |            328 |             269 |         1463 |          1321 |
+
+Je Aufruf entfallen sieben bis acht Anfragen. Das nachgebildete Konto hat nur einen Verkauf, der Nutzen wächst mit den Daten. Die Abrufe der Übersicht für ein Konto mit 1000 Verkäufen und 260 Einkäufen gegen eine lokale Datenbank, Median aus fünf Läufen über die API:
+
+| Abruf                              |   Zeit | Umfang  |
+| ---------------------------------- | -----: | ------- |
+| Vorher: alle Verkäufe und Einkäufe | 270 ms | 8981 KB |
+| Nachher: Monat samt Vormonat       |  98 ms | 55 KB   |
+| Nachher: Jahr samt Vorjahr         |  96 ms | 53 KB   |
+
+Übertragung über das Mobilfunknetz und Rechenzeit im Browser kommen beim bisherigen Weg noch hinzu.
+
 ## Grenzen
 
-- Die nachgebildete API liefert ein kleines Konto. Rechenzeit der echten Datenbank und große Datenmengen sind nicht enthalten.
+- Die nachgebildete API liefert ein kleines Konto. Rechenzeit der echten Datenbank und große Datenmengen sind in den Startzeiten nicht enthalten.
 - Die Werte vergleichen zwei Bauten auf demselben Rechner. Sie sind keine Vorhersage für einzelne Geräte.

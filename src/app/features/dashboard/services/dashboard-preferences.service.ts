@@ -2,7 +2,6 @@ import { Injectable, Signal, effect, inject, signal } from '@angular/core';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { DashboardRange } from '../../../core/models/flipbase.models';
-import { DashboardPlatform } from './dashboard-report.service';
 import { DashboardPreferences, parseDashboardPreferences } from '../models/dashboard-preferences';
 
 const defaultPreferences: DashboardPreferences = { range: 'year', platform: 'all' };
@@ -34,7 +33,7 @@ export class DashboardPreferencesService {
     this.updatePreferences({ ...this.preferencesState(), range });
   }
 
-  setPlatform(platform: DashboardPlatform): void {
+  setPlatform(platform: string): void {
     this.updatePreferences({ ...this.preferencesState(), platform });
   }
 

@@ -24,14 +24,19 @@ const selected = process.argv.slice(2);
 const temporary = await mkdtemp(join(tmpdir(), 'flipbase-demo-capture-'));
 const fixtureFile = join(temporary, 'fixture.cjs');
 await require('esbuild').build({
-  entryPoints: [join(root, 'e2e/support/kleinanzeigen-fixture.ts')],
+  stdin: {
+    contents: ['kleinanzeigen-fixture', 'dashboard-overview-fixture']
+      .map((name) => `export * from './${name}';`)
+      .join(''),
+    resolveDir: join(root, 'e2e/support'),
+  },
   outfile: fixtureFile,
   bundle: true,
   platform: 'node',
   format: 'cjs',
   packages: 'external',
 });
-const { mockKleinanzeigen } = await import(pathToFileURL(fixtureFile));
+const { answerDashboardOverview, mockKleinanzeigen } = await import(pathToFileURL(fixtureFile));
 const workspaceId = '25000000-0000-4000-8000-000000000011';
 const date = '2026-12-20';
 const shirt = await readFile(join(root, 'landing/images/sweatshirt.svg'), 'utf8');
@@ -317,6 +322,9 @@ function prepareResponse(route, options) {
           idx < 2 ? { ...p, entry_status: 'draft', receiving_status: 'pending' } : p,
         );
   if (name === 'sales') json = sales;
+  if (name === 'read_dashboard_overview')
+    json = answerDashboardOverview(route.request().postDataJSON(), { sales, purchases });
+  if (name === 'list_used_sale_platforms') json = [...new Set(sales.map((row) => row.platform))];
   if (name === 'expenses') json = expenses;
   if (name === 'expense_categories')
     json = [

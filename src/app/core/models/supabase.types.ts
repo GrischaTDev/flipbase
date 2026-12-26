@@ -14954,6 +14954,17 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      dashboard_sale_page: {
+        Args: {
+          p_from: string
+          p_page: number
+          p_page_size: number
+          p_platform: string
+          p_to: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       delete_purchase_draft: {
         Args: { p_purchase_id: string; p_workspace_id: string }
         Returns: undefined
@@ -19103,6 +19114,19 @@ export type Database = {
           p_search?: string
           p_sort?: string
           p_view?: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
+      read_dashboard_overview: {
+        Args: {
+          p_from: string
+          p_monthly: boolean
+          p_platform: string
+          p_previous_from: string
+          p_previous_to: string
+          p_row_limit: number
+          p_to: string
           p_workspace_id: string
         }
         Returns: Json

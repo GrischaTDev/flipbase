@@ -1,4 +1,8 @@
-import type { DashboardComparison } from '../../../../core/models/flipbase.models';
+import type {
+  DashboardComparison,
+  DashboardReport,
+  DashboardTrendPoint,
+} from '../../../../core/models/flipbase.models';
 import {
   ChangeDetectionStrategy,
   ElementRef,
@@ -12,7 +16,6 @@ import {
   signal,
 } from '@angular/core';
 import type { OverviewMetric } from '../../dashboard.component';
-import type { DashboardTrendPoint } from '../../services/dashboard-report.service';
 import { DashboardViewState } from '../../services/dashboard-view-state';
 
 const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
@@ -25,13 +28,16 @@ const money = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR
 })
 export class DashboardTrendComponent {
   readonly metrics = input.required<readonly OverviewMetric[]>();
-  readonly series = input.required<{
-    current: DashboardTrendPoint[];
-    previous: DashboardTrendPoint[];
-  }>();
+  readonly series = input.required<DashboardReport['trend']>();
   readonly previous = input.required<DashboardComparison>();
+  /** Bleibt bei einer Aktualisierung derselben Auswahl gleich und erhält so die Ablesestelle. */
+  private readonly axis = computed(() =>
+    this.series()
+      .current.map((point) => point.label)
+      .join('|'),
+  );
   readonly inspecting = linkedSignal(() => {
-    this.series();
+    this.axis();
     this.key();
     return false;
   });
@@ -39,7 +45,7 @@ export class DashboardTrendComponent {
   readonly comparison = input.required<string>();
   readonly key = inject(DashboardViewState).metric;
   readonly metric = computed(() => this.metrics().find((item) => item.key === this.key())!);
-  readonly index = linkedSignal(() => this.series().current.length - 1);
+  readonly index = linkedSignal(() => this.axis().split('|').length - 1);
   private readonly plot = viewChild.required<ElementRef<HTMLElement>>('plotArea');
   private readonly width = signal(0);
   constructor() {
@@ -73,7 +79,7 @@ export class DashboardTrendComponent {
     const size = Math.max(current.length, previous.length, 1);
     const x = (i: number) => (size === 1 ? 300 : (i * 600) / (size - 1));
     const y = (v: number) => 150 - ((v - low) * 144) / (step * 3);
-    const line = (data: DashboardTrendPoint[]) => {
+    const line = (data: readonly DashboardTrendPoint[]) => {
       let path = '',
         last: number | null = null;
       const dots = data.map((point, i) => {

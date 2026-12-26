@@ -3,6 +3,7 @@ import { purchasesPage } from '../../src/test-support/purchases-page.fixture';
 import { salesPage } from '../../src/test-support/sales-page.fixture';
 import { listTableResponse } from './list-table-response';
 import type { Page } from '@playwright/test';
+import { type OverviewArguments, answerDashboardOverview } from './dashboard-overview-fixture';
 import { mockMarketplaceAccountActions } from './marketplace-account-action-fixture';
 
 /** Tabellen, deren Vollständigkeit die App anhand der Gesamtzahl prüft. */
@@ -638,6 +639,9 @@ export async function mockMarketplace(
     if (name === 'user') json = user;
     if (name === 'profiles') json = { id: user.id, full_name: 'Marktplatz-Test' };
     if (name === 'is_platform_operator') json = true;
+    // Ein Konto ohne Verkäufe. Einzelne Tests überschreiben die Antwort mit eigenen Datensätzen.
+    if (name === 'read_dashboard_overview')
+      json = answerDashboardOverview(body as OverviewArguments, {});
     if (name === 'get_workspace_shop_state')
       json = {
         workspace_id: workspaceId,

@@ -1,4 +1,3 @@
-import { PurchaseService } from '../../../../core/services/purchase.service';
 import { SaleDraftService } from '../../../sales/services/sale-draft.service';
 import { EbaySaleActivityStore } from '../../../sales/services/ebay-sale-activity.store';
 import { NgTemplateOutlet } from '@angular/common';
@@ -27,13 +26,13 @@ import {
   MarketplaceSettingsService,
   type MarketplaceId,
 } from '../../../../core/services/marketplace-settings.service';
-import { FulfillmentService } from '../../../../core/services/fulfillment.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { marketplacePlatformLabel } from '../../../../shared/models/marketplace-platform';
 
 import { DashboardFocusStore } from '../../services/dashboard-focus.store';
+import { DashboardOverviewStore } from '../../services/dashboard-overview.store';
 import { VintedInboxUnreadCountStore } from '../../../marketplaces/services/vinted-inbox-unread-count.store';
 
 interface Target {
@@ -59,14 +58,13 @@ interface Target {
 export class DashboardFocusComponent {
   readonly today = input.required<Date>();
   private readonly settings = inject(MarketplaceSettingsService);
-  private readonly orders = inject(FulfillmentService);
+  private readonly stored = inject(DashboardOverviewStore);
   private readonly overview = inject(DashboardFocusStore);
   private readonly workspaceId = this.overview.workspaceId;
   private readonly conversations = this.overview.conversations;
   private readonly messages = this.overview.messages;
   private readonly vintedParcels = this.overview.vintedParcels;
   readonly draftCount = this.overview.draftCount;
-  private readonly purchases = inject(PurchaseService);
   private readonly sales = inject(SaleDraftService);
   private readonly ebaySales = inject(EbaySaleActivityStore);
   readonly doneIcon = LucideCircleCheck;
@@ -103,17 +101,7 @@ export class DashboardFocusComponent {
     return 'ready';
   }
   readonly packages = computed(() => {
-    const id = this.workspaceId();
-    const legacy =
-      id && this.orders.loadedWorkspaceId() === id
-        ? this.orders
-            .orders()
-            .filter(
-              (order) =>
-                order.workspace_id === id &&
-                (order.status === 'ready_to_pack' || order.status === 'label_printed'),
-            )
-        : [];
+    const legacy = (this.workspaceId() && this.stored.data()?.openPackages) || [];
     const vinted = this.vintedParcels.hasValue() ? this.vintedParcels.value() : [];
     return [...legacy, ...vinted];
   });
@@ -138,30 +126,22 @@ export class DashboardFocusComponent {
       ? this.overview.platforms().find((group) => group.platform === 'vinted')
       : undefined;
     const salesReady = !!id && this.sales.loadedWorkspaceId() === id;
-    const purchasesReady = !!id && this.purchases.loadedWorkspaceId() === id;
+    const stored = id ? this.stored.data() : null;
+    // Bestätigte Zahlen bleiben gültig, auch wenn nur ihre Erneuerung scheitert.
+    const storedState = stored ? 'ready' : this.stored.error() ? 'error' : 'loading';
     const saleCount =
       (salesReady ? this.sales.drafts().length : 0) + this.ebaySales.drafts().length;
-    const purchaseCount = purchasesReady
-      ? this.purchases
-          .purchases()
-          .filter(
-            (p) =>
-              p.workspace_id === id &&
-              p.receiving_status !== 'archived' &&
-              p.entry_status === 'draft',
-          ).length
-      : 0;
+    const purchaseCount = stored?.purchaseDrafts ?? 0;
     const rows = [
       {
         label: 'Pakete versenden',
         empty: 'Keine Pakete offen',
         sources: [
-          this.orders.loadError() || shippingGroup?.error || this.vintedParcels.error()
+          storedState === 'error' || shippingGroup?.error || this.vintedParcels.error()
             ? 'error'
             : !shippingGroup?.loading &&
                 (!this.vintedParcels.isLoading() || this.vintedParcels.hasValue()) &&
-                id &&
-                this.orders.loadedWorkspaceId() === id
+                stored
               ? 'ready'
               : 'loading',
         ],
@@ -219,7 +199,7 @@ export class DashboardFocusComponent {
             : !salesReady || (this.ebaySales.loading() && !this.ebaySales.connection())
               ? 'loading'
               : 'ready',
-          this.purchases.loadError() ? 'error' : purchasesReady ? 'ready' : 'loading',
+          storedState,
         ],
         icon: LucideFilePenLine,
         color: 1,

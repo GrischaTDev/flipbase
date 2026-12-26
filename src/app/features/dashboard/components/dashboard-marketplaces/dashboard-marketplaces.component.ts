@@ -1,7 +1,7 @@
 import { CurrencyPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { LucideChevronRight, LucideSettings, LucideCircleAlert } from '@lucide/angular';
-import type { DashboardSaleRow, DashboardRange } from '../../../../core/models/flipbase.models';
+import type { DashboardRange, DashboardReport } from '../../../../core/models/flipbase.models';
 import type { MarketplaceId } from '../../../../core/services/marketplace-settings.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { MarketplacePlatformIdentityComponent } from '../../../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
@@ -24,7 +24,8 @@ export class DashboardMarketplacesComponent {
   protected readonly store = inject(DashboardFocusStore);
   protected readonly enabled = this.store.enabled;
   readonly today = input.required<Date>();
-  readonly rows = input.required<readonly DashboardSaleRow[] | null>();
+  /** Summen je Plattform, `null` solange sie nicht geladen sind. */
+  readonly totals = input.required<DashboardReport['platforms'] | null>();
   readonly range = input.required<DashboardRange>();
   readonly filter = input.required<string>();
   readonly period = computed(() => {
@@ -38,11 +39,11 @@ export class DashboardMarketplacesComponent {
   });
   readonly sales = computed(() => {
     const groups = new Map<string, { count: number; cents: number }>();
-    for (const row of this.rows() ?? []) {
-      const key = row.platform.toLowerCase();
+    for (const total of this.totals() ?? []) {
+      const key = total.platform.toLowerCase();
       const group = groups.get(key) ?? { count: 0, cents: 0 };
-      group.count++;
-      group.cents += Math.round(row.revenue * 100);
+      group.count += total.sales;
+      group.cents += Math.round(total.revenue * 100);
       groups.set(key, group);
     }
     return groups;
