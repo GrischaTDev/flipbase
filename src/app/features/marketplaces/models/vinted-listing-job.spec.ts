@@ -318,6 +318,12 @@ it('bietet nach bestätigter Löschung für jeden offenen Relist einen Weg zurü
   };
   expect(canReleaseUnclearRelisting(unclear)).toBe(true);
   expect(canReconcileListingPublication(unclear)).toBe(true);
+  expect(
+    canReconcileListingPublication({
+      ...unclear,
+      errorCode: 'provider_unconfirmed_saved_item_check',
+    }),
+  ).toBe(true);
   expect(isRelistingAwaitingDecision(unclear)).toBe(true);
   expect(isRelistingAwaitingDecision({ ...unclear, state: 'failed' })).toBe(true);
   // Läuft die Prüfung noch oder steht das alte Inserat noch, gibt es nichts zu entscheiden.

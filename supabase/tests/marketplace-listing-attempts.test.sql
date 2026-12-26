@@ -146,6 +146,26 @@ values('46600000-0000-4000-8000-000000000011','46600000-0000-4000-8000-000000000
 create function pg_temp.assign(p_external_id text default null) returns jsonb language sql volatile as $$
   select public.marketplace_reconcile_existing_publication(job.workspace_id,job.id::text,job.version,p_external_id) from public.marketplace_listing_jobs job where id=(select job_id from attempt_context);
 $$;
+-- Auch nach einer unsicheren Sofortprüfung und ohne Vinteds spätere Detailangaben.
+savepoint unclear_check;
+update public.marketplace_listing_jobs set error_code='provider_unconfirmed_saved_item_check',stage='save_check_unavailable',
+  provider_result='{"outcome":"outcome_unknown","errorCode":"provider_unconfirmed_saved_item_check"}' where id=(select job_id from attempt_context);
+-- Beim Ändern bliebe der Detailstand erhalten; eine frisch importierte Karte hat noch keinen.
+with card as (delete from public.marketplace_account_entries where connection_id='46600000-0000-4000-8000-000000000021' and external_id='46612' returning *)
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,observed_at,body)
+select workspace_id,connection_id,kind,external_id||'0',observed_at,body-'listingContent' from card;
+update public.marketplace_account_entries set external_id='46612' where connection_id='46600000-0000-4000-8000-000000000021' and external_id='466120';
+select ok((select not body ? 'listingContent' from public.marketplace_account_entries where connection_id='46600000-0000-4000-8000-000000000021' and external_id='46612'),'Die Karte hat noch keine Detailangaben');
+set local role authenticated;
+select is(pg_temp.assign()->>'externalId','46612','Eine unsichere Sofortprüfung verhindert die Zuordnung nicht');
+select is(pg_temp.assign('46612')->'job'->>'state','confirmed','Der Relist endet mit dem vorhandenen Inserat statt mit einem zweiten');
+reset role;
+rollback to savepoint unclear_check;
+update public.marketplace_account_entries set body=jsonb_set(body,'{listingContent,categoryId}','1224') where connection_id='46600000-0000-4000-8000-000000000021' and external_id='46612';
+set local role authenticated;
+select is(pg_temp.assign()->>'status','unavailable','Eine abweichende Kategorie wird weiterhin nicht zugeordnet');
+reset role;
+rollback to savepoint unclear_check;
 set local role authenticated;
 select is(pg_temp.assign()->>'externalId','46612','Das passende neue Inserat wird vorgeschlagen');
 select is(pg_temp.assign('46612')->'job'->>'state','confirmed','Die bestätigte Zuordnung schließt den Relist ab');

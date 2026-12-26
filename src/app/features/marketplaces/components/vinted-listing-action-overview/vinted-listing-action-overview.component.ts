@@ -132,6 +132,12 @@ export class VintedListingActionOverviewComponent {
     this.busy.set(job.id);
     this.error.set(null);
     try {
+      // Steht das Inserat schon im Kleiderschrank, wird es zugeordnet und nie neu eingestellt.
+      const match = this.row().reconcilable
+        ? await this.jobsApi.existingPublicationCandidate(job)
+        : null;
+      if (!stillCurrent()) return;
+      if (match) return await this.assignPublication(job, match, stillCurrent);
       const accepted = await this.confirm.frage({
         titel: 'Relist fortsetzen?',
         text: `Bestätige, dass „${job.itemTitle ?? 'Dieses Inserat'}“ auf dem Vinted-Konto „${this.entry().accountName}“ weder aktiv noch verborgen oder in Prüfung ist. Flipbase gleicht den Kleiderschrank bei Bedarf vorher ab.`,
@@ -153,33 +159,45 @@ export class VintedListingActionOverviewComponent {
   async reconcile(job: VintedListingJob): Promise<void> {
     if (!this.row().reconcilable || !this.current(job) || this.busy()) return;
     const context = this.overview.context();
+    const stillCurrent = () => context === this.overview.context() && this.current(job);
     this.busy.set(job.id);
     this.error.set(null);
     try {
       const match = await this.jobsApi.existingPublicationCandidate(job);
-      if (context !== this.overview.context() || !this.current(job)) return;
+      if (!stillCurrent()) return;
       if (!match) {
         this.error.set(
           'Kein eindeutiges aktives Inserat im Kleiderschrank gefunden. Es wurde nichts geändert.',
         );
         return;
       }
-      const accepted = await this.confirm.frage({
-        titel: 'Veröffentlichtes Inserat zuordnen?',
-        text: `„${match.title}“ (Vinted-ID ${match.externalId}) ist bereits aktiv. Nur bestätigen, wenn es zu diesem Auftrag gehört. Es wird nichts neu inseriert.`,
-        bestaetigenText: 'Inserat zuordnen',
-      });
-      if (!accepted || context !== this.overview.context() || !this.current(job)) return;
-      await this.jobsApi.confirmExistingPublication(job, match.externalId);
-      if (context === this.overview.context()) await this.overview.refresh();
+      await this.assignPublication(job, match, stillCurrent);
     } catch {
-      if (context === this.overview.context())
-        this.error.set(
-          'Das Inserat konnte nicht zugeordnet werden. Aktualisiere den Auftragsstatus.',
-        );
+      if (context === this.overview.context()) this.error.set(assignmentFailedMessage);
     } finally {
       this.busy.set(null);
     }
+  }
+  /** Verbindet das bereits aktive Inserat nach Bestätigung mit dem Auftrag; auf Vinted ändert sich nichts. */
+  private async assignPublication(
+    job: VintedListingJob,
+    match: { externalId: string; title: string },
+    stillCurrent: () => boolean,
+  ): Promise<void> {
+    const context = this.overview.context();
+    const accepted = await this.confirm.frage({
+      titel: 'Veröffentlichtes Inserat zuordnen?',
+      text: `„${match.title}“ (Vinted-ID ${match.externalId}) ist bereits aktiv. Nur bestätigen, wenn es zu diesem Auftrag gehört. Es wird nichts neu inseriert.`,
+      bestaetigenText: 'Inserat zuordnen',
+    });
+    if (!accepted || !stillCurrent()) return;
+    try {
+      await this.jobsApi.confirmExistingPublication(job, match.externalId);
+    } catch {
+      if (context === this.overview.context()) this.error.set(assignmentFailedMessage);
+      return;
+    }
+    if (context === this.overview.context()) await this.overview.refresh();
   }
   async dismiss(job: VintedListingJob): Promise<void> {
     if (isRelistingAwaitingDecision(job)) return;
@@ -316,6 +334,9 @@ export class VintedListingActionOverviewComponent {
     }
   }
 }
+
+const assignmentFailedMessage =
+  'Das Inserat konnte nicht zugeordnet werden. Aktualisiere den Auftragsstatus.';
 
 /** Eine kurze Statuszeile; Fehlerdetails bleiben im Auftrag (error_code) für die Kontrolle erhalten. */
 function compactListingLabel(job: VintedListingJob): string {
