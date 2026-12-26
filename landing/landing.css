@@ -485,7 +485,7 @@ html[data-theme='light'] .hero-glow {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.65rem 1rem;
+  padding: 0.6rem 1rem;
   border-bottom: 1px solid var(--fb-app-line);
   background: var(--fb-app-surface);
 }
@@ -494,6 +494,7 @@ html[data-theme='light'] .hero-glow {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .app-dots i {
@@ -505,11 +506,133 @@ html[data-theme='light'] .hero-glow {
 }
 
 .app-showcase-url {
-  font-size: 0.75rem;
-  color: var(--ink-dim);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 440px;
+  padding: 0.22rem 0.65rem;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--bg-well);
+  font-size: 0.74rem;
+  color: var(--ink-muted);
   white-space: nowrap;
   overflow: hidden;
+}
+
+.app-showcase-url > span {
+  overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.app-showcase-lock {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: var(--ink-dim);
+}
+
+.app-showcase-step {
+  flex-shrink: 0;
+  min-width: 42px;
+  text-align: right;
+  font-size: 0.72rem;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+}
+
+.app-showcase-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--fb-app-line);
+  background: var(--fb-app-surface);
+}
+
+.app-showcase-tab {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 560;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.18s ease,
+    background-color 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.app-showcase-tab:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--fb-app-bg) 55%, transparent);
+}
+
+.app-showcase-tab:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.app-showcase-tab[aria-selected='true'] {
+  background: var(--fb-app-bg);
+  border-color: var(--line);
+  color: var(--ink);
+  font-weight: 640;
+}
+
+.app-showcase-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-showcase-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--brand);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes showcaseProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.app-showcase[data-autoplay='running']
+  .app-showcase-tab[aria-selected='true']
+  .app-showcase-progress {
+  opacity: 1;
+  animation: showcaseProgress 5.5s linear forwards;
+}
+
+.app-showcase[data-autoplay='paused']
+  .app-showcase-tab[aria-selected='true']
+  .app-showcase-progress {
+  opacity: 0.8;
+  animation: showcaseProgress 5.5s linear forwards;
+  animation-play-state: paused;
 }
 
 .app-screen {
@@ -526,9 +649,89 @@ html[data-theme='light'] .hero-glow {
   border-radius: 0;
 }
 
+.app-screen-stage {
+  position: relative;
+  aspect-ratio: 880 / 963;
+  overflow: hidden;
+  background: var(--fb-app-bg);
+}
+
+.app-screen-stage::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 36px;
+  background: linear-gradient(to bottom, transparent, var(--fb-app-bg));
+  pointer-events: none;
+  z-index: 2;
+}
+
+.app-screen-slide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: auto;
+  opacity: 0;
+  transform: translateY(6px) scale(0.996);
+  transition:
+    opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app-screen-slide.is-active {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+  z-index: 1;
+}
+
 @media (max-width: 640px) {
+  .app-showcase-bar {
+    padding: 0.55rem 0.75rem;
+  }
+
+  .app-showcase-url {
+    font-size: 0.7rem;
+    padding: 0.2rem 0.5rem;
+  }
+
+  .app-showcase-step {
+    min-width: 34px;
+    font-size: 0.7rem;
+  }
+
+  .app-showcase-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0.35rem 0.5rem;
+  }
+
+  .app-showcase-tab {
+    font-size: 0.76rem;
+    padding: 0.4rem 0.5rem;
+  }
+
   .app-screen {
     padding: 0.85rem;
+  }
+
+  .app-screen-stage {
+    aspect-ratio: 358 / 1020;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-screen-slide {
+    transition: none;
+    transform: none;
+  }
+
+  .app-showcase[data-autoplay] .app-showcase-tab[aria-selected='true'] .app-showcase-progress {
+    animation: none;
+    transform: scaleX(1);
+    opacity: 1;
   }
 }
 

@@ -385,21 +385,144 @@
           </div>
         </div>
 
-        <!-- Focused dashboard overview without sidebar or recent sales -->
-        <div class="app-showcase reveal d4" role="region" aria-label="Flipbase Dashboard">
+        <!-- Rotating browser preview with four real Flipbase views -->
+        <div
+          class="app-showcase reveal d4"
+          data-hero-showcase
+          data-autoplay="running"
+          role="region"
+          aria-label="Flipbase app preview"
+        >
           <div class="app-showcase-bar">
             <span class="app-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="app-showcase-url">app.flipbase.de</span>
-            <span style="width: 42px" aria-hidden="true"></span>
+            <span class="app-showcase-url">
+              <svg
+                class="app-showcase-lock"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <span data-showcase-url>app.flipbase.de/dashboard</span>
+            </span>
+            <span class="app-showcase-step" data-showcase-step aria-hidden="true">1 / 4</span>
+          </div>
+          <div class="app-showcase-tabs" role="tablist" aria-label="Flipbase views">
+            <button
+              type="button"
+              id="showcase-tab-overview"
+              class="app-showcase-tab"
+              role="tab"
+              data-showcase-tab="overview"
+              data-showcase-path="app.flipbase.de/dashboard"
+              aria-selected="true"
+              aria-controls="app-showcase-stage"
+              tabindex="0"
+            >
+              <span class="app-showcase-tab-label">Overview</span>
+              <span class="app-showcase-progress" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              id="showcase-tab-vinted"
+              class="app-showcase-tab"
+              role="tab"
+              data-showcase-tab="vinted"
+              data-showcase-path="app.flipbase.de/marketplaces/vinted/listings"
+              aria-selected="false"
+              aria-controls="app-showcase-stage"
+              tabindex="-1"
+            >
+              <span class="app-showcase-tab-label">Vinted Listings</span>
+              <span class="app-showcase-progress" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              id="showcase-tab-feed"
+              class="app-showcase-tab"
+              role="tab"
+              data-showcase-tab="feed"
+              data-showcase-path="app.flipbase.de/vinted-bot"
+              aria-selected="false"
+              aria-controls="app-showcase-stage"
+              tabindex="-1"
+            >
+              <span class="app-showcase-tab-label">Vinted Sniper</span>
+              <span class="app-showcase-progress" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              id="showcase-tab-sales"
+              class="app-showcase-tab"
+              role="tab"
+              data-showcase-tab="sales"
+              data-showcase-path="app.flipbase.de/sales"
+              aria-selected="false"
+              aria-controls="app-showcase-stage"
+              tabindex="-1"
+            >
+              <span class="app-showcase-tab-label">Sales &amp; Margin</span>
+              <span class="app-showcase-progress" aria-hidden="true"></span>
+            </button>
           </div>
           <div class="app-screen">
-            <img
-              id="app-showcase-img"
-              src="/images/product-demo/overview-desktop-dark.webp"
-              width="880"
-              height="963"
-              alt="Flipbase Overview with open items in Today in Focus, marketplace totals, KPIs, and full-year chart."
-            />
+            <div
+              id="app-showcase-stage"
+              class="app-screen-stage"
+              role="tabpanel"
+              aria-labelledby="showcase-tab-overview"
+            >
+              <img
+                id="app-showcase-img"
+                class="app-screen-slide is-active"
+                data-showcase-slide="overview"
+                src="/images/product-demo/overview-desktop-dark.webp"
+                width="880"
+                height="963"
+                loading="eager"
+                fetchpriority="high"
+                alt="Flipbase Overview with open items in Today in Focus, marketplace totals, KPIs, and full-year chart."
+              />
+              <img
+                class="app-screen-slide"
+                data-showcase-slide="vinted"
+                src="/images/product-demo/vinted-desktop-dark.webp"
+                width="880"
+                height="960"
+                loading="lazy"
+                decoding="async"
+                aria-hidden="true"
+                alt="Flipbase Vinted wardrobe showing multiple connected accounts (vintage.studio and streetwear.de) with views, favorites, prices, and listing age."
+              />
+              <img
+                class="app-screen-slide"
+                data-showcase-slide="feed"
+                src="/images/product-demo/feed-desktop-dark.webp"
+                width="1040"
+                height="996"
+                loading="lazy"
+                decoding="async"
+                aria-hidden="true"
+                alt="Flipbase Vinted Sniper live feed with custom filters for brands, sizes, and price ranges."
+              />
+              <img
+                class="app-screen-slide"
+                data-showcase-slide="sales"
+                src="/images/product-demo/sales-desktop-dark.webp"
+                width="880"
+                height="880"
+                loading="lazy"
+                decoding="async"
+                aria-hidden="true"
+                alt="Flipbase sales and returns list with revenue, profit, margin, and marketplace breakdown."
+              />
+            </div>
           </div>
         </div>
       </section>

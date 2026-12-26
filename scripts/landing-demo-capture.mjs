@@ -242,6 +242,8 @@ const bankTransactions = [39, -31].map((amount, index) => ({
   match_json: null,
   booked_at: null,
 }));
+let vintedConn1Id = null;
+let vintedConn2Id = null;
 function prepareResponse(route, options) {
   const url = new URL(route.request().url());
   const name = url.pathname.split('/').at(-1);
@@ -368,7 +370,13 @@ function prepareResponse(route, options) {
       retryAfter: null,
       authorizationVersion: 1,
     };
-  if (['marketplace_read_listing_jobs', 'marketplace_read_relisting_plans'].includes(name))
+  if (
+    [
+      'marketplace_read_listing_jobs',
+      'marketplace_read_relisting_plans',
+      'marketplace_read_vinted_relisting_plans',
+    ].includes(name)
+  )
     json = { items: [] };
   if (name === 'marketplace_read_action_overview')
     json = {
@@ -377,32 +385,64 @@ function prepareResponse(route, options) {
       connectionId: route.request().postDataJSON().p_connection_id,
       actions: [],
     };
-  if (name === 'marketplace_list_connections')
-    json.connections = json.connections.slice(0, 1).map((a) => ({
-      ...a,
-      displayName: 'vintage.studio',
-      status: 'connected',
-      lastSyncedAt: date + 'T10:00:00Z',
-    }));
+  if (name === 'marketplace_list_connections') {
+    const base = json.connections[0];
+    if (base) {
+      vintedConn1Id = base.connectionId;
+      vintedConn2Id =
+        base.connectionId.slice(0, -1) + (base.connectionId.endsWith('2') ? '3' : '2');
+      json.connections = [
+        {
+          ...base,
+          connectionId: vintedConn1Id,
+          displayName: 'vintage.studio',
+          accountKey: 'vintage.studio',
+          status: 'connected',
+          lastSyncedAt: date + 'T10:00:00Z',
+        },
+        {
+          ...base,
+          connectionId: vintedConn2Id,
+          displayName: 'streetwear.de',
+          accountKey: 'streetwear.de',
+          status: 'connected',
+          lastSyncedAt: date + 'T10:00:00Z',
+        },
+      ];
+    }
+  }
   if (name === 'marketplace_read_snapshot') {
+    const requestedConnId = route.request().postDataJSON()?.p_connection_id;
+    const isSecond = vintedConn2Id && requestedConnId === vintedConn2Id;
     json.profile = {
       ...json.profile,
-      displayName: 'Vintage Studio',
-      username: 'vintage.studio',
+      displayName: isSecond ? 'streetwear.de' : 'Vintage Studio',
+      username: isSecond ? 'streetwear.de' : 'vintage.studio',
       bio: 'Vintage & Secondhand',
       location: 'Deutschland',
     };
-    json.publications.items = saleTitles.slice(0, 6).map((title, i) => ({
-      ...json.publications.items[0],
-      id: 'publication-' + i,
-      title,
-      price: [48, 44, 79, 42, 52, 36][i],
-      imageUrl: demoPhotoUrl(i),
-      imageUrls: [demoPhotoUrl(i)],
-      publicationAge: { value: 1 + i, unit: 'day', observedAt: date + 'T10:00:00Z' },
-      metrics: { views: 42 + i * 17, favorites: 6 + i * 3, observedAt: date + 'T10:00:00Z' },
-    }));
-    json.publications.total = 6;
+    const templateItem = json.publications.items[0];
+    const indices = isSecond ? [1, 3, 5] : [0, 2, 4];
+    json.publications.items = indices.map((i) => {
+      const [title, brand, size] = saleCatalog[i];
+      return {
+        ...templateItem,
+        connectionId: requestedConnId ?? templateItem.connectionId,
+        id: 'publication-' + i,
+        externalId: String(4800000000 + i),
+        title,
+        brand,
+        size,
+        price: [48, 44, 79, 42, 52, 36][i],
+        currency: 'EUR',
+        publicationState: 'active',
+        imageUrl: demoPhotoUrl(i),
+        imageUrls: [demoPhotoUrl(i)],
+        publicationAge: { value: 1 + i, unit: 'day', observedAt: date + 'T10:00:00Z' },
+        metrics: { views: 42 + i * 17, favorites: 6 + i * 3, observedAt: date + 'T10:00:00Z' },
+      };
+    });
+    json.publications.total = 3;
   }
   if (name === 'marketplace_account_entries' && Array.isArray(json))
     json = json.slice(0, 6).map((item, i) => ({
@@ -692,8 +732,52 @@ try {
           body: '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240"><rect width="360" height="240" fill="#e5e5e0"/><rect x="50" y="45" width="260" height="150" rx="4" fill="#f8f8f0" stroke="#555"/><text x="180" y="109" text-anchor="middle" fill="#333" font-family="serif" font-size="23">BEISPIELMARKE</text><text x="180" y="147" text-anchor="middle" fill="#555" font-family="sans-serif" font-size="17">M \u00b7 COTTON</text></svg>',
         }),
       );
-      await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (route) =>
+      await page.route('**/rest/v1/rpc/marketplace_read_vinted_relisting_plans', (route) =>
         route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          json: { items: [] },
+        }),
+      );
+      await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (route) => {
+        const body = route.request().postDataJSON() ?? {};
+        if (body.p_kind === 'publication' && vintedConn1Id && vintedConn2Id) {
+          const items = saleCatalog.slice(0, 6).map(([title, brand, size], i) => {
+            const connectionId = i % 2 === 0 ? vintedConn1Id : vintedConn2Id;
+            return {
+              workspaceId,
+              connectionId,
+              id: 'publication-' + i,
+              externalId: String(4800000000 + i),
+              title,
+              brand,
+              size,
+              price: [48, 44, 79, 42, 52, 36][i],
+              currency: 'EUR',
+              publicationState: 'active',
+              status: 'Aktiv',
+              imageUrl: demoPhotoUrl(i),
+              imageUrls: [demoPhotoUrl(i)],
+              publicationAge: { value: 1 + i, unit: 'day', observedAt: date + 'T10:00:00Z' },
+              metrics: {
+                views: 42 + i * 17,
+                favorites: 6 + i * 3,
+                observedAt: date + 'T10:00:00Z',
+              },
+            };
+          });
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            json: {
+              items,
+              total: 6,
+              nextCursor: null,
+              filterCounts: { all: 6, unread: 0, negotiating: 0 },
+            },
+          });
+        }
+        return route.fulfill({
           status: 200,
           contentType: 'application/json',
           json: {
@@ -702,8 +786,8 @@ try {
             nextCursor: null,
             filterCounts: { all: 12, unread: 4, negotiating: 2 },
           },
-        }),
-      );
+        });
+      });
       await page.route('**/rest/v1/rpc/marketplace_list_listing_drafts*', (route) =>
         route.fulfill({
           status: 200,
@@ -751,6 +835,16 @@ try {
         await page.goto(origin + path);
         await expect(page.locator('[data-page-content] h1').first()).toBeVisible();
         if (key === 'overview') await expect(page.locator('app-dashboard-trend')).toBeVisible();
+        if (key === 'vinted') {
+          const accountChip = page.locator('[data-account-chip] button').first();
+          await expect(accountChip).toBeVisible();
+          if (!(await accountChip.innerText()).includes('Alle Konten')) {
+            await accountChip.click();
+            await page.getByRole('option', { name: /Alle Konten/u }).click();
+          }
+          await expect(page.locator('[data-wardrobe-summary]')).toContainText('6 Artikel');
+          await expect(page.getByText('streetwear.de').first()).toBeVisible();
+        }
         if (key === 'accounting')
           await page.getByRole('button', { name: 'Bankabgleich', exact: true }).click();
         if (key === 'photos') {
@@ -780,6 +874,9 @@ try {
             : [];
         const audit = inspectDemoCapture(key, mode, text, cardPositions);
         await page.mouse.move(0, 0);
+        await page.evaluate(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        });
         const maxCaptureHeight =
           mode === 'desktop'
             ? key === 'sales' || key === 'purchases' || key === 'expenses'
@@ -789,7 +886,9 @@ try {
                 : 1600
             : key === 'sales' || key === 'purchases' || key === 'expenses'
               ? 820
-              : 1600;
+              : key === 'vinted'
+                ? 1020
+                : 1600;
         const box = await panel.boundingBox();
         const clip =
           box && box.height > maxCaptureHeight
