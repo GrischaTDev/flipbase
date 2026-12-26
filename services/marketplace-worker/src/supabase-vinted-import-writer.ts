@@ -8,7 +8,10 @@ import {
   parseVintedListingCategoryFields,
   parseVintedListingEditContent,
 } from './vinted-listing-contracts.ts';
-import { vintedCategoryFieldsForStorage } from './vinted-category-field-storage.ts';
+import {
+  hasCompleteVintedCategoryFields,
+  vintedCategoryFieldsForStorage,
+} from './vinted-category-field-storage.ts';
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
 import { SupabaseMarketplaceAccountActionStore } from './supabase-marketplace-account-action-store.ts';
 import {
@@ -377,12 +380,13 @@ export class SupabaseVintedImportWriter {
     snapshot: VintedAccountImport,
   ): Promise<Record<'profile' | 'publication' | 'conversation' | 'message' | 'sale', number>> {
     await this.assertActive(scope, sessionId);
-    // Der Sperr-Messwert ist nur fürs Worker-Protokoll bestimmt und geht nicht in die Datenbank.
+    // Sperr-Messwert und Leseschritte sind nur fürs Worker-Protokoll, nicht für die Datenbank.
     const {
       sellingCategories,
       categoryFields,
       wallet,
       accountRestrictionProbe: _restrictionProbe,
+      listingReadFailures: _listingReadFailures,
       ...accountSnapshot
     } = snapshot;
     accountSnapshot.entries = await this.preserveProfileDetails(scope, snapshot);
@@ -478,6 +482,7 @@ export class SupabaseVintedImportWriter {
       if (!response.ok) throw new Error('Vinted-Verkaufsbaum konnte nicht gespeichert werden');
     }
     for (const fields of categoryFields ?? []) {
+      if (!hasCompleteVintedCategoryFields(fields)) continue;
       // Auswahlwerte sind ergänzend: ein Fehler darf den bestätigten Kontoabgleich nicht zurücknehmen.
       try {
         await this.assertActive(scope, sessionId);

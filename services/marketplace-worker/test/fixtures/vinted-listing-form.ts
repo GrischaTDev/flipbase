@@ -20,7 +20,8 @@ export async function createVintedListingFormFixture(
     saveStatus?: number;
     saveContentType?: string;
     lostSaveResponse?: boolean;
-    omitSaveHeader?: boolean;
+    /** Adresse, an die die Maske speichert; Dienst und Pfad haben bei Vinted schon gewechselt. */
+    saveAddress?: string;
     uploadedPhotoFolders?: readonly string[];
     brandSearch?: 'matching' | 'wrong_label' | 'custom_only';
     brandSearchStartsEmpty?: boolean;
@@ -41,6 +42,10 @@ export async function createVintedListingFormFixture(
     uploads = 0,
     saves = 0;
   let formGeneration = 0;
+  const saveAddress = new URL(
+    options.saveAddress ?? '/api/v2/item_upload/items',
+    'https://www.vinted.de',
+  ).href;
   const controlTestIds = {
     category: 'catalog-select-dropdown-input',
     brand: 'brand-select-dropdown-input',
@@ -109,7 +114,7 @@ export async function createVintedListingFormFixture(
         },
       });
     }
-    if (path === '/api/v2/item_upload/items' && route.request().method() === 'POST') {
+    if (route.request().url() === saveAddress && route.request().method() === 'POST') {
       saves++;
       savedBody = route.request().postData()!;
       if (options.changeSavedPhoto)
@@ -134,6 +139,7 @@ export async function createVintedListingFormFixture(
               : '/items/456-fixture';
       return route.fulfill({
         status: options.saveStatus ?? 200,
+        headers: { 'Access-Control-Allow-Origin': 'https://www.vinted.de' },
         contentType: options.saveContentType ?? 'application/json',
         json:
           options.saveResponse === undefined ? { item: { id: 456 }, url } : options.saveResponse,
@@ -269,7 +275,7 @@ export async function createVintedListingFormFixture(
           if(source.tagName==='INPUT') {target.setAttribute('value',source.value);if(source.checked)target.setAttribute('checked','');else target.removeAttribute('checked');}
           else target.textContent=source.value;
         });
-        const response=await fetch('/api/v2/item_upload/items',{method:'POST',headers:${options.omitSaveHeader ? '{}' : "{'X-Upload-Form':'true'}"},body:clone.outerHTML});
+        const response=await fetch(${JSON.stringify(saveAddress)},{method:'POST',body:clone.outerHTML});
         if(${options.publishing === true && !options.noSaveNavigation}){
           const body=await response.json();
           if(receiptMode && receiptMode!=='stale'){

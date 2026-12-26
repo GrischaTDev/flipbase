@@ -296,10 +296,12 @@ export class MarketplaceListingRunner {
         categoryPath,
         {
           recordSourceDeletion,
-          onSaveUnconfirmed: (diagnostic) => {
+          onSaveDiagnostic: (diagnostic) => {
             if (/^[a-z_]{1,40}$/.test(diagnostic.step)) attempt.saveStep = diagnostic.step;
             log({
-              event: 'marketplace_listing_save_unconfirmed',
+              event: diagnostic.confirmed
+                ? 'marketplace_listing_save_unrecognized'
+                : 'marketplace_listing_save_unconfirmed',
               jobId: claim.jobId,
               ...diagnostic,
             });

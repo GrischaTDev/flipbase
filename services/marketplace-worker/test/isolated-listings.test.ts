@@ -365,7 +365,7 @@ test('isolated transport forwards only the fixed save diagnostic next to an unch
       version: () => 'fixture',
       submitListing: async (_a, _b, _c, beginWrite, _d, _e, _f, reports) => {
         await beginWrite();
-        if (sent) reports.onSaveUnconfirmed?.(sent as typeof valid);
+        if (sent) reports.onSaveDiagnostic?.(sent as typeof valid);
         return receipt;
       },
     });
@@ -379,7 +379,7 @@ test('isolated transport forwards only the fixed save diagnostic next to an unch
       () => Promise.resolve(),
       () => Promise.reject(new Error('not used')),
       [5],
-      { ...reports, onSaveUnconfirmed: (diagnostic) => received.push(diagnostic) },
+      { ...reports, onSaveDiagnostic: (diagnostic) => received.push(diagnostic) },
     );
     assert.deepEqual(result, receipt);
     assert.deepEqual(received, expected, JSON.stringify(sent));
@@ -395,7 +395,7 @@ test('a caller without a diagnostic callback still receives the unchanged result
     version: () => 'fixture',
     submitListing: async (_a, _b, _c, beginWrite, _d, _e, _f, reports) => {
       await beginWrite();
-      reports.onSaveUnconfirmed?.({
+      reports.onSaveDiagnostic?.({
         step: 'save_response',
         relist: true,
         clicked: false,

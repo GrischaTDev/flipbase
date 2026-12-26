@@ -84,12 +84,30 @@ export interface VintedListingItemReference {
   categoryId: number;
   brandId: number | null;
   brandLabel: string;
+  /** Zielgruppe bei Modeaccessoires wie Schals; ihr Menü ist bei gesetztem Wert nicht immer lesbar. */
+  accessoryDepartmentId: number | null;
   /** Zusatzmerkmale der Kategorie wie `skirt_length` mit ihren Vinted-Kennungen. */
   extraIds?: Readonly<Record<string, readonly number[]>>;
 }
 
 /** Merkmale, die das Formular eigens führt; alle übrigen Auswahlmerkmale gelten als Zusatz. */
 const standardItemAttributes = new Set(['size', 'condition', 'material', 'accessory_department']);
+
+function itemAccessoryDepartmentId(input: unknown): number | null {
+  if (!Array.isArray(input)) return null;
+  const entries = input.filter(
+    (entry): entry is { code: unknown; ids: unknown } =>
+      !!entry &&
+      typeof entry === 'object' &&
+      'ids' in entry &&
+      'code' in entry &&
+      entry.code === 'accessory_department',
+  );
+  const ids: unknown = entries.length === 1 ? entries[0]!.ids : null;
+  if (!Array.isArray(ids) || ids.length !== 1) return null;
+  const id: unknown = ids[0];
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
+}
 
 function itemExtraIds(input: unknown): Record<string, number[]> {
   const extras: Record<string, number[]> = {};
@@ -180,11 +198,13 @@ export async function readVintedListingItemReference(
     typeof brandLabel === 'string' &&
     brandLabel.trim().length > 0 &&
     brandLabel.length <= 2000;
+  const attributes = 'attributes' in value ? value.attributes : null;
   return {
     categoryId,
     brandId: hasBrand ? brandId : null,
     brandLabel: hasBrand ? brandLabel.trim() : '',
-    extraIds: itemExtraIds('attributes' in value ? value.attributes : null),
+    accessoryDepartmentId: itemAccessoryDepartmentId(attributes),
+    extraIds: itemExtraIds(attributes),
   };
 }
 
@@ -235,6 +255,8 @@ export async function readOpenVintedListingContent(
       onReadField: onStep,
       ...(categoryChanged ? {} : { readCategoryId }),
       ...(preparedContent?.sizeId ? { sizeId: preparedContent.sizeId } : {}),
+      // Eine bereits geänderte Maske zeigt nicht mehr den gespeicherten Stand.
+      ...(preparedContent ? {} : { savedAccessoryDepartmentId: item.accessoryDepartmentId }),
       // Eine Marke außerhalb der Vorschlagsliste erscheint erst nach der Suche.
       ...((preparedContent ?? item).brandId === null
         ? {}

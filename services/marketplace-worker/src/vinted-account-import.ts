@@ -8,6 +8,7 @@ import {
   negotiationProviderTime,
 } from './vinted-negotiation-contracts.ts';
 import type { Page } from 'playwright';
+import type { VintedListingReadStep } from './vinted-listing-read-error.ts';
 import { VintedDirectReadRejectedError, VintedDirectReader } from './vinted-direct-reader.ts';
 import {
   parseVintedItemPagePublicationAgeLabel,
@@ -108,6 +109,8 @@ export interface VintedAccountImport {
   publicationFieldNames?: string[];
   browserReadFailures?: VintedBrowserReadFailure[];
   sourceReadFailures?: VintedSourceReadFailure[];
+  /** Feste Schritte, an denen das Einlesen vollständiger Artikelangaben scheiterte; nur Protokoll. */
+  listingReadFailures?: VintedListingReadStep[];
   inboxEvents?: MarketplaceInboxEventBatch & { readonly version: 1 };
   favoriteEvents?: VintedFavoriteEvent[];
   /** Ausschließlich für die Glocke; löst keine Favoritennachrichten aus. */

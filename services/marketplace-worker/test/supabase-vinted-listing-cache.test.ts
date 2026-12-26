@@ -140,6 +140,27 @@ test('stores real category choices per account without listing selections or bra
     await cache.saveCategoryFields(scope, '123', schema, '2026-11-05T10:00:00.000Z'),
     true,
   );
+  // Eine nur aus dem Inserat bekannte Zielgruppe ersetzt nie die vollständige Auswahl.
+  const complete = body;
+  body = undefined;
+  assert.equal(
+    await cache.saveCategoryFields(scope, '123', {
+      ...schema,
+      fields: [
+        ...schema.fields,
+        {
+          field: 'accessory_department' as const,
+          sizeGroupId: null,
+          choices: [
+            { id: 576, label: 'Damen', selected: true, disabled: false, sizeGroupId: null },
+          ],
+        },
+      ],
+    }),
+    false,
+  );
+  assert.equal(body, undefined);
+  body = complete;
   assert.equal(body?.p_external_account_id, '123');
   assert.equal(body?.p_observed_at, '2026-11-05T10:00:00.000Z');
   const stored = body?.p_fields as typeof schema;

@@ -302,7 +302,7 @@ export async function executeBrowserAction(
       offset: number,
       asset?: ListingPhotoAsset,
     ) => Promise<unknown>;
-    onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
+    onSaveDiagnostic?: (diagnostic: VintedListingSaveDiagnostic) => void;
   },
   beforeWrite?: () => Promise<void>,
   onLoginDiagnostic?: VintedLoginDiagnosticSink,
@@ -528,7 +528,7 @@ export async function executeBrowserAction(
               throw new Error('Löschbeleg nicht bestätigt');
             return answer.isPublishDue;
           },
-          onSaveUnconfirmed: listing.onSaveUnconfirmed,
+          onSaveDiagnostic: listing.onSaveDiagnostic,
         },
       );
     }
@@ -1151,7 +1151,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       onSavedPhotos?: (urls: readonly string[]) => void;
       onPreparedPhotos?: (urls: readonly string[]) => Promise<void>;
       photoChunk: (imageId: string, offset: number, asset?: ListingPhotoAsset) => Promise<unknown>;
-      onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
+      onSaveDiagnostic?: (diagnostic: VintedListingSaveDiagnostic) => void;
     },
     login?: {
       context: VintedLoginDiagnosticContext;
@@ -1302,7 +1302,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
           const diagnostic = parseVintedListingSaveDiagnostic(event.saveDiagnostic);
           if (diagnostic) {
             try {
-              listing?.onSaveUnconfirmed?.(diagnostic);
+              listing?.onSaveDiagnostic?.(diagnostic);
             } catch {
               // Das Protokoll darf das Inseratergebnis nicht verändern.
             }
@@ -1874,6 +1874,7 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
           'sourceRequestCount',
           'browserReadFailures',
           'sourceReadFailures',
+          'listingReadFailures',
           'inboxEvents',
           'publicationFieldNames',
           'sellingCategories',
@@ -2056,6 +2057,13 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
       snapshot.sourceReadFailures.some((failure) => !isVintedSourceReadFailure(failure)))
   )
     throw new Error('Ungültige Anbieterdiagnose');
+  if (
+    snapshot.listingReadFailures !== undefined &&
+    (!Array.isArray(snapshot.listingReadFailures) ||
+      snapshot.listingReadFailures.length > 10 ||
+      !snapshot.listingReadFailures.every((step) => vintedListingReadSteps.includes(step)))
+  )
+    throw new Error('Ungültige Inseratdiagnose');
   return snapshot;
 }
 

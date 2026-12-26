@@ -94,7 +94,7 @@ export class BrowserSessionCommands {
               { kind: 'listing_photo', imageId, offset, ...(asset ? { asset } : {}) },
               50_000,
             ),
-          onSaveUnconfirmed: (diagnostic) => {
+          onSaveDiagnostic: (diagnostic) => {
             pending.saveDiagnostic = diagnostic;
           },
         },

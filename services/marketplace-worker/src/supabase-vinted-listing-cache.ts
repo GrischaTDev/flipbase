@@ -3,7 +3,10 @@ import type {
   VintedListingCategoryFields,
   VintedListingContent,
 } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
-import { vintedCategoryFieldsForStorage } from './vinted-category-field-storage.ts';
+import {
+  hasCompleteVintedCategoryFields,
+  vintedCategoryFieldsForStorage,
+} from './vinted-category-field-storage.ts';
 import { parseVintedListingEditContent } from './vinted-listing-contracts.ts';
 import { normalizeVintedTransferSource } from './vinted-transfer-source.ts';
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
@@ -34,6 +37,7 @@ export class SupabaseVintedListingCache {
     fields: VintedListingCategoryFields,
     observedAt = new Date().toISOString(),
   ): Promise<boolean> {
+    if (!hasCompleteVintedCategoryFields(fields)) return false;
     const response = await this.request(
       new URL('/rest/v1/rpc/marketplace_save_vinted_category_fields', this.baseUrl),
       {

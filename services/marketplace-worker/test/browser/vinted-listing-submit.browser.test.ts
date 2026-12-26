@@ -12,6 +12,9 @@ import { BrowserSessionCommands } from '../../src/browser-session-commands.ts';
 import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 import { collectVintedListingFormValues } from '../../src/vinted-listing-contracts.ts';
 
+/** Eine Adresse, die Flipbase nicht als Neuanlage kennt; die Antwort gilt dann als nicht erkannt. */
+const unrecognizedSaveAddress = '/api/v2/listing_forms/4711/submissions';
+
 test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung zum Einzelabgleich', async () => {
   const browser = await firefox.launch();
   try {
@@ -43,7 +46,7 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
         localPreview: true,
         directUpload: true,
         noSaveNavigation: !profile,
-        omitSaveHeader: profile,
+        ...(profile && { saveAddress: unrecognizedSaveAddress }),
         saveRedirect: profile ? 'profile' : undefined,
         uploadedPhotoFolders,
         lostSaveResponse: mode === 'lost',
@@ -156,7 +159,7 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
         async () => undefined,
         async (id) => ({ id, fileName: 'jacke.jpg', mimeType: 'image/jpeg', bytes: jpeg }),
         [5],
-        { saveTimeoutMs: 500, onSaveUnconfirmed: (value) => diagnostics.push(value) },
+        { saveTimeoutMs: 500, onSaveDiagnostic: (value) => diagnostics.push(value) },
       );
       if (mode === 'blocked') await assert.rejects(submit, { step: 'save_button_blocked' });
       else {
@@ -165,7 +168,30 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
           assert.equal(result.outcome, 'confirmed', JSON.stringify({ mode, result, diagnostics }));
           assert.equal(result.externalId, '456');
           assert.equal(result.providerState, 'active');
-          assert.deepEqual(diagnostics, []);
+          // Ohne erkannte Antwort bleibt das Inserat bestätigt; gemeldet wird nur die Messung.
+          assert.deepEqual(
+            diagnostics.map(({ confirmed, step, response, writes }) => ({
+              confirmed,
+              step,
+              response,
+              writes: writes?.slice(-1),
+            })),
+            direct
+              ? []
+              : [
+                  {
+                    confirmed: true,
+                    step: 'save_response_unrecognized',
+                    response: mode === 'lost' ? 'failed' : 'none',
+                    writes: [
+                      mode === 'lost'
+                        ? 'POST www/api/v2/item_upload/items'
+                        : 'POST www/api/v2/listing_forms/:id/submissions 200',
+                    ],
+                  },
+                ],
+            mode,
+          );
         } else if (mode === 'price' || mode === 'incomplete') {
           assert.equal(result.outcome, 'outcome_unknown');
           assert.equal(
@@ -258,7 +284,7 @@ test('Ein sofort aktiver Schal-Relist gilt mit seinen Fotos als veröffentlicht,
         publishing: true,
         localPreview: true,
         directUpload: true,
-        omitSaveHeader: true,
+        saveAddress: unrecognizedSaveAddress,
         saveRedirect: 'profile',
         scarfCategories: 'shared',
         modernControls: true,
@@ -324,7 +350,7 @@ test('Ein sofort aktiver Schal-Relist gilt mit seinen Fotos als veröffentlicht,
         async () => undefined,
         async (id) => ({ id, fileName: 'jacke.jpg', mimeType: 'image/jpeg', bytes: jpeg }),
         [5496],
-        { saveTimeoutMs: 500, onSaveUnconfirmed: (value) => diagnostics.push(value) },
+        { saveTimeoutMs: 500, onSaveDiagnostic: (value) => diagnostics.push(value) },
       );
       if (mode === 'contradiction') {
         assert.equal(result.outcome, 'outcome_unknown', JSON.stringify({ result, diagnostics }));
@@ -333,7 +359,10 @@ test('Ein sofort aktiver Schal-Relist gilt mit seinen Fotos als veröffentlicht,
         assert.equal(result.outcome, 'confirmed', JSON.stringify({ mode, result, diagnostics }));
         assert.equal(result.externalId, '456');
         assert.equal(result.providerState, 'active');
-        assert.deepEqual(diagnostics, []);
+        assert.deepEqual(
+          diagnostics.map(({ confirmed, response }) => ({ confirmed, response })),
+          [{ confirmed: true, response: 'none' }],
+        );
       }
       assert.equal(form.saves(), 1, 'Genau ein Speichervorgang');
     }
@@ -341,6 +370,28 @@ test('Ein sofort aktiver Schal-Relist gilt mit seinen Fotos als veröffentlicht,
     await browser.close();
   }
 });
+
+const submitJacket = (
+  page: Page,
+  saveTimeoutMs: number,
+  diagnostics: VintedListingSaveDiagnostic[],
+) =>
+  submitVintedListing(
+    page,
+    '123',
+    'publish',
+    listingClaimFixture.snapshot,
+    async () => undefined,
+    async () => undefined,
+    async (id) => ({
+      id,
+      fileName: 'jacke.jpg',
+      mimeType: 'image/jpeg',
+      bytes: new Uint8Array(123),
+    }),
+    [5],
+    { saveTimeoutMs, onSaveDiagnostic: (value) => diagnostics.push(value) },
+  );
 
 const sweaterImages = [1, 2, 3].map((n) => ({
   ...listingClaimFixture.snapshot.images[0]!,
@@ -838,7 +889,7 @@ test('confirms the created item when Vinted redirects the successful publication
         [5],
         {
           saveTimeoutMs: 400,
-          onSaveUnconfirmed: (diagnostic) => diagnostics.push(diagnostic),
+          onSaveDiagnostic: (diagnostic) => diagnostics.push(diagnostic),
         },
       );
       assert.equal(result.outcome, 'confirmed', JSON.stringify(result));
@@ -853,6 +904,82 @@ test('confirms the created item when Vinted redirects the successful publication
       assert.equal(form.uploads(), 1);
       assert.equal(form.saves(), 1);
       assert.equal(page.isClosed(), true);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Die Speicherantwort zählt unabhängig von Dienst, Vorpfad und Veröffentlichungsweg', async () => {
+  const browser = await firefox.launch();
+  try {
+    for (const saveAddress of [
+      '/api/v2/item_upload/items',
+      '/web/gateway/item-upload/public/api/v2/items',
+      'https://api.vinted.de/item-upload/public/api/v2/items',
+      '/api/v2/item_upload/drafts/456/completion',
+    ]) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        saveAddress,
+        saveResponse: { item: { id: 456 }, url: '/member/123' },
+      });
+      await page.goto('about:blank');
+      const diagnostics: VintedListingSaveDiagnostic[] = [];
+      const result = await submitJacket(page, 1_500, diagnostics);
+      assert.equal(result.outcome, 'confirmed', JSON.stringify({ saveAddress, diagnostics }));
+      assert.equal('externalId' in result && result.externalId, '456', saveAddress);
+      // Erkannte Antworten erzeugen keine Messzeile.
+      assert.deepEqual(diagnostics, [], saveAddress);
+      assert.equal(form.saves(), 1, saveAddress);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Eine abgelaufene Anmeldung ist keine Ablehnung; Vinteds eigene Wiederholung zählt', async () => {
+  const browser = await firefox.launch();
+  try {
+    for (const retries of [true, false]) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        saveResponse: { item: { id: 456 }, url: '/member/123' },
+        noSaveNavigation: !retries,
+      });
+      let denied = 0;
+      await page.route('**/api/v2/item_upload/items', (route) => {
+        if (retries && denied) return route.fallback();
+        denied++;
+        return route.fulfill({ status: 401, json: { code: 100 } });
+      });
+      if (retries)
+        await page.addInitScript(() => {
+          const send = window.fetch.bind(window);
+          window.fetch = async (...request) => {
+            const response = await send(...request);
+            if (response.status !== 401) return response;
+            // Die Maske erneuert erst die Anmeldung und sendet danach selbst noch einmal.
+            await new Promise((resolve) => setTimeout(resolve, 1_500));
+            return send(...request);
+          };
+        });
+      await page.goto('about:blank');
+      const diagnostics: VintedListingSaveDiagnostic[] = [];
+      const result = await submitJacket(page, retries ? 6_000 : 800, diagnostics);
+      assert.equal(denied, 1);
+      if (retries) {
+        assert.equal(result.outcome, 'confirmed', JSON.stringify(diagnostics));
+        assert.deepEqual(diagnostics, []);
+        assert.equal(form.saves(), 1);
+      } else {
+        // "failed" gäbe den Entwurf zum erneuten Senden frei.
+        assert.equal(result.outcome, 'outcome_unknown');
+        assert.equal(diagnostics[0]?.response, 'other');
+        assert.equal(diagnostics[0]?.status, 401);
+      }
     }
   } finally {
     await browser.close();
@@ -1269,7 +1396,7 @@ test('a missing or invalid creation response and a foreign landing never confirm
         [5],
         {
           saveTimeoutMs: 400,
-          onSaveUnconfirmed: (diagnostic) => diagnostics.push(diagnostic),
+          onSaveDiagnostic: (diagnostic) => diagnostics.push(diagnostic),
         },
       );
       if (status === 422)
@@ -1310,6 +1437,9 @@ test('a missing or invalid creation response and a foreign landing never confirm
           }),
           response,
           status,
+          writes: [
+            'POST www/api/v2/item_upload/items' + (status === null ? '' : ' ' + String(status)),
+          ],
         },
         JSON.stringify(options),
       );

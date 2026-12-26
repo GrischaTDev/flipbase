@@ -22,6 +22,7 @@ test('source diagnostics retain only bounded categories and HTTP status without 
         { area: 'messages', issue: 'private-provider-response' },
         ...Array(10).fill({ area: 'messages', issue: 'http_status', status: 404 }),
       ],
+      listingReadFailures: ['accessory_department_parse', 'private-step'],
     } as MarketplaceOperationEvent);
   } finally {
     write.mock.restore();
@@ -30,6 +31,9 @@ test('source diagnostics retain only bounded categories and HTTP status without 
     JSON.parse(lines[0] ?? '{}').sourceReadFailures,
     Array(8).fill({ area: 'messages', issue: 'http_status', status: 404 }),
   );
+  assert.deepEqual(JSON.parse(lines[0] ?? '{}').listingReadFailures, [
+    'accessory_department_parse',
+  ]);
   assert.equal(lines[0]?.includes('private-'), false);
 });
 

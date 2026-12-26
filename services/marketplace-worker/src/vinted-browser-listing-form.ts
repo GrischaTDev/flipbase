@@ -536,6 +536,47 @@ export async function readVintedListingChoices(
   return result;
 }
 
+/**
+ * Zielgruppe eines gespeicherten Inserats. Mit gesetztem Wert enthält Vinteds Menü teils Einträge,
+ * die nicht eindeutig lesbar sind. Die Kennung kommt dann aus dem Inserat, die Bezeichnung aus
+ * dem sichtbaren Feld; ein lesbares Menü mit markierter Auswahl hat Vorrang.
+ */
+async function readSavedAccessoryDepartment(
+  page: Page,
+  savedId: number,
+  options: Parameters<typeof readPopup>[3],
+): Promise<VintedListingChoiceSnapshot> {
+  const field = 'accessory_department';
+  let menu: VintedListingChoiceSnapshot | null = null;
+  let menuError: unknown = new VintedListingReadError(field);
+  try {
+    menu = await readPopup(page, field, [], options);
+    if (menu.choices.some((choice) => choice.selected)) return menu;
+  } catch (error) {
+    // Ein Rechteverlust fällt bei der folgenden Prüfung erneut auf und bricht dort ab.
+    menuError = error;
+  }
+  await options?.authorize?.();
+  const label = await vintedListingControlValue(page, field).catch(() => '');
+  const others = (menu?.choices ?? []).filter((choice) => choice.id !== savedId);
+  const listed = menu?.choices.find((choice) => choice.id === savedId);
+  // Eine Bezeichnung, die zu einer anderen Kennung gehört, belegt keine gemeinsame Auswahl.
+  if (
+    !label ||
+    others.some((choice) => choice.label === label) ||
+    (listed && listed.label !== label)
+  )
+    throw menuError;
+  return {
+    field,
+    sizeGroupId: null,
+    choices: [
+      ...others,
+      { id: savedId, label, selected: true, disabled: false, sizeGroupId: null },
+    ],
+  };
+}
+
 /** Kategoriegebundene Auswahl aus dem aktuellen Formular; unbekannte Merkmale bleiben ausdrücklich sichtbar. */
 export async function readVintedListingCategoryFields(
   page: Page,
@@ -550,6 +591,8 @@ export async function readVintedListingCategoryFields(
     readCategoryId?: () => Promise<number | null>;
     onReadField?: (field: VintedListingChoiceField | 'metadata') => void;
     confirmedAccessoryDepartment?: VintedListingChoiceSnapshot;
+    /** Zielgruppe laut Vinteds Artikelabfrage, solange die Maske den gespeicherten Stand zeigt. */
+    savedAccessoryDepartmentId?: number | null;
   } = {},
 ): Promise<VintedListingCategoryFields> {
   const category = options.readCategoryId ? { readCategoryId: options.readCategoryId } : {};
@@ -580,7 +623,10 @@ export async function readVintedListingCategoryFields(
   for (const field of presentFields) {
     options.onReadField?.(field);
     if (field !== 'accessory_department' || !department) {
-      const selection = await readPopup(page, field, [], options);
+      const selection =
+        field === 'accessory_department' && options.savedAccessoryDepartmentId
+          ? await readSavedAccessoryDepartment(page, options.savedAccessoryDepartmentId, options)
+          : await readPopup(page, field, [], options);
       fields.push(
         requiredSelections?.includes(field) ? { ...selection, required: true } : selection,
       );

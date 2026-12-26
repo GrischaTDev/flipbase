@@ -1,14 +1,27 @@
-import type { Page, Request } from 'playwright';
+import type { Page, Request, Response } from 'playwright';
+import {
+  isMeasuredVintedWriteRequest,
+  maxMeasuredVintedWrites,
+  measuredVintedWriteRequest,
+} from './vinted-write-request-shape.ts';
 
 const origin = 'https://www.vinted.de';
-const createPath = '/api/v2/item_upload/items';
+const serviceOrigins: readonly string[] = [origin, 'https://api.vinted.de'];
+// Vinted veröffentlicht direkt oder über einen Entwurf. Dienst und Vorpfad können wechseln.
+const creationPath =
+  /\/item[_-]upload(?:\/[a-z0-9_-]+)*?\/(?:items|drafts\/[1-9][0-9]{0,31}\/completion)$/;
+// Anmeldung, Prüfung, Zeitüberschreitung und Drosselung lehnen den Artikel nicht ab. Vinteds
+// Seite kann danach selbst noch einmal senden.
+const undecidedStatuses: ReadonlySet<number> = new Set([401, 403, 408, 425, 429]);
 
 /** Feste Kategorie der beobachteten Vinted-Speicherantwort; keine Antwortdaten. */
 export type VintedListingSaveResponse =
   'none' | 'item_id' | 'no_item_id' | 'rejected' | 'server_error' | 'failed' | 'other';
 
-/** Datenfreie Diagnose eines unbestätigten Speicherversuchs für das Workerprotokoll. */
+/** Datenfreie Diagnose eines Speicherversuchs ohne erkannte Antwort für das Workerprotokoll. */
 export interface VintedListingSaveDiagnostic {
+  /** Das Inserat ist belegt, nur Vinteds direkte Antwort wurde nicht erkannt. */
+  readonly confirmed?: true;
   readonly step: string;
   readonly relist: boolean;
   readonly clicked: boolean;
@@ -18,6 +31,8 @@ export interface VintedListingSaveDiagnostic {
   readonly status: number | null;
   readonly destination: 'profile' | 'item' | 'other';
   readonly invalidFields: number | null;
+  /** Tatsächliche Schreibanfragen nach dem Klick als Muster ohne Kennungen und Inhalte. */
+  readonly writes?: readonly string[];
 }
 
 const saveResponses: readonly VintedListingSaveResponse[] = [
@@ -37,9 +52,10 @@ export function parseVintedListingSaveDiagnostic(
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const value = input as Record<string, unknown>;
   const keys = ['step', 'relist', 'clicked', 'response', 'status', 'destination', 'invalidFields'];
+  const optionalKeys = ['confirmed', 'requested', 'lookup', 'writes'];
   if (
     keys.some((key) => !Object.hasOwn(value, key)) ||
-    Object.keys(value).some((key) => !keys.includes(key) && key !== 'requested' && key !== 'lookup')
+    Object.keys(value).some((key) => !keys.includes(key) && !optionalKeys.includes(key))
   )
     return null;
   const count = (field: unknown, max: number) =>
@@ -49,7 +65,12 @@ export function parseVintedListingSaveDiagnostic(
     !/^[a-z_]{1,80}$/.test(value['step']) ||
     typeof value['relist'] !== 'boolean' ||
     typeof value['clicked'] !== 'boolean' ||
+    ('confirmed' in value && value['confirmed'] !== true) ||
     ('requested' in value && typeof value['requested'] !== 'boolean') ||
+    ('writes' in value &&
+      (!Array.isArray(value['writes']) ||
+        value['writes'].length > maxMeasuredVintedWrites ||
+        !value['writes'].every(isMeasuredVintedWriteRequest))) ||
     ('lookup' in value &&
       (typeof value['lookup'] !== 'string' ||
         !['item', 'wardrobe', 'missing', 'unavailable', 'mismatch'].includes(value['lookup']))) ||
@@ -142,6 +163,57 @@ async function observeFormReceipt(page: Page, capture: (key: string, value: stri
   );
 }
 
+interface CreationAnswer {
+  response: VintedListingSaveResponse;
+  status: number | null;
+  item: unknown;
+  itemId: string | null;
+}
+
+/** Nur eine erfolgreiche Antwort mit Artikelnummer belegt das neue Inserat. */
+async function readCreationAnswer(request: Request): Promise<CreationAnswer> {
+  const answer: CreationAnswer = {
+    response: 'failed',
+    status: null,
+    item: undefined,
+    itemId: null,
+  };
+  try {
+    const response = await request.response();
+    if (!response || response.fromServiceWorker() || response.url() !== request.url())
+      return answer;
+    const status = response.status();
+    answer.status = status >= 100 && status <= 599 ? status : null;
+    if (!response.ok()) {
+      answer.response =
+        status >= 500
+          ? 'server_error'
+          : status >= 400 && !undecidedStatuses.has(status)
+            ? 'rejected'
+            : 'other';
+      return answer;
+    }
+    answer.response = 'no_item_id';
+    if (!/^application\/json(?:\s*;|$)/i.test(response.headers()['content-type'] ?? ''))
+      return answer;
+    const bytes = await response.body();
+    if (bytes.length > 1_048_576) return answer;
+    const body: unknown = JSON.parse(bytes.toString('utf8'));
+    const item = body && typeof body === 'object' && 'item' in body ? body.item : null;
+    answer.item = item;
+    const value = item && typeof item === 'object' && 'id' in item ? item.id : null;
+    const candidate =
+      typeof value === 'string' ? value : Number.isSafeInteger(value) ? String(value) : '';
+    if (/^[1-9][0-9]{0,31}$/.test(candidate)) {
+      answer.itemId = candidate;
+      answer.response = 'item_id';
+    }
+  } catch {
+    // Bei einem Dokumentwechsel kann der Antwortkörper fehlen. Dann helfen Quittung und Fotoabgleich.
+  }
+  return answer;
+}
+
 /** Beobachtet die native Speicherantwort und die frische Quittung des Formulars. */
 export async function observeVintedListingCreation(
   page: Page,
@@ -165,67 +237,42 @@ export async function observeVintedListingCreation(
   };
   const frame = observeReceipt ? await observeFormReceipt(page, capture).catch(() => null) : null;
   let requested = false;
-  let createdItem: unknown;
-  let itemId: string | null = null;
-  let rejected = false;
-  let saveResponse: VintedListingSaveResponse = 'none';
-  let responseStatus: number | null = null;
-  const readResponse = async (request: Request) => {
-    try {
-      const response = await request.response();
-      if (!response || response.fromServiceWorker() || response.url() !== request.url()) {
-        saveResponse = 'failed';
-        return;
-      }
-      const status = response.status();
-      responseStatus = status >= 100 && status <= 599 ? status : null;
-      rejected = status >= 400 && status < 500;
-      if (!response.ok()) {
-        saveResponse = rejected ? 'rejected' : status >= 500 ? 'server_error' : 'other';
-        return;
-      }
-      saveResponse = 'no_item_id';
-      if (!/^application\/json(?:\s*;|$)/i.test(response.headers()['content-type'] ?? '')) return;
-      const bytes = await response.body();
-      if (bytes.length > 1_048_576) return;
-      const body: unknown = JSON.parse(bytes.toString('utf8'));
-      const item = body && typeof body === 'object' && 'item' in body ? body.item : null;
-      createdItem = item;
-      const value = item && typeof item === 'object' && 'id' in item ? item.id : null;
-      const candidate =
-        typeof value === 'string' ? value : Number.isSafeInteger(value) ? String(value) : '';
-      if (/^[1-9][0-9]{0,31}$/.test(candidate)) {
-        itemId = candidate;
-        saveResponse = 'item_id';
-      }
-    } catch {
-      // Bei einem Dokumentwechsel kann der Antwortkörper fehlen. Dann helfen Quittung und Fotoabgleich.
-      if (saveResponse === 'none') saveResponse = 'failed';
-    } finally {
+  let pendingCreations = 0;
+  let answer: CreationAnswer = { response: 'none', status: null, item: undefined, itemId: null };
+  const writes = new Map<string, number | null>();
+  const settleCreation = async (request: Request) => {
+    const next = await readCreationAnswer(request);
+    pendingCreations--;
+    // Eine belegte Artikelnummer bleibt; sonst zählt die Antwort auf Vinteds letzten Versuch.
+    if (!answer.itemId) answer = next;
+    if (answer.itemId || (!pendingCreations && !undecidedStatuses.has(answer.status ?? 0)))
       finish();
-    }
   };
   const onRequest = (request: Request) => {
-    if (
-      requested ||
-      request.method() !== 'POST' ||
-      request.redirectedFrom() ||
-      request.serviceWorker()
-    )
+    try {
+      if (request.serviceWorker() || request.frame() !== page.mainFrame()) return;
+    } catch {
+      // Ohne Frame gehört die Anfrage nicht zur Maske.
       return;
+    }
+    const write = measuredVintedWriteRequest(request.method(), request.url());
+    if (write && !writes.has(write) && writes.size < maxMeasuredVintedWrites)
+      writes.set(write, null);
+    if (request.method() !== 'POST' || request.redirectedFrom()) return;
     const url = new URL(request.url());
-    if (
-      url.origin !== origin ||
-      url.pathname !== createPath ||
-      url.hash ||
-      request.headers()['x-upload-form'] !== 'true' ||
-      request.frame() !== page.mainFrame()
-    )
+    if (!serviceOrigins.includes(url.origin) || url.hash || !creationPath.test(url.pathname))
       return;
     requested = true;
-    void readResponse(request);
+    pendingCreations++;
+    void settleCreation(request);
+  };
+  const onResponse = (response: Response) => {
+    const request = response.request();
+    const write = measuredVintedWriteRequest(request.method(), request.url());
+    if (write && writes.has(write)) writes.set(write, response.status());
   };
   page.on('request', onRequest);
+  page.on('response', onResponse);
   const timer = setTimeout(finish, timeout);
   return {
     result,
@@ -233,27 +280,32 @@ export async function observeVintedListingCreation(
       return requested;
     },
     get createdItem() {
-      return createdItem;
+      return answer.item;
     },
     get itemId() {
-      return itemId;
+      return answer.itemId;
     },
     get formItemId() {
       return !ambiguousReceipt && receipt.has('upload_session_id')
         ? (receipt.get('uploaded_item_id') ?? null)
         : null;
     },
+    /** Während ein weiterer Versuch von Vinteds Seite läuft, ist nichts endgültig abgelehnt. */
     get rejected() {
-      return rejected;
+      return !pendingCreations && answer.response === 'rejected';
     },
     get response() {
-      return saveResponse;
+      return answer.response;
     },
     get responseStatus() {
-      return responseStatus;
+      return answer.status;
+    },
+    get writes() {
+      return [...writes].map(([write, status]) => (status === null ? write : `${write} ${status}`));
     },
     close: async () => {
       page.off('request', onRequest);
+      page.off('response', onResponse);
       clearTimeout(timer);
       finish();
       await frame?.evaluate((element) => element?.remove()).catch(() => undefined);

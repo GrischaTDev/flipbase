@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { syncVintedListingDetails } from '../src/vinted-listing-detail-sync.ts';
+import { VintedListingReadError } from '../src/vinted-listing-read-error.ts';
 import type { VintedAccountImport } from '../src/vinted-account-import.ts';
 import type { VintedPublicationVersion } from '../src/vinted-publication-age.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
@@ -130,7 +131,7 @@ test('failed or foreign details retain the last stored values and do not block o
     [{ ...cached(), listingDetailsSourceUpdatedAt: null }],
     async (id) => {
       reads.push(id);
-      if (id === '98765') throw new Error('Unavailable');
+      if (id === '98765') throw new VintedListingReadError('accessory_department_parse');
       return { ...listing, externalId: id, externalAccountId: id === '98766' ? '456' : '123' };
     },
     authorize,
@@ -138,6 +139,8 @@ test('failed or foreign details retain the last stored values and do not block o
   assert.deepEqual(reads, ['98765', '98766', '98767']);
   assert.deepEqual(value.entries[0]!.body.listingContent, listing.content);
   assert.equal(value.entries[1]!.body.listingContent, undefined);
+  // Fürs Protokoll bleibt nur der feste Schritt, nie eine Kennung oder Meldung.
+  assert.deepEqual(value.listingReadFailures, ['accessory_department_parse', 'result']);
   assert.deepEqual(value.entries[2]!.body.listingContent, listing.content);
 });
 

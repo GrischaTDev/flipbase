@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - Vinteds Speicherantwort erkennen und Schals vollständig einlesen
+
+- Seit Anfang Dezember erkannte der Worker bei keiner Veröffentlichung Vinteds direkte Antwort auf das Absenden. Er verlangte eine feste Adresse und zusätzlich ein Kennzeichen im Anfragekopf. Eine der beiden Bedingungen passt nicht mehr; welche, geben die bisherigen Protokolle nicht her.
+- Der Worker erkennt die Neuanlage jetzt ohne das Kennzeichen, auf `www.vinted.de`, über das Gateway, auf `api.vinted.de` und über einen veröffentlichten Entwurf. Als Beleg zählt weiterhin nur eine erfolgreiche Antwort mit Artikelnummer, die danach gegen Konto, Fotos und Inhalt geprüft wird.
+- Eine abgelaufene Anmeldung, eine Sicherheitsprüfung oder eine Drosselung gilt nicht als Ablehnung des Artikels. Sonst könnte Flipbase den Entwurf zum erneuten Senden freigeben, während Vinteds Seite selbst noch einmal sendet.
+- Fehlt die Antwort trotzdem, protokolliert der Worker Dienst, Pfadmuster und Status der tatsächlichen Schreibanfragen ohne Kennungen und Inhalte, auch bei bestätigten Inseraten (`marketplace_listing_save_unrecognized`).
+- Bei Schals der Kategorie „Tücher & Schals“ fehlten in Flipbase immer die vollständigen Artikelangaben. Sie haben als Zusatzmerkmal eine Zielgruppe. Auftrag 118 war am Auslesen genau dieses Menüs gescheitert, sobald ein Wert gesetzt war. Ist das Menü nicht lesbar, kommt die Zielgruppe jetzt aus Vinteds Artikelabfrage und dem sichtbaren Feld. Widersprechen sich beide, wird nichts übernommen.
+- Eine so gelesene einzelne Zielgruppe ersetzt nie die gespeicherte vollständige Auswahl der Kategorie. Scheitert das Einlesen eines Inserats, steht der feste Schritt im Protokoll des Abgleichs (`listingReadFailures`).
+- Geprüft mit simulierten Vinted-Antworten. Welche Adresse Vinted wirklich verwendet, zeigt erst die nächste echte Veröffentlichung.
+
 ## 2026-12-26 - Juna - Benachrichtigungen, Favoritennachrichten und App-Update zuverlässig machen
 
 - Automatische Favoritennachrichten endeten mit „Fehler“, sobald im Vinted-Postfach ein bereits beantworteter Supportchat lag. Der Supportverlauf wird jetzt erkannt. Ein ungelesener Supportchat hält den Versand weiterhin an, mit verständlichem Grund im Verlauf. Dasselbe gilt für die Browser-Erweiterung (1.14.23).

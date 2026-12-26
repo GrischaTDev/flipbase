@@ -73,7 +73,7 @@ function fixture(
             authorize,
             loadPhoto,
             categoryPath,
-            { recordSourceDeletion, onSaveUnconfirmed },
+            { recordSourceDeletion, onSaveDiagnostic },
           ) => {
             if (options.requireCategory) assert.deepEqual(categoryPath, [5, 6]);
             calls.push('preflight');
@@ -110,7 +110,7 @@ function fixture(
               throw options.providerThrows instanceof Error
                 ? options.providerThrows
                 : new Error('secret-provider-detail');
-            if (options.saveDiagnostic) onSaveUnconfirmed?.(options.saveDiagnostic);
+            if (options.saveDiagnostic) onSaveDiagnostic?.(options.saveDiagnostic);
             return options.result ?? confirmed;
           },
         } satisfies Pick<BrowserInfo, 'submitListing'>)),
@@ -606,6 +606,36 @@ test('persists the exact creation receipt after failed readback without retrying
   assert.deepEqual(f.results, [receipt]);
   assert.equal(f.calls.filter((call) => call === 'provider').length, 1);
   assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
+});
+
+test('a confirmed listing without a recognized response logs the measured requests separately', async () => {
+  const output: string[] = [];
+  const stderr = mock.method(process.stderr, 'write', (chunk: string | Uint8Array) => {
+    output.push(String(chunk));
+    return true;
+  });
+  const saveDiagnostic = {
+    confirmed: true as const,
+    step: 'save_response_unrecognized',
+    relist: true,
+    clicked: true,
+    response: 'none' as const,
+    status: null,
+    destination: 'profile' as const,
+    invalidFields: null,
+    writes: ['POST www/api/v2/listing_forms/:id/submissions 200'],
+  };
+  try {
+    const f = fixture({ saveDiagnostic });
+    await f.runner.run(claim);
+    assert.equal(f.results[0]?.outcome, 'confirmed');
+  } finally {
+    stderr.mock.restore();
+  }
+  assert.deepEqual(
+    output.map((line) => JSON.parse(line)),
+    [{ event: 'marketplace_listing_save_unrecognized', jobId: claim.jobId, ...saveDiagnostic }],
+  );
 });
 
 test('an unconfirmed save logs only the job and the fixed save diagnostic', async () => {
