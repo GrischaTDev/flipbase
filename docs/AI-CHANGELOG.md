@@ -6,7 +6,7 @@
 - Einkäufe und Verkäufe zeigen beim erneuten Öffnen sofort den letzten Stand und aktualisieren ihn im Hintergrund; auch der Kontostatus im Kopf der Vinted-Seiten springt nicht mehr nach.
 - Nach dem App-Start lädt `PagePreloadService` diese Seiten im Hintergrund vor, damit schon der erste Klick ohne Ladehinweis auskommt.
 - Der Verbindungsaufbau mehrerer Live-Kanäle löst nur noch eine gemeinsame Abfrage der Kontoaktionen aus.
-- Die Browsertests in der CI starten den Speicherdienst jetzt mit Bildverkleinerung, wie auf dem Server. Ohne sie beantwortet er jede Vorschau mit 404 und die App lädt das Original.
+- Bildverkleinerung ist in der lokalen Supabase-Konfiguration und in den Browsertests der CI jetzt aktiv, wie auf dem Server. Ohne sie beantwortet er jede Vorschau mit 404 und die App lädt das Original.
 - Messwerte vorher und nachher stehen als Etappe 6 im Plan `docs/implementation/app-start-and-public-pages-plan.md`.
 
 ## 2026-12-26 - Juna - Preisseite und Fehlerseite für flipbase.de
