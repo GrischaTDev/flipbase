@@ -101,7 +101,7 @@ export class DashboardFocusComponent {
     return 'ready';
   }
   readonly packages = computed(() => {
-    const legacy = (this.workspaceId() && this.stored.data()?.openPackages) || [];
+    const legacy = (this.workspaceId() && this.stored.fetchedData()?.openPackages) || [];
     const vinted = this.vintedParcels.hasValue() ? this.vintedParcels.value() : [];
     return [...legacy, ...vinted];
   });
@@ -126,7 +126,7 @@ export class DashboardFocusComponent {
       ? this.overview.platforms().find((group) => group.platform === 'vinted')
       : undefined;
     const salesReady = !!id && this.sales.loadedWorkspaceId() === id;
-    const stored = id ? this.stored.data() : null;
+    const stored = id ? this.stored.fetchedData() : null;
     // Bestätigte Zahlen bleiben gültig, auch wenn nur ihre Erneuerung scheitert.
     const storedState = stored ? 'ready' : this.stored.error() ? 'error' : 'loading';
     const saleCount =

@@ -106,6 +106,26 @@ test('a prepared update keeps the same startup surface until both decisions fini
   assert.equal(window.document.querySelector('#app-startup'), null);
 });
 
+test('the locked last overview is visible during the update check, but never covers an update', () => {
+  const ready = (window) =>
+    window.dispatchEvent(
+      new window.CustomEvent('flipbase:startup-ready', { detail: { locked: true } }),
+    );
+  const { window } = start();
+  const screen = window.document.querySelector('#app-startup');
+  ready(window);
+  assert.equal(screen.hidden, true);
+  window.dispatchEvent(new window.Event('flipbase:startup-updating'));
+  assert.equal(screen.hidden, false);
+  window.dispatchEvent(new window.Event('flipbase:updates-ready'));
+  assert.equal(window.document.querySelector('#app-startup'), null);
+
+  const updating = start().window;
+  updating.dispatchEvent(new updating.Event('flipbase:startup-updating'));
+  ready(updating);
+  assert.equal(updating.document.querySelector('#app-startup').hidden, false);
+});
+
 test('the first start after an update repeats the update screen, every other start does not', () => {
   const texts = (options) => {
     const { window } = start(options);

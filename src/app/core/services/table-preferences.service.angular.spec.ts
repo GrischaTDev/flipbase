@@ -35,6 +35,7 @@ const settle = async () => {
 
 describe('TablePreferencesService – Column Picker & Auth Sync (Codex)', () => {
   const currentUser = signal<User | null>(null);
+  const session = signal({ access_token: 'token' });
   const getUser = vi.fn();
   const updateUser = vi.fn();
   beforeEach(() => {
@@ -44,7 +45,7 @@ describe('TablePreferencesService – Column Picker & Auth Sync (Codex)', () => 
     updateUser.mockReset().mockResolvedValue({ error: null });
     TestBed.configureTestingModule({
       providers: [
-        { provide: AuthService, useValue: { currentUser } },
+        { provide: AuthService, useValue: { currentUser, session } },
         { provide: SupabaseService, useValue: { client: { auth: { getUser, updateUser } } } },
       ],
     });
@@ -73,7 +74,7 @@ describe('TablePreferencesService – Column Picker & Auth Sync (Codex)', () => 
     currentUser.set(user('a', { inventory: ['title'], sales: [] }));
     TestBed.configureTestingModule({
       providers: [
-        { provide: AuthService, useValue: { currentUser } },
+        { provide: AuthService, useValue: { currentUser, session } },
         { provide: SupabaseService, useValue: { client: { auth: { getUser, updateUser } } } },
       ],
     });

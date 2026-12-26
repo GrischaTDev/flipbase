@@ -5,6 +5,7 @@ import { SupabaseService } from './supabase.service';
 import { LoggerService } from './logger.service';
 import { UserProfile } from '../models/flipbase.models';
 import { SyncStatusService } from './sync-status.service';
+import { clearLastOverviews } from '../utils/last-overview-storage';
 import { LandingHintService } from './landing-hint.service';
 import { SessionChannelService } from './session-channel.service';
 import { WebPushRevocationStoreService } from './web-push-revocation-store.service';
@@ -148,6 +149,7 @@ export class AuthService {
    */
   private leereSitzungsdaten(): void {
     const userId = this.currentUser()?.id;
+    if (userId) clearLastOverviews();
     if (userId)
       void this.offlineDrafts
         ?.lock()
@@ -193,6 +195,7 @@ export class AuthService {
       if (data?.session) {
         const { error } = await this.supabase.client.auth.getUser();
         if (istSitzungWiderrufen(error)) {
+          clearLastOverviews();
           await this.offlineDrafts?.lock();
           // Supabase räumt die Sitzung dabei selbst weg; hier bleibt nur, den
           // Hinweis auf der Landingpage zu entfernen und abgemeldet zu bleiben.
@@ -567,6 +570,8 @@ export class AuthService {
     this.isLoading.set(true);
     try {
       const finishLogout = async () => {
+        // Vor den Netzaufrufen, falls das Fenster währenddessen geschlossen wird.
+        clearLastOverviews();
         try {
           await this.offlineDrafts?.lock();
         } catch {

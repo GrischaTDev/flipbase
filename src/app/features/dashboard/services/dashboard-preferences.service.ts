@@ -80,7 +80,9 @@ export class DashboardPreferencesService {
     editRevision: number,
   ): Promise<void> {
     try {
-      const { data, error } = await this.supabase.client.auth.getUser();
+      // Ohne Token hielte Supabase alle anderen Abfragen an, bis diese Antwort da ist.
+      const token = this.auth.session()?.access_token;
+      const { data, error } = await this.supabase.client.auth.getUser(token);
       if (error || !data.user) return;
       if (!this.isCurrentUser(userId, generation) || this.editRevision !== editRevision) return;
       if (data.user.id !== userId) return;

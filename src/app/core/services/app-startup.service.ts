@@ -1,6 +1,7 @@
 import { afterNextRender, inject, Injectable, Injector } from '@angular/core';
 import { NavigationError, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { LastOverviewStartService } from './last-overview-start.service';
 import { StaleChunkRecoveryService } from './stale-chunk-recovery.service';
 
 @Injectable({ providedIn: 'root' })
@@ -30,7 +31,8 @@ export class AppStartupService {
         )
           return;
         this.hasRendered = true;
-        window.dispatchEvent(new Event('flipbase:startup-ready'));
+        const locked = this.injector.get(LastOverviewStartService).locked();
+        window.dispatchEvent(new CustomEvent('flipbase:startup-ready', { detail: { locked } }));
       },
       { injector: this.injector },
     );

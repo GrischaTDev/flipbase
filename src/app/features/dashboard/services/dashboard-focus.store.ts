@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, linkedSignal, resource } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
+import { LastOverviewStartService } from '../../../core/services/last-overview-start.service';
 import {
   MarketplaceSettingsService,
   type MarketplaceId,
@@ -22,6 +23,7 @@ const platforms = ['vinted', 'ebay', 'kleinanzeigen'] as const;
 export class DashboardFocusStore {
   private readonly workspace = inject(WorkspaceService);
   private readonly settings = inject(MarketplaceSettingsService);
+  private readonly start = inject(LastOverviewStartService);
   private readonly overview = inject(MarketplaceOverviewService);
   private readonly vinted = inject(MarketplaceApiService);
   private readonly cache = inject(VintedWorkspaceCacheService);
@@ -48,7 +50,7 @@ export class DashboardFocusStore {
     () =>
       this.settings.ready()
         ? platforms.filter((platform) => this.settings.isMarketplaceEnabled(platform))
-        : [],
+        : (this.start.overview()?.marketplaces ?? []),
     { equal: (a, b) => a.join() === b.join() },
   );
   readonly context = computed(

@@ -47,9 +47,15 @@ const loaded = signal<{
   data: DashboardOverviewData;
 } | null>(null);
 const soldPlatforms = signal<readonly string[] | null>([]);
+const storedAt = signal<number | null>(null);
+const accessConfirmed = signal(true);
 const overview = {
   loaded,
   data: computed(() => loaded()?.data ?? null),
+  fetchedData: computed(() => loaded()?.data ?? null),
+  storedAt,
+  startRequest: signal<DashboardOverviewRequest | null>(null),
+  accessConfirmed,
   soldPlatforms,
   error: signal<Error | null>(null),
   loading: signal(false),
@@ -135,6 +141,7 @@ afterAll(() => {
 
 beforeEach(() => {
   currentWorkspace.set({ id: 'workspace-1' });
+  accessConfirmed.set(true);
   answer({});
   soldPlatforms.set([]);
   overview.error.set(null);
@@ -512,6 +519,26 @@ describe('DashboardComponent', () => {
     fixture.detectChanges();
     expect(trend()).toContain('40,00');
     expect(trend()).toContain('zum Vorjahr');
+  });
+
+  it('zeigt den gespeicherten Stand mit Zeitpunkt und lädt oder bucht erst nach der Prüfung', () => {
+    accessConfirmed.set(false);
+    storedAt.set(new Date(2026, 11, 24, 18, 42).getTime());
+    try {
+      const fixture = createDashboard();
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.textContent).toContain('Stand 24.12., 18:42');
+      expect(overview.load).not.toHaveBeenCalled();
+      expect(bookDueOnce).not.toHaveBeenCalled();
+      accessConfirmed.set(true);
+      storedAt.set(null);
+      fixture.detectChanges();
+      expect(host.textContent).not.toContain('Stand 24.12.');
+      expect(overview.load).toHaveBeenCalledOnce();
+      expect(bookDueOnce).toHaveBeenCalledOnce();
+    } finally {
+      storedAt.set(null);
+    }
   });
 
   it('lädt nach einem Kontowechsel neu und zeigt bis dahin keine Werte', () => {

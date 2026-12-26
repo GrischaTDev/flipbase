@@ -90,7 +90,11 @@ import {
   isNavigationItemActive,
 } from '../../core/config/workspace-navigation';
 import type { WorkspaceNavigationIcon } from '../../core/config/workspace-navigation';
-import { MarketplaceSettingsService } from '../../core/services/marketplace-settings.service';
+import { LastOverviewStartService } from '../../core/services/last-overview-start.service';
+import {
+  MarketplaceSettingsService,
+  type MarketplaceId,
+} from '../../core/services/marketplace-settings.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { PwaService } from '../../core/services/pwa.service';
 import { ModalDialogDirective } from '../../shared/directives/modal-dialog.directive';
@@ -250,6 +254,11 @@ export class SidebarComponent {
   );
   readonly pwaService = inject(PwaService);
   private readonly shop = inject(WorkspaceShopService);
+  /** Hält das Menü beim Start mit dem letzten Stand ruhig, bis die eigenen Werte da sind. */
+  private readonly lastOverview = inject(LastOverviewStartService).overview;
+  private readonly shopActive = computed(
+    () => this.shop.active() || (!this.workspace.currentRole() && !!this.lastOverview()?.shop),
+  );
   private readonly translate = inject(TranslateService);
   private readonly inbox = inject(VintedInboxUnreadCountStore);
   readonly unread = computed(() => (this.inbox.count() > 99 ? '99+' : this.inbox.count()));
@@ -266,7 +275,7 @@ export class SidebarComponent {
     isNavigationItemActive(this.supportLink(), this.currentUrl()),
   );
   readonly demoOnly = computed(
-    () => !this.shop.active() && !isShopWorkspaceRoute(this.currentUrl()),
+    () => !this.shopActive() && !isShopWorkspaceRoute(this.currentUrl()),
   );
   readonly ideas = IDEAS_NAVIGATION;
   readonly plans: MenuItem = {
@@ -275,7 +284,9 @@ export class SidebarComponent {
     labelKey: 'COMMON.EXPLORE_PLANS',
     icon: 'tag',
   };
-  readonly showPlans = computed(() => this.workspace.currentRole() === 'owner');
+  readonly showPlans = computed(
+    () => (this.workspace.currentRole() ?? this.lastOverview()?.role) === 'owner',
+  );
   readonly communityLink = computed(() => ({
     path: this.unrestricted() ? '/community' : '/support/chat',
     label: 'Community',
@@ -321,15 +332,21 @@ export class SidebarComponent {
     return !this.accountant() || isAccountantPage(path);
   }
 
+  private marketplaceEnabled(platform: MarketplaceId): boolean {
+    const last = this.lastOverview();
+    return last && !this.marketplaceSettingsService.ready()
+      ? last.marketplaces.includes(platform)
+      : this.marketplaceSettingsService.settings()[platform];
+  }
+
   readonly areas = computed<Area[]>(() => {
     this.translate.currentLang();
     const groups = WORKSPACE_NAVIGATION_GROUPS.map((group) => ({
       ...group,
       items: group.items.filter((item) => {
         if (!this.permitted(item.path)) return false;
-        if (item.platform && !this.member())
-          return this.marketplaceSettingsService.settings()[item.platform];
-        return item.path !== '/catalog' || this.shop.active();
+        if (item.platform && !this.member()) return this.marketplaceEnabled(item.platform);
+        return item.path !== '/catalog' || this.shopActive();
       }),
     }));
     const merchandise = groups.find((g) => g.id === 'merchandise')!;

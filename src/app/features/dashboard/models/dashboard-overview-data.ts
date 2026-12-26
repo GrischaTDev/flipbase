@@ -39,7 +39,10 @@ export interface DashboardOpenPackage {
   readonly item_title: string;
 }
 
-/** Antwort der Datenbankfunktion `read_dashboard_overview`. */
+/**
+ * Antwort der Datenbankfunktion `read_dashboard_overview`. Bei Änderungen auch `FORMAT` in
+ * core/utils/last-overview-storage.ts erhöhen, sonst liest die App einen Stand im alten Aufbau.
+ */
 export interface DashboardOverviewData {
   readonly current: DashboardPeriodData;
   readonly previous: DashboardPeriodData;
@@ -49,6 +52,9 @@ export interface DashboardOverviewData {
   readonly purchaseDrafts: number;
   readonly openPackages: readonly DashboardOpenPackage[];
 }
+
+/** Sichtbare Verkäufe je Seite der Übersicht. */
+export const DASHBOARD_VISIBLE_ROWS = 4;
 
 /** Zeilen je Abruf. Vielfaches der sichtbaren Seitengröße, damit keine Seite geteilt wird. */
 export const DASHBOARD_ROW_CHUNK = 20;

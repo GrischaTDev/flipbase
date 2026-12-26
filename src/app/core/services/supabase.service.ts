@@ -45,6 +45,21 @@ export class SupabaseService {
     }
   }
 
+  /**
+   * Person der gespeicherten Anmeldung, ohne Netz und ungeprüft. Wählt nur den Stand aus,
+   * den dieses Gerät schon gezeigt hat, und ersetzt nie eine Zugangsprüfung.
+   */
+  storedUserId(): string | null {
+    try {
+      const key = Object.keys(localStorage).find((name) => /^sb-.+-auth-token$/.test(name));
+      const session: unknown = JSON.parse((key && localStorage.getItem(key)) || 'null');
+      const id = (session as { user?: { id?: unknown } } | null)?.user?.id;
+      return typeof id === 'string' ? id : null;
+    } catch {
+      return null;
+    }
+  }
+
   private async freshAccessToken(): Promise<string | null> {
     const { data } = await this.client.auth.getSession();
     const session = data.session;
