@@ -21,10 +21,12 @@ export function inspectDemoCapture(page, mode, text, cards = []) {
   }));
   if (page === 'feed' && mode === 'desktop') {
     if (
-      feedCards.length !== 3 ||
-      feedCards.some((card) => Math.abs(card.top - feedCards[0].top) > 1)
+      feedCards.length < 3 ||
+      feedCards.slice(0, 3).some((card) => Math.abs(card.top - feedCards[0].top) > 1)
     )
-      throw new Error('Die Desktop-Feedvorschau muss drei Karten in einer Reihe zeigen.');
+      throw new Error(
+        'Die Desktop-Feedvorschau muss mindestens drei Karten in der ersten Reihe zeigen.',
+      );
   }
   return { text, notices, ...(page === 'feed' ? { feedCards } : {}) };
 }

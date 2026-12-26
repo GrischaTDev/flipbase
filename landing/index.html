@@ -386,21 +386,363 @@
           </div>
         </div>
 
-        <!-- Fokussierter Dashboard-Ausschnitt ohne Seitenmenü und ohne Letzte Verkäufe -->
-        <div class="app-showcase reveal d4" role="region" aria-label="Flipbase Dashboard">
+        <!-- Wechselnde Browser-Vorschau mit vier echten Flipbase-Ansichten -->
+        <div
+          class="app-showcase reveal d4"
+          data-hero-showcase
+          data-autoplay="running"
+          role="region"
+          aria-label="Flipbase App-Vorschau"
+        >
           <div class="app-showcase-bar">
             <span class="app-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="app-showcase-url">app.flipbase.de</span>
-            <span style="width: 42px" aria-hidden="true"></span>
+            <span class="app-showcase-url">
+              <svg
+                class="app-showcase-lock"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <span data-showcase-url>app.flipbase.de/dashboard</span>
+            </span>
+            <span class="app-showcase-step" data-showcase-step aria-hidden="true">1 / 4</span>
+          </div>
+          <div class="app-showcase-tabs" role="tablist" aria-label="Flipbase Ansichten">
+            <button
+              type="button"
+              id="showcase-tab-overview"
+              class="app-showcase-tab"
+              role="tab"
+              data-showcase-tab="overview"
+              data-showcase-path="app.flipbase.de/dashboard"
+              aria-selected="true"
+              aria-controls="app-showcase-stage"
+              tabindex="0"
+            >
+              <span class="app-showcase-tab-label">Übersicht</span>
+              <span class="app-showcase-progress" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              id="showcase-tab-vinted"
+              class="app-showcase-tab"
+              role="tab"
+              data-showcase-tab="vinted"
+              data-showcase-path="app.flipbase.de/marketplaces/vinted/listings"
+              aria-selected="false"
+              aria-controls="app-showcase-stage"
+              tabindex="-1"
+            >
+              <span class="app-showcase-tab-label">Vinted-Inserate</span>
+              <span class="app-showcase-progress" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              id="showcase-tab-feed"
+              class="app-showcase-tab"
+              role="tab"
+              data-showcase-tab="feed"
+              data-showcase-path="app.flipbase.de/vinted-bot"
+              aria-selected="false"
+              aria-controls="app-showcase-stage"
+              tabindex="-1"
+            >
+              <span class="app-showcase-tab-label">Vinted Sniper</span>
+              <span class="app-showcase-progress" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              id="showcase-tab-reports"
+              class="app-showcase-tab"
+              role="tab"
+              data-showcase-tab="reports"
+              data-showcase-path="app.flipbase.de/analytics"
+              aria-selected="false"
+              aria-controls="app-showcase-stage"
+              tabindex="-1"
+            >
+              <span class="app-showcase-tab-label">Auswertungen</span>
+              <span class="app-showcase-progress" aria-hidden="true"></span>
+            </button>
           </div>
           <div class="app-screen">
-            <img
-              id="app-showcase-img"
-              src="/images/product-demo/overview-desktop-dark.webp"
-              width="880"
-              height="963"
-              alt="Flipbase Übersicht mit offenen Punkten unter Heute im Fokus, Marktplätzen, Kennzahlen und Jahresverlauf."
-            />
+            <div
+              id="app-showcase-stage"
+              class="app-screen-stage"
+              role="tabpanel"
+              aria-labelledby="showcase-tab-overview"
+            >
+              <img
+                id="app-showcase-img"
+                class="app-screen-slide is-active"
+                data-showcase-slide="overview"
+                src="/images/product-demo/overview-desktop-dark.webp"
+                width="880"
+                height="963"
+                loading="eager"
+                fetchpriority="high"
+                alt="Flipbase Übersicht mit offenen Punkten unter Heute im Fokus, Marktplätzen, Kennzahlen und Jahresverlauf."
+              />
+              <img
+                class="app-screen-slide"
+                data-showcase-slide="vinted"
+                src="/images/product-demo/vinted-desktop-dark.webp"
+                width="880"
+                height="960"
+                loading="lazy"
+                decoding="async"
+                aria-hidden="true"
+                alt="Flipbase Vinted-Kleiderschrank für mehrere Konten gleichzeitig (vintage.studio und streetwear.de) mit Aufrufen, Favoriten, Preisen und Inseratsalter."
+              />
+              <div
+                class="app-screen-slide hero-sniper-view"
+                data-showcase-slide="feed"
+                aria-hidden="true"
+              >
+                <div class="hero-sniper-head">
+                  <div class="hero-sniper-heading">
+                    <svg
+                      class="hero-sniper-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 8V4H8" />
+                      <rect width="16" height="12" x="4" y="8" rx="2" />
+                      <path d="M2 14h2" />
+                      <path d="M20 14h2" />
+                      <path d="M15 13v2" />
+                      <path d="M9 13v2" />
+                    </svg>
+                    <span>Vinted Feed</span>
+                  </div>
+                  <span class="hero-sniper-new">+ Neuer Feed</span>
+                </div>
+
+                <div class="hero-sniper-feeds" aria-hidden="true">
+                  <span class="hero-sniper-feed-pill is-selected">
+                    <i class="hero-sniper-dot"></i>
+                    <span>Nike &amp; Adidas Vintage</span>
+                  </span>
+                  <span class="hero-sniper-feed-pill">
+                    <i class="hero-sniper-dot"></i>
+                    <span>Carhartt &amp; Workwear</span>
+                  </span>
+                  <span class="hero-sniper-feed-pill">
+                    <i class="hero-sniper-dot"></i>
+                    <span>Ralph Lauren &amp; Knit</span>
+                  </span>
+                </div>
+
+                <div class="hero-sniper-panel">
+                  <div class="hero-sniper-panel-head">
+                    <div class="hero-sniper-panel-info">
+                      <span class="hero-sniper-panel-title">Nike &amp; Adidas Vintage</span>
+                      <div class="hero-sniper-filters">
+                        <span class="hero-sniper-chip">Nike</span>
+                        <span class="hero-sniper-chip">„Windbreaker Fleece Hoodie“</span>
+                        <span class="hero-sniper-chip">M · L</span>
+                        <span class="hero-sniper-chip">Sehr gut</span>
+                        <span class="hero-sniper-chip">8–40 €</span>
+                      </div>
+                    </div>
+                    <span class="hero-sniper-live">
+                      <i aria-hidden="true"></i>
+                      <span data-hero-sniper-count>Live · 8 Artikel</span>
+                    </span>
+                  </div>
+
+                  <div class="hero-sniper-searchbar" aria-hidden="true">
+                    <span class="hero-sniper-search">Titel oder Marke …</span>
+                    <span class="hero-sniper-bound">Min 8 €</span>
+                    <span class="hero-sniper-bound">Max 40 €</span>
+                    <span class="hero-sniper-size">M</span>
+                    <span class="hero-sniper-size">L</span>
+                  </div>
+
+                  <div class="hero-sniper-grid" data-hero-sniper-grid>
+                    <article class="hero-sniper-card">
+                      <div class="hero-sniper-media">
+                        <img
+                          src="/images/feed/feed-1.webp"
+                          width="360"
+                          height="480"
+                          loading="lazy"
+                          alt="Nike Vintage Windbreaker Half-Zip"
+                        />
+                        <span class="hero-sniper-age" data-sniper-age>vor 3 s</span>
+                        <span class="hero-sniper-heart" aria-hidden="true">♡</span>
+                      </div>
+                      <div class="hero-sniper-body">
+                        <div class="hero-sniper-row">
+                          <span class="hero-sniper-title">Nike Vintage Windbreaker</span>
+                          <span class="hero-sniper-price">22 €</span>
+                        </div>
+                        <div class="hero-sniper-meta">
+                          <span class="hero-sniper-tags">
+                            <span class="hero-sniper-tag">Nike</span>
+                            <span class="hero-sniper-tag">L</span>
+                          </span>
+                          <span class="hero-sniper-vinted">Vinted ↗</span>
+                        </div>
+                      </div>
+                    </article>
+                    <article class="hero-sniper-card">
+                      <div class="hero-sniper-media">
+                        <img
+                          src="/images/feed/feed-2.webp"
+                          width="360"
+                          height="480"
+                          loading="lazy"
+                          alt="Retro Colorblock Fleece Jacket"
+                        />
+                        <span class="hero-sniper-age" data-sniper-age>vor 9 s</span>
+                        <span class="hero-sniper-heart" aria-hidden="true">♡</span>
+                      </div>
+                      <div class="hero-sniper-body">
+                        <div class="hero-sniper-row">
+                          <span class="hero-sniper-title">Retro Colorblock Fleece</span>
+                          <span class="hero-sniper-price">26 €</span>
+                        </div>
+                        <div class="hero-sniper-meta">
+                          <span class="hero-sniper-tags">
+                            <span class="hero-sniper-tag">Adidas</span>
+                            <span class="hero-sniper-tag">M</span>
+                          </span>
+                          <span class="hero-sniper-vinted">Vinted ↗</span>
+                        </div>
+                      </div>
+                    </article>
+                    <article class="hero-sniper-card">
+                      <div class="hero-sniper-media">
+                        <img
+                          src="/images/feed/feed-3.webp"
+                          width="360"
+                          height="480"
+                          loading="lazy"
+                          alt="Heavy Boxy Pullover Hoodie"
+                        />
+                        <span class="hero-sniper-age is-older" data-sniper-age>vor 17 s</span>
+                        <span class="hero-sniper-heart" aria-hidden="true">♡</span>
+                      </div>
+                      <div class="hero-sniper-body">
+                        <div class="hero-sniper-row">
+                          <span class="hero-sniper-title">Heavy Boxy Hoodie</span>
+                          <span class="hero-sniper-price">18 €</span>
+                        </div>
+                        <div class="hero-sniper-meta">
+                          <span class="hero-sniper-tags">
+                            <span class="hero-sniper-tag">Carhartt</span>
+                            <span class="hero-sniper-tag">L</span>
+                          </span>
+                          <span class="hero-sniper-vinted">Vinted ↗</span>
+                        </div>
+                      </div>
+                    </article>
+                    <article class="hero-sniper-card">
+                      <div class="hero-sniper-media">
+                        <img
+                          src="/images/feed/feed-4.webp"
+                          width="360"
+                          height="480"
+                          loading="lazy"
+                          alt="Levi’s 501 Straight Vintage Jeans"
+                        />
+                        <span class="hero-sniper-age is-older" data-sniper-age>vor 26 s</span>
+                        <span class="hero-sniper-heart" aria-hidden="true">♡</span>
+                      </div>
+                      <div class="hero-sniper-body">
+                        <div class="hero-sniper-row">
+                          <span class="hero-sniper-title">Levi’s 501 Vintage Jeans</span>
+                          <span class="hero-sniper-price">24 €</span>
+                        </div>
+                        <div class="hero-sniper-meta">
+                          <span class="hero-sniper-tags">
+                            <span class="hero-sniper-tag">Levi’s</span>
+                            <span class="hero-sniper-tag">32/32</span>
+                          </span>
+                          <span class="hero-sniper-vinted">Vinted ↗</span>
+                        </div>
+                      </div>
+                    </article>
+                    <article class="hero-sniper-card">
+                      <div class="hero-sniper-media">
+                        <img
+                          src="/images/studio-before.webp"
+                          width="360"
+                          height="480"
+                          loading="lazy"
+                          alt="Vintage Crewneck Sweatshirt Forest"
+                        />
+                        <span class="hero-sniper-age is-older" data-sniper-age>vor 38 s</span>
+                        <span class="hero-sniper-heart" aria-hidden="true">♡</span>
+                      </div>
+                      <div class="hero-sniper-body">
+                        <div class="hero-sniper-row">
+                          <span class="hero-sniper-title">Vintage Crewneck Forest</span>
+                          <span class="hero-sniper-price">16 €</span>
+                        </div>
+                        <div class="hero-sniper-meta">
+                          <span class="hero-sniper-tags">
+                            <span class="hero-sniper-tag">Champion</span>
+                            <span class="hero-sniper-tag">M</span>
+                          </span>
+                          <span class="hero-sniper-vinted">Vinted ↗</span>
+                        </div>
+                      </div>
+                    </article>
+                    <article class="hero-sniper-card">
+                      <div class="hero-sniper-media">
+                        <img
+                          src="/images/feed/feed-1.webp"
+                          width="360"
+                          height="480"
+                          loading="lazy"
+                          alt="Nike Nylon Anorak Track Jacket"
+                        />
+                        <span class="hero-sniper-age is-older" data-sniper-age>vor 51 s</span>
+                        <span class="hero-sniper-heart" aria-hidden="true">♡</span>
+                      </div>
+                      <div class="hero-sniper-body">
+                        <div class="hero-sniper-row">
+                          <span class="hero-sniper-title">Nike Nylon Anorak Jacket</span>
+                          <span class="hero-sniper-price">29 €</span>
+                        </div>
+                        <div class="hero-sniper-meta">
+                          <span class="hero-sniper-tags">
+                            <span class="hero-sniper-tag">Nike</span>
+                            <span class="hero-sniper-tag">XL</span>
+                          </span>
+                          <span class="hero-sniper-vinted">Vinted ↗</span>
+                        </div>
+                      </div>
+                    </article>
+                  </div>
+                </div>
+              </div>
+              <img
+                class="app-screen-slide"
+                data-showcase-slide="reports"
+                src="/images/product-demo/reports-desktop-dark.webp"
+                width="880"
+                height="661"
+                loading="lazy"
+                decoding="async"
+                aria-hidden="true"
+                alt="Flipbase Auswertungen mit Bruttoumsatz, Verkaufsgewinn, Rendite, Haltedauer, Top-Verkäufen und Umsatz nach Marktplatz."
+              />
+            </div>
           </div>
         </div>
       </section>
@@ -776,6 +1118,9 @@
               <li>Preisverhandlungen mit fester Untergrenze</li>
               <li>Relistings für die ganze Woche in einem Durchgang planen</li>
             </ul>
+            <a class="feature-more-link" href="/vinted-automatisierung/"
+              >Mehr zur Vinted-Automatisierung →</a
+            >
           </div>
 
           <div class="feature-visual">
@@ -1162,6 +1507,9 @@
                 <span>§ 19 &amp; § 25a UStG</span>
                 <span>Bankabgleich</span>
               </div>
+              <a class="feature-more-link" href="/reselling-buchhaltung/"
+                >Buchhaltung &amp; Steuern ansehen →</a
+              >
             </article>
             <article class="more-card">
               <span class="more-card-icon" aria-hidden="true">
@@ -1751,6 +2099,36 @@
         </div>
       </section>
 
+      <!-- KOSTENLOSE RECHNER -->
+      <section id="rechner" class="feature-band" style="padding-block: clamp(3rem, 5vw, 4.5rem)">
+        <div class="container">
+          <div class="section-head section-head--center">
+            <p class="section-kicker is-mint">Kostenlose Werkzeuge</p>
+            <h2 class="section-title">Rechner für den Alltag — ohne Anmeldung</h2>
+          </div>
+          <div class="tools-strip">
+            <a class="tool-card" href="/gebuehren-vergleich/">
+              <span class="tool-card-meta">Kostenlos · Ohne Login</span>
+              <h3>Gebühren- &amp; Gewinnvergleich</h3>
+              <p>
+                Vergleiche Vinted, eBay und Kleinanzeigen nebeneinander — inkl. Vinted-Käuferschutz
+                und Steuerarten-Check (§ 25a, § 19 und 19 %).
+              </p>
+              <span class="tool-card-cta">Plattformen vergleichen →</span>
+            </a>
+            <a class="tool-card" href="/ebay-gebuehrenrechner/">
+              <span class="tool-card-meta">Kostenlos · Ohne Login</span>
+              <h3>eBay-Gebührenrechner 2026</h3>
+              <p>
+                Alle 21 eBay.de-Kategorien, Re-Commerce 5 %, Sneaker ab 100 €, Shop-Tarife,
+                Auslandsgebühren und 19 % Gebühren-USt exakt nach Stand 01.07.2026.
+              </p>
+              <span class="tool-card-cta">Gebührenrechner öffnen →</span>
+            </a>
+          </div>
+        </div>
+      </section>
+
       <!-- 9. FAQ -->
       <section id="faq" class="feature-band">
         <div class="container">
@@ -2055,25 +2433,18 @@
             <h2>Produkt</h2>
             <ul>
               <li><a href="/vinted-feed/">Vinted Sniper &amp; Monitor</a></li>
+              <li><a href="/vinted-automatisierung/">Vinted-Automatisierung</a></li>
               <li><a href="/ki-fotostudio/">KI-Fotostudio</a></li>
               <li><a href="/reselling-software/">Reselling-Software</a></li>
-              <li><a href="#automatisierung">Automatisierung</a></li>
+              <li><a href="/reselling-buchhaltung/">Buchhaltung &amp; Steuern</a></li>
               <li><a href="#pricing">Pakete &amp; Preise</a></li>
-              <li><a href="#faq">FAQ</a></li>
             </ul>
           </nav>
-          <nav class="footer-col" aria-label="Rechtliches">
-            <h2>Rechtliches</h2>
+          <nav class="footer-col" aria-label="Werkzeuge">
+            <h2>Werkzeuge</h2>
             <ul>
-              <li><a href="/impressum/">Impressum</a></li>
-              <li><a href="/datenschutz/">Datenschutz</a></li>
-              <li><a href="/agb/">AGB</a></li>
-              <li><a href="/widerrufsbelehrung/">Widerrufsbelehrung</a></li>
-              <li>
-                <button type="button" class="footer-col-btn" data-open-cookie-settings>
-                  Cookie-Einstellungen
-                </button>
-              </li>
+              <li><a href="/gebuehren-vergleich/">Gebühren- &amp; Gewinnvergleich</a></li>
+              <li><a href="/ebay-gebuehrenrechner/">eBay-Gebührenrechner</a></li>
             </ul>
           </nav>
           <nav class="footer-col" aria-label="Verträge">
@@ -2082,11 +2453,21 @@
               <li><a href="https://app.flipbase.de/kuendigen">Verträge hier kündigen</a></li>
               <li><a href="https://app.flipbase.de/widerrufen">Vertrag widerrufen</a></li>
               <li><a href="#beta-anmeldung">Beta-Bewerbung</a></li>
+              <li><a href="#faq">FAQ</a></li>
             </ul>
           </nav>
         </div>
         <div class="footer-meta">
           <span>© 2026 Flipbase</span>
+          <nav class="footer-legal-links" aria-label="Rechtliches">
+            <a href="/impressum/">Impressum</a>
+            <a href="/datenschutz/">Datenschutz</a>
+            <a href="/agb/">AGB</a>
+            <a href="/widerrufsbelehrung/">Widerrufsbelehrung</a>
+            <button type="button" class="footer-col-btn" data-open-cookie-settings>
+              Cookie-Einstellungen
+            </button>
+          </nav>
         </div>
       </div>
       <div id="footer-wordmark" class="footer-wordmark-wrap" aria-hidden="true">

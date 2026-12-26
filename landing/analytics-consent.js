@@ -224,7 +224,7 @@
 
   document
     .querySelectorAll(
-      'a[href="/vinted-feed/"], a[href="/ki-fotostudio/"], a[href="/reselling-software/"]',
+      'a[href="/vinted-feed/"], a[href="/vinted-automatisierung/"], a[href="/ki-fotostudio/"], a[href="/reselling-software/"], a[href="/reselling-buchhaltung/"], a[href="/gebuehren-vergleich/"], a[href="/ebay-gebuehrenrechner/"]',
     )
     .forEach(function (link) {
       link.addEventListener('click', function () {
@@ -233,6 +233,12 @@
         trackEvent('topic_page_click', { topic_slug: slug });
       });
     });
+
+  document.addEventListener('flipbase:calculator-used', function (event) {
+    var calcType = event && event.detail && event.detail.calculator_type;
+    if (calcType !== 'platform_compare' && calcType !== 'ebay_fees') return;
+    trackEvent('calculator_used', { calculator_type: calcType });
+  });
 
   document.addEventListener('flipbase:beta-application-created', function () {
     trackEvent('generate_lead');

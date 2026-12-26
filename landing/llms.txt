@@ -10,6 +10,11 @@
 - **Einkauf, Bestand, Gewinn & Steuern:** Einkaufspreise, Ausgaben und Verkäufe sind je Artikel verknüpft, sodass Umsatz, Gewinn und Marge jederzeit aktuell sind. Unterstützt Kleinunternehmer (§ 19 UStG), Differenzbesteuerung (§ 25a UStG) und Regelbesteuerung sowie vorläufige EÜR, Bankabgleich, strukturierte Exporte und kostenlosen Lesezugang für die Steuerberatung.
 - **Marktplätze & KI-Anbindung:** eBay-Bestell- und Bestandsabgleich inklusive Gebührenrechner, Kleinanzeigen-Entwurfsübernahme eigener Vinted-Inserate über eine verbundene Browser-Erweiterung sowie Anbindung an ChatGPT und Claude über MCP mit getrennter Schreibfreigabe.
 
+## Kostenlose Rechner (ohne Login)
+
+- [Gebühren- & Gewinnvergleich](https://flipbase.de/gebuehren-vergleich/): Vergleicht Verkaufsgebühren, Vinted-Käuferschutz und Gewinn für Vinted, eBay und Kleinanzeigen nebeneinander inklusive Steuerarten-Check (§ 25a Differenzbesteuerung, § 19 Kleinunternehmer, 19 % Regelbesteuerung).
+- [eBay-Gebührenrechner 2026](https://flipbase.de/ebay-gebuehrenrechner/): Alle 21 eBay.de-Kategorien (Stand 01.07.2026) inkl. Re-Commerce 5 %, Sneaker ab 100 €, Shop-Tarifen, Auslandsgebühren und 19 % USt auf Gebühren.
+
 ## Pakete & Preise
 
 - **Lokale Beta:** Kostenlos (inklusive eBay und Kleinanzeigen ohne Vinted-Cloud-Konto).
@@ -21,11 +26,13 @@
 
 ## Öffentliche Seiten
 
-- [Startseite (DE)](https://flipbase.de/): Überblick über Flipbase, Funktionen, Pakete und Beta-Bewerbung.
+- [Startseite (DE)](https://flipbase.de/): Überblick über Flipbase, Funktionen, Rechner, Pakete und Beta-Bewerbung.
 - [Homepage (EN)](https://flipbase.de/en/): English overview of Flipbase, features, plans, and beta application.
 - [Vinted Sniper & Live-Monitor](https://flipbase.de/vinted-feed/): Filter, Live-Feed-Ablauf und FAQ zum Vinted Sniper (kein Auto-Buy).
+- [Vinted-Automatisierung](https://flipbase.de/vinted-automatisierung/): Favoritennachrichten, Preisangebote mit Untergrenze, Relisting und zentrales Postfach.
 - [KI-Fotostudio](https://flipbase.de/ki-fotostudio/): Vorher-Nachher-Vergleich, Workflow und FAQ zum KI-Fotostudio für Secondhand-Mode.
 - [Reselling-Software](https://flipbase.de/reselling-software/): Einkauf, Bestand, Gewinn & Marge, Relisting, Marktplätze und vorbereitende Buchhaltung.
+- [Buchhaltung & Steuern](https://flipbase.de/reselling-buchhaltung/): Einkaufsbelege, Kostenaufteilung, § 25a / § 19 / Regelbesteuerung, Bankabgleich, vorläufige EÜR und Steuerberatungs-Zugang.
 
 ## Betrieb & Abgrenzung
 
