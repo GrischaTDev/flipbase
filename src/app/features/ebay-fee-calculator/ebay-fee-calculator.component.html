@@ -101,7 +101,8 @@
             <svg [lucideIcon]="infoIcon" class="mt-0.5 h-4 w-4 shrink-0"></svg>
             <p>
               Private Verkäufe über eBay.de sind innerhalb Deutschlands kostenlos. Bei Versand ins
-              Ausland berechnet eBay 5 % internationale Gebühr auf den Gesamtbetrag.
+              Ausland berechnet eBay 5 % internationale Gebühr auf den Gesamtbetrag – bei
+              qualifiziertem Versand über eBay entfällt sie (0 %).
             </p>
           </div>
         }
@@ -169,16 +170,28 @@
           </div>
         </div>
 
-        @if (sellerType() === 'business' && destination() !== 'germany') {
+        @if (destination() !== 'germany') {
           <div class="mt-4">
             <app-custom-checkbox
               formControlName="useEbayInternationalShipping"
-              label="eBay Internationalen Versand nutzen"
-              ariaLabel="eBay Internationalen Versand nutzen"
+              [label]="
+                sellerType() === 'private'
+                  ? 'Qualifizierten Versand über eBay nutzen'
+                  : 'eBay Internationalen Versand nutzen'
+              "
+              [ariaLabel]="
+                sellerType() === 'private'
+                  ? 'Qualifizierten Versand über eBay nutzen'
+                  : 'eBay Internationalen Versand nutzen'
+              "
               size="sm"
             />
             <p class="mt-1 pl-6 text-micro text-fb-text-muted">
-              Bei berechtigten Angeboten entfällt damit die internationale eBay-Gebühr.
+              @if (sellerType() === 'private') {
+                Bei qualifiziertem Versand über eBay entfällt die internationale Gebühr von 5 %.
+              } @else {
+                Bei berechtigten Angeboten entfällt damit die internationale eBay-Gebühr.
+              }
             </p>
           </div>
         }
