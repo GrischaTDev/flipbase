@@ -4,7 +4,7 @@
 
 - Ursache des seltenen Hängers nach „Jetzt aktualisieren“, mit Chromiums interner Ablaufspur belegt: Für den Wechsel beendet der Browser den bisherigen Service Worker. Kommt in diesem kurzen Moment eine API-Abfrage aus einem offenen Fenster, startet er ihn dafür neu und aktiviert den neuen nicht. Die laufenden Abfragen halten den alten danach wach, gemessen genau fünf Minuten lang. Gestreamte Antworten waren nicht beteiligt.
 - API-Abfragen, andere fremde Adressen und `/marketplace-browser/` beantwortet der Worker nie. Er meldet sie jetzt beim Installieren als direkte Netzwerkrouten an. Der Browser startet ihn dafür nicht mehr. Browser ohne diese Funktion arbeiten wie bisher.
-- Seit der vorherigen Änderung vom selben Tag öffnet der bisherige Worker die neue Version selbst. Damit war der sichtbare Hänger bereits umgangen, die Übernahme im Hintergrund hing aber weiterhin.
+- Seit der vorherigen Änderung vom selben Tag öffnet der bisherige Worker die neue Version selbst. Das hilft nur dem ersten Fenster: Hängt die Übernahme im Hintergrund, friert das nächste Fenster beim Aktualisieren ein. Mit dichten Abfragen nachgestellt, hing die Übernahme ohne die neue Behebung in 13 von 20 Läufen und jedes Mal auch das zweite Fenster. Mit der Behebung wechselten beide Fenster in 20 von 20 Läufen.
 - Ein neuer Browserfall prüft, dass API-Abfragen den Worker nicht mehr wecken und der Wechsel trotz dichter Abfragen gelingt. Ohne die Behebung scheitert er in 12 von 12 Läufen. Der ursprüngliche Fall lief unter CPU-Last 144-mal ohne Hänger, die Hälfte davon mit abgeschalteter Umgehung. Ohne beides hing er in 3 von 164 Läufen.
 - Die Routen gelten ab dem Update, das auf das Release mit dieser Änderung folgt, weil sie zum dann bisherigen Worker gehören.
 
