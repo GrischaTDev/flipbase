@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test';
 import axe from 'axe-core';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { listTableResponse } from './support/list-table-response';
 import { mockMarketplace, workspaceId } from './support/marketplace-account-fixture';
+import { mockPurchases } from './support/purchases-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block', hasTouch: true });
 
@@ -89,30 +91,26 @@ for (const theme of ['light', 'dark']) {
             },
           ],
         }));
-      await page.route('**/rest/v1/purchases?**', (route) => {
-        const id = new URL(route.request().url()).searchParams.get('id');
-        return route.fulfill({
-          json: id ? (purchases.find((purchase) => id === 'eq.' + purchase.id) ?? null) : purchases,
-        });
-      });
-      await page.route('**/rest/v1/inventory_items?**', (route) => route.fulfill({ json: items }));
+      await mockPurchases(page, () => purchases);
+      await page.route('**/rest/v1/inventory_items?**', (route) =>
+        route.fulfill(listTableResponse(items)),
+      );
       await page.route('**/rest/v1/inventory_item_sale_states?**', (route) =>
-        route.fulfill({
-          json: items.map((item) => ({
-            inventory_item_id: item.id,
-            workspace_id: workspaceId,
-            sale_state: item.status === 'sold' ? 'sold' : 'no_active_sale',
-            active_sale_count: item.status === 'sold' ? 1 : 0,
-          })),
-        }),
+        route.fulfill(
+          listTableResponse(
+            items.map((item) => ({
+              inventory_item_id: item.id,
+              workspace_id: workspaceId,
+              sale_state: item.status === 'sold' ? 'sold' : 'no_active_sale',
+              active_sale_count: item.status === 'sold' ? 1 : 0,
+            })),
+          ),
+        ),
       );
       let salesRequests = 0;
       await page.route('**/rest/v1/sales?**', (route) => {
         salesRequests++;
-        return route.fulfill({
-          json: sales,
-          headers: { 'content-range': '0-2/3', 'access-control-expose-headers': 'content-range' },
-        });
+        return route.fulfill(listTableResponse(sales));
       });
       await page.goto('/purchases');
       await expect(page).toHaveURL(/\/purchases$/);

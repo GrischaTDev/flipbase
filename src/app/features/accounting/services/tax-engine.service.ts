@@ -1,7 +1,6 @@
 import { Injectable, computed, inject } from '@angular/core';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { SalesService } from '../../../core/services/sales.service';
-import { InventoryService } from '../../../core/services/inventory.service';
 import {
   InventoryItem,
   Sale,
@@ -27,7 +26,6 @@ export interface DatevOptionen {
 export class TaxEngineService {
   private readonly workspaceService = inject(WorkspaceService);
   private readonly salesService = inject(SalesService);
-  private readonly inventoryService = inject(InventoryService);
 
   readonly currentTaxMode = computed<TaxMode>(() => {
     return this.workspaceService.currentWorkspace()?.tax_mode || 'diff_25a';
@@ -49,16 +47,12 @@ export class TaxEngineService {
    */
   readonly allTaxCalculations = computed<TaxCalculationResult[]>(() => {
     const sales = this.salesService.sales();
-    const items = this.inventoryService.items();
     const defaultMode = this.currentTaxMode();
 
     return sales
       .filter((sale) => !sale.voided_at)
       .flatMap((sale) => {
-        const item =
-          sale.inventory_item ||
-          items.find((i) => i.id === sale.inventory_item_id) ||
-          ({} as InventoryItem);
+        const item = sale.inventory_item ?? ({} as InventoryItem);
         return this.calculateSaleLineTaxes(sale, item, defaultMode);
       });
   });

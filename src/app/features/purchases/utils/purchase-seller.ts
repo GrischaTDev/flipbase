@@ -33,7 +33,9 @@ export const SELLER_TYPE_LABELS: Readonly<Record<PurchaseSellerType, string>> = 
 };
 
 export function purchaseSellerLabel(
-  purchase: Pick<Purchase, 'seller_name' | 'supplier' | 'receipt_mode'>,
+  purchase: Pick<Purchase, 'seller_name' | 'receipt_mode'> & {
+    readonly supplier?: Pick<Supplier, 'name'> | null;
+  },
 ): string {
   return (
     purchase.seller_name ||

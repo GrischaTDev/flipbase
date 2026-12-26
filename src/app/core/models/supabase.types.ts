@@ -14376,6 +14376,19 @@ export type Database = {
         }
         Returns: Json
       }
+      article_list_figures: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          article_id: string
+          available: number
+          deletable: boolean
+          inventory_value: number
+          is_item: boolean
+          on_hand: number
+          reserved: number
+          sellable_quantity: number
+        }[]
+      }
       assert_workspace_shop: {
         Args: { p_workspace_id: string }
         Returns: undefined
@@ -19074,6 +19087,36 @@ export type Database = {
           p_waiting: number
         }
         Returns: undefined
+      }
+      read_articles_page: {
+        Args: {
+          p_ascending?: boolean
+          p_page?: number
+          p_page_size?: number
+          p_search?: string
+          p_sort?: string
+          p_view?: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
+      read_list_revision: {
+        Args: { p_list: string; p_workspace_id: string }
+        Returns: string
+      }
+      read_purchases_page: {
+        Args: {
+          p_ascending?: boolean
+          p_page?: number
+          p_page_size?: number
+          p_purchase_id?: string
+          p_search?: string
+          p_sort?: string
+          p_status?: string
+          p_supplier_id?: string
+          p_workspace_id: string
+        }
+        Returns: Json
       }
       read_sales_control_totals: {
         Args: { p_workspace_id: string }

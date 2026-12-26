@@ -161,6 +161,7 @@ test.describe('Artikelgestaltung auf vorhandenen Seiten', () => {
             (product) => product['id'] === body.p_article_id,
           );
           if (index >= 0) fixture.products.splice(index, 1);
+          else fixture.listState.showItem = false;
           return route.fulfill({ json: { deleted: true } });
         });
         await page.goto('/catalog');
@@ -557,8 +558,7 @@ test.describe('Artikelgestaltung auf vorhandenen Seiten', () => {
   }) => {
     const fixture = await mockArticleArea(page);
     fixture.products.splice(0);
-    await page.route('**/rest/v1/inventory_items?**', (route) => route.fulfill({ json: [] }));
-    await page.route('**/rest/v1/stock_lots?**', (route) => route.fulfill({ json: [] }));
+    fixture.listState.showItem = false;
     await page.goto('/catalog');
     await expect(page.getByText('Keine Artikel gefunden', { exact: true })).toBeVisible();
     await page.goto('/catalog/' + productId);

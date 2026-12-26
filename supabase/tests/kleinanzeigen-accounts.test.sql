@@ -7,8 +7,8 @@ select has_table('public','kleinanzeigen_local_grants','Installationsfreigaben s
 insert into auth.users(id,aud,role,email,raw_app_meta_data,raw_user_meta_data) values
 ('49000000-0000-4000-8000-000000000001','authenticated','authenticated','ka-a@example.test','{}','{}'),
 ('49000000-0000-4000-8000-000000000002','authenticated','authenticated','ka-b@example.test','{}','{}');
-insert into public.platform_operators(user_id) values('49000000-0000-4000-8000-000000000001'),('49000000-0000-4000-8000-000000000002');
 insert into public.workspaces(id,name) values('49000000-0000-4000-8000-000000000011','Kleinanzeigen A'),('49000000-0000-4000-8000-000000000012','Kleinanzeigen B');
+insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at) select id,'beta','active',60,now(),now()+interval '60 days' from public.workspaces where id::text like '49000000-%';
 insert into public.workspace_members(workspace_id,user_id,role) values('49000000-0000-4000-8000-000000000011','49000000-0000-4000-8000-000000000001','owner');
 create function pg_temp.connect_ka(p_hash text default repeat('a',64),p_install uuid default '49000000-0000-4000-8000-000000000031') returns jsonb language sql as $$
  select public.kleinanzeigen_connect_account('49000000-0000-4000-8000-000000000011','123','Testkonto','private',p_install,p_hash,false);

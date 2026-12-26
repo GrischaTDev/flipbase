@@ -64,11 +64,17 @@ function createSaleForm() {
       { provide: SalesService, useValue: { recordSale } },
       {
         provide: InventoryService,
-        useValue: { ...loadState(), items, loadInventory: vi.fn(async () => undefined) },
+        useValue: {
+          keepAllLoaded: vi.fn(),
+          ...loadState(),
+          items,
+          loadInventory: vi.fn(async () => undefined),
+        },
       },
       {
         provide: PurchaseService,
         useValue: {
+          keepAllLoaded: vi.fn(),
           ...loadState(),
           purchases,
           purchaseLines: signal(purchases()[1].purchase_lines),

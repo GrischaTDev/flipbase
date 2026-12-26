@@ -98,7 +98,7 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
           provide: WorkspaceService,
           useValue: { currentWorkspace: signal({ id: 'w', name: 'Test' }), currentRole: role },
         },
-        { provide: PurchaseService, useValue: { purchases: signal([]) } },
+        { provide: PurchaseService, useValue: { keepAllLoaded: vi.fn(), purchases: signal([]) } },
         {
           provide: SalesService,
           useValue: {

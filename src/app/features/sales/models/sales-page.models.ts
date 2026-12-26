@@ -1,17 +1,14 @@
 import type { SalesSortField } from '../../../core/config/sales-table.config';
 import type { TableSortState } from '../../../core/models/table-preferences.models';
 import type { DashboardRange } from '../../../core/models/flipbase.models';
+import type { PagedListCriteria } from '../../../core/services/paged-list.store';
 
-/** Auswahl der Verkaufsliste. Die Datenbank filtert, sortiert und summiert damit alle Verkäufe. */
-export interface SalesListCriteria {
-  readonly search: string;
+export interface SalesListCriteria extends PagedListCriteria {
   readonly platform: string | null;
   readonly platformGroup: readonly string[] | null;
   readonly returnedOnly: boolean;
   readonly range: DashboardRange | null;
   readonly sort: TableSortState<SalesSortField>;
-  /** Verlinkter Verkauf, dessen Seite zuerst erscheint. */
-  readonly saleId: string | null;
 }
 
 export interface SalesListRow {

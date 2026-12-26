@@ -1,6 +1,7 @@
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { listQuery } from '../../../test-support/list-query.fixture';
 import { CatalogService } from './catalog.service';
 import { CatalogProduct } from '../models/flipbase.models';
 import { SyncStatusService } from './sync-status.service';
@@ -77,11 +78,7 @@ describe('CatalogService', () => {
       },
       supabase: {
         client: {
-          from: () => ({
-            select: () => ({
-              eq: () => ({ order: async () => ({ data: [root, own, inherited], error: null }) }),
-            }),
-          }),
+          from: () => listQuery(() => ({ data: [root, own, inherited], error: null })),
         },
       },
     });
@@ -225,9 +222,7 @@ describe('CatalogService', () => {
                   }),
               }),
             }),
-            select: () => ({
-              eq: () => ({ order: async () => ({ data: [second], error: null }) }),
-            }),
+            ...listQuery(() => ({ data: [second], error: null })),
           }),
         },
       },
@@ -384,6 +379,28 @@ describe('CatalogService', () => {
     expect(payload).toMatchObject({ brand: 'Anker', brand_id: null, category_id: null });
   });
 
+  it('prüft viele EAN in begrenzten Abfragen und bricht bei einem Fehler ab', async () => {
+    const eans = Array.from({ length: 201 }, (_, index) => `ean-${index}`);
+    const find = vi.fn(async (_column: string, requested: string[]) => ({
+      data: requested.filter((ean) => ean === 'ean-1' || ean === 'ean-200').map((ean) => ({ ean })),
+      error: null as Error | null,
+    }));
+    const service = Object.create(CatalogService.prototype) as CatalogService;
+    Object.assign(service, {
+      workspace: { currentWorkspace: () => ({ id: product.workspace_id }) },
+      syncStatus: new SyncStatusService(),
+      supabase: { client: { from: () => ({ select: () => ({ eq: () => ({ in: find }) }) }) } },
+    });
+
+    expect(await service.findExistingEans([...eans, 'ean-1'])).toEqual(
+      new Set(['ean-1', 'ean-200']),
+    );
+    expect(find.mock.calls.map(([, requested]) => requested.length)).toEqual([200, 1]);
+
+    find.mockResolvedValueOnce({ data: [], error: new Error('offline') });
+    await expect(service.findExistingEans(['ean-1'])).rejects.toThrow('offline');
+  });
+
   it('stellt einen Ladefehler für die Artikelstammdaten bereit', async () => {
     const service = Object.create(CatalogService.prototype) as CatalogService;
     Object.assign(service, {
@@ -402,13 +419,7 @@ describe('CatalogService', () => {
       syncStatus: new SyncStatusService(),
       supabase: {
         client: {
-          from: () => ({
-            select: () => ({
-              eq: () => ({
-                order: async () => ({ data: null, error: new Error('Nicht erreichbar') }),
-              }),
-            }),
-          }),
+          from: () => listQuery(() => ({ data: null, error: new Error('Nicht erreichbar') })),
         },
       },
     });
@@ -444,16 +455,13 @@ describe('CatalogService', () => {
       syncStatus: new SyncStatusService(),
       supabase: {
         client: {
-          from: () => ({
-            select: () => ({
-              eq: (_column: string, workspaceId: string) => ({
-                order: () =>
-                  new Promise<{ data: CatalogProduct[]; error: Error | null }>((resolve) => {
-                    responses.set(workspaceId, resolve);
-                  }),
-              }),
-            }),
-          }),
+          from: () =>
+            listQuery(
+              (workspaceId) =>
+                new Promise<{ data: CatalogProduct[]; error: Error | null }>((resolve) =>
+                  responses.set(workspaceId, resolve),
+                ),
+            ),
         },
       },
     });

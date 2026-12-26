@@ -48,7 +48,7 @@ create or replace function public.kleinanzeigen_create_transfer_draft(p_workspac
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare v_content jsonb;v_source public.marketplace_account_entries;v_account public.marketplace_connections;v_listing public.listings;v_fingerprint text;
 begin
- if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid())) or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kein Zugriff auf diesen Transfer.' using errcode='42501';end if;
+ if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kein Zugriff auf diesen Transfer.' using errcode='42501';end if;
  perform 1 from public.workspaces where id=p_workspace_id and archived_at is null for share;
  if not found then raise exception 'Konto nicht verfügbar.' using errcode='42501';end if;
  if p_request_id is null or jsonb_typeof(p_source_reference) is distinct from 'object' or (select count(*) from jsonb_object_keys(p_source_reference))<>6 or p_source_reference->>'platform' is distinct from 'vinted' or p_source_reference->>'workspaceId' is distinct from p_workspace_id::text then raise exception 'Ungültiger Quellbezug.' using errcode='22023';end if;
@@ -82,7 +82,7 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare v_listing public.listings;v_content jsonb;
 begin
  select * into v_listing from public.listings where id=p_id;
- if not found or v_listing.source_reference is null or not public.marketplace_can_manage(v_listing.workspace_id) or not public.marketplace_sync_authorization_valid(v_listing.workspace_id,(select auth.uid())) or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kein Zugriff auf diese Fassung.' using errcode='42501';end if;
+ if not found or v_listing.source_reference is null or not public.marketplace_can_manage(v_listing.workspace_id) or not public.marketplace_workspace_authorization_valid(v_listing.workspace_id,(select auth.uid())) or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kein Zugriff auf diese Fassung.' using errcode='42501';end if;
  perform 1 from public.workspaces where id=v_listing.workspace_id and archived_at is null for share;
  if not found then raise exception 'Konto nicht verfügbar.' using errcode='42501';end if;
  select * into v_listing from public.listings where id=p_id for update;

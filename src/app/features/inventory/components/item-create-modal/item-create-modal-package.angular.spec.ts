@@ -183,10 +183,11 @@ describe('Gemeinsame Artikelbearbeitung für Paketinhalt', () => {
     TestBed.configureTestingModule({
       imports: [ItemCreateModalComponent],
       providers: [
-        { provide: InventoryService, useValue: { updateItem } },
+        { provide: InventoryService, useValue: { keepAllLoaded: vi.fn(), updateItem } },
         {
           provide: PurchaseService,
           useValue: {
+            keepAllLoaded: vi.fn(),
             purchases: signal([{ id: 'purchase', title: 'Paket', purchase_date: '2026-09-13' }]),
           },
         },

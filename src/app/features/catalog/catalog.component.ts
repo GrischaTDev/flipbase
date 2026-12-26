@@ -24,11 +24,11 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { InventoryService } from '../../core/services/inventory.service';
-import { isSellableInventoryItem } from '../../core/models/inventory-sellability';
+import { LIST_PAGE_SIZE } from '../../core/services/paged-list.store';
 import type { SaleTarget, SaleTargetRouteState } from '../../core/models/sale-target.models';
-import { PurchaseService } from '../../core/services/purchase.service';
 import { MediaService } from '../../core/services/media.service';
-import { buildCatalogOverview, CatalogOverviewRow } from './utils/catalog-overview';
+import type { ArticleListRow, ArticlesListCriteria } from './models/articles-page.models';
+import { ArticlesListStore } from './services/articles-list.store';
 import { CatalogViewStateService } from './services/catalog-view-state.service';
 import {
   LucidePlus as Plus,
@@ -60,12 +60,12 @@ import {
   StockRemovalTarget,
 } from './components/article-stock-removal/article-stock-removal.component';
 import { ArticleMediaCleanupService } from './services/article-media-cleanup.service';
-import {
-  articleViews,
-  matchesArticleView,
-  parseArticleView,
-  type ArticleView,
-} from './models/article-view';
+import { articleViews, parseArticleView, type ArticleView } from './models/article-view';
+
+interface ArticleTableRow extends ArticleListRow {
+  readonly key: string;
+  readonly detailLink: string;
+}
 
 interface CatalogImportRow {
   readonly title: string;
@@ -93,33 +93,31 @@ interface CatalogImportRow {
     ArticleStockRemovalComponent,
   ],
   templateUrl: './catalog.component.html',
+  providers: [ArticlesListStore],
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogComponent {
   readonly metrics = computed<MerchandiseMetric[]>(() => {
-    const rows = this.filteredProducts();
-    const sum = (key: 'onHand' | 'reserved' | 'inventoryValue') => {
-      let total = 0;
-      for (const row of rows) {
-        const value = row[key];
-        if (value === null) return null;
-        total += value;
-      }
-      return total;
-    };
+    const page = this.list.page();
     return [
-      { label: 'Artikel', value: rows.length, icon: this.packageIcon },
-      { label: 'Auf Lager', value: sum('onHand'), icon: LucideBoxes },
-      { label: 'Reserviert', value: sum('reserved'), icon: LucideBookmark },
-      { label: 'Bestandswert', value: sum('inventoryValue'), icon: LucideWallet, currency: true },
+      { label: 'Artikel', value: page?.total ?? 0, icon: this.packageIcon },
+      { label: 'Auf Lager', value: page?.onHand ?? null, icon: LucideBoxes },
+      { label: 'Reserviert', value: page?.reserved ?? null, icon: LucideBookmark },
+      {
+        label: 'Bestandswert',
+        value: page?.inventoryValue ?? null,
+        icon: LucideWallet,
+        currency: true,
+      },
     ];
   });
+  readonly list = inject(ArticlesListStore);
+  readonly pageSize = LIST_PAGE_SIZE;
   readonly tablePreferences = inject(TablePreferencesService);
-  readonly catalogService = inject(CatalogService);
-  readonly stockService = inject(StockService);
-  readonly inventoryService = inject(InventoryService);
-  private readonly purchaseService = inject(PurchaseService);
+  private readonly catalogService = inject(CatalogService);
+  private readonly inventoryService = inject(InventoryService);
+  private readonly stockService = inject(StockService);
   private readonly mediaService = inject(MediaService);
   private readonly viewState = inject(CatalogViewStateService);
   private readonly workspaceService = inject(WorkspaceService);
@@ -137,7 +135,7 @@ export class CatalogComponent {
   readonly actionMessage = signal<string | null>(null);
   readonly removalTarget = signal<StockRemovalTarget | null>(null);
 
-  openStockRemoval(row: CatalogOverviewRow): void {
+  openStockRemoval(row: ArticleTableRow): void {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (
       !workspaceId ||
@@ -198,44 +196,19 @@ export class CatalogComponent {
   readonly csvHasErrors = computed(() => this.csvRows().some((row) => Boolean(row.error)));
   readonly csvError = signal<string | null>(null);
   readonly isImportingCsv = signal(false);
-  readonly overview = computed(() =>
-    buildCatalogOverview(
-      this.workspaceId(),
-      this.catalogService.products(),
-      this.inventoryService.items(),
-      this.purchaseService.purchases().flatMap((purchase) => purchase.purchase_lines ?? []),
-      this.stockService.loadedWorkspaceId() === this.workspaceId()
-        ? this.stockService.positions()
-        : [],
-      this.stockService.loadedWorkspaceId() === this.workspaceId() ? this.stockService.lots() : [],
-      this.stockService.loadedWorkspaceId() === this.workspaceId()
-        ? this.stockService.movements()
-        : [],
-    ),
+  private readonly listCriteria = computed<ArticlesListCriteria>(() => ({
+    search: this.searchQuery(),
+    view: this.view(),
+    sort: this.tablePrefs().sort,
+    linkedEntryId: null,
+  }));
+  readonly rows = computed<readonly ArticleTableRow[]>(() =>
+    (this.list.page()?.rows ?? []).map((row) => ({
+      ...row,
+      key: `${row.kind}:${row.id}`,
+      detailLink: row.kind === 'item' ? `/inventory/${row.id}` : `/catalog/${row.id}`,
+    })),
   );
-  readonly filteredProducts = computed(() => {
-    const query = this.searchQuery().trim().toLocaleLowerCase('de');
-    const visible = this.overview().filter((product) => matchesArticleView(product, this.view()));
-    const products = !query
-      ? [...visible]
-      : visible.filter((product) =>
-          [product.title, product.ean, product.brand, product.model, product.category]
-            .filter((value): value is string => Boolean(value))
-            .some((value) => value.toLocaleLowerCase('de').includes(query)),
-        );
-    const sort = this.tablePrefs().sort;
-    return products.sort((left, right) => {
-      if (sort.field !== 'title') {
-        const first = sort.field === 'on_hand' ? left.onHand : left.inventoryValue;
-        const second = sort.field === 'on_hand' ? right.onHand : right.inventoryValue;
-        if (first === null || second === null)
-          return first === second ? 0 : first === null ? 1 : -1;
-        return sort.direction === 'asc' ? first - second : second - first;
-      }
-      const comparison = left.title.localeCompare(right.title, 'de', { sensitivity: 'base' });
-      return sort.direction === 'asc' ? comparison : -comparison;
-    });
-  });
 
   toggleColumnVisibility(columnId: CatalogColumnId): void {
     this.tablePreferences.toggleColumnVisibility('catalog', columnId, this.workspaceId());
@@ -268,9 +241,9 @@ export class CatalogComponent {
     await this.router.navigate(['/catalog'], { queryParams: view === 'all' ? {} : { view } });
   }
 
-  statusLabel(row: CatalogOverviewRow): string {
+  statusLabel(row: ArticleTableRow): string {
     if (row.archivedAt) return 'Archiviert';
-    if (row.quantityState === 'review_required') return 'Zu prüfen';
+    if (row.onHand === null) return 'Zu prüfen';
     if (row.reserved && row.reserved > 0) return 'Reserviert';
     if (row.onHand === 0) return 'Ohne Bestand';
     return row.available && row.available > 0 ? 'Auf Lager' : 'Nicht verfügbar';
@@ -282,39 +255,30 @@ export class CatalogComponent {
       : new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(value);
   }
 
-  private saleTargetFor(row: CatalogOverviewRow): SaleTarget | null {
-    if (row.archivedAt) return null;
-    if (row.kind === 'item') {
-      const item = this.inventoryService.items().find((entry) => entry.id === row.id);
-      return item && isSellableInventoryItem(item) && row.available === 1
-        ? { kind: 'inventory_item', inventoryItemId: item.id, title: item.title }
-        : null;
-    }
-    const position = this.stockService
-      .positions()
-      .find((entry) => entry.catalog_product_id === row.id && entry.available_quantity > 0);
-    return position
-      ? {
+  private saleTargetFor(row: ArticleTableRow): SaleTarget | null {
+    if (row.archivedAt || row.sellableQuantity < 1) return null;
+    return row.kind === 'item'
+      ? { kind: 'inventory_item', inventoryItemId: row.id, title: row.title }
+      : {
           kind: 'catalog_product',
           catalogProductId: row.id,
           title: row.title,
-          availableQuantity: position.available_quantity,
-        }
-      : null;
+          availableQuantity: row.sellableQuantity,
+        };
   }
 
-  canSell(row: CatalogOverviewRow): boolean {
+  canSell(row: ArticleTableRow): boolean {
     return this.saleTargetFor(row) !== null;
   }
 
-  openSale(row: CatalogOverviewRow): void {
+  openSale(row: ArticleTableRow): void {
     const saleTarget = this.saleTargetFor(row);
     if (!saleTarget) return;
     const state: SaleTargetRouteState = { saleTarget, returnUrl: '/catalog?view=stock' };
     void this.router.navigate(['/sales/new'], { state });
   }
 
-  async setArchived(row: CatalogOverviewRow): Promise<void> {
+  async setArchived(row: ArticleTableRow): Promise<void> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (!workspaceId || this.lifecycle.pendingIds().has(row.key)) return;
     const archived = row.archivedAt === null;
@@ -332,7 +296,7 @@ export class CatalogComponent {
     try {
       await this.lifecycle.setArchived(workspaceId, row.kind, row.id, archived);
       if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
-      await this.reload();
+      await this.refreshArticles(workspaceId);
       this.actionMessage.set(archived ? 'Artikel archiviert.' : 'Artikel wiederhergestellt.');
     } catch (error: unknown) {
       if (this.workspaceService.currentWorkspace()?.id === workspaceId)
@@ -342,7 +306,7 @@ export class CatalogComponent {
     }
   }
 
-  async deleteUnused(row: CatalogOverviewRow): Promise<void> {
+  async deleteUnused(row: ArticleTableRow): Promise<void> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (!workspaceId || !row.canOfferDelete || this.lifecycle.pendingIds().has(row.key)) return;
     const confirmed = await this.confirmation.frage({
@@ -356,13 +320,7 @@ export class CatalogComponent {
     try {
       await this.lifecycle.deleteUnused(workspaceId, row.kind, row.id);
       if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
-      const keepArticle = (article: { id: string; workspace_id: string }) =>
-        article.workspace_id !== workspaceId || article.id !== row.id;
-      if (row.kind === 'catalog') {
-        this.catalogService.products.update((products) => products.filter(keepArticle));
-      } else {
-        this.inventoryService.items.update((items) => items.filter(keepArticle));
-      }
+      await this.refreshArticles(workspaceId);
       this.actionMessage.set('Artikel gelöscht.');
       try {
         await this.cleanup.retry(workspaceId);
@@ -375,6 +333,15 @@ export class CatalogComponent {
           error instanceof Error ? error.message : 'Artikel konnte nicht gelöscht werden.',
         );
     }
+  }
+
+  /** Liest nach einer Änderung die Seite und alle bereits geladenen Bestandsdaten neu. */
+  async refreshArticles(workspaceId = this.workspaceId()): Promise<void> {
+    await Promise.all([
+      this.stockService.refreshPositions(workspaceId),
+      this.inventoryService.refreshInventory(workspaceId),
+      this.catalogService.refreshProducts(workspaceId),
+    ]);
   }
 
   async retryCleanup(): Promise<void> {
@@ -393,31 +360,8 @@ export class CatalogComponent {
     return sort.direction === 'asc' ? 'ascending' : 'descending';
   }
 
-  readonly confirmed = computed(() => {
-    const id = this.workspaceId();
-    return [
-      this.catalogService,
-      this.stockService,
-      this.inventoryService,
-      this.purchaseService,
-    ].every((source) => source.loadedWorkspaceId() === id);
-  });
-  readonly isLoading = computed(
-    () =>
-      this.catalogService.isLoading() ||
-      this.stockService.isLoading() ||
-      this.inventoryService.isLoading() ||
-      this.purchaseService.isLoading(),
-  );
-  readonly loadError = computed(
-    () =>
-      this.catalogService.loadError() ??
-      this.stockService.loadError() ??
-      this.inventoryService.loadError() ??
-      this.purchaseService.loadError(),
-  );
-
   constructor() {
+    this.list.connect(this.listCriteria);
     this.searchControl.valueChanges.pipe(takeUntilDestroyed()).subscribe((query) => {
       this.viewState.rememberSearch(this.workspaceId(), query);
     });
@@ -431,32 +375,17 @@ export class CatalogComponent {
         this.cleanup.status.set(null);
         this.cleanup.error.set(null);
         this.searchControl.setValue(this.viewState.searchFor(workspaceId));
-        void this.reload();
         void this.cleanup.retry(workspaceId).catch(() => undefined);
       });
     });
   }
 
-  imageUrl(product: CatalogOverviewRow): string | null {
-    return product.primary_media_path
-      ? this.mediaService.getProductThumbnailUrl(product.primary_media_path)
-      : null;
+  imageUrl(product: ArticleTableRow): string | null {
+    return product.imagePath ? this.mediaService.getProductThumbnailUrl(product.imagePath) : null;
   }
 
-  imageFailed(product: CatalogOverviewRow): void {
-    if (product.primary_media_path)
-      this.mediaService.reportProductThumbnailFailure(product.primary_media_path);
-  }
-
-  async reload(): Promise<void> {
-    const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    if (!workspaceId) return;
-    await Promise.all([
-      this.catalogService.loadProducts(workspaceId),
-      this.stockService.loadPositions(workspaceId),
-      this.inventoryService.loadInventory(workspaceId),
-      this.purchaseService.loadPurchases(workspaceId),
-    ]);
+  imageFailed(product: ArticleTableRow): void {
+    if (product.imagePath) this.mediaService.reportProductThumbnailFailure(product.imagePath);
   }
 
   async previewCsv(event: Event): Promise<void> {
@@ -470,8 +399,8 @@ export class CatalogComponent {
       const parsed = parseCsv(await file.text());
       if (!parsed.headers.includes('title')) throw new Error('CSV benötigt die Spalte „title“.');
       const seenEans = new Set<string>();
-      const existingEans = new Set(
-        this.catalogService.products().flatMap((product) => (product.ean ? [product.ean] : [])),
+      const existingEans = await this.catalogService.findExistingEans(
+        parsed.rows.flatMap((row) => normalizeGtin(row['ean']?.trim() ?? '') ?? []),
       );
       this.csvRows.set(
         parsed.rows.map((row) => {
@@ -523,7 +452,7 @@ export class CatalogComponent {
         if (result.error) throw result.error;
       }
       this.csvRows.set([]);
-      await this.reload();
+      await this.refreshArticles(workspaceId);
     } catch (error: unknown) {
       this.csvError.set(
         error instanceof Error ? error.message : 'CSV-Import konnte nicht abgeschlossen werden.',

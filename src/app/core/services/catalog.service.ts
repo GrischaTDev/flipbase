@@ -1,3 +1,4 @@
+import { LIST_BLOCK_SIZE, readCompleteLists } from './complete-list';
 import { PendingRead, readContext, workspaceValue } from './pending-read';
 import { isWorkspaceShopActive } from '../models/workspace-shop.models';
 import { Injectable, inject, signal } from '@angular/core';
@@ -14,7 +15,7 @@ import { SyncStatusService } from './sync-status.service';
 import { MutationResult } from '../models/mutation-result.model';
 import { normalizeProductHandle } from '../utils/product-seo';
 import { MediaService } from './media.service';
-import type { TablesInsert } from '../models/supabase.types';
+import type { Tables, TablesInsert } from '../models/supabase.types';
 
 export type { MutationResult } from '../models/mutation-result.model';
 
@@ -51,6 +52,16 @@ export interface CatalogProductEntry extends PurchaseLine {
   readonly inventory_items: InventoryItem[];
   readonly purchase: Pick<Purchase, 'id' | 'title'> | null;
 }
+
+/** Begrenzt die Länge der Abfrageadresse. */
+const EAN_LOOKUP_SIZE = 200;
+
+type StoredProduct = Tables<'catalog_products'> & {
+  readonly catalog_product_media: readonly Pick<
+    Tables<'catalog_product_media'>,
+    'id' | 'storage_path' | 'is_primary' | 'sort_order' | 'created_at'
+  >[];
+};
 
 export interface CreateProductVariantInput {
   readonly workspaceId: string;
@@ -147,22 +158,15 @@ export class CatalogService {
     this.isLoading.set(true);
     this.loadError.set(null);
     try {
-      const { data, error } = await this.supabase.client
-        .from('catalog_products')
-        .select('*, catalog_product_media(storage_path, is_primary, sort_order, created_at, id)')
-        .eq('workspace_id', workspaceId)
-        .order('title', { ascending: true });
-      if (
-        context !== readContext(this.workspace) ||
-        requestId !== this.loadRequestId ||
-        !isWorkspaceShopActive(this.workspace.currentWorkspace())
-      )
-        return;
-      if (error) {
-        this.loadError.set(this.syncStatus.melde('Laden der Artikelstammdaten', error));
-        return;
-      }
-      const loadedProducts = (data ?? []).map((product) => {
+      const lists = await this.readAllProducts(
+        workspaceId,
+        () =>
+          context === readContext(this.workspace) &&
+          requestId === this.loadRequestId &&
+          isWorkspaceShopActive(this.workspace.currentWorkspace()),
+      );
+      if (!lists) return;
+      const loadedProducts = lists[0].map((product) => {
         const media = [...(product.catalog_product_media ?? [])].sort(
           (left, right) =>
             Number(right.is_primary) - Number(left.is_primary) ||
@@ -175,6 +179,7 @@ export class CatalogService {
           primary_media_path: media[0]?.storage_path ?? null,
         };
       });
+      loadedProducts.sort((first, second) => first.title.localeCompare(second.title, 'de'));
       const groupMedia = new Map(
         loadedProducts.map((product) => [product.id, product.primary_media_path]),
       );
@@ -194,6 +199,54 @@ export class CatalogService {
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);
     }
+  }
+
+  /** Nach einer Änderung: alle Artikel nur neu laden, wenn sie bereits geladen sind. */
+  async refreshProducts(workspaceId: string): Promise<void> {
+    if (this.loadedWorkspaceId() === workspaceId || this.isLoading())
+      await this.loadProducts(workspaceId, true);
+  }
+
+  /** Welche dieser EAN/GTIN im aktiven Konto schon vergeben sind. */
+  async findExistingEans(eans: readonly string[]): Promise<ReadonlySet<string>> {
+    const workspaceId = this.workspace.currentWorkspace()?.id;
+    if (!workspaceId) throw new Error('Kein aktives Konto geladen.');
+    const requested = [...new Set(eans)];
+    const existing = new Set<string>();
+    for (let start = 0; start < requested.length; start += EAN_LOOKUP_SIZE) {
+      const { data, error } = await this.supabase.client
+        .from('catalog_products')
+        .select('ean')
+        .eq('workspace_id', workspaceId)
+        .in('ean', requested.slice(start, start + EAN_LOOKUP_SIZE));
+      if (error) throw this.syncStatus.melde('Prüfen vorhandener EAN/GTIN', error);
+      for (const product of data) if (product.ean) existing.add(product.ean);
+    }
+    return existing;
+  }
+
+  private readAllProducts(workspaceId: string, isCurrent: () => boolean) {
+    return readCompleteLists<[StoredProduct]>({
+      lists: [
+        (last) => {
+          let query = this.supabase.client
+            .from('catalog_products')
+            .select(
+              '*, catalog_product_media(storage_path, is_primary, sort_order, created_at, id)',
+              { count: 'exact' },
+            )
+            .eq('workspace_id', workspaceId);
+          if (last) query = query.gt('id', last.id);
+          return query.order('id').limit(LIST_BLOCK_SIZE);
+        },
+      ],
+      readRevision: () =>
+        this.supabase.client.rpc('read_list_revision', {
+          p_workspace_id: workspaceId,
+          p_list: 'catalog_products',
+        }),
+      isCurrent,
+    });
   }
 
   async loadProduct(

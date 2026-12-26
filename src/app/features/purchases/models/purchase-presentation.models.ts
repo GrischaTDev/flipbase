@@ -22,7 +22,7 @@ export type PurchaseStatusTone = 'neutral' | 'info' | 'success' | 'caution' | 'c
 export interface PurchaseReceiptLinePresentation {
   readonly id: string;
   readonly title: string;
-  readonly catalogProductId: string | null;
+  readonly imagePath: string | null;
   readonly ean: string | null;
   readonly received: number;
   readonly ordered: number;
@@ -50,24 +50,28 @@ export interface InventoryItemLinkPresentation {
   readonly label: string;
 }
 
-export interface PurchaseListRow {
+/** Angaben, die jede Einkaufstabelle zeigt. */
+export interface PurchaseListEntry {
   readonly reference: string;
-  readonly supplierReference: string;
-  readonly captureStatus: string;
   readonly id: string;
   readonly title: string;
   readonly type: PurchaseType;
   readonly typeLabel: string;
   readonly purchaseDate: string;
   readonly supplierLabel: string;
-  /** Benutzername, Name, Bestellnummer und Stammdaten-Name für die Suche. */
-  readonly sellerSearchText: string;
   readonly purchaseStatus: PurchaseStatusLabel;
   readonly purchaseStatusTone: BadgeTone;
-  readonly allocationOpen: boolean;
   readonly totalCost: CostState;
   readonly receipt: PurchaseReceiptSummary;
   readonly totalUnits: number;
+}
+
+export interface PurchaseListRow extends PurchaseListEntry {
+  readonly supplierReference: string;
+  readonly captureStatus: string;
+  /** Benutzername, Name, Bestellnummer und Stammdaten-Name für die Suche. */
+  readonly sellerSearchText: string;
+  readonly allocationOpen: boolean;
   readonly availableUnits: number | null;
   readonly soldUnits: number | null;
   readonly quantityState: PresentationLoadState;

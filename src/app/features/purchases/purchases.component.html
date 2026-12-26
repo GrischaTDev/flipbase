@@ -47,10 +47,7 @@
       </div>
     }
 
-    <app-merchandise-summary
-      [metrics]="metrics()"
-      [pending]="purchaseService.loadedWorkspaceId() !== workspaceId()"
-    />
+    <app-merchandise-summary [metrics]="metrics()" [pending]="!list.page()" />
     <app-data-table
       class="merchandise-table"
       data-purchase-list
@@ -62,11 +59,15 @@
       [sortOptions]="purchasesTableConfig.sortOptions"
       [currentSort]="tablePrefs().sort"
       [viewModified]="viewModified()"
-      [loading]="isPurchaseListLoading()"
-      [errorMessage]="purchaseService.loadError()?.message ?? null"
+      [loading]="table().loading"
+      [errorMessage]="table().error?.message ?? null"
       loadingText="Einkäufe werden geladen …"
-      [confirmed]="purchaseService.loadedWorkspaceId() === workspaceId()"
+      [confirmed]="table().confirmed"
       [hasRows]="purchaseRows().length > 0"
+      [totalItems]="table().total"
+      [pageSize]="pageSize"
+      [page]="table().page"
+      (pageChange)="goToPage($event)"
       [emptyTitle]="emptyTitle()"
       [emptyText]="emptyText()"
       (searchValueChange)="searchQuery.set($event)"

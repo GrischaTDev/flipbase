@@ -281,6 +281,7 @@ describe('Persönliche eBay-Oberfläche', () => {
         {
           provide: InventoryService,
           useValue: {
+            keepAllLoaded: vi.fn(),
             ...sourceState,
             items: signal([]),
             loadInventory: vi.fn(async () => undefined),
@@ -289,6 +290,7 @@ describe('Persönliche eBay-Oberfläche', () => {
         {
           provide: PurchaseService,
           useValue: {
+            keepAllLoaded: vi.fn(),
             ...sourceState,
             purchases: signal([]),
             loadPurchases: vi.fn(async () => undefined),

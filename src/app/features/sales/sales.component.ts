@@ -54,7 +54,8 @@ import { MediaService } from '../../core/services/media.service';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { InvoiceService } from '../../core/services/invoice.service';
 import { ReturnService } from './services/return.service';
-import { SALES_PAGE_SIZE, SalesListStore } from './services/sales-list.store';
+import { LIST_PAGE_SIZE } from '../../core/services/paged-list.store';
+import { SalesListStore } from './services/sales-list.store';
 import type { SalesListCriteria, SalesListRow } from './models/sales-page.models';
 import { InvoiceModalComponent } from './components/invoice-modal/invoice-modal.component';
 import { latestResourceValue } from '../../core/utils/latest-resource-value';
@@ -178,7 +179,7 @@ export class SalesComponent {
   private readonly workspaceService = inject(WorkspaceService);
   private readonly salesService = inject(SalesService);
   readonly list = inject(SalesListStore);
-  readonly pageSize = SALES_PAGE_SIZE;
+  readonly pageSize = LIST_PAGE_SIZE;
   readonly invoiceService = inject(InvoiceService);
   readonly returnService = inject(ReturnService);
 
@@ -310,7 +311,7 @@ export class SalesComponent {
       returnedOnly: platform === 'returned',
       range: this.range()?.value ?? null,
       sort: this.tablePrefs().sort,
-      saleId: this.requestedSaleId(),
+      linkedEntryId: this.requestedSaleId(),
     };
   });
 

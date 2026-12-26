@@ -7,7 +7,6 @@ import {
   TaxCalculationResult,
   Workspace,
 } from '../../../core/models/flipbase.models';
-import { InventoryService } from '../../../core/services/inventory.service';
 import { SalesService } from '../../../core/services/sales.service';
 import { TaxEngineService } from './tax-engine.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
@@ -17,7 +16,6 @@ describe('TaxEngineService (§ 25a Differenzbesteuerung & DATEV)', () => {
     providers: [
       { provide: WorkspaceService, useValue: {} },
       { provide: SalesService, useValue: {} },
-      { provide: InventoryService, useValue: {} },
     ],
   });
   const service = runInInjectionContext(injector, () => new TaxEngineService());
@@ -384,31 +382,20 @@ describe('TaxEngineService (§ 25a Differenzbesteuerung & DATEV)', () => {
     });
     const sales = signal<Sale[]>([
       { ...dummySale, id: 'embedded', inventory_item: { ...dummyItem, title: 'Eingebettet' } },
-      { ...dummySale, id: 'matched' },
       { ...dummySale, id: 'missing', inventory_item_id: 'missing-item' },
     ]);
-    const items = signal<InventoryItem[]>([dummyItem]);
     const reactiveInjector = Injector.create({
       providers: [
         { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
         { provide: SalesService, useValue: { sales } },
-        { provide: InventoryService, useValue: { items } },
       ],
     });
     const reactiveService = runInInjectionContext(reactiveInjector, () => new TaxEngineService());
 
     const results = reactiveService.allTaxCalculations();
 
-    expect(results.map((result) => result.item_title)).toEqual([
-      'Eingebettet',
-      'Gameboy Color Lila',
-      'Artikel #missin',
-    ]);
-    expect(results.map((result) => result.tax_mode)).toEqual([
-      'regular_19',
-      'regular_19',
-      'regular_19',
-    ]);
+    expect(results.map((result) => result.item_title)).toEqual(['Eingebettet', 'Artikel #missin']);
+    expect(results.map((result) => result.tax_mode)).toEqual(['regular_19', 'regular_19']);
   });
 
   it('exportiert alle Steuerarten in SKR04 und schützt EÜR-Zellen vor Formeln', () => {

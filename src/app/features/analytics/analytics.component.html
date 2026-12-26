@@ -4,7 +4,7 @@
     title="Auswertungen"
     [icon]="barIcon"
     [subtitle]="
-      (salesReady()
+      (isReady()
         ? currentSales().length +
           (currentSales().length === 1 ? ' Verkauf' : ' Verkäufe') +
           ' im Zeitraum · '
@@ -29,12 +29,12 @@
     </div>
   </app-page-header>
 
-  @if (salesService.loadError()) {
+  @if (failedList(); as failed) {
     <div role="alert" class="flex flex-wrap items-center gap-2 text-sm text-fb-critical">
-      <span>Verkäufe konnten nicht geladen werden.</span>
-      <app-button (clicked)="reloadSales()">Erneut laden</app-button>
+      <span>{{ failed }} konnten nicht geladen werden.</span>
+      <app-button (clicked)="reload()">Erneut laden</app-button>
     </div>
-  } @else if (!salesReady()) {
+  } @else if (!isReady()) {
     <p role="status" class="text-sm text-fb-text-muted">Auswertung wird geladen …</p>
   } @else {
     <app-merchandise-summary [metrics]="metrics()" />

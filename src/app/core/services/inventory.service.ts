@@ -1,3 +1,4 @@
+import { CompleteListDemand, LIST_BLOCK_SIZE, readCompleteLists } from './complete-list';
 import { PendingRead, readContext, workspaceValue } from './pending-read';
 import { Injectable, untracked, computed, effect, inject, signal } from '@angular/core';
 import { InventoryItem, ItemCost, ItemStatus, ActivityLog } from '../models/flipbase.models';
@@ -12,7 +13,11 @@ import {
   enrichItemTotals,
 } from '../models/inventory-mutation';
 import { INVENTORY_RECONCILIATION_AUDIT_REASONS } from '../models/inventory-reconciliation';
-import { InventoryIntegrityClient, mergeSaleState } from '../models/inventory-sale-state';
+import {
+  InventoryIntegrityClient,
+  InventorySaleStateRow,
+  mergeSaleState,
+} from '../models/inventory-sale-state';
 import { isInventoryItemMutationLocked } from '../models/inventory-sellability';
 import { isWorkspaceShopActive } from '../models/workspace-shop.models';
 import { ProfitEngineService } from './profit-engine.service';
@@ -26,6 +31,15 @@ export type {
   CreateItemProblem,
   CreateItemResult,
 } from '../models/inventory-mutation';
+
+const ITEM_COLUMNS = `
+  *,
+  purchase:purchases(*, source:sources(*), supplier:suppliers(*)),
+  costs:item_costs(*),
+  media:item_media(*)
+`;
+const SALE_STATE_COLUMNS =
+  'inventory_item_id, workspace_id, sale_state, active_sale_count, active_sale_id';
 
 interface ActivityLogResult {
   readonly error: Error | null;
@@ -45,6 +59,7 @@ export class InventoryService {
     return this.supabase.client as unknown as InventoryIntegrityClient;
   }
 
+  /** Alle Artikel des Kontos. Nur nach `keepAllLoaded` oder `loadInventory` gefüllt. */
   readonly items = workspaceValue<InventoryItem[]>(this.workspaceService, []);
   readonly selectedItem = signal<InventoryItem | null>(null);
 
@@ -66,6 +81,7 @@ export class InventoryService {
   readonly isLoading = signal<boolean>(false);
   readonly loadError = workspaceValue<Error | null>(this.workspaceService, null);
   readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspaceService, null);
+  private readonly demand = new CompleteListDemand();
   private loadRequestId = 0;
   private detailLoadRequestId = 0;
 
@@ -112,29 +128,66 @@ export class InventoryService {
         readContext(this.workspaceService);
         const ws = this.workspaceService.currentWorkspace();
         this.resetItemDetail();
-        if (ws) {
-          untracked(() => void this.loadInventory(ws.id));
-        } else {
-          this.loadRequestId += 1;
-          this.isLoading.set(false);
-          this.loadError.set(null);
-          this.loadedWorkspaceId.set(null);
-          this.items.set([]);
+        if (!ws) {
+          this.discardLoadedInventory();
         }
+      });
+      effect(() => {
+        readContext(this.workspaceService);
+        const ws = this.workspaceService.currentWorkspace();
+        if (!ws || !this.demand.needed()) return;
+        untracked(() => {
+          if (this.loadedWorkspaceId() !== ws.id) void this.loadInventory(ws.id);
+        });
       });
     } catch {
       // nur Testumgebung ohne Scheduler
     }
   }
 
+  /**
+   * Hält alle Artikel geladen, solange der Aufrufer lebt. Nur für Ansichten, die mit dem
+   * gesamten Bestand rechnen oder daraus auswählen; Listen und Einzelansichten lesen gezielt.
+   */
+  keepAllLoaded(isActive?: () => boolean): void {
+    this.demand.keepWhileAlive(isActive);
+  }
+
   private pendingList?: PendingRead<void>;
 
+  /** Lädt alle Artikel vollständig. Bei einem Fehler bleibt kein Teilergebnis stehen. */
   loadInventory(workspaceId: string, afterMutation = false): Promise<void> {
     const context = readContext(this.workspaceService);
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return Promise.resolve();
     this.pendingList ??= new PendingRead<void>();
     if (afterMutation) this.pendingList.invalidate();
     return this.pendingList.run(context, () => this.fetchInventory(workspaceId, context));
+  }
+
+  /** Liefert alle Artikel für eine einzelne Aktion oder bricht ab, statt mit einem Teil zu rechnen. */
+  async requireAllItems(workspaceId: string): Promise<readonly InventoryItem[]> {
+    await this.loadInventory(workspaceId);
+    const error = this.loadError();
+    if (error) throw error;
+    if (this.loadedWorkspaceId() !== workspaceId)
+      throw new Error('Die Artikel konnten nicht vollständig geladen werden.');
+    return this.items();
+  }
+
+  /** Nach einer Buchung: alle Artikel nur neu laden, wenn eine Ansicht sie braucht. */
+  async refreshInventory(workspaceId: string): Promise<void> {
+    if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
+    if (this.demand.needed()) await this.loadInventory(workspaceId, true);
+    else this.discardLoadedInventory();
+  }
+
+  private discardLoadedInventory(): void {
+    this.loadRequestId += 1;
+    this.pendingList?.invalidate();
+    this.isLoading.set(false);
+    this.loadError.set(null);
+    this.loadedWorkspaceId.set(null);
+    this.items.set([]);
   }
 
   private async fetchInventory(
@@ -156,56 +209,26 @@ export class InventoryService {
       this.items.set([]);
     }
     try {
-      const { data, error } = await this.supabase.client
-        .from('inventory_items')
-        .select(
-          `
-          *,
-          purchase:purchases(*, source:sources(*), supplier:suppliers(*)),
-          costs:item_costs(*),
-          media:item_media(*)
-        `,
-        )
-        .eq('workspace_id', workspaceId)
-        .order('created_at', { ascending: false });
-
-      if (
-        context !== readContext(this.workspaceService) ||
-        !this.isCurrentLoad(requestId, workspaceId)
-      )
-        return;
-
-      if (error) {
-        this.loadError.set(this.syncStatus.melde('Laden des Inventars', error));
-      } else if (data) {
-        const { data: saleStates, error: saleStateError } = await this.integrityClient
-          .from('inventory_item_sale_states')
-          .select('inventory_item_id, workspace_id, sale_state, active_sale_count, active_sale_id')
-          .eq('workspace_id', workspaceId);
-
-        if (
-          context !== readContext(this.workspaceService) ||
-          !this.isCurrentLoad(requestId, workspaceId)
-        )
-          return;
-
-        if (saleStateError) {
-          this.loadError.set(
-            this.syncStatus.melde('Laden der Inventar-Verkaufszustände', saleStateError),
-          );
-          return;
-        }
-
-        const statesByItemId = new Map(
-          (saleStates ?? []).map((saleState) => [saleState.inventory_item_id, saleState]),
-        );
-        const enriched = (data as unknown as InventoryItem[]).map((item) => {
-          const saleState = statesByItemId.get(item.id);
-          return this.enrichItemTotals(saleState ? mergeSaleState(item, saleState) : item);
-        });
-        this.items.set(enriched);
-        this.loadedWorkspaceId.set(workspaceId);
-      }
+      const lists = await this.readAllItems(
+        workspaceId,
+        () =>
+          context === readContext(this.workspaceService) &&
+          this.isCurrentLoad(requestId, workspaceId),
+      );
+      if (!lists) return;
+      const [items, saleStates] = lists;
+      const statesByItemId = new Map(
+        saleStates.map((saleState) => [saleState.inventory_item_id, saleState]),
+      );
+      this.items.set(
+        items
+          .map((item) => {
+            const saleState = statesByItemId.get(item.id);
+            return this.enrichItemTotals(saleState ? mergeSaleState(item, saleState) : item);
+          })
+          .sort((first, second) => (second.created_at ?? '').localeCompare(first.created_at ?? '')),
+      );
+      this.loadedWorkspaceId.set(workspaceId);
     } catch (err: unknown) {
       if (
         context !== readContext(this.workspaceService) ||
@@ -216,6 +239,35 @@ export class InventoryService {
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);
     }
+  }
+
+  private readAllItems(workspaceId: string, isCurrent: () => boolean) {
+    return readCompleteLists<[InventoryItem, InventorySaleStateRow]>({
+      lists: [
+        (last) => {
+          let query = this.supabase.client
+            .from('inventory_items')
+            .select(ITEM_COLUMNS, { count: 'exact' })
+            .eq('workspace_id', workspaceId);
+          if (last) query = query.gt('id', last.id);
+          return query.order('id').limit(LIST_BLOCK_SIZE);
+        },
+        (last) => {
+          let query = this.supabase.client
+            .from('inventory_item_sale_states')
+            .select(SALE_STATE_COLUMNS, { count: 'exact' })
+            .eq('workspace_id', workspaceId);
+          if (last) query = query.gt('inventory_item_id', last.inventory_item_id);
+          return query.order('inventory_item_id').limit(LIST_BLOCK_SIZE);
+        },
+      ],
+      readRevision: () =>
+        this.supabase.client.rpc('read_list_revision', {
+          p_workspace_id: workspaceId,
+          p_list: 'inventory_items',
+        }),
+      isCurrent,
+    });
   }
 
   private isCurrentLoad(requestId: number, workspaceId: string): boolean {
@@ -270,14 +322,7 @@ export class InventoryService {
     try {
       const { data, error } = await this.supabase.client
         .from('inventory_items')
-        .select(
-          `
-          *,
-          purchase:purchases(*, source:sources(*), supplier:suppliers(*)),
-          costs:item_costs(*),
-          media:item_media(*)
-        `,
-        )
+        .select(ITEM_COLUMNS)
         .eq('workspace_id', workspaceId)
         .eq('id', itemId)
         .single();
@@ -293,7 +338,7 @@ export class InventoryService {
 
       const { data: saleStates, error: saleStateError } = await this.integrityClient
         .from('inventory_item_sale_states')
-        .select('inventory_item_id, workspace_id, sale_state, active_sale_count, active_sale_id')
+        .select(SALE_STATE_COLUMNS)
         .eq('workspace_id', workspaceId)
         .eq('inventory_item_id', itemId);
 
@@ -442,7 +487,9 @@ export class InventoryService {
         };
       } else if (dbData) {
         const finalEnriched = this.enrichItemTotals(dbData as unknown as InventoryItem);
-        this.items.update((list) => [finalEnriched, ...list]);
+        // Eine nicht geladene Gesamtliste bleibt leer, damit niemand mit einem Teil rechnet.
+        if (this.loadedWorkspaceId() === finalEnriched.workspace_id)
+          this.items.update((list) => [finalEnriched, ...list]);
         const logErgebnis = await this.logActivity(
           finalEnriched.id,
           'received',

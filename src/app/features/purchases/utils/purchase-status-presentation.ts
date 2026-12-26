@@ -7,7 +7,9 @@ export interface PurchaseStatusPresentation {
   readonly tone: BadgeTone;
 }
 
-export function getPurchaseStatusPresentation(purchase: Purchase): PurchaseStatusPresentation {
+export function getPurchaseStatusPresentation(
+  purchase: Pick<Purchase, 'entry_status' | 'receiving_status' | 'shipment_status'>,
+): PurchaseStatusPresentation {
   const receivingStatus = purchase.receiving_status as string | undefined;
   if (receivingStatus === 'archived') return { label: 'Archiviert', tone: 'neutral' };
   if (receivingStatus === 'cancelled' || receivingStatus === 'canceled') {

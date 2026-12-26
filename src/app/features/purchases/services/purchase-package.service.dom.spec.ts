@@ -36,23 +36,23 @@ function setup() {
   const rpc = vi
     .fn<(...args: unknown[]) => Promise<{ data: unknown; error: unknown }>>()
     .mockResolvedValue({ data: response, error: null });
-  const loadInventory = vi.fn().mockResolvedValue(undefined);
+  const refreshInventory = vi.fn().mockResolvedValue(undefined);
   const syncStatus = new SyncStatusService();
   const injector = Injector.create({
     providers: [
       { provide: SupabaseService, useValue: { client: { rpc } } },
       { provide: WorkspaceService, useValue: { currentWorkspace } },
-      { provide: InventoryService, useValue: { loadInventory } },
+      { provide: InventoryService, useValue: { refreshInventory } },
       { provide: SyncStatusService, useValue: syncStatus },
     ],
   });
   const service = runInInjectionContext(injector, () => new PurchasePackageService());
-  return { service, rpc, loadInventory, currentWorkspace, syncStatus };
+  return { service, rpc, refreshInventory, currentWorkspace, syncStatus };
 }
 
 describe('PurchasePackageService', () => {
   it('sendet Herkunft und stabile Anfrage-ID ohne Preise an die RPC und lädt das Inventar neu', async () => {
-    const { service, rpc, loadInventory } = setup();
+    const { service, rpc, refreshInventory } = setup();
     expect(await service.capture(lineId, input, requestId)).toEqual({
       data: [item],
       error: null,
@@ -64,7 +64,7 @@ describe('PurchasePackageService', () => {
       p_items: [{ ...input[0], brand: null, model: null, description: null, expected_value: null }],
       p_request_id: requestId,
     });
-    expect(loadInventory).toHaveBeenCalledWith(workspaceId);
+    expect(refreshInventory).toHaveBeenCalledWith(workspaceId);
   });
 
   it('verhindert die Mutation ohne Workspace', async () => {
@@ -79,17 +79,17 @@ describe('PurchasePackageService', () => {
   });
 
   it('überschreibt nach einem Workspace-Wechsel kein fremdes Inventar', async () => {
-    const { service, rpc, currentWorkspace, loadInventory } = setup();
+    const { service, rpc, currentWorkspace, refreshInventory } = setup();
     rpc.mockImplementation(async () => {
       currentWorkspace.set({ id: 'other' });
       return { data: response, error: null };
     });
     expect((await service.capture(lineId, input, requestId)).data).toEqual([item]);
-    expect(loadInventory).not.toHaveBeenCalled();
+    expect(refreshInventory).not.toHaveBeenCalled();
   });
 
   it('meldet Netzwerkfehler und fehlerhafte Herkunft als fehlgeschlagen', async () => {
-    const { service, rpc, loadInventory } = setup();
+    const { service, rpc, refreshInventory } = setup();
     rpc.mockRejectedValueOnce(new Error('Verbindung unterbrochen'));
     expect(await service.capture(lineId, input, requestId)).toMatchObject({
       data: null,
@@ -103,12 +103,12 @@ describe('PurchasePackageService', () => {
       data: null,
       error: expect.any(Error),
     });
-    expect(loadInventory).not.toHaveBeenCalled();
+    expect(refreshInventory).not.toHaveBeenCalled();
   });
 
   it('meldet eine erfolgreiche Speicherung trotz fehlgeschlagenem Nachladen weiterhin als erfolgreich', async () => {
-    const { service, loadInventory } = setup();
-    loadInventory.mockRejectedValue(new Error('Verbindung unterbrochen'));
+    const { service, refreshInventory } = setup();
+    refreshInventory.mockRejectedValue(new Error('Verbindung unterbrochen'));
     expect(await service.capture(lineId, input, requestId)).toMatchObject({
       data: [item],
       error: null,

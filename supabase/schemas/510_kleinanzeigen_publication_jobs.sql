@@ -86,7 +86,7 @@ create or replace function public.kleinanzeigen_prepare_listing_job(p_workspace_
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare v_connection public.kleinanzeigen_connections;v_grant public.kleinanzeigen_local_grants;v_listing public.listings;v_schema public.kleinanzeigen_form_schemas;v_images jsonb;v_content jsonb;v_field jsonb;v_key text;v_value text;v_methods jsonb;v_shipping jsonb;v_method jsonb;
 begin
- if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Veröffentlichung nicht freigegeben.' using errcode='42501';end if;
+ if not public.marketplace_workspace_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Veröffentlichung nicht freigegeben.' using errcode='42501';end if;
  perform 1 from public.workspaces where id=p_workspace_id and archived_at is null for share;if not found then raise exception 'Konto nicht verfügbar.' using errcode='42501';end if;
  select * into v_connection from public.kleinanzeigen_connections where workspace_id=p_workspace_id and id=p_connection_id and status='connected' and account_type='private' for update;
  if not found then raise exception 'Privates Zielkonto nicht verfügbar.' using errcode='42501';end if;
@@ -128,7 +128,7 @@ create or replace function public.kleinanzeigen_enqueue_listing(p_workspace_id u
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare v_job public.kleinanzeigen_publication_jobs;v_snapshot jsonb;v_request_hash text;v_photo jsonb;v_image jsonb;v_index integer:=0;v_capacity jsonb;
 begin
- if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Veröffentlichung nicht freigegeben.' using errcode='42501';end if;
+ if not public.marketplace_workspace_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Veröffentlichung nicht freigegeben.' using errcode='42501';end if;
  if p_request_id is null or p_expected_revision is null or jsonb_typeof(p_photos) is distinct from 'array' then raise exception 'Ungültiger Auftrag.' using errcode='22023';end if;
  -- Konto sperrt Reservierungen und Wiederholungen auch bei mehreren gleichzeitigen Endpunktaufrufen.
  perform 1 from public.kleinanzeigen_connections where workspace_id=p_workspace_id and id=p_connection_id for update;if not found then raise exception 'Zielkonto nicht verfügbar.' using errcode='42501';end if;

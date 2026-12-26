@@ -125,6 +125,8 @@ function localDayBoundaryAsUtc(value: string, endOfDay: boolean): string {
   return new Date(timestamp).toISOString();
 }
 
+type CsvList = 'Einkäufe' | 'Artikel' | 'Verkäufe';
+
 @Component({
   selector: 'app-data-and-audit',
   imports: [
@@ -198,7 +200,7 @@ export class DataAndAuditComponent {
   readonly filtersExpanded = signal(false);
   readonly additionalExportsExpanded = signal(false);
   readonly error = signal<string | null>(null);
-  readonly isLoadingSalesCsv = signal(false);
+  readonly loadingCsv = signal<CsvList | null>(null);
   readonly isExporting = signal(false);
   readonly exportProgress = signal(0);
   readonly auditAccessState = computed(() =>
@@ -326,42 +328,51 @@ export class DataAndAuditComponent {
     });
   }
 
-  downloadPurchasesCsv(): void {
-    this.csvExportService.downloadFile(
-      this.csvExportService.generatePurchasesCsv(this.purchaseService.purchases()),
-      'flipbase-einkaeufe.csv',
-      'text/csv;charset=utf-8;',
+  downloadPurchasesCsv(): Promise<void> {
+    return this.downloadCsv('Einkäufe', 'flipbase-einkaeufe.csv', async (workspaceId) =>
+      this.csvExportService.generatePurchasesCsv([
+        ...(await this.purchaseService.requireAllPurchases(workspaceId)),
+      ]),
     );
   }
 
-  downloadInventoryCsv(): void {
-    this.csvExportService.downloadFile(
-      this.csvExportService.generateInventoryCsv(this.inventoryService.items()),
-      'flipbase-inventar.csv',
-      'text/csv;charset=utf-8;',
+  downloadInventoryCsv(): Promise<void> {
+    return this.downloadCsv('Artikel', 'flipbase-inventar.csv', async (workspaceId) =>
+      this.csvExportService.generateInventoryCsv([
+        ...(await this.inventoryService.requireAllItems(workspaceId)),
+      ]),
     );
   }
 
-  async downloadSalesCsv(): Promise<void> {
+  downloadSalesCsv(): Promise<void> {
+    return this.downloadCsv('Verkäufe', 'flipbase-verkaeufe.csv', async (workspaceId) =>
+      this.csvExportService.generateSalesCsv([
+        ...(await this.salesService.requireAllSales(workspaceId)),
+      ]),
+    );
+  }
+
+  /** Lädt zuerst alle Einträge; bei einem Fehler oder Kontowechsel entsteht keine Datei. */
+  private async downloadCsv(
+    list: CsvList,
+    fileName: string,
+    createCsv: (workspaceId: string) => Promise<string>,
+  ): Promise<void> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    if (!workspaceId || this.isLoadingSalesCsv()) return;
-    this.isLoadingSalesCsv.set(true);
+    if (!workspaceId || this.loadingCsv()) return;
+    this.loadingCsv.set(list);
     try {
-      const sales = await this.salesService.requireAllSales(workspaceId);
+      const csv = await createCsv(workspaceId);
       if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
-      this.csvExportService.downloadFile(
-        this.csvExportService.generateSalesCsv([...sales]),
-        'flipbase-verkaeufe.csv',
-        'text/csv;charset=utf-8;',
-      );
+      this.csvExportService.downloadFile(csv, fileName, 'text/csv;charset=utf-8;');
     } catch {
       if (this.workspaceService.currentWorkspace()?.id === workspaceId)
         this.toast.error(
-          'Verkäufe konnten nicht exportiert werden.',
+          `${list} konnten nicht exportiert werden.`,
           'Es wurde keine Datei erstellt. Bitte erneut versuchen.',
         );
     } finally {
-      this.isLoadingSalesCsv.set(false);
+      this.loadingCsv.set(null);
     }
   }
 

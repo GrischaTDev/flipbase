@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
-import { signal, ɵresolveComponentResources } from '@angular/core';
+import { computed, signal, type Signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
@@ -12,7 +12,10 @@ import type { InventoryItem, Purchase } from '../../core/models/flipbase.models'
 import { InventoryService } from '../../core/services/inventory.service';
 import { InboundTrackingService } from './services/inbound-tracking.service';
 import { PurchaseService } from '../../core/services/purchase.service';
-import { CatalogService } from '../../core/services/catalog.service';
+import { MediaService } from '../../core/services/media.service';
+import { purchasesPage } from '../../../test-support/purchases-page.fixture';
+import type { PurchasesListCriteria } from './models/purchases-page.models';
+import { PurchasesListStore } from './services/purchases-list.store';
 import { StockService } from '../../core/services/stock.service';
 import { PurchaseProfitabilityService } from './services/purchase-profitability.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
@@ -23,6 +26,7 @@ import { PurchasesComponent } from './purchases.component';
 import { MerchandiseSummaryComponent } from '../../shared/components/merchandise-summary/merchandise-summary.component';
 import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+import { TablePagerComponent } from '../../shared/components/table-pager/table-pager.component';
 import { TableColumnMenuComponent } from '../../shared/components/table-column-menu/table-column-menu.component';
 import { TableSortHeaderComponent } from '../../shared/components/table-sort-header/table-sort-header.component';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
@@ -106,11 +110,16 @@ beforeAll(async () => {
     'viewModified',
     'loading',
     'errorMessage',
+    'confirmed',
     'hasRows',
+    'totalItems',
+    'pageSize',
+    'page',
     'loadingText',
     'emptyTitle',
     'emptyText',
   ]);
+  registerSignalInputs(TablePagerComponent, ['totalItems', 'pageSize', 'ariaLabel', 'page']);
   registerSignalInputs(TableColumnMenuComponent, [
     'columns',
     'sortOptions',
@@ -214,14 +223,37 @@ const purchaseLoading = signal(false);
 const purchaseLoadError = signal<Error | null>(null);
 const loadedPurchaseWorkspaceId = signal<string | null>(workspaceId);
 const currentWorkspace = signal({ id: workspaceId });
-const loadedCatalogWorkspaceId = signal<string | null>(workspaceId);
-const loadCatalogProducts = vi.fn(async (requestedWorkspaceId: string) => {
-  loadedCatalogWorkspaceId.set(requestedWorkspaceId);
-});
-const loadPurchases = vi.fn<PurchaseService['loadPurchases']>(async () => {
+const loadPurchases = vi.fn<PurchaseService['loadPurchases']>(async () => undefined);
+const reloadPage = vi.fn(() => {
   purchaseLoading.set(true);
   purchaseLoadError.set(null);
 });
+const goToPage = vi.fn();
+const thumbnailUrl = vi.fn((path: string) => `https://example.test/${path}`);
+let listCriteria: Signal<PurchasesListCriteria> | undefined;
+const shownPage = signal(1);
+const pageTotal = signal<number | null>(null);
+/** Beantwortet jede Auswahl der Ansicht sofort, wie die Datenbank es für wenige Einkäufe täte. */
+const listStore = {
+  connect: (criteria: Signal<PurchasesListCriteria>) => (listCriteria = criteria),
+  page: computed(() => {
+    const criteria = listCriteria?.();
+    if (!criteria || loadedPurchaseWorkspaceId() !== currentWorkspace().id) return null;
+    const page = purchasesPage(purchaseState(), {
+      p_search: criteria.search.trim(),
+      p_status: criteria.status,
+      p_supplier_id: criteria.supplierId ?? undefined,
+      p_sort: criteria.sort.field,
+      p_ascending: criteria.sort.direction === 'asc',
+    });
+    return { ...page, total: pageTotal() ?? page.total };
+  }),
+  isLoading: purchaseLoading,
+  loadError: purchaseLoadError,
+  pageNumber: shownPage,
+  goToPage,
+  reload: reloadPage,
+};
 
 const inventoryItem: InventoryItem = {
   id: 'item-1',
@@ -243,8 +275,11 @@ beforeEach(() => {
   loadPurchases.mockClear();
   loadedPurchaseWorkspaceId.set(workspaceId);
   currentWorkspace.set({ id: workspaceId });
-  loadedCatalogWorkspaceId.set(workspaceId);
-  loadCatalogProducts.mockClear();
+  reloadPage.mockClear();
+  goToPage.mockClear();
+  thumbnailUrl.mockClear();
+  shownPage.set(1);
+  pageTotal.set(null);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     imports: [
@@ -260,6 +295,7 @@ beforeEach(() => {
       {
         provide: PurchaseService,
         useValue: {
+          keepAllLoaded: vi.fn(),
           purchases: purchaseState,
           isLoading: purchaseLoading,
           loadError: purchaseLoadError,
@@ -268,17 +304,16 @@ beforeEach(() => {
         },
       },
       {
-        provide: CatalogService,
+        provide: MediaService,
         useValue: {
-          loadedWorkspaceId: loadedCatalogWorkspaceId,
-          imageUrls: () => ({ 'catalog-1': 'https://example.test/tasse.webp' }),
-          loadProducts: loadCatalogProducts,
-          invalidateProductImage: vi.fn(),
+          getProductThumbnailUrl: thumbnailUrl,
+          reportProductThumbnailFailure: vi.fn(),
         },
       },
       {
         provide: InventoryService,
         useValue: {
+          keepAllLoaded: vi.fn(),
           items: signal([inventoryItem]),
           istGeladen: signal(true),
           loadedWorkspaceId: signal<string | null>(workspaceId),
@@ -316,6 +351,7 @@ beforeEach(() => {
       },
     ],
   });
+  TestBed.overrideProvider(PurchasesListStore, { useValue: listStore });
 });
 
 describe('PurchasesComponent – responsive Einkaufsübersicht', () => {
@@ -557,11 +593,10 @@ describe('PurchasesComponent – responsive Einkaufsübersicht', () => {
     expect(preview?.textContent).toContain('1 / 1');
     expect(preview?.textContent).toContain('EAN 1234567890123');
     expect(preview?.querySelector('img')?.getAttribute('src')).toBe(
-      'https://example.test/tasse.webp',
+      'https://example.test/catalog-1.webp',
     );
     expect(preview?.querySelector('h2')?.textContent).toBe('Artikel im Einkauf');
     expect(preview?.querySelector('h2')?.textContent).not.toContain('1 von 1');
-    expect(loadCatalogProducts).not.toHaveBeenCalled();
     preview?.querySelector('li')?.click();
     expect(navigate).not.toHaveBeenCalled();
   });
@@ -693,12 +728,11 @@ describe('PurchasesComponent – responsive Einkaufsübersicht', () => {
         ],
       },
     ]);
-    loadedCatalogWorkspaceId.set(null);
     const fixture = TestBed.createComponent(PurchasesComponent);
     fixture.detectChanges();
     fixture.componentInstance.toggleColumnVisibility('receipt');
     fixture.detectChanges();
-    expect(loadCatalogProducts).not.toHaveBeenCalled();
+    expect(thumbnailUrl).not.toHaveBeenCalled();
 
     const trigger = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
       'app-purchase-receipt-preview button',
@@ -709,7 +743,7 @@ describe('PurchasesComponent – responsive Einkaufsübersicht', () => {
     const preview = (fixture.nativeElement as HTMLElement).querySelector(
       '[data-purchase-receipt-preview]',
     );
-    expect(loadCatalogProducts).toHaveBeenCalledWith(workspaceId);
+    expect(thumbnailUrl).toHaveBeenCalledWith('catalog-1.webp');
     expect(preview?.textContent).toContain(
       'Besonders lange Artikelbezeichnung für eine gut lesbare Positionsvorschau',
     );
@@ -856,7 +890,6 @@ describe('PurchasesComponent – responsive Einkaufsübersicht', () => {
     expect(host.querySelector('[data-create-first-purchase]')).toBeNull();
 
     purchaseState.set(purchases);
-    purchaseLoading.set(false);
     loadedPurchaseWorkspaceId.set(workspaceId);
     currentWorkspace.set({ id: 'workspace-2' });
     fixture.detectChanges();
@@ -896,7 +929,6 @@ describe('PurchasesComponent – responsive Einkaufsübersicht', () => {
       purchaseLoading.set(false);
       fixture.detectChanges();
 
-      expect(fixture.componentInstance.isPurchaseListLoading()).toBe(false);
       expect(host.querySelector('[data-data-table-loading]')).toBeNull();
       expect(host.querySelector('[data-data-table-error][role="alert"]')?.textContent).toContain(
         'Einkäufe konnten nicht geladen werden.',
@@ -909,7 +941,8 @@ describe('PurchasesComponent – responsive Einkaufsübersicht', () => {
       retry?.click();
       fixture.detectChanges();
 
-      expect(loadPurchases).toHaveBeenCalledExactlyOnceWith(activeWorkspaceId);
+      expect(reloadPage).toHaveBeenCalledOnce();
+      expect(loadPurchases).not.toHaveBeenCalled();
       expect(host.querySelector('[data-data-table-loading]')).not.toBeNull();
       expect(host.querySelector('[data-data-table-error]')).toBeNull();
       expect(host.querySelector('[data-data-table-empty]')).toBeNull();
@@ -1040,10 +1073,11 @@ describe('PurchasesComponent – responsive Einkaufsübersicht', () => {
     fixture.detectChanges();
     const component = fixture.componentInstance;
     expect(component.purchaseRows()[0].purchaseStatus).toBe('Abgeschlossen');
+    component.setView('profitability');
     component.activeStatus.set('draft');
-    expect(component.filteredPurchases()).toEqual([]);
+    expect(component.purchaseRows()).toEqual([]);
     component.activeStatus.set('all');
-    expect(component.filteredPurchases()).toHaveLength(1);
+    expect(component.purchaseRows()).toHaveLength(1);
   });
 
   it('zeigt den Filterhinweis für Status und Suche, aber nicht für reine Tabellenanpassungen', () => {
@@ -1094,6 +1128,65 @@ describe('PurchasesComponent – responsive Einkaufsübersicht', () => {
     );
     expect(stored).toEqual({ status: 'all', query: '', sellerId: '' });
     expect(fixture.componentInstance.purchaseRows()).toHaveLength(2);
+  });
+
+  it('blättert die Übersicht über die Datenbank und die Rentabilität in allen Einkäufen', () => {
+    purchaseState.set(
+      Array.from({ length: 120 }, (_, index) => ({
+        ...purchases[0],
+        id: `purchase-${index}`,
+        total_purchase_cost: index + 1,
+      })),
+    );
+    pageTotal.set(3000);
+    const fixture = TestBed.createComponent(PurchasesComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    expect(component.table()).toMatchObject({ confirmed: true, total: 3000, page: 1 });
+    component.goToPage(60);
+    expect(goToPage).toHaveBeenCalledExactlyOnceWith(60);
+
+    component.setView('profitability');
+    component.onSortChanged({ field: 'total_cost', direction: 'desc' });
+    expect(component.table()).toMatchObject({ total: 120, page: 1 });
+    expect(component.purchaseRows()).toHaveLength(50);
+    expect(component.purchaseRows()[0].id).toBe('purchase-119');
+    component.goToPage(3);
+    expect(component.purchaseRows().map((row) => row.id)).toEqual(
+      Array.from({ length: 20 }, (_, index) => `purchase-${19 - index}`),
+    );
+    component.searchQuery.set('Haushaltswaren');
+    expect(component.table().page).toBe(1);
+    expect(goToPage).toHaveBeenCalledOnce();
+  });
+
+  it('lädt alle Einkäufe und Artikel erst für die Rentabilität', () => {
+    const fixture = TestBed.createComponent(PurchasesComponent);
+    fixture.detectChanges();
+    const isNeeded = [PurchaseService, InventoryService].map(
+      (service) =>
+        vi.mocked(TestBed.inject<{ keepAllLoaded: unknown }>(service).keepAllLoaded as () => void)
+          .mock.calls[0] as unknown as [() => boolean],
+    );
+    const loadPositions = vi.mocked(TestBed.inject(StockService).loadPositions);
+    TestBed.inject(StockService).loadedWorkspaceId.set(null);
+    expect(isNeeded.map(([needed]) => needed())).toEqual([false, false]);
+    expect(loadPositions).not.toHaveBeenCalled();
+
+    fixture.componentInstance.setView('profitability');
+    fixture.detectChanges();
+    expect(isNeeded.map(([needed]) => needed())).toEqual([true, true]);
+    expect(loadPositions).toHaveBeenCalledWith(workspaceId);
+  });
+
+  it('springt nach der Erfassung im Seitenbereich zum neuen Einkauf', () => {
+    const fixture = TestBed.createComponent(PurchasesComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    purchaseLoading.set(true);
+    component.onInlinePurchaseCreatedCallback('purchase-new');
+    expect(listCriteria?.().linkedEntryId).toBe('purchase-new');
+    expect(component.activeDetailPurchaseId()).toBe('purchase-new');
   });
 
   it('besteht für die Einkaufsliste und die geöffnete Artikelvorschau den strukturellen AXE-Check', async () => {

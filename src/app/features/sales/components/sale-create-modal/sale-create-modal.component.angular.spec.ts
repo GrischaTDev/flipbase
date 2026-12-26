@@ -62,6 +62,7 @@ function saleSourceProviders(shopEnabled?: boolean) {
     {
       provide: PurchaseService,
       useValue: {
+        keepAllLoaded: vi.fn(),
         purchases: signal([]),
         loadedWorkspaceId: signal('workspace-1'),
         isLoading: signal(false),
@@ -286,7 +287,10 @@ describe('SaleCreateModalComponent', () => {
           providers: [
             ...saleSourceProviders(),
             { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
-            { provide: InventoryService, useValue: { items: signal(items) } },
+            {
+              provide: InventoryService,
+              useValue: { keepAllLoaded: vi.fn(), items: signal(items) },
+            },
             { provide: StockService, useValue: { positions: signal([]) } },
             {
               provide: ProfitEngineService,
@@ -327,11 +331,15 @@ describe('SaleCreateModalComponent', () => {
           providers: [
             ...saleSourceProviders(),
             { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
-            { provide: InventoryService, useValue: { items: signal([linkedItem]) } },
+            {
+              provide: InventoryService,
+              useValue: { keepAllLoaded: vi.fn(), items: signal([linkedItem]) },
+            },
             { provide: StockService, useValue: { positions: signal([]) } },
             {
               provide: PurchaseService,
               useValue: {
+                keepAllLoaded: vi.fn(),
                 loadedWorkspaceId: signal('workspace-1'),
                 purchases: signal([
                   {
@@ -375,7 +383,10 @@ describe('SaleCreateModalComponent', () => {
           providers: [
             ...saleSourceProviders(),
             { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
-            { provide: InventoryService, useValue: { items: signal([artikel]) } },
+            {
+              provide: InventoryService,
+              useValue: { keepAllLoaded: vi.fn(), items: signal([artikel]) },
+            },
             { provide: StockService, useValue: { positions: signal([position]) } },
             {
               provide: ProfitEngineService,
@@ -420,7 +431,10 @@ describe('SaleCreateModalComponent', () => {
           providers: [
             ...saleSourceProviders(),
             { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
-            { provide: InventoryService, useValue: { items: signal([artikel]) } },
+            {
+              provide: InventoryService,
+              useValue: { keepAllLoaded: vi.fn(), items: signal([artikel]) },
+            },
             { provide: StockService, useValue: { positions: signal([position]) } },
             {
               provide: ProfitEngineService,
@@ -496,7 +510,10 @@ describe('SaleCreateModalComponent', () => {
           providers: [
             ...saleSourceProviders(),
             { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
-            { provide: InventoryService, useValue: { items: signal([artikel]) } },
+            {
+              provide: InventoryService,
+              useValue: { keepAllLoaded: vi.fn(), items: signal([artikel]) },
+            },
             { provide: StockService, useValue: { positions: signal([position]) } },
             {
               provide: ProfitEngineService,
@@ -541,7 +558,10 @@ describe('SaleCreateModalComponent', () => {
           providers: [
             ...saleSourceProviders(),
             { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
-            { provide: InventoryService, useValue: { items: signal([artikel]) } },
+            {
+              provide: InventoryService,
+              useValue: { keepAllLoaded: vi.fn(), items: signal([artikel]) },
+            },
             { provide: StockService, useValue: { positions: signal([position]) } },
             {
               provide: ProfitEngineService,
@@ -601,7 +621,10 @@ describe('SaleCreateModalComponent', () => {
           providers: [
             ...saleSourceProviders(),
             { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
-            { provide: InventoryService, useValue: { items: signal([artikel]) } },
+            {
+              provide: InventoryService,
+              useValue: { keepAllLoaded: vi.fn(), items: signal([artikel]) },
+            },
             { provide: StockService, useValue: { positions: signal([position]) } },
             {
               provide: ProfitEngineService,
@@ -823,6 +846,7 @@ describe('SaleCreateModalComponent', () => {
         {
           provide: PurchaseService,
           useValue: {
+            keepAllLoaded: vi.fn(),
             purchases: rows,
             loadedWorkspaceId: signal('workspace-1'),
             isLoading: signal(false),
@@ -831,7 +855,7 @@ describe('SaleCreateModalComponent', () => {
           },
         },
         { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
-        { provide: InventoryService, useValue: { items: signal([]) } },
+        { provide: InventoryService, useValue: { keepAllLoaded: vi.fn(), items: signal([]) } },
         { provide: StockService, useValue: { positions: signal([]) } },
         { provide: ToastService, useValue: new ToastService() },
         { provide: SyncStatusService, useValue: new SyncStatusService() },
@@ -1058,6 +1082,7 @@ describe('SaleCreateModalComponent', () => {
           {
             provide: InventoryService,
             useValue: {
+              keepAllLoaded: vi.fn(),
               items,
               loadedWorkspaceId: signal('workspace-1'),
               isLoading: signal(false),
@@ -1269,7 +1294,7 @@ describe('SaleCreateModalComponent', () => {
               provide: SalesService,
               useValue: { recordSale: vi.fn(), recordLegacySale: vi.fn(), updateSale: vi.fn() },
             },
-            { provide: InventoryService, useValue: { items: signal([]) } },
+            { provide: InventoryService, useValue: { keepAllLoaded: vi.fn(), items: signal([]) } },
             { provide: StockService, useValue: { positions: signal([]) } },
             {
               provide: ProfitEngineService,
@@ -1440,7 +1465,7 @@ describe('SaleCreateModalComponent', () => {
               provide: SalesService,
               useValue: { recordSale: vi.fn(), recordLegacySale: vi.fn(), updateSale: vi.fn() },
             },
-            { provide: InventoryService, useValue: { items: signal([]) } },
+            { provide: InventoryService, useValue: { keepAllLoaded: vi.fn(), items: signal([]) } },
             { provide: StockService, useValue: { positions: signal([]) } },
             {
               provide: ProfitEngineService,
@@ -1498,7 +1523,7 @@ describe('SaleCreateModalComponent', () => {
               provide: SalesService,
               useValue: { recordSale: vi.fn(), recordLegacySale: vi.fn(), updateSale: vi.fn() },
             },
-            { provide: InventoryService, useValue: { items: signal([]) } },
+            { provide: InventoryService, useValue: { keepAllLoaded: vi.fn(), items: signal([]) } },
             { provide: StockService, useValue: { positions: signal([]) } },
             {
               provide: ProfitEngineService,
@@ -1807,6 +1832,7 @@ describe('Geprüfte externe Verkaufserfassung', () => {
         {
           provide: InventoryService,
           useValue: {
+            keepAllLoaded: vi.fn(),
             items: signal([]),
             loadedWorkspaceId,
             loadError,

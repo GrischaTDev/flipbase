@@ -151,6 +151,9 @@ export class EbayAccountComponent {
           ),
       );
     });
+    this.inventory.keepAllLoaded(
+      () => this.store.connection()?.status === 'connected' && this.store.importAvailable(),
+    );
     effect(() => {
       const connection = this.store.connection();
       const available = this.store.importAvailable();
@@ -159,8 +162,6 @@ export class EbayAccountComponent {
         this.mappingStore.clear();
         if (connection?.status === 'connected' && available) {
           void this.mappingStore.load(connection);
-          if (this.inventory.loadedWorkspaceId() !== connection.workspaceId)
-            void this.inventory.loadInventory(connection.workspaceId);
           if (this.catalog.loadedWorkspaceId() !== connection.workspaceId)
             void this.catalog.loadProducts(connection.workspaceId);
         }
