@@ -53,6 +53,46 @@ test('worker excludes auth, business and external requests, including misleading
     assert.equal(await worker.request(path), undefined, path);
   }
 });
+test('requests the worker never answers bypass it, app files and navigations do not', async () => {
+  const worker = createWorker();
+  let routes = [];
+  await worker.dispatch('install', {
+    addRoutes: async (rules) => {
+      routes = rules;
+    },
+  });
+  const bypasses = (path) => {
+    const url = new URL(path, 'https://app.flipbase.test').href;
+    return routes.some(({ condition, source }) => {
+      assert.equal(source, 'network');
+      return condition.not ? !condition.not.urlPattern.test(url) : condition.urlPattern.test(url);
+    });
+  };
+  for (const path of [
+    'https://api.flipbase.test/rest/v1/rpc/marketplace_list_connections?select=id',
+    'https://external.test/image.png',
+    'http://app.flipbase.test/index.html',
+    '/marketplace-browser/cloud-setups/1?wait=1',
+  ])
+    assert.equal(bypasses(path), true, path);
+  for (const path of [
+    '/',
+    '/auth/login',
+    '/purchases/new?draft=1',
+    '/chunk-A1.js',
+    '/images/a.png',
+  ])
+    assert.equal(bypasses(path), false, path);
+});
+test('installation succeeds when the browser rejects the network routes', async () => {
+  const worker = createWorker();
+  await worker.dispatch('install', {
+    addRoutes: async () => {
+      throw new TypeError('unsupported condition');
+    },
+  });
+  assert.equal(await (await worker.request('/chunk-A1.js')).text(), 'lazy-a');
+});
 test('runtime repairs only matching build bytes and refuses corrupted/new release content', async () => {
   const worker = createWorker();
   await worker.dispatch('install');

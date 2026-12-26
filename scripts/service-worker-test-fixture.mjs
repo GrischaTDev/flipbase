@@ -83,7 +83,7 @@ export function createWorker({
   const self = {
     navigator,
     Notification: { maxActions },
-    location: { origin, href: `${origin}/sw.js` },
+    location: new URL('/sw.js', origin),
     registration: {
       scope: `${origin}/`,
       async showNotification(title, options) {
@@ -125,6 +125,7 @@ export function createWorker({
     fetch,
     crypto: webcrypto,
     URL,
+    URLPattern,
     Request,
     Response,
     TextEncoder,

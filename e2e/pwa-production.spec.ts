@@ -247,6 +247,71 @@ test('a real second build opens even while the active worker is still busy @work
   }
 });
 
+test('a real second build takes over while another window keeps polling the API @worker', async ({
+  page,
+  context,
+}) => {
+  await context.route('https://api.flipbase.de/**', (route) =>
+    route.fulfill({
+      body: '{}',
+      headers: { 'access-control-allow-origin': '*', 'timing-allow-origin': '*' },
+    }),
+  );
+  await page.goto('/auth/login');
+  await expect(page.locator('#app-startup')).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+    .toBe(true);
+  const other = await context.newPage();
+  await other.goto('/auth/login');
+  await expect(other.locator('#app-startup')).toHaveCount(0);
+  const oldBuild = await other.locator('html').getAttribute('data-flipbase-build');
+  // Der Browser entscheidet selbst über API-Abfragen, ohne dafür den Worker zu starten.
+  for (const path of [
+    'https://api.flipbase.de/rest/v1/direct',
+    '/marketplace-browser/direct?wait=1',
+  ]) {
+    await other.evaluate((url) => fetch(url).catch(() => undefined), path);
+    await expect
+      .poll(() =>
+        other.evaluate((url) => {
+          const entry = performance.getEntriesByName(new URL(url, location.href).href).at(-1);
+          return (entry as { workerFinalSourceType?: string } | undefined)?.workerFinalSourceType;
+        }, path),
+      )
+      .toBe('network');
+  }
+  // So dicht, dass fast immer eine Abfrage in den kurzen Moment fällt, in dem der alte Worker endet.
+  await other.evaluate(() => {
+    let request = 0;
+    setInterval(() => {
+      for (let i = 0; i < 3; i++)
+        void fetch(`https://api.flipbase.de/rest/v1/poll?request=${request++}`).catch(
+          () => undefined,
+        );
+    }, 4);
+  });
+  await page.request.post('/api/__pwa_test__/build?name=b');
+  try {
+    await page.evaluate(async () => (await navigator.serviceWorker.getRegistration('/'))?.update());
+    const update = page.getByRole('button', { name: 'Jetzt aktualisieren' });
+    await expect(update).toBeVisible({ timeout: 30_000 });
+    await page.bringToFront();
+    await update.click();
+    await expect(page.locator('html')).not.toHaveAttribute('data-flipbase-build', oldBuild ?? '');
+    await expect
+      .poll(() =>
+        page.evaluate(async () =>
+          Boolean((await navigator.serviceWorker.getRegistration('/'))?.waiting),
+        ),
+      )
+      .toBe(false);
+    await expect(other.locator('html')).toHaveAttribute('data-flipbase-build', oldBuild ?? '');
+  } finally {
+    await page.request.post('/api/__pwa_test__/build?name=a');
+  }
+});
+
 test('a real second build replaces the previous production protocol and supports a skipped release and rollback @worker', async ({
   page,
   context,
