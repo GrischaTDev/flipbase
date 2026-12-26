@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - Preisseite und Fehlerseite für flipbase.de
+
+- `/preise/` zeigt die vier Cloud-Tarife mit denselben Karten wie die Startseite, dazu eine Vergleichstabelle und Fragen zu Kosten, Tarifwechsel, Kündigung und Credits. Ein Test gleicht Karten, Tabelle und strukturierte Daten mit `subscription-plans.ts` ab.
+- Unbekannte Adressen lieferten eine leere Antwort. Sie zeigen jetzt `landing/404.html`, weiterhin mit Status 404. Die Regel steht im Caddyfile ohne `handle_errors`, weil dort die Sicherheits-Header der Seite fehlen würden.
+- Die Auslieferungsprüfung verlangt die Preisseite in der Sitemap und die Fehlerseite bei einer unbekannten Adresse.
+- SSR der Übersicht ist im Plan als zurückgestellt eingetragen.
+
 ## 2026-12-26 - Juna - Reselling-Ratgeber-Hub und vier SEO-Ratgeber ergänzen
 
 - Neuen öffentlichen Ratgeberbereich (`/ratgeber/`) samt vier praxisnahen Leitfäden für Suche und KI-Systeme angelegt: **Differenzbesteuerung (§ 25a UStG)** (`/ratgeber/differenzbesteuerung-reselling/`), **PStTG (DAC7) & Gewerbe** (`/ratgeber/psttg-dac7-gewerbe-reselling/`), **Schneller verkaufen auf Vinted** (`/ratgeber/vinted-schneller-verkaufen/`) und **Vinted-Deals zuerst finden** (`/ratgeber/vinted-deals-finden/`). Jeder Artikel enthält `BreadcrumbList`-, `Article`- und `FAQPage`-JSON-LD (je 5 FAQs), ein linkes Sticky-Inhaltsverzeichnis, klare Rechenbeispiele/Tabellen und Crosslinks auf Rechner und Produktseiten.

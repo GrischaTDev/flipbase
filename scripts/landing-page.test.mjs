@@ -115,13 +115,14 @@ test('serves separate canonical German and English URLs with hreflang and valid 
     sitemapXml,
     /<xhtml:link rel="alternate" hreflang="x-default" href="https:\/\/flipbase\.de\/" \/>/u,
   );
-  assert.equal((sitemapXml.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/gu) ?? []).length, 14);
+  assert.equal((sitemapXml.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/gu) ?? []).length, 15);
   for (const slug of [
     'vinted-feed',
     'vinted-automatisierung',
     'ki-fotostudio',
     'reselling-software',
     'reselling-buchhaltung',
+    'preise',
     'gebuehren-vergleich',
     'ebay-gebuehrenrechner',
     'ratgeber',
@@ -152,6 +153,7 @@ test('keeps llms.txt accurate and in sync with subscription-plans.ts and public 
     'https://flipbase.de/ki-fotostudio/',
     'https://flipbase.de/reselling-software/',
     'https://flipbase.de/reselling-buchhaltung/',
+    'https://flipbase.de/preise/',
     'https://flipbase.de/gebuehren-vergleich/',
     'https://flipbase.de/ebay-gebuehrenrechner/',
     'https://flipbase.de/ratgeber/',
@@ -191,6 +193,7 @@ test('serves dedicated SEO topic and calculator pages with metadata, structured 
     'ki-fotostudio',
     'reselling-software',
     'reselling-buchhaltung',
+    'preise',
     'gebuehren-vergleich',
     'ebay-gebuehrenrechner',
   ]) {
@@ -285,6 +288,87 @@ test('keeps pricing, seats, team limits, feature rows, and AI credits in sync wi
     assert.ok(deCard.querySelector('[data-plan-info="cloud"]'));
     assert.ok(enCard.querySelector('[data-plan-info="cloud"]'));
   }
+});
+
+test('keeps the pricing page in sync with subscription-plans.ts and the homepage cards', async () => {
+  const plansSource = await readFile(
+    path.join(repositoryRoot, 'src/app/features/subscriptions/models/subscription-plans.ts'),
+    'utf8',
+  );
+  const html = await readFile(path.join(landingDirectory, 'preise/index.html'), 'utf8');
+  const doc = new JSDOM(html).window.document;
+  const homeDoc = new JSDOM(deHtml).window.document;
+  const text = (node) => node.textContent.replace(/\s+/gu, ' ').trim();
+  const number = new Intl.NumberFormat('de-DE');
+  const currency = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+  const table = doc.querySelector('.calc-compare-table');
+  const names = [...table.querySelectorAll('thead th')].slice(1).map(text);
+  const rows = [...table.querySelectorAll('tbody tr')].map((row) =>
+    [...row.querySelectorAll('td')].map(text),
+  );
+  const ld = JSON.parse(doc.querySelector('script[type="application/ld+json"]').textContent);
+  const { offers } = ld['@graph'].find((item) => item['@type'] === 'SoftwareApplication').offers;
+
+  const plans = [
+    ...plansSource.matchAll(
+      /id: '(\w+)',\s*name: '([^']+)',\s*price: (\d+),\s*seats: (\d+),\s*teamMembers: (\d+),\s*credits: (\d+)/gu,
+    ),
+  ];
+  assert.equal(plans.length, 4);
+  for (const [index, [, id, name, price, seats, team, credits]] of plans.entries()) {
+    assert.equal(names[index], name);
+    assert.deepEqual(
+      rows.map((row) => row[index]),
+      [
+        text({ textContent: currency.format(price / 100) }),
+        seats,
+        team,
+        number.format(credits),
+        number.format(credits / 10),
+        id === 'standard' ? 'Nein' : 'Ja',
+      ],
+      `${name}: comparison table`,
+    );
+    assert.equal(offers[index].name, name);
+    assert.equal(offers[index].price, (price / 100).toFixed(2));
+    const card = `[data-tier="${id}"] .plan-inside`;
+    assert.equal(text(doc.querySelector(card)), text(homeDoc.querySelector(card)), `${name}: card`);
+  }
+  assert.ok(doc.getElementById('feature-modal'), 'plan details need the dialog');
+
+  const faq = ld['@graph'].find((item) => item['@type'] === 'FAQPage').mainEntity;
+  assert.deepEqual(
+    [...doc.querySelectorAll('.faq-item')].map((item) => [
+      text(item.querySelector('summary')),
+      text(item.querySelector('.faq-body')),
+    ]),
+    faq.map((item) => [item.name, item.acceptedAnswer.text]),
+    'visible answers match the structured data',
+  );
+});
+
+test('answers unknown addresses with a readable 404 page that stays out of search results', async () => {
+  const html = await readFile(path.join(landingDirectory, '404.html'), 'utf8');
+  const doc = new JSDOM(html, { url: 'https://flipbase.de/a/b/' }).window.document;
+  assert.equal(doc.querySelector('meta[name="robots"]').content, 'noindex');
+  assert.equal(doc.querySelector('link[rel="canonical"]'), null);
+  assert.equal(doc.querySelectorAll('h1').length, 1);
+  assert.doesNotMatch(sitemapXml, /404/u);
+  // Die Seite erscheint unter beliebig tiefen Adressen; relative Verweise wären dort kaputt.
+  for (const node of doc.querySelectorAll('[src], [href]')) {
+    const ref = node.getAttribute('src') ?? node.getAttribute('href');
+    assert.match(ref, /^(?:\/|https:\/\/)/u, ref);
+    if (!ref.startsWith('/')) continue;
+    const target = ref.split('#')[0].replace(/^\//u, '');
+    const file = target === '' || target.endsWith('/') ? `${target}index.html` : target;
+    assert.ok((await stat(path.join(landingDirectory, file))).isFile(), `${ref} exists`);
+  }
+
+  const caddy = await readFile(path.join(repositoryRoot, 'deploy/Caddyfile'), 'utf8');
+  assert.match(
+    caddy,
+    /@nicht_gefunden not file \{path\} \{path\}\/index\.html\n\thandle @nicht_gefunden \{[\s\S]*?rewrite \* \/404\.html\n\t\tfile_server \{\n\t\t\tstatus 404/u,
+  );
 });
 
 test('loads only the four local deferred scripts and has no inline event handlers or remote assets', () => {

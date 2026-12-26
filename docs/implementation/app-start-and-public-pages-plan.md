@@ -91,6 +91,8 @@ Zusätzlich gefunden:
 
 Unabhängig von den Etappen 0 bis 3, in eigenem Zweig.
 
+**Stand 26. Dezember 2026:** weitgehend umgesetzt. Vorhanden sind `/en/`, Vorschaubild, strukturierte Daten, Themenseiten, Ratgeber, Preisseite, beide Rechner und eine Fehlerseite für unbekannte Adressen. Die Rechner laufen als eigenes Skript, ein getrenntes Angular-Projekt war dafür nicht nötig. Offen sind die fachliche Prüfung der Steuertexte, der Indexstatus in der Search Console und das Entfernen gelöschter Seiten beim Deploy.
+
 **Ausgangslage:** Die Seite ist zur Indexierung freigegeben, der Text steht vollständig im HTML. Es gibt aber nur eine einzige indexierbare Seite. Deutsch und Englisch liegen gemeinsam auf derselben Adresse. Vorschaubild und strukturierte Daten fehlen.
 
 1. **Startseite ordnen:** Hauptüberschrift oder Unterzeile nennt Reselling und Software. Vorschaubild ergänzen. Überschriften der Produktdemo zurückstufen.
@@ -105,6 +107,8 @@ Unabhängig von den Etappen 0 bis 3, in eigenem Zweig.
 Shop, Community und Nutzerdaten bleiben nicht öffentlich. Der Shop enthält noch vorgetäuschte Zahlungen und Platzhalter in den Rechtstexten.
 
 ### 5 · Entscheidung über SSR der Übersicht
+
+**Zurückgestellt am 26. Dezember 2026:** Wiederkehrende Nutzer erhalten die App vom Gerät und sehen seit Etappe 3 sofort den letzten Stand. SSR würde nur beim Erstbesuch oder auf einem neuen Gerät helfen, bräuchte aber einen weiteren Serverdienst und eine getrennte Serversitzung. Das Folgende bleibt als Grundlage, falls die Frage erneut aufkommt.
 
 Ein Prototyp in der isolierten Umgebung tritt gegen die beschleunigte App aus den Etappen 1 bis 3 an.
 
