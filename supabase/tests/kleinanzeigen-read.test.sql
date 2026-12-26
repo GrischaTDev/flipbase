@@ -3,8 +3,8 @@ begin;
 set local search_path=public,extensions;
 select no_plan();
 insert into auth.users(id,aud,role,email,raw_app_meta_data,raw_user_meta_data) values ('49200000-0000-4000-8000-000000000001','authenticated','authenticated','ka-read@example.test','{}','{}'),('49200000-0000-4000-8000-000000000002','authenticated','authenticated','ka-foreign@example.test','{}','{}');
-insert into public.platform_operators(user_id) values ('49200000-0000-4000-8000-000000000001'),('49200000-0000-4000-8000-000000000002');
 insert into public.workspaces(id,name) values ('49200000-0000-4000-8000-000000000011','KA Read'),('49200000-0000-4000-8000-000000000012','KA Foreign');
+insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at) select id,'beta','active',60,now(),now()+interval '60 days' from public.workspaces where id::text like '49200000-%';
 insert into public.workspace_members(workspace_id,user_id,role) values ('49200000-0000-4000-8000-000000000011','49200000-0000-4000-8000-000000000001','owner');
 insert into public.kleinanzeigen_connections(id,workspace_id,external_account_id,display_name,account_type,created_by,status,last_synced_at,quota_used,quota_observed_at) overriding system value values
 (9007199254740993,'49200000-0000-4000-8000-000000000011','123','Privates Testkonto','private','49200000-0000-4000-8000-000000000001','connected','2026-10-16T06:00:00Z',8,'2026-10-16T06:00:00Z'),
@@ -47,6 +47,12 @@ select throws_ok($$select public.kleinanzeigen_read_publications('49200000-0000-
 select throws_ok($$select public.kleinanzeigen_read_publications('49200000-0000-4000-8000-000000000011',9007199254740993,25,'all','',1,'2026-10-15T06:00:00Z')$$,'40001',null,'Veralteter Snapshot überschreibt keine neuere Seitenauswahl');
 select set_config('request.jwt.claims','{"sub":"49200000-0000-4000-8000-000000000002","role":"authenticated"}',true);
 select is(jsonb_array_length(public.kleinanzeigen_read_accounts('49200000-0000-4000-8000-000000000011')->'accounts'),0,'Anderer Nutzer sieht keine Konten');
+reset role;
+update public.workspace_licenses set status='suspended' where workspace_id='49200000-0000-4000-8000-000000000011';
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"49200000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+select is(public.kleinanzeigen_read_accounts('49200000-0000-4000-8000-000000000011')->>'canManage','false','Gesperrter Zugang verwaltet keine Konten');
+select throws_ok($$select public.kleinanzeigen_request_sync('49200000-0000-4000-8000-000000000011',9007199254740993)$$,'42501',null,'Gesperrter Zugang startet keinen Abgleich');
 reset role;
 select ok(not has_function_privilege('anon','public.kleinanzeigen_read_accounts(uuid)','execute'),'Anonyme lesen keine Kontoübersicht');
 select * from finish();

@@ -6,8 +6,8 @@ set local search_path=public,extensions;
 select no_plan();
 insert into auth.users(id,aud,role,email,raw_app_meta_data,raw_user_meta_data)
  values('49300000-0000-4000-8000-000000000001','authenticated','authenticated','ka-auto@example.test','{}','{}');
-insert into public.platform_operators(user_id) values('49300000-0000-4000-8000-000000000001');
 insert into public.workspaces(id,name) values('49300000-0000-4000-8000-000000000011','Kleinanzeigen Automatik');
+insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at) select id,'beta','active',60,now(),now()+interval '60 days' from public.workspaces where id::text like '49300000-%';
 insert into public.workspace_members(workspace_id,user_id,role)
  values('49300000-0000-4000-8000-000000000011','49300000-0000-4000-8000-000000000001','owner');
 set local role authenticated;

@@ -67,7 +67,7 @@ create or replace function public.kleinanzeigen_connect_account(
 declare v_connection public.kleinanzeigen_connections; v_grant public.kleinanzeigen_local_grants;
 begin
  if not public.marketplace_can_manage(p_workspace_id)
-   or not public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid()))
+   or not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid()))
    or not public.marketplace_local_extension_user_valid((select auth.uid())) then
    raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501';
  end if;
@@ -111,7 +111,7 @@ grant execute on function public.kleinanzeigen_connect_account(uuid,text,text,te
 create or replace function public.kleinanzeigen_disconnect_account(p_workspace_id uuid,p_connection_id bigint)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 begin
- if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid()))
+ if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid()))
   or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501'; end if;
  perform 1 from public.kleinanzeigen_connections where workspace_id=p_workspace_id and id=p_connection_id for update;
  if not found then raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501'; end if;
@@ -134,7 +134,7 @@ begin
  select * into v_grant from public.kleinanzeigen_local_grants where workspace_id=p_workspace_id and connection_id=p_connection_id and token_hash=p_token_hash for update;
  if not found or v_grant.revoked_at is not null or v_grant.expires_at<=clock_timestamp()
   or (p_generation is not null and v_grant.grant_generation<>p_generation)
-  or not public.marketplace_sync_authorization_valid(p_workspace_id,v_grant.approved_by)
+  or not public.marketplace_workspace_authorization_valid(p_workspace_id,v_grant.approved_by)
   or not public.marketplace_local_extension_user_valid(v_grant.approved_by) then raise exception 'Lokale Freigabe ungültig.' using errcode='42501'; end if;
  update public.kleinanzeigen_local_grants set last_seen_at=clock_timestamp() where id=v_grant.id;
  return jsonb_build_object('workspaceId',p_workspace_id,'connectionId',p_connection_id::text,'externalAccountId',v_connection.external_account_id,

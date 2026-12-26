@@ -19,7 +19,7 @@ create or replace function public.kleinanzeigen_complete_transfer_images(p_works
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare v_listing public.listings;v_photo jsonb;v_position integer:=0;v_source jsonb;
 begin
- if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Bildübernahme nicht freigegeben.' using errcode='42501';end if;
+ if not public.marketplace_workspace_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Bildübernahme nicht freigegeben.' using errcode='42501';end if;
  select * into v_listing from public.listings where id=p_listing_id and workspace_id=p_workspace_id and source_reference is not null for update;
  if not found then raise exception 'Entwurf nicht verfügbar.' using errcode='42501';end if;
  if p_expected_revision is distinct from v_listing.revision or v_listing.status<>'prepared' or v_listing.transfer_images_complete or exists(select 1 from public.listing_images where listing_id=p_listing_id) then raise exception 'Fassung oder Bilder inzwischen geändert.' using errcode='40001';end if;

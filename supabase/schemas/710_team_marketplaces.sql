@@ -225,8 +225,8 @@ begin
       body:=replace(body,'m.role in (''owner'', ''admin'')','''vinted''=any(public.team_permissions(p_workspace_id,p_user_id))');
     elsif routine.proname like 'kleinanzeigen_%' then
       body:=replace(body,'public.marketplace_can_manage(p_workspace_id)','public.team_has_permission(p_workspace_id,''kleinanzeigen'')');
-      body:=replace(body,'public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid()))',
-        '(public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid())) or public.team_role(p_workspace_id)=''member'')');
+      body:=replace(body,'public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid()))',
+        '(public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) or public.team_role(p_workspace_id)=''member'')');
     end if;
     execute body;
   end loop;
