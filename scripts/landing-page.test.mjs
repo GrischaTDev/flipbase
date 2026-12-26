@@ -122,7 +122,7 @@ test('serves separate canonical German and English URLs with hreflang and valid 
     'ki-fotostudio',
     'reselling-software',
     'reselling-buchhaltung',
-    'margenrechner',
+    'gebuehren-vergleich',
     'ebay-gebuehrenrechner',
   ]) {
     assert.match(sitemapXml, new RegExp(`<loc>https://flipbase\\.de/${slug}/</loc>`, 'u'));
@@ -147,7 +147,7 @@ test('keeps llms.txt accurate and in sync with subscription-plans.ts and public 
     'https://flipbase.de/ki-fotostudio/',
     'https://flipbase.de/reselling-software/',
     'https://flipbase.de/reselling-buchhaltung/',
-    'https://flipbase.de/margenrechner/',
+    'https://flipbase.de/gebuehren-vergleich/',
     'https://flipbase.de/ebay-gebuehrenrechner/',
   ]) {
     assert.ok(llmsTxt.includes(url), `llms.txt must include ${url}`);
@@ -181,7 +181,7 @@ test('serves dedicated SEO topic and calculator pages with metadata, structured 
     'ki-fotostudio',
     'reselling-software',
     'reselling-buchhaltung',
-    'margenrechner',
+    'gebuehren-vergleich',
     'ebay-gebuehrenrechner',
   ]) {
     const html = await readFile(path.join(landingDirectory, slug, 'index.html'), 'utf8');
@@ -456,6 +456,16 @@ test('gives all four legal pages the editorial hero, sticky sidebar, valid ancho
     assert.ok(doc.querySelector('.legal-hero'), `${slug}: editorial top hero`);
     assert.ok(doc.querySelector('.legal-shell .legal-sidebar'), `${slug}: sticky sidebar`);
     assert.equal(doc.querySelectorAll('main h1').length, 1, `${slug}: single h1 inside main`);
+    assert.equal(
+      doc.querySelectorAll('a[href^="tel:"], a[href^="mailto:"]').length,
+      0,
+      `${slug}: no clickable tel or mailto links`,
+    );
+    assert.equal(
+      doc.querySelector('meta[name="format-detection"]')?.content,
+      'telephone=no, email=no, address=no',
+      `${slug}: disables browser auto-linking for phone/email/address`,
+    );
 
     if (slug === 'impressum') {
       assert.ok(
@@ -463,11 +473,6 @@ test('gives all four legal pages the editorial hero, sticky sidebar, valid ancho
         'impressum: contact box in sidebar',
       );
       assert.equal(doc.querySelector('.legal-toc'), null, 'impressum: no TOC list in sidebar');
-      assert.equal(
-        doc.querySelectorAll('a[href^="tel:"], a[href^="mailto:"]').length,
-        0,
-        'impressum: no clickable tel or mailto links',
-      );
     } else {
       const tocLinks = [...doc.querySelectorAll('.legal-toc a[href^="#"]')];
       assert.ok(tocLinks.length >= 3, `${slug}: at least 3 TOC links`);
@@ -479,11 +484,6 @@ test('gives all four legal pages the editorial hero, sticky sidebar, valid ancho
     }
 
     if (slug === 'datenschutz') {
-      assert.equal(
-        doc.querySelectorAll('a[href^="tel:"], a[href^="mailto:"]').length,
-        0,
-        'datenschutz: no clickable tel or mailto links',
-      );
       assert.ok(doc.querySelector('.legal-callout'), 'datenschutz: objection callout');
       assert.ok(
         doc.querySelector('[data-open-cookie-settings]'),
@@ -735,25 +735,25 @@ test('loads analytics only after explicit consent on flipbase.de and tracks CTA,
     // calculator_used feuert nach Einwilligung über das Custom Event
     doc.dispatchEvent(
       new dom.window.CustomEvent('flipbase:calculator-used', {
-        detail: { calculator_type: 'margin' },
+        detail: { calculator_type: 'platform_compare' },
       }),
     );
     const calcEvent = events().find(([, name]) => name === 'calculator_used');
     assert.ok(
-      calcEvent && calcEvent[2].calculator_type === 'margin',
-      'calculator_used with calculator_type=margin',
+      calcEvent && calcEvent[2].calculator_type === 'platform_compare',
+      'calculator_used with calculator_type=platform_compare',
     );
   } finally {
     dom.window.close();
   }
 });
 
-test('computes margin and § 25a / § 19 / regular tax figures accurately in the public margin calculator', async () => {
-  const marginHtml = await readFile(
-    path.join(landingDirectory, 'margenrechner/index.html'),
+test('computes Vinted, eBay, and Kleinanzeigen fees and § 25a / § 19 / regular tax comparison accurately', async () => {
+  const compareHtml = await readFile(
+    path.join(landingDirectory, 'gebuehren-vergleich/index.html'),
     'utf8',
   );
-  const dom = createDom(marginHtml, 'https://flipbase.de/margenrechner/');
+  const dom = createDom(compareHtml, 'https://flipbase.de/gebuehren-vergleich/');
   try {
     const events = [];
     dom.window.document.addEventListener('flipbase:calculator-used', (e) =>
@@ -763,31 +763,41 @@ test('computes margin and § 25a / § 19 / regular tax figures accurately in the
     const doc = dom.window.document;
     const text = (sel) => doc.querySelector(sel).textContent.replace(/\s+/gu, ' ').trim();
 
-    // Standard: § 25a, VK 45 €, EK 15 €, Vinted 0 %, Verpackung 0,80 €
-    assert.equal(text('[data-out="tax-base"]'), '25,21 €');
-    assert.equal(text('[data-out="vat"]'), '4,79 €');
-    assert.equal(text('[data-out="profit"]'), '+24,41 €');
+    // Default: VK 45 €, EK 15 €, Zusatz 0,80 €, § 25a Differenz, eBay gewerblich Kleidung
+    assert.equal(text('[data-out="vinted-fee"]'), '0,00 €');
+    assert.equal(text('[data-out="vinted-buyer-price"]'), '47,95 €');
+    assert.equal(text('[data-out="vinted-vat"]'), '4,79 €');
+    assert.equal(text('[data-out="vinted-profit"]'), '+24,41 €');
+    assert.equal(text('[data-out="ebay-fee"]'), '6,96 €');
+    assert.equal(text('[data-out="ebay-profit"]'), '+17,45 €');
+    assert.equal(text('[data-out="kleinanzeigen-fee"]'), '0,00 €');
+    assert.equal(text('[data-out="kleinanzeigen-profit"]'), '+24,41 €');
+
+    // eBay Privat innerhalb Deutschlands -> 0,00 € Gebühren
+    doc.querySelector('[data-cmp-ebay-seller="private"]').click();
+    assert.equal(text('[data-out="ebay-fee"]'), '0,00 €');
+    assert.equal(text('[data-out="ebay-profit"]'), '+24,41 €');
+    assert.equal(events.length, 1);
+    assert.equal(events[0], 'platform_compare');
 
     // § 19 Kleinunternehmer
     doc.querySelector('[data-tax-mode="kleinunternehmer_19"]').click();
-    assert.equal(text('[data-out="vat"]'), '0,00 €');
-    assert.equal(text('[data-out="profit"]'), '+29,20 €');
-    assert.equal(events.length, 1);
-    assert.equal(events[0], 'margin');
+    assert.equal(text('[data-out="vinted-vat"]'), '0,00 €');
+    assert.equal(text('[data-out="vinted-profit"]'), '+29,20 €');
 
     // Regelbesteuerung 19 %
     doc.querySelector('[data-tax-mode="regular_19"]').click();
-    assert.equal(text('[data-out="vat"]'), '7,18 €');
-    assert.equal(text('[data-out="profit"]'), '+22,02 €');
+    assert.equal(text('[data-out="vinted-vat"]'), '7,18 €');
+    assert.equal(text('[data-out="vinted-profit"]'), '+22,02 €');
 
     // Negativer Rohgewinn unter § 25a -> 0,00 € USt
     doc.querySelector('[data-tax-mode="diff_25a"]').click();
-    const sale = doc.getElementById('margin-sale-price');
-    const purchase = doc.getElementById('margin-purchase-price');
+    const sale = doc.getElementById('cmp-sale-price');
+    const purchase = doc.getElementById('cmp-purchase-price');
     sale.value = '40';
     purchase.value = '50';
     sale.dispatchEvent(new dom.window.Event('input'));
-    assert.equal(text('[data-out="vat"]'), '0,00 €');
+    assert.equal(text('[data-out="vinted-vat"]'), '0,00 €');
   } finally {
     dom.window.close();
   }

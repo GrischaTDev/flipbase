@@ -304,15 +304,9 @@ body:has(#theme-toggle:checked) .icon-moon {
 
 .footer-grid {
   display: grid;
-  grid-template-columns: minmax(210px, 1.4fr) repeat(4, minmax(135px, 1fr));
-  gap: clamp(1.25rem, 2.4vw, 2.2rem);
+  grid-template-columns: minmax(0, 1.55fr) repeat(3, minmax(0, 1fr));
+  gap: clamp(1.25rem, 2.6vw, 2.5rem);
   padding-bottom: clamp(1.2rem, 2.2vw, 1.65rem);
-}
-
-@media (max-width: 980px) {
-  .footer-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 860px) {
@@ -400,14 +394,37 @@ body:has(#theme-toggle:checked) .icon-moon {
 
 .footer-meta {
   border-top: 1px solid var(--line);
-  padding-block: 0.85rem;
+  padding-block: 0.9rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.65rem 1.5rem;
   font-size: 0.82rem;
   color: var(--ink-muted);
+}
+
+.footer-legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.15rem;
+}
+
+.footer-legal-links a,
+.footer-legal-links .footer-col-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  text-decoration: none;
+  transition: color 0.14s ease;
+}
+
+.footer-legal-links a:hover,
+.footer-legal-links .footer-col-btn:hover {
+  color: var(--ink);
 }
 
 /* Ruhige architektonische Wortmarke dezent hinter dem Footer-Menü */

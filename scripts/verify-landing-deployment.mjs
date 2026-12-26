@@ -142,7 +142,7 @@ async function verify() {
     'ki-fotostudio',
     'reselling-software',
     'reselling-buchhaltung',
-    'margenrechner',
+    'gebuehren-vergleich',
     'ebay-gebuehrenrechner',
   ]) {
     if (!sitemap.includes(`<loc>https://flipbase.de/${slug}/</loc>`)) {

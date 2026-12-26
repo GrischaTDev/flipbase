@@ -3977,3 +3977,131 @@ body.beta-dialog-open {
   background: transparent;
   color: var(--ink-muted);
 }
+
+/* 3-Plattform-Gebührenvergleich (Vinted vs. eBay vs. Kleinanzeigen) */
+.platform-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+@media (max-width: 860px) {
+  .platform-compare-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.platform-card {
+  padding: 1.3rem 1.35rem;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.platform-card.is-best {
+  border-color: color-mix(in srgb, var(--fb-nav-1) 58%, var(--line));
+  background:
+    radial-gradient(
+      280px 140px at 0% 0%,
+      color-mix(in srgb, var(--fb-nav-1) 12%, transparent),
+      transparent 75%
+    ),
+    var(--bg-elev);
+}
+
+.platform-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.platform-card-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 1rem;
+  font-weight: 740;
+  color: var(--ink);
+}
+
+.platform-card-brand img {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.platform-best-pill {
+  font-size: 0.68rem;
+  font-weight: 720;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  color: var(--fb-nav-1);
+  border: 1px solid color-mix(in srgb, var(--fb-nav-1) 45%, var(--line));
+  background: color-mix(in srgb, var(--fb-nav-1) 10%, transparent);
+  white-space: nowrap;
+}
+
+.platform-card-profit {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.platform-card-profit span {
+  font-size: 0.76rem;
+  font-weight: 640;
+  color: var(--ink-muted);
+}
+
+.platform-card-profit strong {
+  font-size: clamp(1.4rem, 2.4vw, 1.7rem);
+  font-weight: 780;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.platform-card-profit strong.is-positive {
+  color: var(--fb-nav-1);
+}
+
+.platform-card-profit strong.is-negative {
+  color: var(--fb-nav-3);
+}
+
+.platform-card-meta {
+  margin: 0;
+  padding: 0.75rem 0 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 0.42rem;
+}
+
+.platform-card-meta li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.platform-card-meta li strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.platform-card-note {
+  margin: auto 0 0;
+  font-size: 0.78rem;
+  line-height: 1.48;
+  color: var(--ink-muted);
+}

@@ -12,7 +12,7 @@
 
 ## Kostenlose Rechner (ohne Login)
 
-- [Margen- & § 25a-Rechner](https://flipbase.de/margenrechner/): Berechnet Gewinn, Marge, ROI und Umsatzsteuer mit direktem Vergleich zwischen § 25a Differenzbesteuerung, § 19 Kleinunternehmer und 19 % Regelbesteuerung.
+- [Gebühren- & Gewinnvergleich](https://flipbase.de/gebuehren-vergleich/): Vergleicht Verkaufsgebühren, Vinted-Käuferschutz und Gewinn für Vinted, eBay und Kleinanzeigen nebeneinander inklusive Steuerarten-Check (§ 25a Differenzbesteuerung, § 19 Kleinunternehmer, 19 % Regelbesteuerung).
 - [eBay-Gebührenrechner 2026](https://flipbase.de/ebay-gebuehrenrechner/): Alle 21 eBay.de-Kategorien (Stand 01.07.2026) inkl. Re-Commerce 5 %, Sneaker ab 100 €, Shop-Tarifen, Auslandsgebühren und 19 % USt auf Gebühren.
 
 ## Pakete & Preise

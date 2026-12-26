@@ -72,176 +72,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 1. Reselling-Margen- & § 25a-Rechner
-  // ---------------------------------------------------------------------------
-  var TAX_META = {
-    diff_25a: {
-      label: 'Differenzbesteuerung (§ 25a UStG)',
-      clause:
-        'Gebrauchtgegenstände / Sonderregelung gem. § 25a UStG (Differenzbesteuerung). Kein gesonderter Ausweis der Umsatzsteuer.',
-    },
-    kleinunternehmer_19: {
-      label: 'Kleinunternehmer (§ 19 UStG)',
-      clause: 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerstatus).',
-    },
-    regular_19: {
-      label: 'Regelbesteuerung (19 % USt)',
-      clause: 'Enthält 19 % gesetzliche Umsatzsteuer.',
-    },
-  };
-
-  function calcPlatformFee(platform, grossRevenue, customPct) {
-    if (platform === 'ebay_mode') {
-      if (grossRevenue <= 0) return 0;
-      var variable = money(grossRevenue * 0.12);
-      var orderFee = grossRevenue > 10 ? 0.45 : 0.35;
-      return money((variable + orderFee) * 1.19);
-    }
-    if (platform === 'custom') {
-      return money(grossRevenue * (nonNegative(customPct) / 100));
-    }
-    return 0;
-  }
-
-  function computeMarginForMode(mode, values) {
-    var grossRevenue = money(values.salePrice + values.shippingRevenue);
-    var platformFee = calcPlatformFee(values.platform, grossRevenue, values.customFeePct);
-    var operatingCosts = money(platformFee + values.shippingCost + values.otherCost);
-    var totalCosts = money(values.purchasePrice + operatingCosts);
-    var taxMargin = 0;
-    var taxBase = 0;
-    var vat = 0;
-
-    if (mode === 'diff_25a') {
-      taxMargin = Math.max(0, money(grossRevenue - values.purchasePrice));
-      taxBase = money(taxMargin / 1.19);
-      vat = money(taxMargin - taxBase);
-    } else if (mode === 'regular_19') {
-      taxBase = money(grossRevenue / 1.19);
-      vat = money(grossRevenue - taxBase);
-    }
-
-    var netProfit = money(grossRevenue - totalCosts - vat);
-    var marginPct = grossRevenue > 0 ? roundPercent((netProfit / grossRevenue) * 100) : 0;
-    var roiPct = totalCosts > 0 ? roundPercent((netProfit / totalCosts) * 100) : 0;
-
-    return {
-      grossRevenue: grossRevenue,
-      platformFee: platformFee,
-      operatingCosts: operatingCosts,
-      totalCosts: totalCosts,
-      taxMargin: taxMargin,
-      taxBase: taxBase,
-      vat: vat,
-      netProfit: netProfit,
-      marginPct: marginPct,
-      roiPct: roiPct,
-    };
-  }
-
-  function initMarginCalculator(root) {
-    var modeButtons = Array.prototype.slice.call(root.querySelectorAll('[data-tax-mode]'));
-    var saleInput = root.querySelector('#margin-sale-price');
-    var purchaseInput = root.querySelector('#margin-purchase-price');
-    var platformSelect = root.querySelector('#margin-platform');
-    var customFeeWrap = root.querySelector('#margin-custom-fee-wrap');
-    var customFeeInput = root.querySelector('#margin-custom-fee-pct');
-    var shippingRevInput = root.querySelector('#margin-shipping-revenue');
-    var shippingCostInput = root.querySelector('#margin-shipping-cost');
-    var otherCostInput = root.querySelector('#margin-other-cost');
-    var profitNode = root.querySelector('[data-out="profit"]');
-    var clauseNode = root.querySelector('[data-out="clause"]');
-    var activeMode = 'diff_25a';
-    var usedEmitted = false;
-
-    function update() {
-      var values = {
-        salePrice: parseNumberInput(saleInput),
-        purchasePrice: parseNumberInput(purchaseInput),
-        platform: platformSelect ? platformSelect.value : 'vinted',
-        customFeePct: parseNumberInput(customFeeInput),
-        shippingRevenue: parseNumberInput(shippingRevInput),
-        shippingCost: parseNumberInput(shippingCostInput),
-        otherCost: parseNumberInput(otherCostInput),
-      };
-
-      if (customFeeWrap) customFeeWrap.hidden = values.platform !== 'custom';
-
-      modeButtons.forEach(function (button) {
-        var selected = button.dataset.taxMode === activeMode;
-        button.setAttribute('aria-pressed', String(selected));
-      });
-
-      var current = computeMarginForMode(activeMode, values);
-      setText(root, '[data-out="profit"]', formatSignedEuro(current.netProfit));
-      setTone(profitNode, current.netProfit);
-      setText(root, '[data-out="margin"]', formatPct(current.marginPct));
-      setText(root, '[data-out="roi"]', formatPct(current.roiPct));
-      setText(root, '[data-out="vat"]', formatEuro(current.vat));
-
-      setText(root, '[data-out="gross-revenue"]', formatEuro(current.grossRevenue));
-      setText(root, '[data-out="purchase-cost"]', formatEuro(values.purchasePrice));
-      setText(root, '[data-out="platform-fee"]', formatEuro(current.platformFee));
-      setText(
-        root,
-        '[data-out="shipping-other"]',
-        formatEuro(money(values.shippingCost + values.otherCost)),
-      );
-      setText(root, '[data-out="tax-base"]', formatEuro(current.taxBase));
-      setText(root, '[data-out="vat-detail"]', formatEuro(current.vat));
-      setText(root, '[data-out="profit-detail"]', formatSignedEuro(current.netProfit));
-
-      if (clauseNode) clauseNode.textContent = TAX_META[activeMode].clause;
-
-      ['diff_25a', 'kleinunternehmer_19', 'regular_19'].forEach(function (mode) {
-        var rowResult = computeMarginForMode(mode, values);
-        var row = root.querySelector('[data-compare-row="' + mode + '"]');
-        if (row) row.classList.toggle('is-active', mode === activeMode);
-        setText(root, '[data-cmp-vat="' + mode + '"]', formatEuro(rowResult.vat));
-        setText(root, '[data-cmp-profit="' + mode + '"]', formatSignedEuro(rowResult.netProfit));
-        setText(root, '[data-cmp-margin="' + mode + '"]', formatPct(rowResult.marginPct));
-      });
-    }
-
-    function markUsed() {
-      if (usedEmitted) return;
-      usedEmitted = true;
-      emitCalculatorUsed('margin');
-    }
-
-    modeButtons.forEach(function (button) {
-      button.addEventListener('click', function () {
-        activeMode = button.dataset.taxMode || 'diff_25a';
-        update();
-        markUsed();
-      });
-    });
-
-    [
-      saleInput,
-      purchaseInput,
-      platformSelect,
-      customFeeInput,
-      shippingRevInput,
-      shippingCostInput,
-      otherCostInput,
-    ].forEach(function (input) {
-      if (!input) return;
-      input.addEventListener('input', function () {
-        update();
-        markUsed();
-      });
-      input.addEventListener('change', function () {
-        update();
-        markUsed();
-      });
-    });
-
-    update();
-  }
-
-  // ---------------------------------------------------------------------------
-  // 2. eBay.de Gebührenrechner (1:1 zu src/app/features/ebay-fee-calculator/ebay-fees.ts)
+  // Gemeinsame eBay.de-Gebührenlogik (1:1 zu src/app/features/ebay-fee-calculator/ebay-fees.ts)
   // ---------------------------------------------------------------------------
   var EBAY_CATEGORY_RULES = {
     'electronics-devices': { mode: 'flat', rate: 0.07, recommerceRate: 0.05 },
@@ -451,6 +282,241 @@
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // 1. Plattform-Gebühren- & Gewinnvergleich (Vinted vs. eBay vs. Kleinanzeigen)
+  // ---------------------------------------------------------------------------
+  var TAX_META = {
+    diff_25a: {
+      clause:
+        'Gebrauchtgegenstände / Sonderregelung gem. § 25a UStG (Differenzbesteuerung). Kein gesonderter Ausweis der Umsatzsteuer.',
+    },
+    kleinunternehmer_19: {
+      clause: 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerstatus).',
+    },
+    regular_19: {
+      clause: 'Enthält 19 % gesetzliche Umsatzsteuer.',
+    },
+  };
+
+  function calcSaleVat(mode, grossRevenue, purchasePrice) {
+    if (mode === 'diff_25a') {
+      var margin = Math.max(0, money(grossRevenue - purchasePrice));
+      var base = money(margin / 1.19);
+      return { base: base, vat: money(margin - base) };
+    }
+    if (mode === 'regular_19') {
+      var regBase = money(grossRevenue / 1.19);
+      return { base: regBase, vat: money(grossRevenue - regBase) };
+    }
+    return { base: 0, vat: 0 };
+  }
+
+  function initPlatformCompareCalculator(root) {
+    var saleInput = root.querySelector('#cmp-sale-price');
+    var purchaseInput = root.querySelector('#cmp-purchase-price');
+    var extraInput = root.querySelector('#cmp-extra-cost');
+    var categorySelect = root.querySelector('#cmp-ebay-category');
+    var conditionSelect = root.querySelector('#cmp-condition');
+    var ebayVatCheck = root.querySelector('#cmp-ebay-vat');
+    var ebayVatWrap = root.querySelector('#cmp-ebay-vat-wrap');
+    var sellerButtons = Array.prototype.slice.call(root.querySelectorAll('[data-cmp-ebay-seller]'));
+    var taxButtons = Array.prototype.slice.call(root.querySelectorAll('[data-tax-mode]'));
+    var clauseNode = root.querySelector('[data-out="clause"]');
+    var ebaySellerType = 'business';
+    var activeTaxMode = 'diff_25a';
+    var usedEmitted = false;
+
+    function computeForTax(mode, values) {
+      var salePrice = values.salePrice;
+      var purchasePrice = values.purchasePrice;
+      var extraCost = values.extraCost;
+      var vatResult = calcSaleVat(mode, salePrice, purchasePrice);
+
+      var vintedFee = 0;
+      var vintedBuyerProtection = salePrice > 0 ? money(0.7 + salePrice * 0.05) : 0;
+      var vintedBuyerTotal = money(salePrice + vintedBuyerProtection);
+      var vintedProfit = money(salePrice - purchasePrice - extraCost - vintedFee - vatResult.vat);
+      var vintedMargin = salePrice > 0 ? roundPercent((vintedProfit / salePrice) * 100) : 0;
+
+      var ebayResult = computeEbayFees({
+        sellerType: values.ebaySellerType,
+        shopType: 'none',
+        category: values.category,
+        condition: values.condition,
+        salePrice: salePrice,
+        buyerShipping: 0,
+        purchaseCost: purchasePrice,
+        actualShippingCost: 0,
+        packagingCost: extraCost,
+        promotedRatePercent: 0,
+        destination: 'germany',
+        useEbayInternationalShipping: false,
+        includeBusinessFeeVat: values.includeEbayVat,
+        listingOutsideFreeQuota: false,
+        listingFormat: 'fixed-price',
+      });
+      var ebayFee = ebayResult.ebayFeesTotal;
+      var ebayProfit = money(salePrice - purchasePrice - extraCost - ebayFee - vatResult.vat);
+      var ebayMargin = salePrice > 0 ? roundPercent((ebayProfit / salePrice) * 100) : 0;
+
+      var kaFee = 0;
+      var kaProfit = money(salePrice - purchasePrice - extraCost - kaFee - vatResult.vat);
+      var kaMargin = salePrice > 0 ? roundPercent((kaProfit / salePrice) * 100) : 0;
+
+      return {
+        vat: vatResult.vat,
+        taxBase: vatResult.base,
+        vinted: {
+          fee: vintedFee,
+          buyerProtection: vintedBuyerProtection,
+          buyerTotal: vintedBuyerTotal,
+          profit: vintedProfit,
+          margin: vintedMargin,
+        },
+        ebay: {
+          fee: ebayFee,
+          ruleLabel: ebayResult.ruleLabel,
+          profit: ebayProfit,
+          margin: ebayMargin,
+        },
+        kleinanzeigen: {
+          fee: kaFee,
+          profit: kaProfit,
+          margin: kaMargin,
+        },
+      };
+    }
+
+    function updatePlatformCard(key, profit, margin) {
+      var card = root.querySelector('[data-platform-card="' + key + '"]');
+      var profitNode = root.querySelector('[data-out="' + key + '-profit"]');
+      setText(root, '[data-out="' + key + '-profit"]', formatSignedEuro(profit));
+      setTone(profitNode, profit);
+      setText(root, '[data-out="' + key + '-margin"]', formatPct(margin));
+      return card;
+    }
+
+    function update() {
+      var values = {
+        salePrice: parseNumberInput(saleInput),
+        purchasePrice: parseNumberInput(purchaseInput),
+        extraCost: parseNumberInput(extraInput),
+        ebaySellerType: ebaySellerType,
+        category: categorySelect ? categorySelect.value : 'clothing-accessories',
+        condition: conditionSelect ? conditionSelect.value : 'used',
+        includeEbayVat: Boolean(ebayVatCheck && ebayVatCheck.checked),
+      };
+
+      sellerButtons.forEach(function (button) {
+        button.setAttribute(
+          'aria-pressed',
+          String(button.dataset.cmpEbaySeller === ebaySellerType),
+        );
+      });
+      taxButtons.forEach(function (button) {
+        button.setAttribute('aria-pressed', String(button.dataset.taxMode === activeTaxMode));
+      });
+      if (ebayVatWrap) ebayVatWrap.hidden = ebaySellerType !== 'business';
+
+      var current = computeForTax(activeTaxMode, values);
+
+      var vintedCard = updatePlatformCard('vinted', current.vinted.profit, current.vinted.margin);
+      setText(root, '[data-out="vinted-fee"]', formatEuro(current.vinted.fee));
+      setText(root, '[data-out="vinted-vat"]', formatEuro(current.vat));
+      setText(root, '[data-out="vinted-buyer-price"]', formatEuro(current.vinted.buyerTotal));
+      setText(
+        root,
+        '[data-out="vinted-protection"]',
+        formatEuro(current.vinted.buyerProtection) + ' Käuferschutz',
+      );
+
+      var ebayCard = updatePlatformCard('ebay', current.ebay.profit, current.ebay.margin);
+      setText(root, '[data-out="ebay-fee"]', formatEuro(current.ebay.fee));
+      setText(root, '[data-out="ebay-vat"]', formatEuro(current.vat));
+      setText(root, '[data-out="ebay-rule"]', current.ebay.ruleLabel);
+
+      var kaCard = updatePlatformCard(
+        'kleinanzeigen',
+        current.kleinanzeigen.profit,
+        current.kleinanzeigen.margin,
+      );
+      setText(root, '[data-out="kleinanzeigen-fee"]', formatEuro(current.kleinanzeigen.fee));
+      setText(root, '[data-out="kleinanzeigen-vat"]', formatEuro(current.vat));
+
+      var bestProfit = Math.max(
+        current.vinted.profit,
+        current.ebay.profit,
+        current.kleinanzeigen.profit,
+      );
+      [
+        ['vinted', vintedCard, current.vinted.profit],
+        ['ebay', ebayCard, current.ebay.profit],
+        ['kleinanzeigen', kaCard, current.kleinanzeigen.profit],
+      ].forEach(function (entry) {
+        var isBest = entry[2] === bestProfit && values.salePrice > 0;
+        if (entry[1]) entry[1].classList.toggle('is-best', isBest);
+        var badge = root.querySelector('[data-best-badge="' + entry[0] + '"]');
+        if (badge) badge.hidden = !isBest;
+      });
+
+      if (clauseNode) clauseNode.textContent = TAX_META[activeTaxMode].clause;
+
+      ['diff_25a', 'kleinunternehmer_19', 'regular_19'].forEach(function (mode) {
+        var rowResult = computeForTax(mode, values);
+        var row = root.querySelector('[data-compare-row="' + mode + '"]');
+        if (row) row.classList.toggle('is-active', mode === activeTaxMode);
+        setText(root, '[data-cmp-vat="' + mode + '"]', formatEuro(rowResult.vat));
+        setText(
+          root,
+          '[data-cmp-vinted="' + mode + '"]',
+          formatSignedEuro(rowResult.vinted.profit),
+        );
+        setText(root, '[data-cmp-ebay="' + mode + '"]', formatSignedEuro(rowResult.ebay.profit));
+      });
+    }
+
+    function markUsed() {
+      if (usedEmitted) return;
+      usedEmitted = true;
+      emitCalculatorUsed('platform_compare');
+    }
+
+    sellerButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        ebaySellerType = button.dataset.cmpEbaySeller === 'private' ? 'private' : 'business';
+        update();
+        markUsed();
+      });
+    });
+
+    taxButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        activeTaxMode = button.dataset.taxMode || 'diff_25a';
+        update();
+        markUsed();
+      });
+    });
+
+    [saleInput, purchaseInput, extraInput, categorySelect, conditionSelect, ebayVatCheck].forEach(
+      function (control) {
+        if (!control) return;
+        control.addEventListener('input', function () {
+          update();
+          markUsed();
+        });
+        control.addEventListener('change', function () {
+          update();
+          markUsed();
+        });
+      },
+    );
+
+    update();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. eBay.de Gebührenrechner
+  // ---------------------------------------------------------------------------
   function initEbayCalculator(root) {
     var sellerButtons = Array.prototype.slice.call(root.querySelectorAll('[data-ebay-seller]'));
     var categorySelect = root.querySelector('#ebay-category');
@@ -590,6 +656,6 @@
     update();
   }
 
-  document.querySelectorAll('[data-margin-calculator]').forEach(initMarginCalculator);
+  document.querySelectorAll('[data-platform-compare]').forEach(initPlatformCompareCalculator);
   document.querySelectorAll('[data-ebay-calculator]').forEach(initEbayCalculator);
 })();
