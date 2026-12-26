@@ -78,10 +78,15 @@ begin
     v_observed_at + interval '15 minutes')
   on conflict (workspace_id, connection_id) do nothing;
 
-  -- Die bestätigte Identität löst nur den alten Anmeldefehler. Eine Pause
+  -- Die bestätigte Identität löst nur den alten Anmeldefehler. Hatte Flipbase den
+  -- Abgleich deshalb selbst abgeschaltet, läuft er wieder an. Eine bewusste Pause
   -- bleibt erhalten; veraltete Auftragsabschlüsse dürfen ihn nicht zurücksetzen.
   update public.marketplace_sync_schedules
     set paused_reason = null, retry_after = null, consecutive_failures = 0,
+      enabled = enabled or resume_after_login,
+      next_due_at = case when resume_after_login
+        then public.marketplace_next_sync_due_at(workspace_id, connection_id, interval_minutes)
+        else next_due_at end,
       authorization_version = authorization_version + 1, updated_at = v_observed_at
     where workspace_id = p_workspace_id and connection_id = p_connection_id
       and paused_reason = 'needs_login';

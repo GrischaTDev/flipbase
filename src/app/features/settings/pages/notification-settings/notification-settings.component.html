@@ -1,13 +1,13 @@
-<div class="space-y-5">
-  <app-card padding="lg">
-    <section class="space-y-6" aria-labelledby="push-heading">
-      <div class="flex items-start justify-between gap-4">
-        <div class="min-w-0 space-y-2">
-          <h2 id="push-heading" class="wrap-anywhere text-lg font-semibold text-fb-text-primary">
-            Push-Benachrichtigungen
-          </h2>
-          <p role="status" class="text-sm text-fb-text-secondary">{{ pushStatusText() }}</p>
-        </div>
+<div class="grid items-start gap-4 @4xl/settings:grid-cols-2">
+  <app-card variant="section">
+    <section class="space-y-5" aria-labelledby="push-heading">
+      <div class="flex items-center justify-between gap-3">
+        <h2
+          id="push-heading"
+          class="min-w-0 wrap-anywhere text-title leading-5 font-semibold text-fb-text-primary"
+        >
+          Push-Benachrichtigungen
+        </h2>
         <app-button
           class="shrink-0"
           variant="ghost"
@@ -17,11 +17,10 @@
           [ariaExpanded]="showPushHelp()"
           ariaControls="push-help"
           (clicked)="showPushHelp.update(toggleHelp)"
-        >
-        </app-button>
+        />
       </div>
       @if (showPushHelp()) {
-        <div id="push-help" class="space-y-2 text-sm text-fb-text-secondary">
+        <div id="push-help" class="space-y-2 text-body text-fb-text-secondary">
           <p>
             Du erhältst Systemmeldungen auch bei geschlossener App. Aktiviere jedes Gerät einzeln.
           </p>
@@ -35,110 +34,149 @@
           </p>
         </div>
       }
-      @if (webPushService.deviceMessage() && pushNeedsAttention()) {
-        <p class="text-sm text-fb-text-secondary">{{ webPushService.deviceMessage() }}</p>
-      }
-      @if (webPushService.deviceStatus() === 'home_app_required') {
-        <p class="text-sm text-fb-text-secondary">
-          In Safari: Teilen → Zum Home-Bildschirm. Öffne Flipbase anschließend über das neue Symbol.
-        </p>
-      }
-      @if (webPushService.deviceStatus() === 'denied') {
-        <p class="text-sm text-fb-text-secondary">
-          Erlaube Flipbase-Benachrichtigungen in deinen Browser- oder Geräteeinstellungen.
-        </p>
-      }
-      @if (webPushService.isActive() && webPushService.categories().length === 0) {
-        <p class="text-sm text-fb-text-secondary">Alle Kategorien sind ausgeschaltet.</p>
-      }
-      <div class="grid gap-3 sm:flex sm:flex-wrap">
-        @if (!webPushService.isActive()) {
-          <app-button
-            class="sm:w-auto"
-            density="compact"
-            [wrapLabel]="true"
-            variant="primary"
-            [fullWidth]="true"
-            [icon]="bellIcon"
-            [loading]="webPushService.isBusy()"
-            [disabled]="!webPushService.canActivate()"
-            (clicked)="onRequestPushPermission()"
-            >Push aktivieren</app-button
+
+      <div class="space-y-4 rounded-xl bg-fb-subtle p-4">
+        <div class="flex items-center gap-3">
+          <span
+            class="grid size-10 shrink-0 place-items-center rounded-xl"
+            [class]="
+              webPushService.isActive()
+                ? 'bg-fb-primary text-fb-on-accent'
+                : 'bg-fb-surface text-fb-text-secondary'
+            "
           >
-          <app-button
-            class="sm:w-auto"
-            density="compact"
-            [wrapLabel]="true"
-            [fullWidth]="true"
-            [disabled]="webPushService.isBusy()"
-            (clicked)="webPushService.refreshDevice()"
-            >Erneut prüfen</app-button
-          >
-        } @else {
-          <app-button
-            class="sm:w-auto"
-            density="compact"
-            [wrapLabel]="true"
-            [fullWidth]="true"
-            [icon]="sendIcon"
-            [loading]="isTestingPush()"
-            [disabled]="webPushService.isBusy()"
-            (clicked)="onTestWebPush()"
-            >Test senden</app-button
-          >
-        }
-        @if (webPushService.canDeactivate()) {
-          <app-button
-            class="sm:w-auto"
-            density="compact"
-            [wrapLabel]="true"
-            [fullWidth]="true"
-            [disabled]="webPushService.isBusy()"
-            (clicked)="onDeactivateDevice()"
-            >Push deaktivieren</app-button
-          >
-        }
+            <svg
+              [lucideIcon]="webPushService.isActive() ? activeBellIcon : inactiveBellIcon"
+              class="size-5"
+              aria-hidden="true"
+            ></svg>
+          </span>
+          <div class="min-w-0 text-body text-fb-text-secondary">
+            <p role="status" class="font-medium text-fb-text-primary">{{ pushStatusText() }}</p>
+            @if (webPushService.deviceMessage() && pushNeedsAttention()) {
+              <p>{{ webPushService.deviceMessage() }}</p>
+            }
+            @if (webPushService.deviceStatus() === 'home_app_required') {
+              <p>
+                In Safari: Teilen → Zum Home-Bildschirm. Öffne Flipbase anschließend über das neue
+                Symbol.
+              </p>
+            }
+            @if (webPushService.deviceStatus() === 'denied') {
+              <p>
+                Erlaube Flipbase-Benachrichtigungen in deinen Browser- oder Geräteeinstellungen.
+              </p>
+            }
+            @if (webPushService.isActive() && webPushService.categories().length === 0) {
+              <p>Alle Kategorien sind ausgeschaltet.</p>
+            }
+          </div>
+        </div>
+        <div class="grid gap-2 sm:flex sm:flex-wrap">
+          @if (!webPushService.isActive()) {
+            <app-button
+              class="sm:w-auto"
+              density="compact"
+              [wrapLabel]="true"
+              variant="primary"
+              [fullWidth]="true"
+              [icon]="activeBellIcon"
+              [loading]="webPushService.isBusy()"
+              [disabled]="!webPushService.canActivate()"
+              (clicked)="onRequestPushPermission()"
+              >Push aktivieren</app-button
+            >
+            <app-button
+              class="sm:w-auto"
+              density="compact"
+              [wrapLabel]="true"
+              [fullWidth]="true"
+              [disabled]="webPushService.isBusy()"
+              (clicked)="webPushService.refreshDevice()"
+              >Erneut prüfen</app-button
+            >
+          } @else {
+            <app-button
+              class="sm:w-auto"
+              density="compact"
+              [wrapLabel]="true"
+              [fullWidth]="true"
+              [icon]="sendIcon"
+              [loading]="isTestingPush()"
+              [disabled]="webPushService.isBusy()"
+              (clicked)="onTestWebPush()"
+              >Test senden</app-button
+            >
+          }
+          @if (webPushService.canDeactivate()) {
+            <app-button
+              class="sm:w-auto"
+              density="compact"
+              [wrapLabel]="true"
+              [fullWidth]="true"
+              [disabled]="webPushService.isBusy()"
+              (clicked)="onDeactivateDevice()"
+              >Push deaktivieren</app-button
+            >
+          }
+        </div>
       </div>
-      <fieldset class="space-y-4" [disabled]="webPushService.isBusy()">
-        <legend class="mb-3 text-sm font-semibold text-fb-text-primary">
+
+      <fieldset [disabled]="webPushService.isBusy()">
+        <legend class="mb-1 text-body font-semibold text-fb-text-primary">
           Benachrichtige mich bei
         </legend>
-        <div class="grid gap-3 sm:grid-cols-2">
+        <div class="divide-y divide-fb-line">
           @for (category of pushCategories; track category.key) {
             @if (webPushService.allowedCategories().includes(category.key)) {
-              <app-custom-checkbox
-                presentation="row"
-                size="lg"
-                [checked]="webPushService.categories().includes(category.key)"
-                [label]="category.label"
-                [ariaLabel]="category.label"
-                [disabled]="webPushService.isBusy()"
-                (checkedChange)="onToggleCategory(category.key, $event)"
-              />
+              <div class="flex items-center gap-3 py-1">
+                <svg
+                  [lucideIcon]="category.icon"
+                  class="size-4 shrink-0 text-fb-text-secondary"
+                  aria-hidden="true"
+                ></svg>
+                <app-custom-checkbox
+                  class="min-w-0 flex-1"
+                  presentation="switch"
+                  [checked]="webPushService.categories().includes(category.key)"
+                  [label]="category.label"
+                  [disabled]="webPushService.isBusy()"
+                  (checkedChange)="onToggleCategory(category.key, $event)"
+                />
+              </div>
             }
           }
         </div>
       </fieldset>
     </section>
   </app-card>
+
   @if (teamAccount()) {
-    <app-card padding="lg">
-      <section aria-labelledby="team-messages" class="space-y-4">
-        <h2 id="team-messages" class="text-lg font-semibold">Glocke für dieses Konto</h2>
-        <div class="grid gap-3 sm:grid-cols-2">
+    <app-card variant="section">
+      <section aria-labelledby="team-messages" class="space-y-3">
+        <h2 id="team-messages" class="text-title leading-5 font-semibold text-fb-text-primary">
+          Glocke für dieses Konto
+        </h2>
+        <div class="divide-y divide-fb-line">
           @for (item of teamCategories; track item.key) {
-            <app-custom-checkbox
-              presentation="row"
-              size="lg"
-              [label]="item.label"
-              [ariaLabel]="item.label"
-              [checked]="muted.hasValue() && !muted.value().includes(item.key)"
-              [disabled]="!muted.hasValue() || savingTeam()"
-              (checkedChange)="toggleTeam(item.key, $event)"
-            />
+            <div class="flex items-center gap-3 py-1">
+              <svg
+                [lucideIcon]="item.icon"
+                class="size-4 shrink-0 text-fb-text-secondary"
+                aria-hidden="true"
+              ></svg>
+              <app-custom-checkbox
+                class="min-w-0 flex-1"
+                presentation="switch"
+                [label]="item.label"
+                [checked]="muted.hasValue() && !muted.value().includes(item.key)"
+                [disabled]="!muted.hasValue() || savingTeam()"
+                (checkedChange)="toggleTeam(item.key, $event)"
+              />
+            </div>
           }
         </div>
-        <div role="alert" class="min-h-6 text-sm text-fb-critical">
+        <div role="alert" class="text-body text-fb-critical">
           @if (muted.error()) {
             Die Auswahl konnte nicht geladen werden.
           }
@@ -146,228 +184,146 @@
       </section>
     </app-card>
   } @else {
-    <app-card padding="lg"
-      ><form
-        [formGroup]="webhookForm"
-        (ngSubmit)="onSaveWebhookConfig()"
-        class="space-y-5"
-        aria-labelledby="webhook-heading"
-      >
-        <div
-          class="flex flex-wrap items-center justify-between gap-2 border-b border-fb-border pb-2"
-        >
-          <div class="flex min-w-0 items-center gap-2">
-            <svg
-              [lucideIcon]="bellIcon"
-              class="h-4 w-4 text-fb-text-secondary"
-              aria-hidden="true"
-            ></svg>
-            <h2
-              id="webhook-heading"
-              class="wrap-anywhere text-base font-semibold text-fb-text-primary"
-            >
-              Webhooks & Benachrichtigungen
-            </h2>
-          </div>
-          <span
-            class="rounded border border-fb-success/30 bg-fb-success-strong/15 px-2 py-0.5 text-xs font-semibold text-fb-text-secondary"
-            >Discord / Telegram</span
-          >
-        </div>
-        <p class="text-xs text-fb-text-muted">
-          Sende Meldungen an Discord, Telegram oder deinen eigenen Dienst.
-        </p>
-        <fieldset class="space-y-3">
-          <legend class="sr-only">Webhook-Kanäle</legend>
-          <app-custom-checkbox
-            presentation="row"
-            size="lg"
-            label="Discord Webhook"
-            formControlName="discordEnabled"
-            ariaLabel="Discord Webhook aktivieren"
-          />
-          @if (webhookForm.controls.discordEnabled.value) {
-            @if (webhookService.config().hasDiscordCredentials) {
-              <p class="text-xs text-fb-text-muted">
-                Zugangsdaten sind hinterlegt. Lass die Felder leer, um sie beizubehalten.
-              </p>
-              <app-button
-                density="compact"
-                [wrapLabel]="true"
-                variant="destructive"
-                type="button"
-                (clicked)="clearWebhookCredentials('discord')"
-                [disabled]="
-                  isSavingWebhookConfig() || isTestingWebhook() || isLoadingWorkspaceConfig()
-                "
-                >Zugangsdaten löschen</app-button
-              >
-            }
-            <app-text-field
-              formControlName="discordWebhookUrl"
-              type="password"
-              label="Discord Webhook-URL"
-              placeholder="https://discord.com/api/webhooks/..."
-            /><app-button
-              density="compact"
-              [wrapLabel]="true"
-              variant="secondary"
-              type="button"
-              (clicked)="testWebhook('discord')"
-              [disabled]="isTestingWebhook() || isLoadingWorkspaceConfig()"
-              >Discord-Test senden</app-button
-            >
-          }
-          <app-custom-checkbox
-            presentation="row"
-            size="lg"
-            label="Telegram Bot"
-            formControlName="telegramEnabled"
-            ariaLabel="Telegram Bot aktivieren"
-          />
-          @if (webhookForm.controls.telegramEnabled.value) {
-            @if (webhookService.config().hasTelegramCredentials) {
-              <p class="text-xs text-fb-text-muted">
-                Zugangsdaten sind hinterlegt. Lass die Felder leer, um sie beizubehalten.
-              </p>
-              <app-button
-                density="compact"
-                [wrapLabel]="true"
-                variant="destructive"
-                type="button"
-                (clicked)="clearWebhookCredentials('telegram')"
-                [disabled]="
-                  isSavingWebhookConfig() || isTestingWebhook() || isLoadingWorkspaceConfig()
-                "
-                >Zugangsdaten löschen</app-button
-              >
-            }
-            <app-text-field
-              formControlName="telegramBotToken"
-              type="password"
-              label="Telegram Bot Token"
-              placeholder="Telegram Bot Token"
-            /><app-text-field
-              formControlName="telegramChatId"
-              label="Chat-ID"
-              placeholder="Chat-ID"
-            /><app-button
-              density="compact"
-              [wrapLabel]="true"
-              variant="secondary"
-              type="button"
-              (clicked)="testWebhook('telegram')"
-              [disabled]="isTestingWebhook() || isLoadingWorkspaceConfig()"
-              >Telegram-Test senden</app-button
-            >
-          }
-          <app-custom-checkbox
-            presentation="row"
-            size="lg"
-            label="Eigener Webhook"
-            formControlName="customWebhookEnabled"
-            ariaLabel="Eigenen Webhook aktivieren"
-          />
-          @if (webhookForm.controls.customWebhookEnabled.value) {
-            @if (webhookService.config().hasCustomWebhookCredentials) {
-              <p class="text-xs text-fb-text-muted">
-                Zugangsdaten sind hinterlegt. Lass die Felder leer, um sie beizubehalten.
-              </p>
-              <app-button
-                density="compact"
-                [wrapLabel]="true"
-                variant="destructive"
-                type="button"
-                (clicked)="clearWebhookCredentials('custom')"
-                [disabled]="
-                  isSavingWebhookConfig() || isTestingWebhook() || isLoadingWorkspaceConfig()
-                "
-                >Zugangsdaten löschen</app-button
-              >
-            }
-            <app-text-field
-              formControlName="customWebhookUrl"
-              type="password"
-              label="Webhook-URL"
-              placeholder="Webhook-URL"
-            /><app-button
-              density="compact"
-              [wrapLabel]="true"
-              variant="secondary"
-              type="button"
-              (clicked)="testWebhook('custom')"
-              [disabled]="isTestingWebhook() || isLoadingWorkspaceConfig()"
-              >Webhook testen</app-button
-            >
-          }
-        </fieldset>
-        <div class="space-y-3">
-          <app-custom-checkbox
-            presentation="row"
-            size="lg"
-            formControlName="notifyOnSale"
-            label="Neue Verkäufe"
-          /><app-custom-checkbox
-            presentation="row"
-            size="lg"
-            formControlName="notifyOnPurchase"
-            label="Neue Einkäufe"
-          />
-        </div>
-        <fieldset class="space-y-3">
-          <legend class="mb-3 text-sm font-semibold text-fb-text-primary">Töne in Flipbase</legend>
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <app-custom-checkbox
-              presentation="row"
-              size="lg"
-              formControlName="soundEnabled"
-              [label]="
-                supportsSaleSound() ? 'Allgemeiner Benachrichtigungston' : 'Benachrichtigungstöne'
-              "
-            />
-            <app-button
-              type="button"
-              size="md"
-              variant="secondary"
-              [icon]="volumeIcon"
-              ariaLabel="Allgemeinen Benachrichtigungston probehören"
-              (clicked)="onPreviewSound('general')"
-              >Probehören</app-button
-            >
-          </div>
-          @if (supportsSaleSound()) {
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <app-custom-checkbox
-                presentation="row"
-                size="lg"
-                formControlName="saleSoundEnabled"
-                label="Verkaufston"
-              />
-              <app-button
-                type="button"
-                size="md"
-                variant="secondary"
-                [icon]="volumeIcon"
-                ariaLabel="Verkaufston probehören"
-                (clicked)="onPreviewSound('sale')"
-                >Probehören</app-button
-              >
-            </div>
-          }
-        </fieldset>
-        <div class="flex justify-end">
-          <app-button
-            density="compact"
-            [wrapLabel]="true"
-            variant="primary"
-            type="submit"
-            [disabled]="!canSaveWebhooks"
-            [icon]="saveIcon"
-            [loading]="isSavingWebhookConfig()"
-            >Webhook-Einstellungen speichern</app-button
-          >
-        </div>
-      </form></app-card
+    <form
+      [formGroup]="webhookForm"
+      (ngSubmit)="onSaveWebhookConfig()"
+      class="min-w-0 space-y-4"
+      aria-labelledby="sound-heading webhook-heading"
     >
+      <app-card variant="section">
+        <section class="space-y-3" aria-labelledby="sound-heading">
+          <h2 id="sound-heading" class="text-title leading-5 font-semibold text-fb-text-primary">
+            Töne in Flipbase
+          </h2>
+          <div class="divide-y divide-fb-line">
+            <div class="flex items-center gap-3 py-1">
+              <app-button
+                variant="ghost"
+                [iconOnly]="true"
+                [icon]="volumeIcon"
+                ariaLabel="Allgemeinen Benachrichtigungston probehören"
+                (clicked)="onPreviewSound('general')"
+              />
+              <app-custom-checkbox
+                class="min-w-0 flex-1"
+                presentation="switch"
+                formControlName="soundEnabled"
+                [label]="
+                  supportsSaleSound() ? 'Allgemeiner Benachrichtigungston' : 'Benachrichtigungstöne'
+                "
+              />
+            </div>
+            @if (supportsSaleSound()) {
+              <div class="flex items-center gap-3 py-1">
+                <app-button
+                  variant="ghost"
+                  [iconOnly]="true"
+                  [icon]="volumeIcon"
+                  ariaLabel="Verkaufston probehören"
+                  (clicked)="onPreviewSound('sale')"
+                />
+                <app-custom-checkbox
+                  class="min-w-0 flex-1"
+                  presentation="switch"
+                  formControlName="saleSoundEnabled"
+                  label="Verkaufston"
+                />
+              </div>
+            }
+          </div>
+        </section>
+      </app-card>
+
+      <app-card variant="section">
+        <section class="space-y-5" aria-labelledby="webhook-heading">
+          <h2 id="webhook-heading" class="text-title leading-5 font-semibold text-fb-text-primary">
+            Discord, Telegram und Webhook
+          </h2>
+          <div class="divide-y divide-fb-line">
+            @for (channel of webhookChannels; track channel.key) {
+              <div class="py-1">
+                <app-custom-checkbox
+                  presentation="switch"
+                  [label]="channel.label"
+                  [formControlName]="channel.enabledControl"
+                  [ariaLabel]="channel.switchLabel"
+                />
+                @if (webhookForm.controls[channel.enabledControl].value) {
+                  <div class="space-y-4 pt-2 pb-4">
+                    @if (webhookService.config()[channel.credentialsFlag]) {
+                      <p class="text-label text-fb-text-muted">
+                        Zugangsdaten sind hinterlegt. Lass die Felder leer, um sie beizubehalten.
+                      </p>
+                    }
+                    @for (field of channel.fields; track field.control) {
+                      <app-text-field
+                        [id]="field.control"
+                        [formControlName]="field.control"
+                        [type]="field.secret ? 'password' : 'text'"
+                        [label]="field.label"
+                        [placeholder]="field.placeholder"
+                      />
+                    }
+                    <div class="flex flex-wrap gap-2">
+                      <app-button
+                        density="compact"
+                        [wrapLabel]="true"
+                        [icon]="sendIcon"
+                        [disabled]="isTestingWebhook() || isLoadingWorkspaceConfig()"
+                        (clicked)="testWebhook(channel.key)"
+                        >{{ channel.testLabel }}</app-button
+                      >
+                      @if (webhookService.config()[channel.credentialsFlag]) {
+                        <app-button
+                          density="compact"
+                          [wrapLabel]="true"
+                          variant="destructive"
+                          [disabled]="
+                            isSavingWebhookConfig() ||
+                            isTestingWebhook() ||
+                            isLoadingWorkspaceConfig()
+                          "
+                          (clicked)="clearWebhookCredentials(channel.key)"
+                          >Zugangsdaten löschen</app-button
+                        >
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          <fieldset>
+            <legend class="mb-1 text-body font-semibold text-fb-text-primary">Senden bei</legend>
+            <div class="divide-y divide-fb-line">
+              <app-custom-checkbox
+                class="py-1"
+                presentation="switch"
+                formControlName="notifyOnSale"
+                label="Neue Verkäufe"
+              />
+              <app-custom-checkbox
+                class="py-1"
+                presentation="switch"
+                formControlName="notifyOnPurchase"
+                label="Neue Einkäufe"
+              />
+            </div>
+          </fieldset>
+        </section>
+      </app-card>
+      <div class="flex justify-end">
+        <app-button
+          density="compact"
+          [wrapLabel]="true"
+          variant="primary"
+          type="submit"
+          [disabled]="!canSaveWebhooks"
+          [icon]="saveIcon"
+          [loading]="isSavingWebhookConfig()"
+          >Änderungen speichern</app-button
+        >
+      </div>
+    </form>
   }
 </div>

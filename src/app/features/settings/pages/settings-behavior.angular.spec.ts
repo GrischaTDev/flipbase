@@ -696,7 +696,7 @@ function renderedSubmitButton<T>(
 
 function enterSetting<T>(fixture: ComponentFixture<T>, control: string, value: string): void {
   const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
-    `app-text-field[formcontrolname="${control}"] input`,
+    `app-text-field[formcontrolname="${control}"] input, app-text-field input#${control}`,
   )!;
   input.value = value;
   input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -706,7 +706,7 @@ function enterSetting<T>(fixture: ComponentFixture<T>, control: string, value: s
 function renderedCheckbox<T>(fixture: ComponentFixture<T>, ariaLabel: string): HTMLButtonElement {
   const checkbox = Array.from(
     (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
-      'button[role="checkbox"]',
+      'button[role="checkbox"], button[role="switch"]',
     ),
   ).find((candidate) => candidate.getAttribute('aria-label') === ariaLabel);
   expect(checkbox, `Gerenderter Schalter „${ariaLabel}“ fehlt.`).toBeDefined();
@@ -1355,7 +1355,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
     delete partial.discordEnabled;
     config.set(partial as WebhookConfig);
     flushEffects(fixture);
-    const button = renderedButton(fixture, 'Webhook-Einstellungen speichern');
+    const button = renderedButton(fixture, 'Änderungen speichern');
     expect(button.disabled).toBe(true);
     for (const disabled of [false, true]) {
       renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
@@ -1371,11 +1371,11 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
     expect(renderedCheckbox(fixture, 'Benachrichtigungstöne').getAttribute('aria-checked')).toBe(
       'true',
     );
-    expect(root.querySelector('button[role="checkbox"][aria-label="Verkaufston"]')).toBeNull();
+    expect(root.querySelector('button[role="switch"][aria-label="Verkaufston"]')).toBeNull();
     expect(root.querySelector('button[aria-label="Verkaufston probehören"]')).toBeNull();
   });
 
-  it.each(['Webhook-Einstellungen speichern', 'Discord-Test senden'])(
+  it.each(['Änderungen speichern', 'Discord-Test senden'])(
     'lässt mit altem Handler beim Button %s das neue Feld vollständig weg',
     async (label) => {
       const { fixture, webhookService, toast } = await renderNotifications({
@@ -1430,7 +1430,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
       saleControl.click();
       fixture.detectChanges();
       expect(generalControl.getAttribute('aria-checked')).toBe(String(!general));
-      renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
+      renderedButton(fixture, 'Änderungen speichern').click();
       await flushAsyncAction(fixture);
 
       expect(webhookService.updateConfig).toHaveBeenCalledOnce();
@@ -1458,7 +1458,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
     flushEffects(fixture);
     expect(
       (fixture.nativeElement as HTMLElement).querySelector(
-        'button[role="checkbox"][aria-label="Verkaufston"]',
+        'button[role="switch"][aria-label="Verkaufston"]',
       ),
     ).toBeNull();
 
@@ -1470,7 +1470,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
     );
     expect(
       (fixture.nativeElement as HTMLElement).querySelector(
-        'button[role="checkbox"][aria-label="Verkaufston"]',
+        'button[role="switch"][aria-label="Verkaufston"]',
       ),
     ).toBeNull();
 
@@ -1574,7 +1574,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
     expect(fixture.componentInstance.webhookForm.controls.telegramBotToken.value).toBe('');
     expect(fixture.componentInstance.webhookForm.controls.customWebhookUrl.value).toBe('');
     expect(fixture.componentInstance.isLoadingWorkspaceConfig()).toBe(true);
-    expect(renderedButton(fixture, 'Webhook-Einstellungen speichern').disabled).toBe(true);
+    expect(renderedButton(fixture, 'Änderungen speichern').disabled).toBe(true);
 
     config.set(webhookConfig('late-a-secret'));
     loadedWorkspaceId.set('workspace-a');
@@ -1607,7 +1607,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
     });
     enterSetting(fixture, 'discordWebhookUrl', ' https://discord.example/new ');
 
-    renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
+    renderedButton(fixture, 'Änderungen speichern').click();
     await flushAsyncAction(fixture);
 
     expect(webhookService.updateConfig).toHaveBeenCalledOnce();
@@ -1634,7 +1634,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
 
     renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
     fixture.detectChanges();
-    renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
+    renderedButton(fixture, 'Änderungen speichern').click();
     await flushAsyncAction(fixture);
 
     expectOnlyToast(
@@ -1657,7 +1657,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
 
     renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
     fixture.detectChanges();
-    renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
+    renderedButton(fixture, 'Änderungen speichern').click();
     await flushAsyncAction(fixture);
 
     expectOnlyToast(
@@ -1679,7 +1679,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
 
     renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
     fixture.detectChanges();
-    renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
+    renderedButton(fixture, 'Änderungen speichern').click();
     await flushAsyncAction(fixture);
 
     expect(toast.toasts()).toEqual([]);
@@ -1697,7 +1697,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
 
     renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
     fixture.detectChanges();
-    renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
+    renderedButton(fixture, 'Änderungen speichern').click();
     await Promise.resolve();
     expect(fixture.componentInstance.isSavingWebhookConfig()).toBe(true);
 
@@ -1710,7 +1710,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
 
     renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
     fixture.detectChanges();
-    const saveBButton = renderedSubmitButton(fixture, 'webhook-heading');
+    const saveBButton = renderedSubmitButton(fixture, 'sound-heading webhook-heading');
     expect(saveBButton.disabled).toBe(false);
     saveBButton.click();
     await Promise.resolve();
@@ -1750,7 +1750,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
 
     renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
     fixture.detectChanges();
-    renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
+    renderedButton(fixture, 'Änderungen speichern').click();
     await Promise.resolve();
     currentWorkspace.set(workspace('workspace-b', 'Workspace B'));
     loadedWorkspaceId.set(null);
@@ -1761,7 +1761,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
 
     renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
     fixture.detectChanges();
-    const saveBButton = renderedSubmitButton(fixture, 'webhook-heading');
+    const saveBButton = renderedSubmitButton(fixture, 'sound-heading webhook-heading');
     expect(saveBButton.disabled).toBe(false);
     saveBButton.click();
     await Promise.resolve();

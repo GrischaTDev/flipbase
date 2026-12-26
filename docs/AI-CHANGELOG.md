@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - Benachrichtigungen, Favoritennachrichten und App-Update zuverlässig machen
+
+- Automatische Favoritennachrichten endeten mit „Fehler“, sobald im Vinted-Postfach ein bereits beantworteter Supportchat lag. Der Supportverlauf wird jetzt erkannt. Ein ungelesener Supportchat hält den Versand weiterhin an, mit verständlichem Grund im Verlauf. Dasselbe gilt für die Browser-Erweiterung (1.14.23).
+- Nachrichten blieben auf „Wartet“, weil der automatische Abgleich nach Anmeldefehlern abgeschaltet und nach der neuen Anmeldung nicht wieder eingeschaltet wurde. Er startet jetzt nach einer bestätigten Anmeldung von selbst. Bewusst ausgeschaltete und gesperrte Konten bleiben aus. Automatische Nachrichten, die länger als einen Tag überfällig sind, werden ausgelassen statt verspätet gesendet.
+- Die Migration schaltet den Abgleich für verbundene Cloud-Konten wieder ein, bei denen genau dieser Fehler ihn beendet hat.
+- Push war nach einer Abmeldung dauerhaft aus. Nach erneuter Anmeldung am selben Gerät wird Push mit der bisherigen Auswahl wiederhergestellt, solange die Browserfreigabe besteht. Bewusstes Ausschalten bleibt bestehen.
+- „Die Aktualisierung hat nicht geantwortet“ ist in Chromium nachgestellt: Der Browser aktiviert den neuen Service Worker nicht, solange der bisherige noch eine offene Anfrage hat. Der bisherige Worker öffnet jetzt selbst die vollständig geladene und geprüfte neue Version; die Übernahme folgt danach ohne weiteres Neuladen. Ein Klick wartet bei fertiger Version höchstens vier Sekunden auf ein langsames Netz. Weil dafür der bereits laufende Worker die Neuerung kennen muss, wirkt sie erst beim übernächsten Release.
+- Die Seite Benachrichtigungen ist neu aufgebaut: Schalter statt Kästchen, Push links, Töne und Webhooks rechts, am Handy untereinander.
+- Einstellungen hatten einen eigenen Scrollbereich im Inhalt. Jetzt scrollt auf allen Einstellungsseiten die Seite; das Menü bleibt stehen.
+
 ## 2026-12-26 - Juna - Veröffentlichte Relists nicht mehr als ungeklärt stehen lassen
 
 - Auftrag 226 (Burberry-Schal) war nach fünf Sekunden auf Vinted veröffentlicht, blieb in Flipbase aber „ohne eindeutiges Ergebnis“ und bot nur „Relist fortsetzen“ an. Der nächste Abgleich hatte das neue Inserat mit gleichem Titel, Text und Preis schon importiert.

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import {
+  WebPushCategory,
   WebPushLocalBinding,
   WebPushSubscription,
   isPushIdentifier,
@@ -8,6 +9,7 @@ import {
 const installationKey = 'flipbase_push_installation';
 const bindingPrefix = 'flipbase_push_binding:';
 const revokePrefix = 'flipbase_push_revoke:';
+const consentPrefix = 'flipbase_push_consent:';
 
 @Injectable({ providedIn: 'root' })
 export class WebPushRevocationStoreService {
@@ -138,6 +140,36 @@ export class WebPushRevocationStoreService {
       }
     }
     return complete;
+  }
+  /**
+   * Merkt sich je Nutzer und Arbeitsbereich die bestätigte Auswahl auf diesem Gerät. Sie überdauert
+   * Abmeldung und Sitzungswechsel, damit Push nach der nächsten Anmeldung wieder eingeschaltet wird.
+   */
+  rememberConsent(userId: string, workspaceId: string, categories: WebPushCategory[]): void {
+    const key = `${consentPrefix}${userId}:${workspaceId}`;
+    const serialized = JSON.stringify(categories);
+    try {
+      if (localStorage.getItem(key) !== serialized) localStorage.setItem(key, serialized);
+    } catch {
+      // Ohne Vormerkung bleibt nur die erneute Aktivierung von Hand; Push selbst ist nicht betroffen.
+    }
+  }
+  consentedCategories(userId: string, workspaceId: string): string[] {
+    try {
+      const stored: unknown = JSON.parse(
+        localStorage.getItem(`${consentPrefix}${userId}:${workspaceId}`) ?? '[]',
+      );
+      return Array.isArray(stored) ? stored.filter((entry) => typeof entry === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+  /** Nur ein bewusstes Ausschalten verhindert die spätere Wiederherstellung. */
+  forgetConsent(userId: string): void {
+    for (let index = localStorage.length - 1; index >= 0; index--) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(`${consentPrefix}${userId}:`)) localStorage.removeItem(key);
+    }
   }
   private persist(binding: WebPushLocalBinding): void {
     const serialized = JSON.stringify(binding);

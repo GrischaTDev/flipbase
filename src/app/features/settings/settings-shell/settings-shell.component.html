@@ -1,6 +1,6 @@
-<div class="@container/settings mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 animate-fade-in">
+<div class="@container/settings mx-auto flex w-full flex-col gap-4 animate-fade-in">
   @if (currentPath() !== 'ai-connections') {
-    <header class="shrink-0 space-y-1 print:hidden">
+    <header class="space-y-1 print:hidden">
       <h1
         class="text-page-title-compact leading-8 font-semibold tracking-tight text-fb-text-primary"
         tabindex="-1"
@@ -12,7 +12,7 @@
   }
 
   @if (currentPath() !== 'store') {
-    <div data-section-fallback class="shrink-0 print:hidden">
+    <div data-section-fallback class="print:hidden">
       <app-custom-select
         ariaLabel="Einstellungsbereich auswählen"
         [options]="mobileOptions()"
@@ -21,26 +21,18 @@
       />
     </div>
   }
-  <div class="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-5 print:block">
-    <div
-      #settingsContent
-      data-settings-content
-      role="region"
-      aria-label="Einstellungsinhalt"
-      aria-live="polite"
-      tabindex="0"
-      class="min-h-0 min-w-0 focus-visible:outline-2 focus-visible:outline-fb-primary"
-      [class.overflow-y-auto]="!printView()"
-      [class.overscroll-contain]="!printView()"
-    >
-      <div class="flex min-h-full flex-col">
-        <router-outlet />
-        <footer class="mt-auto pt-8 text-right text-xs text-fb-text-muted print:hidden">
-          <span [title]="'Stand ' + version.stand + ' · Commit ' + version.commit">
-            Flipbase v{{ version.nummer }}
-          </span>
-        </footer>
-      </div>
-    </div>
+  <div
+    data-settings-content
+    role="region"
+    aria-label="Einstellungsinhalt"
+    aria-live="polite"
+    class="min-w-0"
+  >
+    <router-outlet />
+    <footer class="pt-8 text-right text-xs text-fb-text-muted print:hidden">
+      <span [title]="'Stand ' + version.stand + ' · Commit ' + version.commit">
+        Flipbase v{{ version.nummer }}
+      </span>
+    </footer>
   </div>
 </div>

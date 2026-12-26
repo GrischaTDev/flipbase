@@ -75,6 +75,7 @@ const CODE_LABELS: Readonly<Record<string, string>> = {
   provider_unavailable: 'Die Verbindung zum Anbieter oder die Verarbeitung ist fehlgeschlagen',
   provider_unconfirmed_save_response: 'Vinted hat das Speichern nicht sofort bestätigt',
   publish_released_after_review: 'Nach eigener Prüfung nicht auf Vinted gefunden',
+  unread_support_chat: 'Ungelesene Nachricht vom Vinted-Support blockiert die Postfachprüfung',
   source_partial: 'Kleiderschrank oder Postfach konnte nicht vollständig geprüft werden',
   reply_unconfirmed: 'Versand der Antwort ist unbestätigt',
   conversations: 'Gesprächsliste konnte nicht abgerufen werden',

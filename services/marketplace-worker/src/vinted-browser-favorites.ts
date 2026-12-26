@@ -501,21 +501,17 @@ function requestsFor(page: VintedReadSource, accountId: string, authorize: () =>
         if (partner === recipientId) return true;
         if (partner) continue;
 
-        // Nur bestätigte Vinted-Systemverläufe dürfen bei der Empfängerprüfung entfallen.
+        // Nur bestätigte Verläufe mit Vinted selbst dürfen bei der Empfängerprüfung entfallen.
         const id = row['id'];
-        if (!isMessagingId(id) || row['unread'] !== false)
-          throw new FavoriteRequestError('source_partial');
+        if (!isMessagingId(id)) throw new FavoriteRequestError('source_partial');
+        // Ungelesene Verläufe öffnet nur die Person selbst, sonst gälten sie bei Vinted als gelesen.
+        if (row['unread'] !== false) throw new FavoriteRequestError('unread_support_chat');
         const detail = (await readMessagingConversation(request, id))?.conversation;
-        const messages = detail?.['messages'];
-        const types = Array.isArray(messages)
-          ? messages.map((message) => record(message)['entity_type'])
-          : [];
         if (
           detail?.['read_by_current_user'] !== true ||
           detail['opposite_user'] ||
           detail['transaction'] ||
-          !types.includes('portal_message') ||
-          types.some((type) => type !== 'portal_message' && type !== 'action_message')
+          !isVintedSupportHistory(detail['messages'], accountId)
         )
           throw new FavoriteRequestError('source_partial');
       }
@@ -524,6 +520,22 @@ function requestsFor(page: VintedReadSource, accountId: string, authorize: () =>
     throw new FavoriteRequestError('source_partial');
   }
   return { csrf, request, requestWithMeta, readOptional, identify, item, hasConversation };
+}
+/** Nachrichten von Vinted, Statusmeldungen und eigene Antworten; kein anderer Absender. */
+function isVintedSupportHistory(messages: unknown, accountId: string): boolean {
+  if (!Array.isArray(messages)) return false;
+  const entries = messages.map(record);
+  return (
+    entries.some((message) => message['entity_type'] === 'portal_message') &&
+    entries.every(
+      (message) =>
+        ['portal_message', 'action_message', 'status_message'].includes(
+          String(message['entity_type']),
+        ) ||
+        (message['entity_type'] === 'message' &&
+          identifier(record(message['entity'])['user_id']) === accountId),
+    )
+  );
 }
 // Nur sichere Lesefehler dürfen die Automatik erneut einreihen. Keine Texte oder Kontodaten protokollieren.
 function preflightFailure(code: string, step: string): string {

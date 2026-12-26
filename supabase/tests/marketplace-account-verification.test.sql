@@ -70,6 +70,24 @@ select throws_ok($$select public.marketplace_browser_confirm_account('26500000-0
 select throws_ok($$select public.marketplace_browser_confirm_account('26500000-0000-4000-8000-000000000011','26500000-0000-4000-8000-000000000021','26500000-0000-4000-8000-000000000031','26500000-0000-4000-8000-000000000001','67890','other')$$, '23505', null, 'Existing connection cannot switch Vinted identity');
 select throws_ok($$select public.marketplace_browser_confirm_account('26500000-0000-4000-8000-000000000011','26500000-0000-4000-8000-000000000022','26500000-0000-4000-8000-000000000032','26500000-0000-4000-8000-000000000001','12345','duplicate')$$, '23505', null, 'Same Vinted identity cannot be assigned twice');
 
+-- Eine Abschaltung durch Flipbase endet mit der Neuanmeldung, eine Pause des Nutzers nicht.
+update public.marketplace_sync_schedules set enabled=true,paused_reason=null,next_due_at=clock_timestamp() where connection_id='26500000-0000-4000-8000-000000000021';
+update public.marketplace_sync_schedules set enabled=false,paused_reason='needs_login',next_due_at=null where connection_id='26500000-0000-4000-8000-000000000021';
+select is((select resume_after_login from public.marketplace_sync_schedules where connection_id='26500000-0000-4000-8000-000000000021'),true,'Abschaltung wegen Anmeldung wird vorgemerkt');
+select public.marketplace_browser_confirm_account('26500000-0000-4000-8000-000000000011','26500000-0000-4000-8000-000000000021','26500000-0000-4000-8000-000000000031','26500000-0000-4000-8000-000000000001','12345','renewed');
+select is((select enabled from public.marketplace_sync_schedules where connection_id='26500000-0000-4000-8000-000000000021'),true,'Neuanmeldung startet den von Flipbase abgeschalteten Abgleich');
+select is((select resume_after_login from public.marketplace_sync_schedules where connection_id='26500000-0000-4000-8000-000000000021'),false,'Vormerkung ist nach dem Wiederanlauf erledigt');
+select ok((select next_due_at from public.marketplace_sync_schedules where connection_id='26500000-0000-4000-8000-000000000021') between clock_timestamp()+interval '29 minutes' and clock_timestamp()+interval '31 minutes','Wiederanlauf nutzt den gewählten Abstand');
+update public.marketplace_sync_schedules set enabled=false,paused_reason='needs_login',next_due_at=null where connection_id='26500000-0000-4000-8000-000000000021';
+select set_config('request.jwt.claim.sub','26500000-0000-4000-8000-000000000001',true);
+set local role authenticated;
+select public.marketplace_set_sync_schedule('26500000-0000-4000-8000-000000000011','26500000-0000-4000-8000-000000000021',false,30,(select authorization_version from public.marketplace_sync_schedules where connection_id='26500000-0000-4000-8000-000000000021'));
+reset role;
+select is((select resume_after_login from public.marketplace_sync_schedules where connection_id='26500000-0000-4000-8000-000000000021'),false,'Eine Pause des Nutzers löscht die Vormerkung');
+update public.marketplace_sync_schedules set paused_reason='needs_login' where connection_id='26500000-0000-4000-8000-000000000021';
+select public.marketplace_browser_confirm_account('26500000-0000-4000-8000-000000000011','26500000-0000-4000-8000-000000000021','26500000-0000-4000-8000-000000000031','26500000-0000-4000-8000-000000000001','12345','renewed');
+select is((select enabled from public.marketplace_sync_schedules where connection_id='26500000-0000-4000-8000-000000000021'),false,'Eine Pause des Nutzers bleibt nach der Neuanmeldung bestehen');
+
 update public.marketplace_browser_sessions set expires_at=clock_timestamp()-interval '1 second' where public_id='26500000-0000-4000-8000-000000000032';
 select throws_ok($$select public.marketplace_browser_confirm_account('26500000-0000-4000-8000-000000000011','26500000-0000-4000-8000-000000000022','26500000-0000-4000-8000-000000000032','26500000-0000-4000-8000-000000000001','67890','expired')$$, '42501', null, 'Expired session cannot confirm');
 delete from public.platform_operators where user_id='26500000-0000-4000-8000-000000000001';

@@ -508,6 +508,47 @@ test('favorite message refuses incomplete or invalid inbox pagination', async ()
     assert.equal(fixture.writes.length, 0);
   }
 });
+for (const [name, answer, unread, expected] of [
+  ['beantwortet', { entity_type: 'message', entity: { user_id: 9 } }, false, 'sent'],
+  [
+    'fremder Absender',
+    { entity_type: 'message', entity: { user_id: 73 } },
+    false,
+    'source_partial',
+  ],
+  ['ohne Absender', { entity_type: 'message' }, false, 'source_partial'],
+  ['ungelesen', { entity_type: 'status_message' }, true, 'unread_support_chat'],
+]) {
+  test(`Favoritenprüfung mit Supportchat: ${name}`, async () => {
+    const id = '00000000-0000-4000-8000-000000000701';
+    const fixture = setup();
+    const originalRead = fixture.adapter.read;
+    const pagesRead = [];
+    fixture.adapter.read = async (path, options) => {
+      pagesRead.push(path);
+      if (path.startsWith('inbox:'))
+        return { conversations: [{ id, unread }], pagination: { total_pages: 1 } };
+      if (path === `${localMessaging}/conversations/${id}`)
+        return {
+          id,
+          core_id_deprecated: 701,
+          data: {},
+          opposite_users: [],
+          is_unread_by_current_user: false,
+          messages: [
+            { entity_type: 'portal_message' },
+            answer,
+            { entity_type: 'status_message' },
+          ].map((data) => ({ conversation_id: id, data })),
+        };
+      return originalRead(path, options);
+    };
+    const result = await favorites.send(fixture.adapter, '9', command, fixture.messages);
+    assert.equal(result.errorCode ?? result.outcome, expected);
+    if (expected !== 'sent') assert.equal(fixture.writes.length, 0);
+    if (unread) assert.ok(!pagesRead.some((path) => path.endsWith(id)));
+  });
+}
 test('lost conversation creation response is unknown and never retried', async () => {
   const fixture = setup({ fail: true });
   assert.equal(

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorker } from './service-worker-test-fixture.mjs';
@@ -364,3 +365,69 @@ for (const resultingClientId of ['', 'old-document']) {
     );
   });
 }
+
+async function prepareNextBuild(
+  worker,
+  { broken = false, listed = true, from = 'a'.repeat(64), at = Date.now() } = {},
+) {
+  const build = 'b'.repeat(64);
+  const html = '<html>build-b</html>';
+  const cache = await worker.caches.open(`flipbase-app-${build}`);
+  await cache.put('/index.html', new Response(broken ? 'defekt' : html));
+  await cache.put('/chunk-B1.js', new Response('lazy-b'));
+  const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+  if (listed)
+    await cache.put(
+      '/pwa-assets.json',
+      new Response(
+        JSON.stringify({
+          version: 1,
+          buildId: build,
+          assets: [
+            { url: '/index.html', sha256: sha256(html) },
+            { url: '/chunk-B1.js', sha256: sha256('lazy-b') },
+          ],
+        }),
+      ),
+    );
+  await (
+    await worker.caches.open('flipbase-pwa-versions')
+  ).put('/__pwa_next_build', new Response(JSON.stringify({ from, to: build, at })));
+}
+
+test('the active worker opens a requested complete build while its successor still waits', async () => {
+  const worker = createWorker();
+  await worker.dispatch('install');
+  await prepareNextBuild(worker);
+  assert.match(await (await worker.request('navigate:/dashboard', '', 'new')).text(), /build-b/);
+  assert.equal(await (await worker.request('/chunk-B1.js', 'new')).text(), 'lazy-b');
+  assert.equal(await (await worker.request('/chunk-A1.js', '')).text(), 'lazy-a');
+});
+
+for (const [name, options] of [
+  ['incomplete', { listed: false }],
+  ['corrupted', { broken: true }],
+  ['foreign', { from: 'c'.repeat(64) }],
+])
+  test(`an ${name} requested build never replaces the active one`, async () => {
+    const worker = createWorker();
+    await worker.dispatch('install');
+    await prepareNextBuild(worker, options);
+    assert.match(await (await worker.request('navigate:/dashboard', '', 'new')).text(), /build-a/);
+  });
+
+test('activation keeps a request that a page made while the worker was taking over', async () => {
+  const worker = createWorker();
+  await worker.dispatch('install');
+  await prepareNextBuild(worker);
+  await worker.dispatch('activate');
+  assert.match(await (await worker.request('navigate:/dashboard', '', 'new')).text(), /build-b/);
+});
+
+test('activation clears an outdated request from an earlier run of the same build', async () => {
+  const worker = createWorker();
+  await worker.dispatch('install');
+  await prepareNextBuild(worker, { at: Date.now() - 120_000 });
+  await worker.dispatch('activate');
+  assert.match(await (await worker.request('navigate:/dashboard', '', 'new')).text(), /build-a/);
+});

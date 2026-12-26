@@ -72,7 +72,16 @@
     !/[\r\n]/.test(value)
       ? value.trim()
       : undefined;
-  async function hasConversation(adapter, recipientId) {
+  // Nachrichten von Vinted, Statusmeldungen und eigene Antworten; kein anderer Absender.
+  const isVintedSupportHistory = (messages, accountId) =>
+    Array.isArray(messages) &&
+    messages.some((message) => message?.entity_type === 'portal_message') &&
+    messages.every(
+      (message) =>
+        ['portal_message', 'action_message', 'status_message'].includes(message?.entity_type) ||
+        (message?.entity_type === 'message' && identifier(message.entity?.user_id) === accountId),
+    );
+  async function hasConversation(adapter, accountId, recipientId) {
     const eventsApi = root.FlipbaseVintedInboxEvents;
     for (let page = 1; page <= 25; page++) {
       const inbox = await adapter.read(`inbox:${page}`);
@@ -90,9 +99,14 @@
         const partner = identifier(row?.opposite_user?.id);
         if (partner === recipientId) return true;
         if (partner) continue;
-        // Nur bestätigte Vinted-Systemverläufe dürfen bei der Empfängerprüfung entfallen.
+        // Nur bestätigte Verläufe mit Vinted selbst dürfen bei der Empfängerprüfung entfallen.
         const id = row?.id;
-        if (!eventsApi?.readMessagingConversation || !isMessagingId(id) || row?.unread !== false)
+        // Ungelesene Verläufe öffnet nur die Person selbst, sonst gälten sie bei Vinted als gelesen.
+        if (isMessagingId(id) && row.unread !== false)
+          throw Object.assign(new Error('Im Vinted-Postfach liegt eine ungelesene Nachricht.'), {
+            code: 'unread_support_chat',
+          });
+        if (!eventsApi?.readMessagingConversation || !isMessagingId(id))
           throw Object.assign(
             new Error('Das Vinted-Postfach konnte nicht vollständig geprüft werden.'),
             {
@@ -101,16 +115,11 @@
           );
         const detail = (await eventsApi.readMessagingConversation((url) => adapter.read(url), id))
           ?.conversation;
-        const messages = detail?.messages;
-        const types = Array.isArray(messages)
-          ? messages.map((message) => message?.entity_type)
-          : [];
         if (
           detail?.read_by_current_user !== true ||
           detail.opposite_user ||
           detail.transaction ||
-          !types.includes('portal_message') ||
-          types.some((type) => type !== 'portal_message' && type !== 'action_message')
+          !isVintedSupportHistory(detail.messages, accountId)
         )
           throw Object.assign(
             new Error('Das Vinted-Postfach konnte nicht vollständig geprüft werden.'),
@@ -168,7 +177,7 @@
         return { outcome: 'skipped', errorCode: 'inactive_item' };
       step = 'inbox';
       // Bereits laufende Unterhaltungen werden nicht mit einer Favoritenvorlage unterbrochen.
-      if (await hasConversation(adapter, command.actorId))
+      if (await hasConversation(adapter, accountId, command.actorId))
         return { outcome: 'skipped', errorCode: 'existing_conversation' };
       step = 'identity';
       await verifyIdentity();

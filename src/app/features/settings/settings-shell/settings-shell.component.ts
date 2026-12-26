@@ -2,11 +2,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  ElementRef,
   computed,
   inject,
   signal,
-  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
@@ -32,14 +30,13 @@ import {
   imports: [RouterOutlet, CustomSelectComponent],
   templateUrl: './settings-shell.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex min-h-0 flex-1 flex-col' },
+  host: { class: 'block' },
 })
 export class SettingsShellComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly operator = inject(PlatformOperatorService);
   private readonly layout = inject(PageLayoutService);
-  private readonly content = viewChild<ElementRef<HTMLElement>>('settingsContent');
 
   private readonly workspace = inject(WorkspaceService);
   private readonly groups = computed(() =>
@@ -64,7 +61,6 @@ export class SettingsShellComponent {
     })),
   );
   readonly currentPath = signal(this.pathFromUrl(this.router.url));
-  readonly printView = signal(this.isPrintView(this.router.url));
   readonly currentItem = computed(() =>
     this.currentPath() === 'store'
       ? this.shopItem
@@ -73,12 +69,8 @@ export class SettingsShellComponent {
   );
 
   constructor() {
-    this.layout.setViewportLocked(!this.printView());
     this.layout.sectionMenu.set(settingsSectionMenu(this.groups, this.currentPath));
-    this.destroyRef.onDestroy(() => {
-      this.layout.sectionMenu.set(null);
-      this.layout.setViewportLocked(false);
-    });
+    this.destroyRef.onDestroy(() => this.layout.sectionMenu.set(null));
     void this.operator.isOperator();
     this.router.events
       .pipe(
@@ -87,14 +79,9 @@ export class SettingsShellComponent {
       )
       .subscribe((event) => {
         const path = this.pathFromUrl(event.urlAfterRedirects);
-        const printView = this.isPrintView(event.urlAfterRedirects);
-        if (path !== this.currentPath() || printView !== this.printView()) {
-          const content = this.content()?.nativeElement;
-          if (content) content.scrollTop = 0;
-        }
+        // Jeder Bereich beginnt oben, auch nach einer weit gescrollten Seite.
+        if (path !== this.currentPath()) window.scrollTo({ top: 0, behavior: 'instant' });
         this.currentPath.set(path);
-        this.printView.set(printView);
-        this.layout.setViewportLocked(!printView);
       });
   }
 
@@ -105,9 +92,5 @@ export class SettingsShellComponent {
 
   private pathFromUrl(url: string): string {
     return url.split(/[?#]/u)[0].split('/').filter(Boolean)[1] ?? 'account';
-  }
-
-  private isPrintView(url: string): boolean {
-    return url.split(/[?#]/u)[0].replace(/\/$/u, '') === '/settings/data/print';
   }
 }

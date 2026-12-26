@@ -983,6 +983,20 @@ begin
 end;
 $$;
 
+-- Eine automatische Favoritennachricht, die einen Tag nach ihrem Termin nicht heraus ist, kommt zu spät:
+-- Sie bleibt weder dauerhaft auf „Wartet“ noch geht sie nach einer langen Pause plötzlich an Interessenten.
+create or replace function public.marketplace_expire_waiting_favorites()
+returns void language sql volatile security invoker set search_path='' as $$
+  update public.marketplace_favorite_message_events e set state='skipped',error_code='expired',updated_at=clock_timestamp()
+    where e.origin='automation' and e.state='queued'
+      and e.event_at+interval '1 day'+make_interval(mins=>coalesce((select (s.config->>'delayMinutes')::integer
+        from public.marketplace_favorite_message_settings s where s.workspace_id=e.workspace_id and s.connection_id=e.connection_id),0))<=clock_timestamp();
+  update public.marketplace_favorite_message_events e set offer_state='skipped',offer_error_code='expired',updated_at=clock_timestamp()
+    where e.origin='automation' and e.state='sent' and e.offer_state='pending' and e.updated_at+interval '1 day'<=clock_timestamp();
+$$;
+revoke all on function public.marketplace_expire_waiting_favorites() from public,anon,authenticated;
+grant execute on function public.marketplace_expire_waiting_favorites() to service_role;
+
 create or replace function public.marketplace_browser_prepare_work(p_worker_id uuid,p_worker_epoch bigint,p_include_scheduled boolean)
 returns void language plpgsql volatile security invoker set search_path='' as $$
 begin
@@ -1011,6 +1025,7 @@ begin
   update public.marketplace_favorite_message_events e set state=case when state='claimed' then 'queued' else state end,offer_state=case when offer_state='claimed' then 'pending' else offer_state end,
     claim_token=null,lease_expires_at=null,cloud_browser_session_id=null,cloud_worker_id=null,cloud_worker_epoch=null,cloud_runner_id=null,updated_at=clock_timestamp()
     where execution_mode='cloud' and (state='claimed' or offer_state='claimed') and exists(select 1 from public.marketplace_browser_sessions where public_id=e.cloud_browser_session_id and state='closed');
+  perform public.marketplace_expire_waiting_favorites();
 end;
 $$;
 

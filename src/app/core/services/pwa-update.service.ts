@@ -8,6 +8,10 @@ type UpdateResult = 'applied' | 'blocked' | 'failed';
 /** Grenze für eine einzelne Netzwerkprüfung; mobil startet der Worker oft verzögert. */
 const updateCheckTimeout = 15_000;
 const installationTimeout = 45_000;
+/** Liegt bereits eine fertige Version bereit, wartet der Klick nicht auf ein langsames Netz. */
+const preparedUpdateCheckTimeout = 4_000;
+const versionCache = 'flipbase-pwa-versions';
+const nextBuildKey = '/__pwa_next_build';
 /**
  * Kurze Ausfälle, etwa der Containerwechsel beim Ausliefern, werden still
  * wiederholt. Erst wenn auch diese Versuche scheitern, erscheint ein Hinweis.
@@ -35,6 +39,11 @@ export class PwaUpdateService {
   private targetBuild = '';
   private activeBuild = '';
   private activeStatusKnown = false;
+  /** Bisheriger Worker, der einen fertig geladenen neuen Bau schon selbst öffnen kann. */
+  private preparedBuildOpener: ServiceWorker | null = null;
+  /** Bau des bisherigen Workers, wenn diese Ansicht schon mit dessen Nachfolger läuft. */
+  private supersededBuild = '';
+  private handoverAttemptId = '';
   private targetVersion = '';
   private activeVersion = '';
   private reloading = false;
@@ -274,12 +283,24 @@ export class PwaUpdateService {
     // Dessen alter Controller ist während dieser Übergabe keine neue Version.
     const waitingIsCurrent =
       !!this.targetBuild && this.targetBuild === document.documentElement.dataset['flipbaseBuild'];
-    const activeUpdate = !waitingIsCurrent && this.isDifferentBuild(this.activeBuild);
+    if (waitingIsCurrent && this.isDifferentBuild(this.activeBuild))
+      this.supersededBuild = this.activeBuild;
+    const activeUpdate = !waitingIsCurrent && this.hasNewerActiveBuild();
     this.updateAvailable.set(!this.reloading && (waitingUpdate || activeUpdate));
     this.availableVersion.set(
       waitingUpdate ? this.targetVersion : activeUpdate ? this.activeVersion : '',
     );
     if (!this.isPreparingBuild()) this.waitingForBuild?.();
+  }
+
+  private hasNewerActiveBuild(): boolean {
+    // Solange der wartende Worker seinen Bau nicht genannt hat, ist die Reihenfolge offen.
+    const orderUnknown = !!this.registration?.waiting && !this.targetBuild;
+    return (
+      !orderUnknown &&
+      this.activeBuild !== this.supersededBuild &&
+      this.isDifferentBuild(this.activeBuild)
+    );
   }
 
   private isPreparingBuild(): boolean {
@@ -394,17 +415,17 @@ export class PwaUpdateService {
     // Beim Start kann bereits eine Zwischenversion warten, während der Browser
     // noch die aktuelle Veröffentlichung sucht oder installiert.
     if (this.checkInFlight || this.checkingForUpdate() || this.isPreparingBuild()) return;
-    if (this.targetBuild && this.isDifferentBuild(this.targetBuild)) {
+    if (this.targetBuild && !this.isDifferentBuild(this.targetBuild)) {
+      // Diese Ansicht läuft schon mit dem neuen Bau; die Übernahme des Workers braucht keinen Start.
+      this.finishStartup();
+    } else if (this.targetBuild) {
       if (!this.reserveAutomaticReload(this.targetBuild)) return this.finishStartup();
       window.dispatchEvent(new Event('flipbase:startup-updating'));
       void this.activatePreparedUpdate().then((result) => {
         if (result !== 'applied') this.finishStartup();
       });
     } else if (!this.registration?.waiting) {
-      if (
-        this.isDifferentBuild(this.activeBuild) &&
-        this.reserveAutomaticReload(this.activeBuild)
-      ) {
+      if (this.hasNewerActiveBuild() && this.reserveAutomaticReload(this.activeBuild)) {
         window.dispatchEvent(new Event('flipbase:startup-updating'));
         void this.activatePreparedUpdate();
       } else {
@@ -432,22 +453,9 @@ export class PwaUpdateService {
 
   private finishHandover(): void {
     const target = this.barrier?.buildId ?? this.targetBuild;
-    const sameBuild = target === document.documentElement.dataset['flipbaseBuild'];
     this.complete('applied');
-    this.releaseBarrier(!sameBuild);
-    if (sameBuild) {
-      this.bindDocument();
-      this.finishStartup();
-      return;
-    }
-    this.reloading = true;
-    this.updateAvailable.set(false);
-    try {
-      sessionStorage.setItem('flipbase_update_target', target);
-    } catch {
-      /* Kein automatischer weiterer Versuch. */
-    }
-    window.location.reload();
+    this.releaseBarrier(true);
+    this.reloadInto(target);
   }
 
   checkForUpdate(options: { force?: boolean; showScreen?: boolean } = {}): Promise<void> {
@@ -572,7 +580,10 @@ export class PwaUpdateService {
     // Die Zustimmung gilt für den letzten vollständig installierten Stand.
     this.isApplying.set(true);
     try {
-      await this.checkForUpdate({ force: true });
+      const check = this.checkForUpdate({ force: true });
+      if (this.canOpenPreparedBuild() && this.hasPreparedBuild())
+        await this.waitAtMost(check, preparedUpdateCheckTimeout);
+      else await check;
       if (!this.destroyRef.destroyed && this.isPreparingBuild()) {
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, installationTimeout);
@@ -589,6 +600,101 @@ export class PwaUpdateService {
       this.waitingForBuild = null;
       if (!this.reloading) this.isApplying.set(false);
     }
+  }
+
+  private canOpenPreparedBuild(): boolean {
+    return (
+      !!this.preparedBuildOpener && this.preparedBuildOpener === navigator.serviceWorker?.controller
+    );
+  }
+
+  private hasPreparedBuild(): boolean {
+    const waiting = this.registration?.waiting;
+    return !!waiting && waiting === this.targetWorker && this.isDifferentBuild(this.targetBuild);
+  }
+
+  private async waitAtMost(task: Promise<unknown>, limit: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => (timer = setTimeout(resolve, limit)));
+    try {
+      await Promise.race([task, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Öffnet den vollständig geladenen neuen Bau, ohne auf die Aktivierung seines Workers zu warten.
+   * Der bisherige Worker kann diese durch eine offene Anfrage beliebig lange aufhalten.
+   */
+  private async openPreparedBuild(): Promise<boolean> {
+    const build = this.targetBuild;
+    this.isApplying.set(true);
+    try {
+      const marked = (async () => {
+        const cache = await caches.open(versionCache);
+        await cache.put(
+          nextBuildKey,
+          new Response(JSON.stringify({ from: this.activeBuild, to: build, at: Date.now() })),
+        );
+      })();
+      let stored = false;
+      await this.waitAtMost(
+        marked.then(() => (stored = true)),
+        2_000,
+      );
+      if (!stored || !this.isSafe() || this.destroyRef.destroyed) return false;
+    } catch {
+      return false;
+    }
+    this.reloadInto(build);
+    return true;
+  }
+
+  private reloadInto(build: string): void {
+    this.reloading = true;
+    this.updateAvailable.set(false);
+    this.isApplying.set(true);
+    try {
+      sessionStorage.setItem('flipbase_update_target', build);
+    } catch {
+      /* Kein automatischer weiterer Versuch. */
+    }
+    window.location.reload();
+  }
+
+  /** Die Ansicht zeigt bereits diesen Bau. Sein Worker übernimmt still, ohne Sperre oder Neuladen. */
+  private adoptWorker(worker: ServiceWorker): void {
+    this.synchronizedWorkers.add(worker);
+    this.handoverAttemptId = crypto.randomUUID();
+    try {
+      worker.postMessage({
+        type: 'ACTIVATE_UPDATE',
+        buildId: this.targetBuild,
+        attemptId: this.handoverAttemptId,
+      });
+    } catch {
+      this.synchronizedWorkers.delete(worker);
+    }
+  }
+
+  private answerHandover(worker: ServiceWorker, message: Record<string, unknown>): void {
+    const reply =
+      message['type'] === 'PWA_PREPARE_UPDATE'
+        ? 'PWA_UPDATE_ACK'
+        : message['type'] === 'PWA_COMMIT_UPDATE'
+          ? 'PWA_UPDATE_COMMIT_ACK'
+          : '';
+    if (reply)
+      worker.postMessage({
+        type: reply,
+        buildId: message['buildId'],
+        attemptId: message['attemptId'],
+        clientBuildId: document.documentElement.dataset['flipbaseBuild'],
+        safe: true,
+      });
+    else if (message['type'] === 'PWA_UPDATE_RESULT' && message['result'] !== 'applied')
+      this.synchronizedWorkers.delete(worker);
   }
 
   private updateNotReady(): UpdateResult {
@@ -609,20 +715,18 @@ export class PwaUpdateService {
     if (this.completion) return 'blocked';
     // Andere Tabs können den Worker bereits aktiviert haben. Dieses Dokument
     // darf erst nach seiner eigenen Eingabeprüfung auf den neuen Bau wechseln.
-    if (!waiting && this.isDifferentBuild(this.activeBuild)) {
-      this.reloading = true;
-      this.updateAvailable.set(false);
-      this.isApplying.set(true);
-      try {
-        sessionStorage.setItem('flipbase_update_target', this.activeBuild);
-      } catch {
-        /* Nur manuell neu laden. */
-      }
-      window.location.reload();
+    if (!waiting && this.hasNewerActiveBuild()) {
+      this.reloadInto(this.activeBuild);
       return 'applied';
     }
     if (!waiting || waiting !== this.targetWorker || !/^[a-f0-9]{64}$/.test(this.targetBuild))
       return this.updateNotReady();
+    if (this.canOpenPreparedBuild() && (await this.openPreparedBuild())) return 'applied';
+    if (!this.isSafe()) {
+      this.message.set('Speichere oder verwerfe zuerst deine offenen Änderungen.');
+      this.isApplying.set(false);
+      return 'blocked';
+    }
     this.initiator = true;
     this.activationWorker = waiting;
     this.activationAttemptId = crypto.randomUUID();
@@ -700,6 +804,9 @@ export class PwaUpdateService {
     ) {
       this.activeBuild = message['buildId'];
       this.activeStatusKnown = true;
+      if (this.activeBuild !== this.supersededBuild) this.supersededBuild = '';
+      this.preparedBuildOpener =
+        message['opensPreparedBuild'] === true ? navigator.serviceWorker.controller : null;
       this.activeVersion = this.readVersion(message['version']);
       const expectedBuild =
         this.barrier?.buildId ?? (this.activationWorker ? this.targetBuild : '');
@@ -733,17 +840,14 @@ export class PwaUpdateService {
         !this.registration?.installing &&
         !this.synchronizedWorkers.has(worker) &&
         this.isSafe()
-      ) {
-        this.synchronizedWorkers.add(worker);
-        void this.activatePreparedUpdate().then((result) => {
-          if (result !== 'applied') this.synchronizedWorkers.delete(worker);
-        });
-      }
+      )
+        this.adoptWorker(worker);
       return;
     }
     if (typeof message['attemptId'] !== 'string') return;
     const attemptId = message['attemptId'];
     const buildId = message['buildId'];
+    if (attemptId === this.handoverAttemptId) return this.answerHandover(worker, message);
     if (message['type'] === 'PWA_PREPARE_UPDATE') {
       // Fremde beziehungsweise alte globale Versuche dürfen dieses Dokument
       // niemals sperren. Nur der eigene bewusste Wechsel bestätigt Eingabesicherheit.

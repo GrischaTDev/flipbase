@@ -1,6 +1,10 @@
 # Flipbase Listing-Assistent
 
-## Aktuelle Version 1.14.22
+## Aktuelle Version 1.14.23
+
+Automatische Favoritennachrichten erkennen auch Supportchats, in denen Du Vinted geantwortet hast.
+
+## Version 1.14.22
 
 Chats, Antworten und Preisvorschläge laufen nur noch über Vinteds aktuelle Nachrichtenschnittstelle.
 
