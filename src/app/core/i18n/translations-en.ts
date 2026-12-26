@@ -135,7 +135,6 @@ export const TRANSLATIONS_EN = {
     LEGAL: 'Legal information',
     CANCEL_CONTRACT: 'Cancel contracts',
     WITHDRAW_CONTRACT: 'Withdraw from contract',
-    IMPRINT: 'Legal notice',
     COOKIES: 'Cookie settings',
     WITHDRAWAL_POLICY: 'Withdrawal policy',
     ACCEPT_TERMS: 'I accept the',

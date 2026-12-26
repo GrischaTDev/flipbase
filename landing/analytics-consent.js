@@ -4,6 +4,7 @@
   var storageKey = 'flipbase_analytics_consent';
   var choiceLifetimeMs = 180 * 24 * 60 * 60 * 1000;
   var banner = document.getElementById('analytics-consent');
+  if (!banner) return;
   var acceptButton = document.getElementById('analytics-accept');
   var rejectButton = document.getElementById('analytics-reject');
   var closeButton = document.getElementById('analytics-close');
@@ -136,14 +137,31 @@
     window.dataLayer.push(arguments);
   }
 
-  function trackEvent(name) {
+  function trackEvent(name, extraParams) {
     if (!analyticsEnabled || window['ga-disable-' + measurementId]) return;
-    gtag('event', name, {
+    var payload = {
       send_to: measurementId,
       page_location: analyticsPageLocation(),
       page_referrer: analyticsPageReferrer(),
       page_title: document.title,
-    });
+    };
+    if (extraParams && typeof extraParams === 'object') {
+      Object.keys(extraParams).forEach(function (key) {
+        if (extraParams[key] !== undefined && extraParams[key] !== null) {
+          payload[key] = extraParams[key];
+        }
+      });
+    }
+    gtag('event', name, payload);
+  }
+
+  function resolveCtaLocation(element) {
+    if (element.closest('.hero, .topic-hero')) return 'hero';
+    if (element.closest('header')) return 'header';
+    if (element.closest('#pricing')) return 'pricing';
+    if (element.closest('.topic-cta-box')) return 'topic_cta';
+    if (element.closest('footer')) return 'footer';
+    return 'body';
   }
 
   function startJourneyTracking() {
@@ -152,7 +170,12 @@
     if (!('IntersectionObserver' in window)) return;
 
     var sectionEvents = {
-      features: 'features_view',
+      vergleich: 'comparison_view',
+      comparison: 'comparison_view',
+      'feed-bot': 'feed_bot_view',
+      'ki-studio': 'ki_studio_view',
+      automatisierung: 'automation_view',
+      pricing: 'pricing_view',
       roadmap: 'roadmap_view',
       faq: 'faq_view',
       'beta-anmeldung': 'beta_form_view',
@@ -175,18 +198,41 @@
     });
   }
 
-  var betaCta = document.querySelector('.hero-beta-cta');
-  if (betaCta) {
-    betaCta.addEventListener('click', function () {
-      trackEvent('beta_cta_click');
+  var betaCtas = new Set();
+  document
+    .querySelectorAll(
+      '.hero-beta-cta, a[href="#beta-anmeldung"], a[href="/#beta-anmeldung"], a[href="/en/#beta-anmeldung"]',
+    )
+    .forEach(function (element) {
+      if (betaCtas.has(element)) return;
+      betaCtas.add(element);
+      element.addEventListener('click', function () {
+        trackEvent('beta_cta_click', { cta_location: resolveCtaLocation(element) });
+      });
     });
-  }
 
-  document.querySelectorAll('a[href="https://app.flipbase.de"]').forEach(function (link) {
-    link.addEventListener('click', function () {
-      trackEvent('app_link_click');
+  document
+    .querySelectorAll('a[href="https://app.flipbase.de"], a[href="https://app.flipbase.de/plans"]')
+    .forEach(function (link) {
+      link.addEventListener('click', function () {
+        var href = link.getAttribute('href') || '';
+        trackEvent('app_link_click', {
+          link_target: href.includes('/plans') ? 'plans' : 'app',
+        });
+      });
     });
-  });
+
+  document
+    .querySelectorAll(
+      'a[href="/vinted-feed/"], a[href="/ki-fotostudio/"], a[href="/reselling-software/"]',
+    )
+    .forEach(function (link) {
+      link.addEventListener('click', function () {
+        var slug = (link.getAttribute('href') || '').replace(/^\/|\/$/g, '');
+        if (!slug) return;
+        trackEvent('topic_page_click', { topic_slug: slug });
+      });
+    });
 
   document.addEventListener('flipbase:beta-application-created', function () {
     trackEvent('generate_lead');
@@ -214,7 +260,8 @@
     if (location.hash === '#analyse-einstellungen') {
       history.replaceState(null, '', location.pathname + location.search);
     }
-    if (returnFocus) document.querySelector('main h1').focus({ preventScroll: true });
+    var mainHeading = document.querySelector('main h1');
+    if (returnFocus && mainHeading) mainHeading.focus({ preventScroll: true });
   }
 
   function stopAnalytics() {

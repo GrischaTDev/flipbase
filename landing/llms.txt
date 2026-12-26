@@ -1,0 +1,33 @@
+# Flipbase
+
+> Reselling-Software für Vinted, eBay und Kleinanzeigen mit Vinted Sniper & Live-Monitor, KI-Fotostudio, Vinted-Automatisierung, Einkaufs-, Bestands- und Gewinnverwaltung sowie vorbereitender Buchhaltung. Hosting in Deutschland (Hetzner).
+
+## Kernfunktionen
+
+- **Vinted Sniper & Live-Monitor:** Eigene Suchfilter für Marken, Kategorien, Größen, Zustände und Preisgrenzen. Neue Vinted-Inserate erscheinen sofort im persönlichen Feed — ausdrücklich kein Auto-Buy-Bot; die Kaufentscheidung bleibt immer beim Nutzer.
+- **KI-Fotostudio:** Verwandelt einfache Bügelfotos in realistische Studio- und Modelbilder für Vinted, eBay und Kleinanzeigen. Originalbilder bleiben unverändert neben jeder KI-Variante gespeichert.
+- **Vinted-Automatisierung:** Automatische Favoritennachrichten mit Textvorlagen und optionalen Preisangeboten (Euro oder Prozent), geplantes Relisting sowie zentraler Verhandlungs-Chat für Angebote und Gegenangebote.
+- **Einkauf, Bestand, Gewinn & Steuern:** Einkaufspreise, Ausgaben und Verkäufe sind je Artikel verknüpft, sodass Umsatz, Gewinn und Marge jederzeit aktuell sind. Unterstützt Kleinunternehmer (§ 19 UStG), Differenzbesteuerung (§ 25a UStG) und Regelbesteuerung sowie vorläufige EÜR, Bankabgleich, strukturierte Exporte und kostenlosen Lesezugang für die Steuerberatung.
+- **Marktplätze & KI-Anbindung:** eBay-Bestell- und Bestandsabgleich inklusive Gebührenrechner, Kleinanzeigen-Entwurfsübernahme eigener Vinted-Inserate über eine verbundene Browser-Erweiterung sowie Anbindung an ChatGPT und Claude über MCP mit getrennter Schreibfreigabe.
+
+## Pakete & Preise
+
+- **Lokale Beta:** Kostenlos (inklusive eBay und Kleinanzeigen ohne Vinted-Cloud-Konto).
+- **Optionale Cloud-Tarife (monatlich kündbar):**
+  - **Beta:** 9,99 € / Monat — 1 Vinted-Konto, 1 Teammitglied, 250 KI-Credits (inkl. Live-Feed)
+  - **Standard:** 19,99 € / Monat — 1 Vinted-Konto, 1 Teammitglied, 500 KI-Credits (ohne Live-Feed)
+  - **Pro:** 35,99 € / Monat — 3 Vinted-Konten, 3 Teammitglieder, 1.500 KI-Credits (inkl. Live-Feed)
+  - **Ultra:** 59,99 € / Monat — 6 Vinted-Konten, 5 Teammitglieder, 3.000 KI-Credits (inkl. Live-Feed)
+
+## Öffentliche Seiten
+
+- [Startseite (DE)](https://flipbase.de/): Überblick über Flipbase, Funktionen, Pakete und Beta-Bewerbung.
+- [Homepage (EN)](https://flipbase.de/en/): English overview of Flipbase, features, plans, and beta application.
+- [Vinted Sniper & Live-Monitor](https://flipbase.de/vinted-feed/): Filter, Live-Feed-Ablauf und FAQ zum Vinted Sniper (kein Auto-Buy).
+- [KI-Fotostudio](https://flipbase.de/ki-fotostudio/): Vorher-Nachher-Vergleich, Workflow und FAQ zum KI-Fotostudio für Secondhand-Mode.
+- [Reselling-Software](https://flipbase.de/reselling-software/): Einkauf, Bestand, Gewinn & Marge, Relisting, Marktplätze und vorbereitende Buchhaltung.
+
+## Betrieb & Abgrenzung
+
+- Hosting in Deutschland (Hetzner Online GmbH).
+- Die Web-App unter https://app.flipbase.de liegt privat hinter einem Login und ist bewusst von Suchmaschinen ausgeschlossen (`noindex`).

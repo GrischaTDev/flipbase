@@ -24,6 +24,8 @@ import { TeamInvitationService } from '../services/team-invitation.service';
 beforeAll(async () => {
   const lookup: Record<string, string> = {
     'set-password.component.html': 'src/app/features/auth/set-password/set-password.component.html',
+    'auth-page-layout.component.html':
+      'src/app/features/auth/components/auth-page-layout/auth-page-layout.component.html',
     'custom-checkbox.component.html':
       'src/app/shared/components/custom-checkbox/custom-checkbox.component.html',
     'custom-checkbox.component.scss':

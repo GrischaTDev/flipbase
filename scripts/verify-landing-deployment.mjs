@@ -42,8 +42,46 @@ function scriptSources(policy) {
   return directive.split(/\s+/u).slice(1);
 }
 
+const expectedScripts = [
+  '/landing.js',
+  '/product-demo.js',
+  '/beta-application.js',
+  '/analytics-consent.js',
+];
+
+function verifyPageHtml(html, { label, canonical }) {
+  if (/name=["']robots["'][^>]*noindex/iu.test(html)) {
+    throw new Error(`${label} darf nicht mit noindex gesperrt sein.`);
+  }
+  if (
+    !new RegExp(
+      `<link\\s+rel=["']canonical["']\\s+href=["']${canonical.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}["']`,
+      'iu',
+    ).test(html)
+  ) {
+    throw new Error(`${label} hat keine erwartete Canonical-URL (${canonical}).`);
+  }
+  const executableScripts = [...html.matchAll(/<script\b([^>]*)>[\s\S]*?<\/script>/giu)].filter(
+    ([, attributes]) => !/\btype\s*=\s*["']application\/ld\+json["']/iu.test(attributes),
+  );
+  if (executableScripts.length !== expectedScripts.length) {
+    throw new Error(
+      `${label} enthält ${executableScripts.length} statt ${expectedScripts.length} lokalen Skripten.`,
+    );
+  }
+  for (const [index, [, attributes]] of executableScripts.entries()) {
+    const sourceMatch = attributes.match(/\bsrc\s*=\s*["']([^"']+)["']/iu);
+    if (!sourceMatch || sourceMatch[1] !== expectedScripts[index]) {
+      throw new Error(`${label}: Skript ${index + 1} hat nicht die erwartete lokale Adresse.`);
+    }
+    if (!/\bdefer\b/iu.test(attributes)) {
+      throw new Error(`${label}: Skript ${index + 1} muss mit defer geladen werden.`);
+    }
+  }
+}
+
 async function verify() {
-  const pageResponse = await requireOkResponse(new URL('/', baseUrl), 'Landingpage');
+  const pageResponse = await requireOkResponse(new URL('/', baseUrl), 'Landingpage (DE)');
   const policy = pageResponse.headers.get('content-security-policy');
   if (!policy) throw new Error('Landingpage liefert keine Content-Security-Policy.');
 
@@ -55,35 +93,16 @@ async function verify() {
     throw new Error("script-src darf 'unsafe-inline' nicht erlauben.");
   }
 
-  const html = await pageResponse.text();
-  if (/name=["']robots["'][^>]*noindex/iu.test(html)) {
-    throw new Error('Die Landingpage darf nicht mit noindex gesperrt sein.');
-  }
-  if (!/<link\s+rel=["']canonical["']\s+href=["']https:\/\/flipbase\.de\/["']/iu.test(html)) {
-    throw new Error('Die Landingpage hat keine Canonical-URL.');
-  }
-  const scriptTags = [...html.matchAll(/<script\b([^>]*)>[\s\S]*?<\/script>/giu)];
-  const expectedScripts = [
-    'landing.js',
-    'product-demo.js',
-    'beta-application.js',
-    'analytics-consent.js',
-  ];
-  if (scriptTags.length !== expectedScripts.length) {
-    throw new Error(
-      `Landingpage enthält ${scriptTags.length} statt ${expectedScripts.length} lokalen Skripten.`,
-    );
-  }
-  for (const [index, scriptTag] of scriptTags.entries()) {
-    const attributes = scriptTag[1];
-    const sourceMatch = attributes.match(/\bsrc\s*=\s*["']([^"']+)["']/iu);
-    if (!sourceMatch || sourceMatch[1] !== expectedScripts[index]) {
-      throw new Error(`Das Skript ${index + 1} hat nicht die erwartete lokale Adresse.`);
-    }
-    if (!/\bdefer\b/iu.test(attributes)) {
-      throw new Error(`Das Skript ${index + 1} muss mit defer geladen werden.`);
-    }
-  }
+  verifyPageHtml(await pageResponse.text(), {
+    label: 'Landingpage (DE)',
+    canonical: 'https://flipbase.de/',
+  });
+
+  const englishResponse = await requireOkResponse(new URL('/en/', baseUrl), 'Landingpage (EN)');
+  verifyPageHtml(await englishResponse.text(), {
+    label: 'Landingpage (EN)',
+    canonical: 'https://flipbase.de/en/',
+  });
 
   await requireOkResponse(new URL('landing.js', baseUrl), 'Seitenskript');
   await requireOkResponse(new URL('product-demo.js', baseUrl), 'Demoskript');
@@ -106,11 +125,23 @@ async function verify() {
   const sitemap = await (
     await requireOkResponse(new URL('sitemap.xml', baseUrl), 'Sitemap')
   ).text();
+  const llms = await (await requireOkResponse(new URL('llms.txt', baseUrl), 'llms.txt')).text();
   if (!robots.includes('Sitemap: https://flipbase.de/sitemap.xml')) {
     throw new Error('robots.txt verweist nicht auf die Sitemap.');
   }
   if (!sitemap.includes('<loc>https://flipbase.de/</loc>')) {
-    throw new Error('Die Sitemap enthält die Startseite nicht.');
+    throw new Error('Die Sitemap enthält die deutsche Startseite nicht.');
+  }
+  if (!sitemap.includes('<loc>https://flipbase.de/en/</loc>')) {
+    throw new Error('Die Sitemap enthält die englische Startseite nicht.');
+  }
+  for (const slug of ['vinted-feed', 'ki-fotostudio', 'reselling-software']) {
+    if (!sitemap.includes(`<loc>https://flipbase.de/${slug}/</loc>`)) {
+      throw new Error(`Die Sitemap enthält die Themenseite /${slug}/ nicht.`);
+    }
+  }
+  if (!llms.includes('# Flipbase')) {
+    throw new Error('llms.txt enthält nicht den erwarteten Flipbase-Titel.');
   }
 }
 
@@ -119,7 +150,7 @@ let verified = false;
 for (let attempt = 1; attempt <= attempts; attempt += 1) {
   try {
     await verify();
-    console.log('Landingpage und Formularskript sind öffentlich nutzbar.');
+    console.log('Landingpage (DE/EN) und Formularskript sind öffentlich nutzbar.');
     verified = true;
     break;
   } catch (error) {

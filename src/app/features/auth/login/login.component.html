@@ -1,166 +1,59 @@
-<div class="min-h-screen bg-fb-well flex items-center justify-center p-4 relative">
-  <!-- Zurück zur Startseite -->
-  <a
-    [href]="landingUrl"
-    target="_blank"
-    rel="noopener noreferrer"
-    class="absolute top-4 left-4 sm:top-6 sm:left-6 z-10 inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-alt/80 transition focus:outline-hidden focus:ring-2 focus:ring-fb-brand-strong"
-  >
-    <svg [lucideIcon]="arrowLeftIcon" class="w-4 h-4"></svg>
-    <span>{{ 'AUTH.BACK_TO_HOME' | translate }}</span>
-  </a>
+<app-auth-page-layout>
+  <h1 id="auth-page-title" class="mb-6 text-center text-xl font-semibold text-balance">
+    {{ (isResettingPassword() ? 'AUTH.RESET_PASSWORD_TITLE' : 'AUTH.SIGN_IN_TITLE') | translate }}
+  </h1>
 
-  <!-- Theme & Language Switcher (oben rechts) -->
-  <div class="absolute top-4 right-4 sm:top-6 sm:right-6 z-10 flex items-center gap-2">
-    <!-- Design umschalten (hell / dunkel) -->
-    <app-button
-      size="search"
-      [icon]="themeService.isDark() ? sunIcon : moonIcon"
-      [iconOnly]="true"
-      [ariaLabel]="
-        (themeService.isDark() ? 'COMMON.SWITCH_TO_LIGHT' : 'COMMON.SWITCH_TO_DARK') | translate
-      "
-      [title]="(themeService.isDark() ? 'COMMON.THEME_LIGHT' : 'COMMON.THEME_DARK') | translate"
-      (clicked)="themeService.toggleTheme()"
+  @if (isResettingPassword()) {
+    <app-password-reset-request
+      [initialEmail]="form.controls.email.value"
+      (back)="isResettingPassword.set(false)"
     />
-
-    <app-segmented-choice
-      [label]="'COMMON.LANGUAGE' | translate"
-      [options]="languageOptions"
-      [value]="currentLanguage()"
-      (valueChange)="$event && switchLanguage($event)"
-    />
-  </div>
-
-  <div
-    class="max-w-md w-full bg-fb-surface-alt border border-fb-border rounded-2xl p-6 sm:p-8 shadow-xs"
-  >
-    <!-- Brand & Heading -->
-    <div class="mb-6 text-center">
-      <div class="flex items-center justify-center gap-2.5 mb-2">
-        <img
-          ngSrc="images/logo-mark.png"
-          width="32"
-          height="32"
-          alt="Flipbase"
-          class="fb-logo-mark w-8 h-8 shrink-0"
-          priority
-        />
-        <span class="text-xl font-bold text-fb-text-primary tracking-tight">Flipbase</span>
-      </div>
-      <h1 class="text-base font-semibold text-fb-text-secondary">
-        {{ 'AUTH.SIGN_IN_TITLE' | translate }}
-      </h1>
-    </div>
-
-    <div class="h-14 overflow-y-auto">
+  } @else {
+    <form [formGroup]="form" (ngSubmit)="onSubmit()" class="grid gap-4">
+      <app-text-field
+        id="email"
+        type="email"
+        size="comfortable"
+        formControlName="email"
+        [label]="'AUTH.EMAIL' | translate"
+        [placeholder]="'AUTH.EMAIL_PLACEHOLDER' | translate"
+        [prefixIcon]="mailIcon"
+        autocomplete="email"
+      />
+      <app-text-field
+        id="password"
+        type="password"
+        size="comfortable"
+        formControlName="password"
+        [label]="'AUTH.PASSWORD' | translate"
+        placeholder="••••••••"
+        [prefixIcon]="lockIcon"
+        [revealable]="true"
+        [showPasswordLabel]="'AUTH.PASSWORD_SHOW' | translate"
+        [hidePasswordLabel]="'AUTH.PASSWORD_HIDE' | translate"
+        autocomplete="current-password"
+      >
+        <app-button fieldActions variant="plain" size="slim" (clicked)="startPasswordReset()">
+          {{ 'AUTH.FORGOT_PASSWORD' | translate }}
+        </app-button>
+      </app-text-field>
+      <app-button
+        type="submit"
+        variant="primary"
+        size="comfortable"
+        class="mt-2"
+        [fullWidth]="true"
+        [disabled]="form.invalid"
+        [loading]="isLoading()"
+      >
+        {{ 'AUTH.SUBMIT_LOGIN' | translate }}
+      </app-button>
+    </form>
+    <!-- Fester Platz, damit eine Fehlermeldung die Felder nicht verschiebt. -->
+    <div class="flex min-h-16 items-center justify-center text-center sm:min-h-12">
       @if (errorMessage()) {
-        <div
-          role="alert"
-          class="p-2 rounded-xl bg-fb-critical-surface border border-fb-critical-border text-fb-critical text-xs"
-        >
-          {{ errorMessage() }}
-        </div>
+        <p role="alert" class="text-body text-fb-critical">{{ errorMessage() }}</p>
       }
     </div>
-
-    @if (isResettingPassword()) {
-      <app-password-reset-request
-        [initialEmail]="form.controls.email.value"
-        (back)="isResettingPassword.set(false)"
-      />
-    } @else {
-      <form [formGroup]="form" (ngSubmit)="onSubmit()" class="space-y-4">
-        <div>
-          <app-text-field
-            id="email"
-            type="email"
-            formControlName="email"
-            [label]="'AUTH.EMAIL' | translate"
-            [placeholder]="'AUTH.EMAIL_PLACEHOLDER' | translate"
-            [prefixIcon]="mailIcon"
-            autocomplete="email"
-          />
-        </div>
-
-        <div>
-          <app-text-field
-            id="password"
-            type="password"
-            formControlName="password"
-            [label]="'AUTH.PASSWORD' | translate"
-            placeholder="••••••••"
-            [prefixIcon]="lockIcon"
-            [revealable]="true"
-            [showPasswordLabel]="'AUTH.PASSWORD_SHOW' | translate"
-            [hidePasswordLabel]="'AUTH.PASSWORD_HIDE' | translate"
-            autocomplete="current-password"
-          >
-            <app-button fieldActions variant="plain" size="slim" (click)="startPasswordReset()">
-              {{ 'AUTH.FORGOT_PASSWORD' | translate }}
-            </app-button>
-          </app-text-field>
-        </div>
-
-        <app-button
-          type="submit"
-          variant="primary"
-          size="lg"
-          [fullWidth]="true"
-          [disabled]="form.invalid"
-          [loading]="isLoading()"
-          [icon]="loginIcon"
-          class="mt-2 block w-full"
-        >
-          {{ 'AUTH.SUBMIT_LOGIN' | translate }}
-        </app-button>
-      </form>
-    }
-    <nav
-      [attr.aria-label]="'AUTH.LEGAL' | translate"
-      class="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-fb-border pt-4 text-xs text-fb-text-secondary"
-    >
-      <app-button variant="secondary" size="slim" link="/kuendigen">{{
-        'AUTH.CANCEL_CONTRACT' | translate
-      }}</app-button>
-      <app-button variant="secondary" size="slim" link="/widerrufen">{{
-        'AUTH.WITHDRAW_CONTRACT' | translate
-      }}</app-button>
-      <a
-        class="py-1 underline underline-offset-2 hover:text-fb-text-primary"
-        href="https://flipbase.de/agb/"
-        target="_blank"
-        rel="noopener noreferrer"
-        >{{ 'AUTH.TERMS_LINK' | translate }}</a
-      >
-      <a
-        class="py-1 underline underline-offset-2 hover:text-fb-text-primary"
-        href="https://flipbase.de/widerrufsbelehrung/"
-        target="_blank"
-        rel="noopener noreferrer"
-        >{{ 'AUTH.WITHDRAWAL_POLICY' | translate }}</a
-      >
-      <a
-        class="py-1 underline underline-offset-2 hover:text-fb-text-primary"
-        href="https://flipbase.de/datenschutz/"
-        target="_blank"
-        rel="noopener noreferrer"
-        >{{ 'AUTH.PRIVACY_LINK' | translate }}</a
-      >
-      <a
-        class="py-1 underline underline-offset-2 hover:text-fb-text-primary"
-        href="https://flipbase.de/impressum/"
-        target="_blank"
-        rel="noopener noreferrer"
-        >{{ 'AUTH.IMPRINT' | translate }}</a
-      >
-      <a
-        class="py-1 underline underline-offset-2 hover:text-fb-text-primary"
-        href="https://flipbase.de/#analyse-einstellungen"
-        target="_blank"
-        rel="noopener noreferrer"
-        >{{ 'AUTH.COOKIES' | translate }}</a
-      >
-    </nav>
-  </div>
-</div>
+  }
+</app-auth-page-layout>

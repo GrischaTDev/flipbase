@@ -3,16 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="robots" content="noindex, follow" />
+    <meta name="robots" content="noindex, nofollow" />
     <title>Impressum · Flipbase</title>
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="stylesheet" href="/fonts/fonts.css" />
-    <meta name="theme-color" content="#16181d" />
+    <meta name="theme-color" content="#14161b" />
     <link rel="stylesheet" href="/site.css" />
     <link rel="stylesheet" href="/legal.css" />
     <script defer src="/landing.js"></script>
   </head>
-  <body>
+  <body class="legal-has-hero">
     <header>
       <div class="header-inner">
         <a href="/" class="marke">
@@ -62,46 +62,103 @@
         </label>
       </div>
     </header>
-    <main>
-      <h1>Impressum</h1>
-      <p>Stand 12. Dezember 2026</p>
-      <div class="card">
-        <h2>Anbieter gemäß § 5 DDG</h2>
-        <address>
-          Flipbase · Grischa Tänzer<br />
+    <section class="legal-hero">
+      <div class="legal-hero-inner">
+        <nav class="legal-breadcrumb" aria-label="Pfad">
+          <a href="/">Startseite</a>
+          <span aria-hidden="true">/</span>
+          <span>Impressum</span>
+        </nav>
+        <div class="legal-hero-title" aria-hidden="true">Impressum</div>
+        <p class="legal-hero-lead">
+          Angaben gemäß § 5 DDG und verantwortliche Stelle für Flipbase.
+        </p>
+        <div class="legal-hero-actions">
+          <span class="legal-hero-meta" aria-hidden="true">Stand 12. Dezember 2026</span>
+        </div>
+      </div>
+    </section>
+    <div class="legal-shell">
+      <aside class="legal-sidebar" aria-label="Anbieter und Kontakt">
+        <p class="legal-sidebar-title">Anbieter und Kontakt</p>
+        <div class="legal-sidebar-contact">
+          <strong>Flipbase · Grischa Tänzer</strong><br />
           Auf dem Hafk 5<br />
           32289 Rödinghausen<br />
-          Deutschland<br />
-          Telefon <a href="tel:+491777894029">0177 7894029</a><br />
-          E-Mail <a href="mailto:kontakt@flipbase.de">kontakt@flipbase.de</a>
-        </address>
-        <h2>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</h2>
-        <p>Grischa Tänzer, Auf dem Hafk 5, 32289 Rödinghausen, Deutschland</p>
-        <h2>Verbraucherstreitbeilegung</h2>
-        <p>
-          Wir sind weder verpflichtet noch bereit, an einem Streitbeilegungsverfahren vor einer
-          Verbraucherschlichtungsstelle teilzunehmen.
-        </p>
-      </div>
-    </main>
-    <footer>
-      <div class="footer-content">
-        <div class="footer-brand">
-          <img src="/images/logo-mark.png" alt="" class="marke-logo" width="24" height="24" />
+          Deutschland<br /><br />
+          Telefon 0177 7894029<br />
+          E-Mail kontakt@flipbase.de
+        </div>
+      </aside>
+      <main>
+        <h1>Impressum</h1>
+        <p>Stand 12. Dezember 2026</p>
+        <div class="card">
+          <h2 id="anbieter">Anbieter gemäß § 5 DDG</h2>
+          <address>
+            Flipbase · Grischa Tänzer<br />
+            Auf dem Hafk 5<br />
+            32289 Rödinghausen<br />
+            Deutschland<br />
+            Telefon 0177 7894029<br />
+            E-Mail kontakt@flipbase.de
+          </address>
+          <h2 id="verantwortlich">Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</h2>
+          <p>Grischa Tänzer, Auf dem Hafk 5, 32289 Rödinghausen, Deutschland</p>
+          <h2 id="streitbeilegung">Verbraucherstreitbeilegung</h2>
+          <p>
+            Wir sind weder verpflichtet noch bereit, an einem Streitbeilegungsverfahren vor einer
+            Verbraucherschlichtungsstelle teilzunehmen.
+          </p>
+        </div>
+      </main>
+    </div>
+    <footer class="landing-footer">
+      <div class="footer-inner">
+        <div class="footer-grid">
+          <div class="footer-col-brand">
+            <a class="marke" href="/">
+              <img src="/images/logo-mark.png" alt="" class="marke-logo" width="28" height="28" />
+              <span>Flipbase</span>
+            </a>
+            <p>Reselling-Software für Vinted, eBay und Kleinanzeigen.</p>
+            <a class="btn-ghost" href="https://app.flipbase.de">App öffnen →</a>
+          </div>
+          <nav class="footer-col" aria-label="Produkt">
+            <h2>Produkt</h2>
+            <ul>
+              <li><a href="/vinted-feed/">Vinted Sniper &amp; Monitor</a></li>
+              <li><a href="/ki-fotostudio/">KI-Fotostudio</a></li>
+              <li><a href="/reselling-software/">Reselling-Software</a></li>
+              <li><a href="/#pricing">Pakete &amp; Preise</a></li>
+              <li><a href="/#faq">FAQ</a></li>
+            </ul>
+          </nav>
+          <nav class="footer-col" aria-label="Rechtliches">
+            <h2>Rechtliches</h2>
+            <ul>
+              <li><a href="/impressum/">Impressum</a></li>
+              <li><a href="/datenschutz/">Datenschutz</a></li>
+              <li><a href="/agb/">AGB</a></li>
+              <li><a href="/widerrufsbelehrung/">Widerrufsbelehrung</a></li>
+              <li><a href="/datenschutz/#analyse-einstellungen">Cookie-Einstellungen</a></li>
+            </ul>
+          </nav>
+          <nav class="footer-col" aria-label="Verträge">
+            <h2>Verträge</h2>
+            <ul>
+              <li><a href="https://app.flipbase.de/kuendigen">Verträge hier kündigen</a></li>
+              <li><a href="https://app.flipbase.de/widerrufen">Vertrag widerrufen</a></li>
+              <li><a href="/#beta-anmeldung">Beta-Bewerbung</a></li>
+            </ul>
+          </nav>
+        </div>
+        <div class="footer-meta">
           <span>© 2026 Flipbase</span>
         </div>
-        <nav class="footer-links" aria-label="Rechtliches und Verträge">
-          <div class="footer-documents">
-            <a href="/impressum/">Impressum</a>
-            <a href="/datenschutz/">Datenschutz</a>
-            <a href="/agb/">AGB</a>
-            <a href="/widerrufsbelehrung/">Widerrufsbelehrung</a>
-          </div>
-          <div class="footer-contracts">
-            <a href="https://app.flipbase.de/kuendigen">Verträge hier kündigen</a>
-            <a href="https://app.flipbase.de/widerrufen">Vertrag widerrufen</a>
-          </div>
-        </nav>
+      </div>
+      <div id="footer-wordmark" class="footer-wordmark-wrap" aria-hidden="true">
+        <span class="footer-wordmark-text">Flipbase</span>
       </div>
     </footer>
   </body>

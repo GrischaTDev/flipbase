@@ -3,16 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="robots" content="noindex, follow" />
+    <meta name="robots" content="noindex, nofollow" />
     <title>Widerrufsbelehrung und Musterformular · Flipbase</title>
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="stylesheet" href="/fonts/fonts.css" />
-    <meta name="theme-color" content="#16181d" />
+    <meta name="theme-color" content="#14161b" />
     <link rel="stylesheet" href="/site.css" />
     <link rel="stylesheet" href="/legal.css" />
     <script defer src="/landing.js"></script>
   </head>
-  <body>
+  <body class="legal-has-hero">
     <header>
       <div class="header-inner">
         <a href="/" class="marke">
@@ -62,7 +62,37 @@
         </label>
       </div>
     </header>
-    <main>
+    <section class="legal-hero">
+      <div class="legal-hero-inner">
+        <nav class="legal-breadcrumb" aria-label="Pfad">
+          <a href="/">Startseite</a>
+          <span aria-hidden="true">/</span>
+          <span>Widerrufsbelehrung</span>
+        </nav>
+        <div class="legal-hero-title" aria-hidden="true">Widerrufsbelehrung</div>
+        <p class="legal-hero-lead">
+          Informationen zu deinem 14-tägigen Widerrufsrecht und das Muster-Widerrufsformular.
+        </p>
+        <div class="legal-hero-actions">
+          <a class="legal-hero-btn" href="https://app.flipbase.de/widerrufen">Vertrag widerrufen</a>
+          <span class="legal-hero-meta" aria-hidden="true">Stand 12. Dezember 2026</span>
+        </div>
+      </div>
+    </section>
+    <div class="legal-shell">
+      <aside class="legal-sidebar" aria-label="Auf dieser Seite">
+        <p class="legal-sidebar-title">Auf dieser Seite</p>
+        <nav aria-label="Abschnitte der Widerrufsbelehrung">
+          <ul class="legal-toc">
+            <li><a href="#withdrawal-right">Dein Widerrufsrecht</a></li>
+            <li><a href="#folgen">Folgen des Widerrufs</a></li>
+            <li><a href="#beginn">Vorzeitiger Beginn</a></li>
+            <li><a href="#withdrawal-form">Muster-Widerrufsformular</a></li>
+          </ul>
+        </nav>
+      </aside>
+      <!-- prettier-ignore -->
+      <main>
       <h1>Widerrufsbelehrung und Musterformular</h1>
       <p>Stand 12. Dezember 2026</p>
       <section class="card" aria-labelledby="withdrawal-right">
@@ -100,7 +130,7 @@
         <p>
           <a class="primary-link" href="https://app.flipbase.de/widerrufen">Vertrag widerrufen</a>
         </p>
-        <h2>Folgen des Widerrufs</h2>
+        <h2 id="folgen">Folgen des Widerrufs</h2>
         <p>
           Wir zahlen dir alle Zahlungen für den widerrufenen Vertrag unverzüglich zurück, spätestens
           innerhalb von 14 Tagen ab dem Tag, an dem dein Widerruf bei uns eingegangen ist. Wir
@@ -108,7 +138,7 @@
           ausdrücklich etwas anderes vereinbart haben. Für die Erstattung entstehen dir keine
           Kosten.
         </p>
-        <h2>Beginn der Dienstleistung während der Widerrufsfrist</h2>
+        <h2 id="beginn">Beginn der Dienstleistung während der Widerrufsfrist</h2>
         <p>
           Hast du ausdrücklich verlangt, dass wir während der Widerrufsfrist mit der entgeltlichen
           Dienstleistung beginnen, und haben wir dich ordnungsgemäß über Widerrufsrecht und
@@ -149,24 +179,53 @@
         <p><a href="./musterformular.txt" download>Musterformular herunterladen (TXT)</a></p>
       </section>
     </main>
-    <footer>
-      <div class="footer-content">
-        <div class="footer-brand">
-          <img src="/images/logo-mark.png" alt="" class="marke-logo" width="24" height="24" />
+    </div>
+    <footer class="landing-footer">
+      <div class="footer-inner">
+        <div class="footer-grid">
+          <div class="footer-col-brand">
+            <a class="marke" href="/">
+              <img src="/images/logo-mark.png" alt="" class="marke-logo" width="28" height="28" />
+              <span>Flipbase</span>
+            </a>
+            <p>Reselling-Software für Vinted, eBay und Kleinanzeigen.</p>
+            <a class="btn-ghost" href="https://app.flipbase.de">App öffnen →</a>
+          </div>
+          <nav class="footer-col" aria-label="Produkt">
+            <h2>Produkt</h2>
+            <ul>
+              <li><a href="/vinted-feed/">Vinted Sniper &amp; Monitor</a></li>
+              <li><a href="/ki-fotostudio/">KI-Fotostudio</a></li>
+              <li><a href="/reselling-software/">Reselling-Software</a></li>
+              <li><a href="/#pricing">Pakete &amp; Preise</a></li>
+              <li><a href="/#faq">FAQ</a></li>
+            </ul>
+          </nav>
+          <nav class="footer-col" aria-label="Rechtliches">
+            <h2>Rechtliches</h2>
+            <ul>
+              <li><a href="/impressum/">Impressum</a></li>
+              <li><a href="/datenschutz/">Datenschutz</a></li>
+              <li><a href="/agb/">AGB</a></li>
+              <li><a href="/widerrufsbelehrung/">Widerrufsbelehrung</a></li>
+              <li><a href="/datenschutz/#analyse-einstellungen">Cookie-Einstellungen</a></li>
+            </ul>
+          </nav>
+          <nav class="footer-col" aria-label="Verträge">
+            <h2>Verträge</h2>
+            <ul>
+              <li><a href="https://app.flipbase.de/kuendigen">Verträge hier kündigen</a></li>
+              <li><a href="https://app.flipbase.de/widerrufen">Vertrag widerrufen</a></li>
+              <li><a href="/#beta-anmeldung">Beta-Bewerbung</a></li>
+            </ul>
+          </nav>
+        </div>
+        <div class="footer-meta">
           <span>© 2026 Flipbase</span>
         </div>
-        <nav class="footer-links" aria-label="Rechtliches und Verträge">
-          <div class="footer-documents">
-            <a href="/impressum/">Impressum</a>
-            <a href="/datenschutz/">Datenschutz</a>
-            <a href="/agb/">AGB</a>
-            <a href="/widerrufsbelehrung/">Widerrufsbelehrung</a>
-          </div>
-          <div class="footer-contracts">
-            <a href="https://app.flipbase.de/kuendigen">Verträge hier kündigen</a>
-            <a href="https://app.flipbase.de/widerrufen">Vertrag widerrufen</a>
-          </div>
-        </nav>
+      </div>
+      <div id="footer-wordmark" class="footer-wordmark-wrap" aria-hidden="true">
+        <span class="footer-wordmark-text">Flipbase</span>
       </div>
     </footer>
   </body>
