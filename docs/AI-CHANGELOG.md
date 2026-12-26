@@ -6,6 +6,27 @@
 - Kleinanzeigen läuft über die Browser-Erweiterung und kostet keine Serverleistung. Es gilt jetzt dieselbe Regel wie für das lokale Vinted: ein gültiger Zugang als Inhaber oder Admin genügt. Team-Rechte, gesperrte Zugänge und kostenpflichtige Cloud-Konten bleiben unverändert.
 - Alle elf Kleinanzeigen-Datenbanktests liefen bisher mit einem Plattform-Admin und konnten die Sperre nicht bemerken. Sie verwenden jetzt ein Beta-Konto ohne Paket.
 
+## 2026-12-26 - Juna - Artikel und Einkäufe seitenweise laden
+
+- Artikelübersicht und Einkaufsliste luden bisher alle Einträge mit allen Einzelheiten und zeigten höchstens die neuesten 1000 Zeilen je Tabelle. Die Datenbank sucht, filtert, sortiert und summiert jetzt alle Einträge und liefert je Seite 50. Beide Listen haben dieselbe Seitennavigation wie die Verkaufsliste.
+- Auswertung, Buchhaltung, Übersicht und andere Ansichten, die mit allen Artikeln, Beständen oder Einkäufen rechnen, laden sie vollständig in Blöcken zu 500. Ein Prüfwert der Datenbank wird davor und danach verglichen. Hat sich dazwischen etwas geändert, wird neu gelesen. Ansichten ohne solche Berechnung laden diese Listen nicht mehr.
+- In der gebauten App mit lokaler Datenbank gemessen, jeweils mittlerer von drei Läufen bis zur sichtbaren Anzeige:
+
+| Ansicht       | Einkäufe | Vorher                                 | Nachher                    |
+| ------------- | -------: | -------------------------------------- | -------------------------- |
+| Artikel       |      500 | 2588 ms, 5650 KB, 5 Artikel fehlten    | 393 ms, 19 KB, vollständig |
+| Artikel       |     1001 | 3055 ms, 7518 KB, 639 Artikel fehlten  | 407 ms, 18 KB, vollständig |
+| Artikel       |     3000 | 3340 ms, 8511 KB, 3346 Artikel fehlten | 415 ms, 18 KB, vollständig |
+| Einkaufsliste |      500 | 407 ms, 4851 KB                        | 300 ms, 34 KB              |
+| Einkaufsliste |     1001 | 582 ms, 6640 KB, 1 Einkauf fehlte      | 308 ms, 34 KB, vollständig |
+| Einkaufsliste |     3000 | 635 ms, 7622 KB, 1731 Einkäufe fehlten | 306 ms, 34 KB, vollständig |
+| Auswertung    |      500 | 606 ms, 9988 KB                        | 607 ms, 11983 KB           |
+| Auswertung    |     1001 | 654 ms, 10932 KB, unvollständig        | 688 ms, 16457 KB           |
+| Auswertung    |     3000 | 1410 ms, 23329 KB, unvollständig       | 1565 ms, 45277 KB          |
+
+- Die Datenbankwerte stimmen in 363.961 Vergleichen mit der bisherigen Berechnung überein, bis auf die Rundung des Bestandswerts eines Artikels um einen Cent.
+- Große Konten laden in den Ansichten mit Gesamtrechnung mehr Daten als vorher, weil nichts mehr fehlt.
+
 ## 2026-12-26 - Juna - „Passwort festlegen“ an die Anmeldeseite angeglichen
 
 - Einladung, Team-Beitritt, neues Passwort und ungültiger Link verwenden denselben Aufbau wie die Anmeldung. Der gemeinsame Rahmen mit Logo, Umschaltern, Karte und Fuß liegt jetzt in `auth-page-layout`.

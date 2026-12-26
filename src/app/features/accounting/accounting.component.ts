@@ -47,6 +47,7 @@ import {
   LucideLink2 as Link2,
 } from '@lucide/angular';
 import { TaxEngineService } from './services/tax-engine.service';
+import { PurchaseService } from '../../core/services/purchase.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { TaxAdvisorService } from './services/tax-advisor.service';
 import { SalesService } from '../../core/services/sales.service';
@@ -211,8 +212,9 @@ export class AccountingComponent {
   );
 
   constructor() {
-    // Steuer, Finanzabschluss und Bankabgleich rechnen immer mit allen Verkäufen.
+    // Steuer, Finanzabschluss und Bankabgleich rechnen immer mit allen Vorgängen.
     this.salesService.keepAllLoaded();
+    inject(PurchaseService).keepAllLoaded();
   }
 
   selectSection(bereich: AccountingTab) {

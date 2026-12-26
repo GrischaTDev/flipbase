@@ -117,7 +117,7 @@ describe('Daten & Protokolle', () => {
         generateSalesCsv: (sales: readonly Sale[]) => `${sales.length} Verkäufe`,
         downloadFile,
       },
-      isLoadingSalesCsv: signal(false),
+      loadingCsv: signal(null),
       toast: { error: showError },
     });
     return { component, downloadFile, showError, workspace };
@@ -136,7 +136,7 @@ describe('Daten & Protokolle', () => {
       'flipbase-verkaeufe.csv',
       'text/csv;charset=utf-8;',
     );
-    expect(component.isLoadingSalesCsv()).toBe(false);
+    expect(component.loadingCsv()).toBeNull();
   });
 
   it('erstellt bei einem Ladefehler oder Kontowechsel keine Verkaufsdatei', async () => {

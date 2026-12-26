@@ -1,4 +1,7 @@
 import type { Page } from '@playwright/test';
+import type { ArticleListRow } from '../../src/app/features/catalog/models/articles-page.models';
+import { articlesPage } from '../../src/test-support/articles-page.fixture';
+import { listTableResponse } from './list-table-response';
 import { mockMarketplace, workspaceId } from './marketplace-account-fixture';
 export const productId = '35000000-0000-4000-8000-000000000001';
 export const itemId = '35000000-0000-4000-8000-000000000011';
@@ -102,15 +105,17 @@ export async function mockArticleArea(page: Page) {
         json: { message: 'Keine echte Schreiboperation in der Sichtprüfung' },
       });
     }
-    return r.fulfill({ json: id ? (products.find((p) => p['id'] === id) ?? null) : products });
+    return r.fulfill(
+      id ? { json: products.find((p) => p['id'] === id) ?? null } : listTableResponse(products),
+    );
   });
   await page.route('**/rest/v1/inventory_items?**', (r) => {
     const id = new URL(r.request().url()).searchParams.get('id');
-    return r.fulfill({ json: id ? item : [item] });
+    return r.fulfill(id ? { json: item } : listTableResponse([item]));
   });
   await page.route('**/rest/v1/inventory_item_sale_states?**', (r) =>
-    r.fulfill({
-      json: [
+    r.fulfill(
+      listTableResponse([
         {
           inventory_item_id: itemId,
           workspace_id: workspaceId,
@@ -118,10 +123,52 @@ export async function mockArticleArea(page: Page) {
           active_sale_count: 0,
           active_sale_id: null,
         },
-      ],
-    }),
+      ]),
+    ),
   );
-  await page.route('**/rest/v1/stock_lots?**', (r) => r.fulfill({ json: lots }));
+  await page.route('**/rest/v1/stock_lots?**', (r) => r.fulfill(listTableResponse(lots)));
+  const productRow = (product: Record<string, unknown>): ArticleListRow => {
+    const lot = lots.find((entry) => entry.catalog_product_id === product['id']);
+    const onHand = lot?.remaining_quantity ?? 0;
+    return {
+      id: String(product['id']),
+      kind: 'catalog',
+      title: String(product['title']),
+      brand: String(product['brand']),
+      ean: null,
+      category: String(product['category']),
+      imagePath: null,
+      onHand,
+      available: onHand,
+      reserved: 0,
+      sellableQuantity: onHand,
+      inventoryValue: onHand * 12,
+      archivedAt: null,
+      canOfferDelete: !lot,
+    };
+  };
+  const itemRow: ArticleListRow = {
+    id: itemId,
+    kind: 'item',
+    title: String(item['title']),
+    brand: String(item['brand']),
+    ean: null,
+    category: String(item['category']),
+    imagePath: null,
+    onHand: 1,
+    available: 1,
+    reserved: 0,
+    sellableQuantity: 1,
+    inventoryValue: 24,
+    archivedAt: null,
+    canOfferDelete: true,
+  };
+  const listState = { showItem: true };
+  await page.route('**/rest/v1/rpc/read_articles_page', (r) => {
+    const { p_search } = r.request().postDataJSON() as { p_search?: string };
+    const rows = [...products.map(productRow), ...(listState.showItem ? [itemRow] : [])];
+    return r.fulfill({ json: articlesPage(rows, p_search) });
+  });
   await page.route('**/rest/v1/brands?**', (r) =>
     r.fulfill({
       json: [
@@ -150,5 +197,5 @@ export async function mockArticleArea(page: Page) {
       },
     }),
   );
-  return { writes, products, item };
+  return { writes, products, item, listState };
 }

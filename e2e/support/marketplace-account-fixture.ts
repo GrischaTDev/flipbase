@@ -1,7 +1,20 @@
+import { articlesPage } from '../../src/test-support/articles-page.fixture';
+import { purchasesPage } from '../../src/test-support/purchases-page.fixture';
 import { salesPage } from '../../src/test-support/sales-page.fixture';
-import { salesTableResponse } from './sales-fixture';
+import { listTableResponse } from './list-table-response';
 import type { Page } from '@playwright/test';
 import { mockMarketplaceAccountActions } from './marketplace-account-action-fixture';
+
+/** Tabellen, deren Vollständigkeit die App anhand der Gesamtzahl prüft. */
+const completeListTables = new Set([
+  'sales',
+  'purchases',
+  'inventory_items',
+  'inventory_item_sale_states',
+  'stock_lots',
+  'stock_movements',
+  'catalog_products',
+]);
 
 export const workspaceId = '25000000-0000-4000-8000-000000000011';
 export const accountIds = [
@@ -566,10 +579,12 @@ export async function mockMarketplace(
         json: { Id: name, Key: `vinted-media-library/${name}` },
       });
     }
-    if (name === 'sales' && route.request().method() === 'GET')
-      return route.fulfill(salesTableResponse([]));
+    if (completeListTables.has(name) && route.request().method() === 'GET')
+      return route.fulfill(listTableResponse([]));
     let json: unknown = [];
     if (name === 'read_sales_page') json = salesPage([]);
+    if (name === 'read_purchases_page') json = purchasesPage([]);
+    if (name === 'read_articles_page') json = articlesPage([]);
     if (name === 'vinted_media_library' && route.request().method() === 'POST') {
       json = { ...body, created_at: new Date().toISOString() };
     }

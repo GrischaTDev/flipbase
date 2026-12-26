@@ -108,7 +108,7 @@
       </div>
     </section>
   }
-  <app-merchandise-summary [metrics]="metrics()" [pending]="!confirmed()" />
+  <app-merchandise-summary [metrics]="metrics()" [pending]="!list.page()" />
   <app-data-table
     class="merchandise-table"
     ariaLabel="Artikelübersicht"
@@ -119,10 +119,14 @@
     [sortOptions]="catalogTableConfig.sortOptions"
     [currentSort]="tablePrefs().sort"
     [viewModified]="viewModified()"
-    [loading]="isLoading()"
-    [errorMessage]="loadError()?.message ?? null"
-    [confirmed]="confirmed()"
-    [hasRows]="filteredProducts().length > 0"
+    [loading]="list.isLoading()"
+    [errorMessage]="list.loadError()?.message ?? null"
+    [confirmed]="!!list.page()"
+    [hasRows]="rows().length > 0"
+    [totalItems]="list.page()?.total ?? 0"
+    [pageSize]="pageSize"
+    [page]="list.pageNumber()"
+    (pageChange)="list.goToPage($event)"
     loadingText="Artikel werden geladen …"
     emptyTitle="Keine Artikel gefunden"
     emptyText="Lege einen Artikel an oder passe die Suche an."
@@ -141,7 +145,7 @@
       [value]="view()"
       (valueChange)="setView($event ?? 'all')"
     />
-    <app-button table-error-action class="mt-4" variant="secondary" (clicked)="reload()">
+    <app-button table-error-action class="mt-4" variant="secondary" (clicked)="list.reload()">
       Erneut versuchen
     </app-button>
 
@@ -217,7 +221,7 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-fb-line">
-          @for (product of filteredProducts(); track product.key; let index = $index) {
+          @for (product of rows(); track product.key; let index = $index) {
             <tr
               class="transition hover:bg-fb-surface-alt"
               [appTableRowLink]="product.detailLink + '?returnTo=%2Fcatalog'"
@@ -275,7 +279,7 @@
                     <td class="px-3 py-3 text-fb-text-secondary">
                       <app-badge
                         [tone]="
-                          product.archivedAt || product.quantityState === 'review_required'
+                          product.archivedAt || product.onHand === null
                             ? 'neutral'
                             : product.reserved
                               ? 'info'
@@ -303,7 +307,7 @@
       </table>
     </div>
     <div table-mobile class="divide-y divide-fb-line md:hidden">
-      @for (product of filteredProducts(); track product.key; let index = $index) {
+      @for (product of rows(); track product.key; let index = $index) {
         <article class="p-4" [appTableRowLink]="product.detailLink + '?returnTo=%2Fcatalog'">
           <div class="flex items-start justify-between gap-3">
             <div>
@@ -355,7 +359,7 @@
             <span>
               <app-badge
                 [tone]="
-                  product.archivedAt || product.quantityState === 'review_required'
+                  product.archivedAt || product.onHand === null
                     ? 'neutral'
                     : product.reserved
                       ? 'info'
@@ -382,7 +386,7 @@
   <app-article-stock-removal
     [target]="target"
     (closed)="removalTarget.set(null)"
-    (removed)="reload()"
+    (removed)="refreshArticles()"
   />
 }
 

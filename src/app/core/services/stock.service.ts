@@ -1,3 +1,4 @@
+import { LIST_BLOCK_SIZE, readCompleteLists } from './complete-list';
 import { PendingRead, readContext, workspaceValue } from './pending-read';
 import { isWorkspaceShopActive } from '../models/workspace-shop.models';
 import { Injectable, inject, signal } from '@angular/core';
@@ -36,6 +37,8 @@ export class StockService {
   readonly isLoading = signal(false);
   readonly loadError = workspaceValue<Error | null>(this.workspaceService, null);
   readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspaceService, null);
+  /** Steigt mit jeder gebuchten Bestandsänderung; seitenweise Ansichten lesen danach neu. */
+  readonly changeCount = signal(0);
   private loadRequestId = 0;
   private readonly pendingReceipts = new Map<
     string,
@@ -44,6 +47,7 @@ export class StockService {
 
   private pendingList?: PendingRead<void>;
 
+  /** Lädt Lose und Bewegungen vollständig. Bei einem Fehler bleibt kein Teilergebnis stehen. */
   loadPositions(workspaceId: string, afterMutation = false): Promise<void> {
     const context = readContext(this.workspaceService);
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return Promise.resolve();
@@ -69,34 +73,26 @@ export class StockService {
     this.isLoading.set(true);
     this.loadError.set(null);
     try {
-      const [lotResult, movementResult] = await Promise.all([
-        this.supabase.client
-          .from('stock_lots')
-          .select(
-            '*, purchase:purchases!stock_lots_purchase_id_fkey(*), catalog_product:catalog_products!stock_lots_catalog_product_id_fkey(id, title, is_public_store, archived_at)',
-          )
-          .eq('workspace_id', workspaceId)
-          .order('received_at', { ascending: true })
-          .order('id', { ascending: true }),
-        this.supabase.client
-          .from('stock_movements')
-          .select('*')
-          .eq('workspace_id', workspaceId)
-          .order('created_at', { ascending: false }),
-      ]);
-      if (
-        context !== readContext(this.workspaceService) ||
-        !this.isCurrentLoad(requestId, workspaceId)
-      )
-        return;
-      const error = lotResult.error ?? movementResult.error;
-      if (error) {
-        this.loadError.set(this.syncStatus.melde('Laden der Bestandspositionen', error));
-        return;
-      }
-      const lots = (lotResult.data ?? []) as StockLot[];
+      const lists = await this.readAllStock(
+        workspaceId,
+        () =>
+          context === readContext(this.workspaceService) &&
+          this.isCurrentLoad(requestId, workspaceId),
+      );
+      if (!lists) return;
+      const [lots, movements] = lists;
+      // Der älteste Wareneingang bestimmt den nächsten Einstandspreis.
+      lots.sort(
+        (first, second) =>
+          Date.parse(first.received_at) - Date.parse(second.received_at) ||
+          first.id.localeCompare(second.id),
+      );
       this.lots.set(lots);
-      this.movements.set((movementResult.data ?? []) as StockMovement[]);
+      this.movements.set(
+        movements.sort((first, second) =>
+          (second.created_at ?? '').localeCompare(first.created_at ?? ''),
+        ),
+      );
       this.positions.set(this.aggregateLots(lots));
       this.loadedWorkspaceId.set(workspaceId);
     } catch (error: unknown) {
@@ -109,6 +105,46 @@ export class StockService {
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);
     }
+  }
+
+  /** Nach einer Buchung: den Bestand nur neu laden, wenn er bereits geladen ist. */
+  async refreshPositions(workspaceId: string): Promise<void> {
+    if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
+    this.changeCount.update((count) => count + 1);
+    if (this.loadedWorkspaceId() === workspaceId || this.isLoading())
+      await this.loadPositions(workspaceId, true);
+  }
+
+  private readAllStock(workspaceId: string, isCurrent: () => boolean) {
+    return readCompleteLists<[StockLot, StockMovement]>({
+      lists: [
+        (last) => {
+          let query = this.supabase.client
+            .from('stock_lots')
+            .select(
+              '*, purchase:purchases!stock_lots_purchase_id_fkey(*), catalog_product:catalog_products!stock_lots_catalog_product_id_fkey(id, title, is_public_store, archived_at)',
+              { count: 'exact' },
+            )
+            .eq('workspace_id', workspaceId);
+          if (last) query = query.gt('id', last.id);
+          return query.order('id').limit(LIST_BLOCK_SIZE);
+        },
+        (last) => {
+          let query = this.supabase.client
+            .from('stock_movements')
+            .select('*', { count: 'exact' })
+            .eq('workspace_id', workspaceId);
+          if (last) query = query.gt('id', last.id);
+          return query.order('id').limit(LIST_BLOCK_SIZE);
+        },
+      ],
+      readRevision: () =>
+        this.supabase.client.rpc('read_list_revision', {
+          p_workspace_id: workspaceId,
+          p_list: 'stock',
+        }),
+      isCurrent,
+    });
   }
 
   async receivePurchaseLines(
@@ -147,7 +183,7 @@ export class StockService {
       }
       const result = this.mapReceiveResult(data as Record<string, unknown>);
       this.pendingReceipts.delete(key);
-      await this.loadPositions(workspaceId, true);
+      await this.refreshPositions(workspaceId);
       return { data: result, error: null, reportedBySyncStatus: false };
     } catch (error: unknown) {
       return this.failure('Wareneingang buchen', error);

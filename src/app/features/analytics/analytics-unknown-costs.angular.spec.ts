@@ -66,6 +66,13 @@ function setup(initialSales: Sale[] = [known, open], initialItems: InventoryItem
   const loadedWorkspaceId = signal<string | null>(workspace.id);
   const loadError = signal<Error | null>(null);
   const loadSales = vi.fn();
+  const loadPurchases = vi.fn();
+  const loadInventory = vi.fn();
+  const otherList = {
+    loadedWorkspaceId: signal<string | null>(workspace.id),
+    loadError: signal<Error | null>(null),
+    keepAllLoaded: vi.fn(),
+  };
   const workspaceService = Object.create(WorkspaceService.prototype) as WorkspaceService;
   Object.assign(workspaceService, {
     currentWorkspace: signal(workspace),
@@ -78,8 +85,11 @@ function setup(initialSales: Sale[] = [known, open], initialItems: InventoryItem
         provide: SalesService,
         useValue: { sales, loadedWorkspaceId, loadError, loadSales, keepAllLoaded: vi.fn() },
       },
-      { provide: InventoryService, useValue: { items } },
-      { provide: PurchaseService, useValue: { purchases: signal<Purchase[]>([]) } },
+      { provide: InventoryService, useValue: { items, ...otherList, loadInventory } },
+      {
+        provide: PurchaseService,
+        useValue: { purchases: signal<Purchase[]>([]), ...otherList, loadPurchases },
+      },
       { provide: WorkspaceService, useValue: workspaceService },
     ],
   });
@@ -93,6 +103,9 @@ function setup(initialSales: Sale[] = [known, open], initialItems: InventoryItem
     loadedWorkspaceId,
     loadError,
     loadSales,
+    loadPurchases,
+    loadInventory,
+    otherList,
     host: fixture.nativeElement as HTMLElement,
   };
 }
@@ -175,6 +188,22 @@ describe('Analytics: offene Kosten bis zur sichtbaren Auswertung', () => {
     expect(host.textContent).not.toMatch(/€|Verkauf im Zeitraum/);
     alert?.querySelector('button')?.click();
     expect(loadSales).toHaveBeenCalledWith(workspace.id);
+  });
+
+  it('wartet auch auf vollständige Einkäufe und Artikel', () => {
+    const { fixture, host, otherList, loadPurchases, loadInventory } = setup([known]);
+    otherList.loadedWorkspaceId.set(null);
+    fixture.detectChanges();
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('geladen');
+    expect(host.textContent).not.toMatch(/€|Verkauf im Zeitraum/);
+
+    otherList.loadError.set(new Error('offline'));
+    fixture.detectChanges();
+    const alert = host.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Einkäufe konnten nicht geladen werden');
+    alert?.querySelector('button')?.click();
+    expect(loadPurchases).toHaveBeenCalledWith(workspace.id);
+    expect(loadInventory).toHaveBeenCalledWith(workspace.id);
   });
 
   it('vertraut keinem Gewinn bei offenem Snapshot und lässt retournierte/stornierte Vorgänge weg', () => {

@@ -1,4 +1,4 @@
-import { salesTableResponse } from './support/sales-fixture';
+import { listTableResponse } from './support/list-table-response';
 import { mockBankAssignment } from './support/bank-assignment-fixture';
 import { mockFinanceArea } from './support/finance-design-fixture';
 import { expect, test, type Page } from '@playwright/test';
@@ -303,7 +303,7 @@ test('große Bestandswerte bleiben im Dashboard vollständig lesbar @core-smoke'
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.route('**/rest/v1/sales?**', (route) =>
     route.fulfill(
-      salesTableResponse([
+      listTableResponse([
         {
           id: '25000000-0000-4000-8000-000000000051',
           workspace_id: workspaceId,

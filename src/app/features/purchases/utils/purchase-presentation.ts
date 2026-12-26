@@ -11,11 +11,13 @@ import type { CostState } from '../../../shared/components/cost-state/cost-state
 import { PurchaseTypeLabelPipe } from '../pipes/purchase-type-label.pipe';
 import type {
   PurchaseDetailRow,
+  PurchaseListEntry,
   PurchaseListRow,
   PurchaseReceiptSummary,
   PresentationLoadState,
   RecordedSalePresentation,
 } from '../models/purchase-presentation.models';
+import type { PurchasePageRow } from '../models/purchases-page.models';
 import { getPurchaseStatusPresentation } from './purchase-status-presentation';
 
 export interface PurchasePresentationContext {
@@ -49,8 +51,8 @@ function purchaseLines(purchase: Purchase): readonly PurchaseLine[] {
   return purchase.purchase_lines ?? [];
 }
 
-function summarizeReceipt(purchase: Purchase): PurchaseReceiptSummary {
-  const lines = purchaseLines(purchase);
+function summarizeReceipt(purchase: Purchase | PurchasePageRow): PurchaseReceiptSummary {
+  const lines = purchase.purchase_lines ?? [];
   if (lines.length === 0) {
     return purchase.content_status === 'unknown' || purchase.type === 'mystery_pack'
       ? { kind: 'unknown-content' }
@@ -73,7 +75,7 @@ function summarizeReceipt(purchase: Purchase): PurchaseReceiptSummary {
     lines: lines.map((line) => ({
       id: line.id,
       title: line.title_snapshot || 'Artikel',
-      catalogProductId: line.catalog_product_id ?? null,
+      imagePath: 'image_path' in line ? line.image_path : null,
       ean: line.ean_snapshot ?? null,
       received: line.received_quantity,
       ordered: line.ordered_quantity,
@@ -255,12 +257,10 @@ export function getPurchaseDisplayTitle(purchase?: Purchase | null): string | nu
   return candidate || null;
 }
 
-export function mapPurchaseListRow(
-  purchase: Purchase,
-  context: PurchasePresentationContext,
-): PurchaseListRow {
-  const items = purchaseItems(purchase, context);
-  const totalCost = totalPurchaseCost(purchase);
+function mapPurchaseListEntry(
+  purchase: Purchase | PurchasePageRow,
+  totalCost: number | null,
+): Omit<PurchaseListEntry, 'totalUnits'> {
   const purchaseStatus = getPurchaseStatusPresentation(purchase);
   return {
     reference: purchase.record_number
@@ -268,6 +268,35 @@ export function mapPurchaseListRow(
         ? purchase.record_number
         : `#${purchase.record_number}`
       : '—',
+    id: purchase.id,
+    title: purchase.notes?.trim() ?? '',
+    type: purchase.type,
+    typeLabel: purchaseTypeLabels.transform(purchase.type),
+    purchaseDate: purchase.purchase_date,
+    supplierLabel: purchaseSellerLabel(purchase),
+    purchaseStatus: purchaseStatus.label,
+    purchaseStatusTone: purchaseStatus.tone,
+    totalCost: money(totalCost),
+    receipt: summarizeReceipt(purchase),
+  };
+}
+
+/** Zeile der seitenweisen Liste; Gesamtkosten und Stückzahl hat die Datenbank berechnet. */
+export function mapPurchasePageRow(purchase: PurchasePageRow): PurchaseListEntry {
+  return {
+    ...mapPurchaseListEntry(purchase, purchase.total_purchase_cost),
+    totalUnits: purchase.total_units,
+  };
+}
+
+export function mapPurchaseListRow(
+  purchase: Purchase,
+  context: PurchasePresentationContext,
+): PurchaseListRow {
+  const items = purchaseItems(purchase, context);
+  const totalCost = totalPurchaseCost(purchase);
+  return {
+    ...mapPurchaseListEntry(purchase, totalCost),
     supplierReference: purchase.supplier_reference ?? '',
     captureStatus:
       purchase.entry_status === 'finalized'
@@ -277,18 +306,8 @@ export function mapPurchaseListRow(
           : purchase.content_status === 'unknown' || purchase.type === 'mystery_pack'
             ? 'Inhalt erfassen'
             : 'Erfassung offen',
-    id: purchase.id,
-    title: purchase.notes?.trim() ?? '',
-    type: purchase.type,
-    typeLabel: purchaseTypeLabels.transform(purchase.type),
-    purchaseDate: purchase.purchase_date,
-    supplierLabel: purchaseSellerLabel(purchase),
     sellerSearchText: [purchase.seller_name, purchase.supplier?.name].filter(Boolean).join(' '),
-    purchaseStatus: purchaseStatus.label,
-    purchaseStatusTone: purchaseStatus.tone,
     allocationOpen: getAllocationOpen(purchase, items, totalCost),
-    totalCost: money(totalCost),
-    receipt: summarizeReceipt(purchase),
     ...summarizeQuantities(purchase, items, context),
   };
 }

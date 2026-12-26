@@ -11,6 +11,7 @@ import {
   effect,
   inject,
   Injector,
+  linkedSignal,
   signal,
   type Type,
   untracked,
@@ -20,6 +21,7 @@ import { CurrencyPipe, DatePipe, NgComponentOutlet } from '@angular/common';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideShoppingBag as ShoppingBag, LucidePlus as Plus } from '@lucide/angular';
 import { PageLayoutService } from '../../core/services/page-layout.service';
+import { LIST_PAGE_SIZE } from '../../core/services/paged-list.store';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { LegacyPurchaseRecoveryService } from './services/legacy-purchase-recovery.service';
 import type { Purchase } from '../../core/models/flipbase.models';
@@ -34,8 +36,10 @@ import {
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { AuthService } from '../../core/services/auth.service';
 import { CostStateComponent } from '../../shared/components/cost-state/cost-state.component';
-import { mapPurchaseListRow } from './utils/purchase-presentation';
-import type { PurchaseListRow } from './models/purchase-presentation.models';
+import { mapPurchaseListRow, mapPurchasePageRow } from './utils/purchase-presentation';
+import type { PurchaseListEntry, PurchaseListRow } from './models/purchase-presentation.models';
+import type { PurchasesListCriteria, PurchaseStatusFilter } from './models/purchases-page.models';
+import { PurchasesListStore } from './services/purchases-list.store';
 import { PurchasesColumnId, PurchasesSortField } from '../../core/config/table-defaults.config';
 import {
   tableStateDiffersFromDefaults,
@@ -54,6 +58,11 @@ import {
 import { PurchaseReceiptPreviewComponent } from './components/purchase-receipt-preview/purchase-receipt-preview.component';
 import { DataTableComponent } from '../../shared/components/data-table/data-table.component';
 import { PurchaseReceiptPreviewStateService } from './services/purchase-receipt-preview-state.service';
+
+type PurchaseTableRow = PurchaseListEntry &
+  Pick<PurchaseListRow, 'soldUnits' | 'quantityState'> & {
+    readonly profitability: PurchaseProfitability | null;
+  };
 
 @Component({
   selector: 'app-purchases',
@@ -74,42 +83,38 @@ import { PurchaseReceiptPreviewStateService } from './services/purchase-receipt-
     PurchaseReceiptPreviewComponent,
   ],
   templateUrl: './purchases.component.html',
-  providers: [PurchaseReceiptPreviewStateService],
+  providers: [PurchaseReceiptPreviewStateService, PurchasesListStore],
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PurchasesComponent {
   readonly metrics = computed<MerchandiseMetric[]>(() => {
-    const rows = this.purchaseRows();
-    let cost = 0,
-      open = 0,
-      units = 0;
-    for (const row of rows) {
-      if (row.totalCost.kind === 'known') cost += Math.round(row.totalCost.amount * 100);
-      else open++;
-      units += row.totalUnits;
-    }
+    const page = this.list.page();
     return [
-      { label: 'Einkäufe', value: rows.length, icon: this.bagIcon },
+      { label: 'Einkäufe', value: page?.total ?? 0, icon: this.bagIcon },
       {
         label: 'Gesamtkosten',
-        value: open ? null : cost / 100,
+        value: page?.totalCost ?? null,
         icon: LucideWallet,
         currency: true,
       },
-      { label: 'Stückzahl', value: units, icon: LucidePackage },
+      { label: 'Stückzahl', value: page?.totalUnits ?? 0, icon: LucidePackage },
       {
         label: 'Entwürfe',
-        value: rows.filter((r) => r.entryStatus === 'draft').length,
+        value: page?.draftCount ?? 0,
         icon: LucideFilePenLine,
       },
     ];
   });
-  readonly purchaseService = inject(PurchaseService);
+  private readonly purchaseService = inject(PurchaseService);
+  readonly list = inject(PurchasesListStore);
+  readonly pageSize = LIST_PAGE_SIZE;
   readonly recovery = inject(LegacyPurchaseRecoveryService);
   readonly widescreen = inject(PageLayoutService).widescreen;
   readonly sidePanelMode = signal<'detail' | 'create'>('detail');
   readonly selectedPurchaseId = signal<string | null>(null);
+  /** Die Liste springt auf die Seite des gerade erfassten Einkaufs. */
+  private readonly createdPurchaseId = signal<string | null>(null);
   readonly detailComponent = signal<Type<unknown> | null>(null);
   readonly createComponent = signal<Type<unknown> | null>(null);
   readonly closeSidePanelCallback = (): void => {
@@ -117,6 +122,7 @@ export class PurchasesComponent {
   };
   readonly onInlinePurchaseCreatedCallback = (purchaseId: string): void => {
     this.selectedPurchaseId.set(purchaseId);
+    this.createdPurchaseId.set(purchaseId);
     this.sidePanelMode.set('detail');
   };
   private readonly toast = inject(ToastService);
@@ -126,6 +132,7 @@ export class PurchasesComponent {
   private readonly injector = inject(Injector);
   private readonly salesService = signal<PurchaseProfitabilityService | null>(null);
   readonly activeView = signal<'overview' | 'profitability'>('overview');
+  private readonly showsProfitability = computed(() => this.activeView() === 'profitability');
   readonly tableId = computed(() =>
     this.activeView() === 'overview'
       ? ('purchases' as const)
@@ -141,15 +148,14 @@ export class PurchasesComponent {
   private readonly auth = inject(AuthService);
   private readonly currentUserId = computed(() => this.auth.currentUser()?.id ?? null);
   readonly tablePreferences = inject(TablePreferencesService);
-  private requestedStockWorkspaceId = '';
 
   readonly bagIcon = ShoppingBag;
   readonly plusIcon = Plus;
   private readonly draftEntry =
     inject(ActivatedRoute, { optional: true })?.snapshot?.queryParamMap?.get('status') === 'draft';
-  readonly activeStatus = signal('all');
+  readonly activeStatus = signal<PurchaseStatusFilter>('all');
   readonly sellerId = signal('');
-  readonly statusOptions: readonly SelectOption<string>[] = [
+  readonly statusOptions: readonly SelectOption<PurchaseStatusFilter>[] = [
     { value: 'all', label: 'Alle' },
     { value: 'draft', label: 'Entwurf' },
     { value: 'ordered', label: 'Bestellt' },
@@ -157,16 +163,11 @@ export class PurchasesComponent {
     { value: 'received', label: 'Angekommen' },
     { value: 'archived', label: 'Archiv' },
   ];
-  readonly sellerOptions = computed(() => {
-    const sellers = new Map<string, string>();
-    for (const purchase of this.purchaseService.purchases()) {
-      const id = purchase.supplier_id ?? purchase.supplier?.id;
-      if (id) sellers.set(id, purchase.supplier?.name ?? 'Unbekannter Verkäufer');
-    }
-    return [...sellers]
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  });
+  readonly sellerOptions = computed(() =>
+    (this.list.page()?.suppliers ?? [])
+      .map(({ id, name }) => ({ id, name: name ?? 'Unbekannter Verkäufer' }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'de')),
+  );
   readonly sellerSelectOptions = computed<readonly SelectOption<string>[]>(() => [
     { value: '', label: 'Nach Verkäufer filtern' },
     ...this.sellerOptions().map((seller) => ({
@@ -179,23 +180,11 @@ export class PurchasesComponent {
     () =>
       this.activeStatus() !== 'all' || this.sellerId() !== '' || this.searchQuery().trim() !== '',
   );
-  readonly hasPurchases = computed(() => this.purchaseService.purchases().length > 0);
-  readonly isPurchaseListLoading = computed(() => {
-    const workspaceId = this.workspaceService.currentWorkspace()?.id ?? null;
-    if (workspaceId === null) return false;
-    return (
-      this.purchaseService.isLoading() ||
-      (!this.purchaseService.loadError() &&
-        this.purchaseService.loadedWorkspaceId() !== workspaceId)
-    );
+  readonly hasPurchases = computed(() => (this.list.page()?.purchaseCount ?? 0) > 0);
+  readonly hasOnlyArchivedPurchases = computed(() => {
+    const page = this.list.page();
+    return !!page && page.purchaseCount > 0 && page.archivedCount === page.purchaseCount;
   });
-  readonly hasOnlyArchivedPurchases = computed(
-    () =>
-      this.hasPurchases() &&
-      this.purchaseService
-        .purchases()
-        .every((purchase) => purchase.receiving_status === 'archived'),
-  );
   readonly canShowArchiveFromEmpty = computed(
     () =>
       this.hasOnlyArchivedPurchases() &&
@@ -240,6 +229,17 @@ export class PurchasesComponent {
       tableStateDiffersFromDefaults(this.tablePrefs(), this.purchasesTableConfig),
   );
 
+  private readonly listCriteria = computed<PurchasesListCriteria>(() => ({
+    search: this.searchQuery(),
+    status: this.activeStatus(),
+    supplierId: this.sellerId() || null,
+    sort: this.tablePreferences.getTablePreferences<PurchasesColumnId, PurchasesSortField>(
+      'purchases',
+      this.workspaceId(),
+    )().sort,
+    linkedEntryId: this.createdPurchaseId(),
+  }));
+
   ariaSort(field: string): 'ascending' | 'descending' | null {
     const sort = this.tablePrefs().sort;
     if (sort.field !== field) return null;
@@ -247,8 +247,10 @@ export class PurchasesComponent {
   }
 
   retryLoadPurchases(): void {
+    this.list.reload();
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    if (workspaceId) void this.purchaseService.loadPurchases(workspaceId);
+    if (workspaceId && this.showsProfitability())
+      void this.purchaseService.loadPurchases(workspaceId);
   }
 
   setView(view: 'overview' | 'profitability'): void {
@@ -270,7 +272,8 @@ export class PurchasesComponent {
     void this.inventoryService.loadInventory(workspaceId);
   }
 
-  readonly filteredPurchases = computed(() => {
+  /** Die Rentabilität rechnet und sortiert mit allen Einkäufen, nicht mit der gezeigten Seite. */
+  private readonly filteredPurchases = computed(() => {
     const status = this.activeStatus();
     return this.purchaseService.purchases().filter((purchase) => {
       const archived = purchase.receiving_status === 'archived';
@@ -297,7 +300,7 @@ export class PurchasesComponent {
     return !this.sellerId() || (purchase.supplier_id ?? purchase.supplier?.id) === this.sellerId();
   }
 
-  readonly purchaseRows = computed(() => {
+  private readonly profitabilityRows = computed<readonly PurchaseTableRow[]>(() => {
     const workspaceId = this.workspaceService.currentWorkspace()?.id ?? null;
     const inventoryState =
       workspaceId !== null &&
@@ -332,15 +335,11 @@ export class PurchasesComponent {
       const row = mapPurchaseListRow(purchase, context);
       return {
         ...row,
-        entryStatus: purchase.entry_status,
-        profitability:
-          this.activeView() === 'profitability'
-            ? summarizePurchaseProfitability(
-                purchase,
-                context,
-                row.totalCost.kind === 'known' ? row.totalCost.amount : null,
-              )
-            : null,
+        profitability: summarizePurchaseProfitability(
+          purchase,
+          context,
+          row.totalCost.kind === 'known' ? row.totalCost.amount : null,
+        ),
       };
     });
     const query = this.searchQuery().trim().toLocaleLowerCase('de');
@@ -369,10 +368,69 @@ export class PurchasesComponent {
     });
   });
 
+  private readonly profitabilityPage = linkedSignal({
+    source: () => [
+      this.workspaceId(),
+      this.activeStatus(),
+      this.sellerId(),
+      this.searchQuery(),
+      this.tablePrefs().sort,
+    ],
+    computation: () => 1,
+  });
+  private readonly shownProfitabilityPage = computed(() =>
+    Math.max(
+      1,
+      Math.min(
+        this.profitabilityPage(),
+        Math.ceil(this.profitabilityRows().length / this.pageSize),
+      ),
+    ),
+  );
+  readonly purchaseRows = computed<readonly PurchaseTableRow[]>(() => {
+    if (this.showsProfitability()) {
+      const start = (this.shownProfitabilityPage() - 1) * this.pageSize;
+      return this.profitabilityRows().slice(start, start + this.pageSize);
+    }
+    return (this.list.page()?.rows ?? []).map((row) => ({
+      ...mapPurchasePageRow(row),
+      soldUnits: null,
+      quantityState: 'loaded' as const,
+      profitability: null,
+    }));
+  });
+  /** Zustand der gezeigten Tabelle; beide Ansichten blättern unabhängig voneinander. */
+  readonly table = computed(() => {
+    if (!this.showsProfitability())
+      return {
+        confirmed: !!this.list.page(),
+        loading: this.list.isLoading(),
+        error: this.list.loadError(),
+        total: this.list.page()?.total ?? 0,
+        page: this.list.pageNumber(),
+      };
+    const error = this.purchaseService.loadError();
+    const confirmed = this.purchaseService.loadedWorkspaceId() === this.workspaceId();
+    return {
+      confirmed,
+      loading: this.purchaseService.isLoading() || (!confirmed && !error),
+      error,
+      total: this.profitabilityRows().length,
+      page: this.shownProfitabilityPage(),
+    };
+  });
+
+  goToPage(page: number): void {
+    if (this.showsProfitability()) this.profitabilityPage.set(page);
+    else this.list.goToPage(page);
+  }
+
   readonly activeDetailPurchaseId = computed(() => {
     const selected = this.selectedPurchaseId();
     const rows = this.purchaseRows();
-    if (selected && rows.some((row) => row.id === selected)) return selected;
+    // Während die Seite eines neuen Einkaufs lädt, bleibt er bereits geöffnet.
+    if (selected && (this.table().loading || rows.some((row) => row.id === selected)))
+      return selected;
     return rows[0]?.id ?? selected;
   });
 
@@ -419,7 +477,7 @@ export class PurchasesComponent {
   }
 
   private numericSortValue(
-    row: PurchaseListRow & { readonly profitability: PurchaseProfitability | null },
+    row: PurchaseTableRow,
     field: Exclude<PurchasesSortField, 'title' | 'purchase_date'>,
   ): number | null {
     if (field === 'total_cost') return row.totalCost.kind === 'known' ? row.totalCost.amount : null;
@@ -429,6 +487,9 @@ export class PurchasesComponent {
   }
 
   constructor() {
+    this.list.connect(this.listCriteria);
+    this.purchaseService.keepAllLoaded(this.showsProfitability);
+    this.inventoryService.keepAllLoaded(this.showsProfitability);
     effect(() => {
       const workspaceId = this.workspaceId();
       this.currentUserId();
@@ -451,7 +512,7 @@ export class PurchasesComponent {
               typeof filters['status'] === 'string' &&
               this.statusOptions.some((option) => option.value === filters['status'])
             )
-              this.activeStatus.set(filters['status']);
+              this.activeStatus.set(filters['status'] as PurchaseStatusFilter);
             if (typeof filters['query'] === 'string') this.searchQuery.set(filters['query']);
             if (typeof filters['sellerId'] === 'string') this.sellerId.set(filters['sellerId']);
           }
@@ -482,9 +543,11 @@ export class PurchasesComponent {
     });
     effect(() => {
       const workspaceId = this.workspaceService.currentWorkspace()?.id;
-      if (!workspaceId || workspaceId === this.requestedStockWorkspaceId) return;
-      this.requestedStockWorkspaceId = workspaceId;
-      void this.stockService.loadPositions(workspaceId);
+      if (!workspaceId || !this.showsProfitability()) return;
+      untracked(() => {
+        if (this.stockService.loadedWorkspaceId() !== workspaceId)
+          void this.stockService.loadPositions(workspaceId);
+      });
     });
     effect(() => {
       if (!this.widescreen()) return;

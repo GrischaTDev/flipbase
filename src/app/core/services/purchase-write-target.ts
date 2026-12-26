@@ -18,15 +18,29 @@ export interface PurchaseEntrySources {
 export interface PurchaseRecords {
   readonly purchasesRaw: WritableSignal<Purchase[]>;
   readonly selectedPurchaseRaw: WritableSignal<Purchase | null>;
+  /** Meldet seitenweisen Ansichten eine gespeicherte Änderung. */
+  readonly announceChange: () => void;
+}
+
+/** Sucht in der geladenen Gesamtliste und im geöffneten Einkauf. */
+export function findLoadedPurchase(
+  { purchasesRaw, selectedPurchaseRaw }: PurchaseRecords,
+  purchaseId: string,
+): Purchase | undefined {
+  const selected = selectedPurchaseRaw();
+  return selected?.id === purchaseId
+    ? selected
+    : purchasesRaw().find((purchase) => purchase.id === purchaseId);
 }
 
 /** Übernimmt eine bestätigte Änderung in Liste und bereits geöffneten Einkauf. */
 export function applyPurchaseChange(
-  { purchasesRaw, selectedPurchaseRaw }: PurchaseRecords,
+  { purchasesRaw, selectedPurchaseRaw, announceChange }: PurchaseRecords,
   purchaseId: string,
   apply: (purchase: Purchase) => Purchase,
 ): void {
   const update = (purchase: Purchase) => (purchase.id === purchaseId ? apply(purchase) : purchase);
   purchasesRaw.update((list) => list.map(update));
   selectedPurchaseRaw.update((purchase) => (purchase ? update(purchase) : null));
+  announceChange();
 }

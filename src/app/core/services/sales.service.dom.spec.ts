@@ -21,13 +21,13 @@ const sale: Sale = {
 function createService(response: { data: unknown; error: unknown }): {
   service: SalesService;
   stockService: {
-    loadPositions: ReturnType<typeof vi.fn>;
+    refreshPositions: ReturnType<typeof vi.fn>;
     lots: ReturnType<typeof signal>;
   };
   rpc: ReturnType<typeof vi.fn>;
 } {
   const stockService = {
-    loadPositions: vi.fn(async () => undefined),
+    refreshPositions: vi.fn(async () => undefined),
     lots: signal([]),
   };
   const rpc = vi.fn(async () => response);
@@ -46,6 +46,7 @@ function createService(response: { data: unknown; error: unknown }): {
     },
     supabase: { client: { rpc } },
     stockService,
+    inventoryService: { refreshInventory: vi.fn(async () => undefined) },
   });
   return { service, stockService, rpc };
 }
@@ -67,7 +68,7 @@ describe('SalesService', () => {
       data: { sale, sale_lines: [freeLine], lot_allocations: [], stock_movements: [] },
       error: null,
     });
-    stockService.loadPositions.mockRejectedValue(new Error('Bestand nicht erreichbar'));
+    stockService.refreshPositions.mockRejectedValue(new Error('Bestand nicht erreichbar'));
     const booking = await service.recordSale({
       bookingKey: 'booking-key',
       platform: sale.platform,
@@ -86,7 +87,7 @@ describe('SalesService', () => {
       reason: 'other',
     });
     expect(refund.error).toBeNull();
-    expect(stockService.loadPositions).not.toHaveBeenCalled();
+    expect(stockService.refreshPositions).not.toHaveBeenCalled();
     expect(rpc).toHaveBeenLastCalledWith(
       'record_sale_refund',
       expect.objectContaining({
@@ -97,8 +98,8 @@ describe('SalesService', () => {
   it('aktualisiert nach externen Buchungen alle Verkäufe nur bei Bedarf und nur im aktiven Konto', async () => {
     const service = Object.create(SalesService.prototype) as SalesService;
     const loadSales = vi.fn(async () => undefined);
-    const loadPositions = vi.fn(async () => undefined);
-    const loadInventory = vi.fn(async () => undefined);
+    const refreshPositions = vi.fn(async () => undefined);
+    const refreshInventory = vi.fn(async () => undefined);
     const error = signal<Error | null>(null);
     const loadedWorkspaceId = signal<string | null>('workspace-1');
     const allSalesNeeded = signal(true);
@@ -107,19 +108,24 @@ describe('SalesService', () => {
       loadSales,
       loadError: error,
       loadedWorkspaceId,
-      allSalesNeeded,
+      demand: { needed: allSalesNeeded },
       changeCount: signal(0),
       loadRequestId: 0,
       isLoading: signal(false),
       sales: signal([sale]),
-      stockService: { loadPositions, loadError: error, loadedWorkspaceId: () => 'workspace-1' },
-      inventoryService: { loadInventory, loadError: error, loadedWorkspaceId: () => 'workspace-1' },
+      stockService: { refreshPositions, loadError: error, loadedWorkspaceId: () => 'workspace-1' },
+      inventoryService: {
+        refreshInventory,
+        loadError: error,
+        loadedWorkspaceId: () => 'workspace-1',
+      },
     });
     await expect(service.refreshAfterExternalSale('foreign')).rejects.toThrow();
     expect(loadSales).not.toHaveBeenCalled();
     await service.refreshAfterExternalSale('workspace-1');
-    for (const load of [loadSales, loadPositions, loadInventory])
-      expect(load).toHaveBeenCalledWith('workspace-1', true);
+    expect(loadSales).toHaveBeenCalledWith('workspace-1', true);
+    expect(refreshPositions).toHaveBeenCalledWith('workspace-1');
+    expect(refreshInventory).toHaveBeenCalledWith('workspace-1');
     error.set(new Error('offline'));
     await expect(service.refreshAfterExternalSale('workspace-1')).rejects.toThrow('offline');
 
@@ -226,7 +232,7 @@ describe('SalesService', () => {
     expect(payload.saleDate).toBe('2026-08-26');
     expect(result.error).toBeNull();
     expect(service.sales()[0].lines?.[0].quantity).toBe(2);
-    expect(stockService.loadPositions).toHaveBeenCalledWith('workspace-1', true);
+    expect(stockService.refreshPositions).toHaveBeenCalledWith('workspace-1');
     expect(rpc).toHaveBeenCalledWith(
       'record_sale',
       expect.objectContaining({
@@ -336,7 +342,7 @@ describe('SalesService', () => {
       },
       error: null,
     });
-    stockService.loadPositions.mockImplementation(async () => {
+    stockService.refreshPositions.mockImplementation(async () => {
       stockService.lots.set([
         {
           id: 'stock-lot-1',

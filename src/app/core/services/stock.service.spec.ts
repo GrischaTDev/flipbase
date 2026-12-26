@@ -1,6 +1,7 @@
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
+import { listQuery } from '../../../test-support/list-query.fixture';
 import { StockService } from './stock.service';
 import { StockLot, StockMovement, StockPosition } from '../models/flipbase.models';
 import { SyncStatusService } from './sync-status.service';
@@ -40,7 +41,7 @@ describe('StockService', () => {
       workspaceService: { currentWorkspace: () => ({ id: 'workspace-1' }) },
       syncStatus: new SyncStatusService(),
       supabase: { client: { rpc } },
-      loadPositions: vi.fn(),
+      refreshPositions: vi.fn(),
     });
     const lines = [{ purchaseLineId: 'line-1', receivedQuantity: 2 }];
     expect((await service.receivePurchaseLines('purchase-1', lines)).error).not.toBeNull();
@@ -54,17 +55,13 @@ describe('StockService', () => {
   it('disambiguiert beim Laden die Katalogbeziehung der Bestandslose', async () => {
     const selectsByTable = new Map<string, string>();
     const from = (table: string) => {
-      const query = {
+      const query = listQuery(() => ({ data: [], error: null }));
+      return {
         select: (columns: string) => {
           selectsByTable.set(table, columns);
           return query;
         },
-        eq: () => query,
-        order: () => query,
-        then: (resolve: (value: { data: unknown[]; error: null }) => unknown) =>
-          Promise.resolve({ data: [], error: null }).then(resolve),
       };
-      return query;
     };
     const service = Object.create(StockService.prototype) as StockService;
     Object.assign(service, {
@@ -96,7 +93,8 @@ describe('StockService', () => {
       movements: signal([]),
       isLoading: signal(false),
       loadError: signal<Error | null>(null),
-      loadedWorkspaceId: signal<string | null>(null),
+      loadedWorkspaceId: signal<string | null>('workspace-1'),
+      changeCount: signal(0),
       loadRequestId: 0,
       workspaceService: { currentWorkspace: () => ({ id: 'workspace-1' }) },
       syncStatus: new SyncStatusService(),
@@ -143,14 +141,7 @@ describe('StockService', () => {
                     },
                   ]
                 : [];
-            const query = {
-              select: () => query,
-              eq: () => query,
-              order: () => query,
-              then: (resolve: (value: { data: unknown[]; error: null }) => unknown) =>
-                Promise.resolve({ data, error: null }).then(resolve),
-            };
-            return query;
+            return listQuery(() => ({ data, error: null }));
           },
         },
       },
@@ -181,16 +172,7 @@ describe('StockService', () => {
       syncStatus: new SyncStatusService(),
       supabase: {
         client: {
-          from: () => {
-            const query = {
-              select: () => query,
-              eq: () => query,
-              order: () => query,
-              then: (resolve: (value: { data: null; error: Error }) => unknown) =>
-                Promise.resolve({ data: null, error: new Error('Nicht erreichbar') }).then(resolve),
-            };
-            return query;
-          },
+          from: () => listQuery(() => ({ data: null, error: new Error('Nicht erreichbar') })),
         },
       },
     });
@@ -209,28 +191,11 @@ describe('StockService', () => {
     const currentWorkspace = signal({ id: 'workspace-1' });
     const lotResolvers = new Map<string, (result: QueryResult<StockLot[]>) => void>();
     const movementResolvers = new Map<string, (result: QueryResult<StockMovement[]>) => void>();
-    const createQuery = <T>(
-      workspaceIdRef: { value: string },
-      resolvers: Map<string, (result: QueryResult<T[]>) => void>,
-    ) => {
-      const query = {
-        select: () => query,
-        eq: (_column: string, value: string) => {
-          workspaceIdRef.value = value;
-          return query;
-        },
-        gt: () => query,
-        order: () => query,
-        then: (
-          resolve: (value: QueryResult<T[]>) => unknown,
-          reject: (reason: unknown) => unknown,
-        ) =>
-          new Promise<QueryResult<T[]>>((requestResolve) => {
-            resolvers.set(workspaceIdRef.value, requestResolve);
-          }).then(resolve, reject),
-      };
-      return query;
-    };
+    const createQuery = <T>(resolvers: Map<string, (result: QueryResult<T[]>) => void>) =>
+      listQuery(
+        (workspaceId) =>
+          new Promise<QueryResult<T[]>>((resolve) => resolvers.set(workspaceId, resolve)),
+      );
     const service = Object.create(StockService.prototype) as StockService;
     Object.assign(service, {
       positions: signal<StockPosition[]>([]),
@@ -245,9 +210,7 @@ describe('StockService', () => {
       supabase: {
         client: {
           from: (table: string) =>
-            table === 'stock_lots'
-              ? createQuery({ value: '' }, lotResolvers)
-              : createQuery({ value: '' }, movementResolvers),
+            table === 'stock_lots' ? createQuery(lotResolvers) : createQuery(movementResolvers),
         },
       },
     });
@@ -329,15 +292,7 @@ describe('StockService', () => {
     ];
     const from = vi.fn((table: string) => {
       const result = table === 'stock_lots' ? [soldLot] : movements;
-      const query = {
-        select: () => query,
-        eq: () => query,
-        gt: () => query,
-        order: () => query,
-        then: (resolve: (value: { data: unknown[]; error: null }) => unknown) =>
-          Promise.resolve({ data: result, error: null }).then(resolve),
-      };
-      return query;
+      return listQuery(() => ({ data: result, error: null }));
     });
     const service = Object.create(StockService.prototype) as StockService;
     Object.assign(service, {

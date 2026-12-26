@@ -1,3 +1,4 @@
+import { CompleteListDemand, LIST_BLOCK_SIZE, readCompleteLists } from './complete-list';
 import { PendingRead, readContext, workspaceValue } from './pending-read';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import {
@@ -23,6 +24,8 @@ import {
 import {
   countPurchaseItems,
   mergePurchaseMutation,
+  newestPurchaseFirst,
+  purchaseForWorkspace,
   purchaseWithTotals,
 } from '../models/purchase-record';
 import {
@@ -46,16 +49,17 @@ import {
   updatePurchaseDraft,
   createPurchaseLines,
 } from './purchase-draft-writes';
-import { fetchPurchaseList, fetchPurchaseDetail } from './purchase-queries';
+import { PURCHASE_LIST_COLUMNS, fetchPurchaseDetail } from './purchase-queries';
 import {
   savePurchaseStatus,
   savePurchaseTracking,
   receivePurchaseItem,
 } from './purchase-receiving';
-import type {
-  PurchaseWriteTarget,
-  PurchaseEntrySources,
-  PurchaseRecords,
+import {
+  findLoadedPurchase,
+  type PurchaseWriteTarget,
+  type PurchaseEntrySources,
+  type PurchaseRecords,
 } from './purchase-write-target';
 import { SourcesService } from './sources.service';
 import { ReceivePurchaseLineInput, ReceivePurchaseResult, StockService } from './stock.service';
@@ -109,14 +113,20 @@ export class PurchaseService {
   private detailLoadRequestId = 0;
   private saleHistoryLoadRequestId = 0;
   private loadRequestId = 0;
+  /** Gilt für das vollständige Laden, nicht für einen einzelnen Einkauf. */
   readonly isLoading = signal<boolean>(false);
   readonly loadError = workspaceValue<Error | null>(this.workspaceService, null);
+  /** Erst gesetzt, wenn jeder Einkauf dieses Kontos vorliegt. */
   readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspaceService, null);
+  /** Steigt mit jeder gebuchten Änderung; seitenweise Ansichten lesen danach neu. */
+  readonly changeCount = signal(0);
+  private readonly demand = new CompleteListDemand();
   readonly purchaseSaleHistoryState = signal<PurchaseSaleHistoryState>('idle');
   readonly purchaseSaleReviewInventoryItemId = signal<string | null>(null);
 
   /**
-   * Einkaufsliste mit abgeleiteter Artikelanzahl.
+   * Alle Einkäufe des Kontos mit abgeleiteter Artikelanzahl. Nur nach `keepAllLoaded`
+   * oder `loadPurchases` gefüllt.
    *
    * Die Anzahl wird bewusst nicht mitgefuehrt, sondern bei jeder Anzeige aus
    * der Inventarliste berechnet. Nur so stimmt jede Kachel sofort, egal wo ein
@@ -126,10 +136,16 @@ export class PurchaseService {
   readonly purchases = computed<Purchase[]>(() => {
     const liste = this.purchasesRaw();
     if (!this.inventory.istGeladen()) return liste;
-    const items = this.inventory.items();
+    const itemsByPurchase = new Map<string, InventoryItem[]>();
+    for (const item of this.inventory.items()) {
+      if (!item.purchase_id) continue;
+      const items = itemsByPurchase.get(item.purchase_id);
+      if (items) items.push(item);
+      else itemsByPurchase.set(item.purchase_id, [item]);
+    }
     return liste.map((p) => ({
       ...p,
-      items_count: countPurchaseItems(p, items, p.purchase_lines ?? []),
+      items_count: countPurchaseItems(p, itemsByPurchase.get(p.id) ?? [], p.purchase_lines ?? []),
     }));
   });
   readonly selectedPurchase = computed<Purchase | null>(() => {
@@ -165,29 +181,78 @@ export class PurchaseService {
         const ws = this.workspaceService.currentWorkspace();
         // Beim Direkteinstieg kann die Druckansicht schon vor diesem Effekt laden.
         if (!ws || this.detailWorkspaceId !== ws.id) this.resetPurchaseDetail();
-        if (ws) {
-          untracked(() => void this.loadPurchases(ws.id));
-        } else {
-          this.loadRequestId += 1;
-          this.isLoading.set(false);
-          this.loadError.set(null);
-          this.loadedWorkspaceId.set(null);
-          this.purchasesRaw.set([]);
-        }
+        if (!ws) this.discardLoadedPurchases();
+      });
+      effect(() => {
+        readContext(this.workspaceService);
+        const ws = this.workspaceService.currentWorkspace();
+        if (!ws || !this.demand.needed()) return;
+        untracked(() => {
+          if (this.loadedWorkspaceId() !== ws.id) void this.loadPurchases(ws.id);
+        });
       });
     } catch {
       // nur Testumgebung ohne Scheduler
     }
   }
 
+  /**
+   * Hält alle Einkäufe geladen, solange der Aufrufer lebt. Nur für Ansichten, die mit
+   * sämtlichen Einkäufen rechnen oder daraus auswählen; Listen und Einzelansichten lesen gezielt.
+   */
+  keepAllLoaded(isActive?: () => boolean): void {
+    this.demand.keepWhileAlive(isActive);
+  }
+
   private pendingList?: PendingRead<void>;
 
+  /** Lädt alle Einkäufe vollständig. Bei einem Fehler bleibt kein Teilergebnis stehen. */
   loadPurchases(workspaceId: string, afterMutation = false): Promise<void> {
     const context = readContext(this.workspaceService);
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return Promise.resolve();
     this.pendingList ??= new PendingRead<void>();
     if (afterMutation) this.pendingList.invalidate();
     return this.pendingList.run(context, () => this.fetchPurchases(workspaceId, context));
+  }
+
+  /** Liefert alle Einkäufe für eine einzelne Aktion oder bricht ab, statt mit einem Teil zu rechnen. */
+  async requireAllPurchases(workspaceId: string): Promise<readonly Purchase[]> {
+    await this.loadPurchases(workspaceId);
+    const error = this.loadError();
+    if (error) throw error;
+    if (this.loadedWorkspaceId() !== workspaceId)
+      throw new Error('Die Einkäufe konnten nicht vollständig geladen werden.');
+    return this.purchases();
+  }
+
+  private discardLoadedPurchases(): void {
+    this.loadRequestId += 1;
+    this.pendingList?.invalidate();
+    this.isLoading.set(false);
+    this.loadError.set(null);
+    this.loadedWorkspaceId.set(null);
+    this.purchasesRaw.set([]);
+  }
+
+  private readAllPurchases(workspaceId: string, isCurrent: () => boolean) {
+    return readCompleteLists<[Purchase]>({
+      lists: [
+        (last) => {
+          let query = this.supabase.client
+            .from('purchases')
+            .select(PURCHASE_LIST_COLUMNS, { count: 'exact' })
+            .eq('workspace_id', workspaceId);
+          if (last) query = query.gt('id', last.id);
+          return query.order('id').limit(LIST_BLOCK_SIZE);
+        },
+      ],
+      readRevision: () =>
+        this.supabase.client.rpc('read_list_revision', {
+          p_workspace_id: workspaceId,
+          p_list: 'purchases',
+        }),
+      isCurrent,
+    });
   }
 
   private async fetchPurchases(
@@ -203,20 +268,15 @@ export class PurchaseService {
       this.purchasesRaw.set([]);
     }
     try {
-      const { data, error } = await fetchPurchaseList(this.supabase, workspaceId);
-
-      if (
-        context !== readContext(this.workspaceService) ||
-        !this.isCurrentListLoad(requestId, workspaceId)
-      )
-        return;
-
-      if (error) {
-        this.loadError.set(this.syncStatus.melde('Laden der Einkäufe', error));
-      } else if (data) {
-        this.purchasesRaw.set((data as unknown as Purchase[]).map(purchaseWithTotals));
-        this.loadedWorkspaceId.set(workspaceId);
-      }
+      const lists = await this.readAllPurchases(
+        workspaceId,
+        () =>
+          context === readContext(this.workspaceService) &&
+          this.isCurrentListLoad(requestId, workspaceId),
+      );
+      if (!lists) return;
+      this.purchasesRaw.set(lists[0].map(purchaseWithTotals).sort(newestPurchaseFirst));
+      this.loadedWorkspaceId.set(workspaceId);
     } catch (err: unknown) {
       if (
         context !== readContext(this.workspaceService) ||
@@ -264,7 +324,6 @@ export class PurchaseService {
     this.purchaseLinesRaw.set([]);
     if (!workspaceId) return null;
     const saleHistoryLoad = this.loadPurchaseSaleHistory(workspaceId, id);
-    this.isLoading.set(true);
     try {
       const { data, error } = await fetchPurchaseDetail(this.supabase, workspaceId, id);
 
@@ -282,32 +341,18 @@ export class PurchaseService {
         await saleHistoryLoad;
         return null;
       }
-      const purchaseItemsForWorkspace = (purchase.items || []).filter(
-        (item) => item.workspace_id === workspaceId,
-      );
-      const purchaseLinesForWorkspace = (purchase.purchase_lines || []).filter(
-        (line) => line.workspace_id === workspaceId,
-      );
-      const enriched = purchaseWithTotals({
-        ...purchase,
-        items: purchaseItemsForWorkspace,
-        purchase_lines: purchaseLinesForWorkspace,
-      });
+      const enriched = purchaseForWorkspace(purchase, workspaceId);
       await Promise.all([this.loadPurchaseLines(id, requestId), saleHistoryLoad]);
       if (!this.isCurrentDetailLoad(requestId, workspaceId)) return null;
-      this.upsertPurchase(enriched);
+      this.replaceLoadedPurchase(enriched);
       this.selectedPurchaseRaw.set(enriched);
-      this.purchaseItemsFallback.set(purchaseItemsForWorkspace);
+      this.purchaseItemsFallback.set(enriched.items ?? []);
       return enriched;
     } catch (err) {
       if (this.isCurrentDetailLoad(requestId, workspaceId)) {
         this.syncStatus.melde('GetPurchaseById', err);
       }
       return null;
-    } finally {
-      if (requestId === this.detailLoadRequestId) {
-        this.isLoading.set(false);
-      }
     }
   }
 
@@ -424,7 +469,11 @@ export class PurchaseService {
   }
 
   private get records(): PurchaseRecords {
-    return { purchasesRaw: this.purchasesRaw, selectedPurchaseRaw: this.selectedPurchaseRaw };
+    return {
+      purchasesRaw: this.purchasesRaw,
+      selectedPurchaseRaw: this.selectedPurchaseRaw,
+      announceChange: () => this.announceChange(),
+    };
   }
 
   async createPurchase(payload: CreatePurchasePayload): Promise<CreatePurchaseResult> {
@@ -448,9 +497,7 @@ export class PurchaseService {
       this.writeTarget,
       this.entrySources,
       (confirmed, lines) => {
-        const existing =
-          this.purchasesRaw().find((p) => p.id === purchaseId) ??
-          (this.selectedPurchase()?.id === purchaseId ? this.selectedPurchase() : null);
+        const existing = findLoadedPurchase(this.records, purchaseId);
         const updated = existing ? mergePurchaseMutation(existing, confirmed) : confirmed;
         this.upsertPurchase(updated);
         if (this.selectedPurchase()?.id === purchaseId) this.purchaseLinesRaw.set(lines);
@@ -524,7 +571,7 @@ export class PurchaseService {
     purchaseId: string,
     status: 'ordered' | 'arrived',
   ): Promise<{ error: Error | null }> {
-    if (!this.purchases().some((entry) => entry.id === purchaseId))
+    if (!findLoadedPurchase(this.records, purchaseId))
       return { error: new Error('Der Einkauf wurde nicht gefunden.') };
     return savePurchaseStatus(
       this.writeTarget,
@@ -548,7 +595,7 @@ export class PurchaseService {
     carrier?: TrackingCarrier | null,
     status?: InboundTrackingStatus | null,
   ): Promise<{ data: Purchase | null; error: Error | null }> {
-    const existing = this.purchases().find((p) => p.id === purchaseId);
+    const existing = findLoadedPurchase(this.records, purchaseId);
     if (!existing) return { data: null, error: new Error('Einkauf nicht gefunden') };
     return savePurchaseTracking(
       this.writeTarget,
@@ -563,7 +610,7 @@ export class PurchaseService {
   async markPurchaseDeliveredAndSyncItems(
     purchaseId: string,
   ): Promise<{ updatedCount: number; error: Error | null }> {
-    const existing = this.purchases().find((p) => p.id === purchaseId);
+    const existing = findLoadedPurchase(this.records, purchaseId);
     if (!existing) return { updatedCount: 0, error: new Error('Einkauf nicht gefunden') };
 
     const { error } = await this.setPurchaseWorkflowStatus(purchaseId, 'arrived');
@@ -583,7 +630,9 @@ export class PurchaseService {
     purchaseId: string,
     lines: readonly ReceivePurchaseLineInput[],
   ): Promise<MutationResult<ReceivePurchaseResult>> {
-    return this.stockService.receivePurchaseLines(purchaseId, lines);
+    const result = await this.stockService.receivePurchaseLines(purchaseId, lines);
+    if (result.data) this.announceChange();
+    return result;
   }
 
   async receiveIndividualPurchaseLine(
@@ -603,7 +652,7 @@ export class PurchaseService {
     );
     if (!result.data) return result;
     try {
-      await this.refreshInventoryAfterMutation(workspaceId);
+      await this.inventory.refreshInventory(workspaceId);
       if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return result;
       const { purchaseLine, purchase } = result.data;
       this.purchaseLinesRaw.update((lines) =>
@@ -615,11 +664,6 @@ export class PurchaseService {
       const reported = this.syncStatus.melde('Wareneingang für Einzelartikel buchen', error);
       return { data: null, error: reported, reportedBySyncStatus: true };
     }
-  }
-
-  private async refreshInventoryAfterMutation(workspaceId: string): Promise<void> {
-    if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
-    await this.inventory.loadInventory(workspaceId, true);
   }
 
   /**
@@ -652,25 +696,49 @@ export class PurchaseService {
       }
     }
     await Promise.all([
-      this.loadPurchases(workspaceId, true),
-      this.stockService.loadPositions(workspaceId, true),
-      this.inventory.loadInventory(workspaceId, true),
+      this.refreshPurchases(workspaceId),
+      this.stockService.refreshPositions(workspaceId),
+      this.inventory.refreshInventory(workspaceId),
     ]);
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return null;
+    return this.loadError() ?? this.refreshSelectedPurchase(workspaceId, purchaseId);
+  }
 
-    const refreshError = this.loadError();
-    if (refreshError) return refreshError;
-
-    const selected = this.selectedPurchaseRaw();
-    const refreshed = this.purchasesRaw().find(
-      (purchase) => purchase.id === purchaseId && purchase.workspace_id === workspaceId,
-    );
-    if (selected?.id === purchaseId && selected.workspace_id === workspaceId && refreshed) {
-      this.selectedPurchaseRaw.set(refreshed);
-      this.purchaseItemsFallback.set([]);
-      this.purchaseLinesRaw.set(refreshed.purchase_lines ?? []);
-    }
+  /** Liest den geöffneten Einkauf neu, ohne die Ansicht zwischendurch zu leeren. */
+  private async refreshSelectedPurchase(
+    workspaceId: string,
+    purchaseId: string,
+  ): Promise<Error | null> {
+    const requestId = this.detailLoadRequestId;
+    const isSelected = (): boolean => {
+      const selected = this.selectedPurchaseRaw();
+      return (
+        this.isCurrentDetailLoad(requestId, workspaceId) &&
+        selected?.id === purchaseId &&
+        selected.workspace_id === workspaceId
+      );
+    };
+    if (!isSelected()) return null;
+    const { data, error } = await fetchPurchaseDetail(this.supabase, workspaceId, purchaseId);
+    if (!isSelected()) return null;
+    if (error || !data)
+      return this.syncStatus.melde(
+        'Abrufen des Einkaufs',
+        error ?? new Error('Der Einkauf wurde nicht gefunden.'),
+      );
+    const purchase = purchaseForWorkspace(data as unknown as Purchase, workspaceId);
+    await this.loadPurchaseLines(purchaseId, requestId);
+    if (!isSelected()) return null;
+    this.selectedPurchaseRaw.set(purchase);
+    this.purchaseItemsFallback.set(purchase.items ?? []);
     return null;
+  }
+
+  /** Nach einer Buchung: alle Einkäufe nur neu laden, wenn eine Ansicht sie braucht. */
+  private async refreshPurchases(workspaceId: string): Promise<void> {
+    this.announceChange();
+    if (this.demand.needed()) await this.loadPurchases(workspaceId, true);
+    else this.discardLoadedPurchases();
   }
 
   async deletePurchase(purchaseId: string, workspaceId: string): Promise<{ error: Error | null }> {
@@ -687,6 +755,7 @@ export class PurchaseService {
     }
 
     this.purchasesRaw.update((list) => list.filter((p) => p.id !== purchaseId));
+    this.announceChange();
     this.inventory.entferneArtikelZuEinkauf(purchaseId);
     if (this.selectedPurchase()?.id === purchaseId) {
       this.selectedPurchaseRaw.set(null);
@@ -773,17 +842,31 @@ export class PurchaseService {
     });
   }
 
+  /** Übernimmt eine bestätigte Buchung in geladene Daten und meldet sie den Seitenansichten. */
   private upsertPurchase(purchase: Purchase): void {
-    const selectedPurchase = this.selectedPurchaseRaw();
+    this.announceChange();
+    this.replaceLoadedPurchase(purchase);
+    this.selectedPurchaseRaw.update((selected) =>
+      selected?.id === purchase.id ? mergePurchaseMutation(selected, purchase) : selected,
+    );
+  }
+
+  /** Eine nicht geladene Gesamtliste bleibt leer, damit niemand mit einem Teil rechnet. */
+  private replaceLoadedPurchase(purchase: Purchase): void {
     this.purchasesRaw.update((list) => {
-      const existing = list.find((entry) => entry.id === purchase.id);
-      if (!existing) return [purchase, ...list];
-      return list.map((entry) =>
-        entry.id === purchase.id ? mergePurchaseMutation(entry, purchase) : entry,
-      );
+      if (list.some((entry) => entry.id === purchase.id))
+        return list.map((entry) =>
+          entry.id === purchase.id ? mergePurchaseMutation(entry, purchase) : entry,
+        );
+      return this.loadedWorkspaceId() === purchase.workspace_id ? [purchase, ...list] : list;
     });
-    if (selectedPurchase?.id === purchase.id) {
-      this.selectedPurchaseRaw.set(mergePurchaseMutation(selectedPurchase, purchase));
-    }
+  }
+
+  private announceChange(): void {
+    this.changeCount.update((count) => count + 1);
+    if (!this.isLoading()) return;
+    // Ein laufendes Laden kann den Stand vor der Buchung enthalten.
+    const workspaceId = this.workspaceService.currentWorkspace()?.id;
+    if (workspaceId) void this.loadPurchases(workspaceId, true);
   }
 }
