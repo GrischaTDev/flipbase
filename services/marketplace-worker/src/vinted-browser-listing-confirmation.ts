@@ -157,8 +157,10 @@ export async function publishAndConfirmVintedListing({
     return result;
   };
   // Nach einem Widerspruch darf ein schwächerer Statusbeleg den Auftrag nicht bestätigen.
+  // Ohne Inseratnummer bleibt der Fotobeleg erhalten: Der Kontoabgleich vergleicht damit
+  // später Fotos und Inhalt vollständig, statt das vorhandene Inserat zu übersehen.
   const unverified = () => {
-    confirmationStep = 'saved_item_check';
+    if (createdExternalId || !photoReceipt) confirmationStep = 'saved_item_check';
     lookup = 'unavailable';
     return unconfirmed();
   };
@@ -255,7 +257,9 @@ export async function publishAndConfirmVintedListing({
       };
       let state = externalId ? await checkItem(externalId) : null;
       if (state === 'mismatch') return await itemMismatch();
-      if (state === 'unverified') return await unverified();
+      // Kurz nach dem Speichern liefert die Einzelabfrage noch wechselnde Angaben. Dann
+      // entscheidet der Kleiderschrank; nur ohne Fotobeleg bleibt der Auftrag sofort offen.
+      if (state === 'unverified' && !photoReceipt) return await unverified();
       if (externalId && (state === 'active' || state === 'processing'))
         return confirmed(externalId, state);
 
@@ -274,7 +278,7 @@ export async function publishAndConfirmVintedListing({
             previousExternalId: snapshot.relistExternalId ?? null,
           },
           authorize,
-          externalId ? [0] : undefined,
+          externalId && state !== 'unverified' ? [0] : undefined,
           reportMismatch,
         );
         if (saveObserver.rejected) return await unconfirmed();
@@ -291,17 +295,21 @@ export async function publishAndConfirmVintedListing({
           externalId = candidate;
           state = await checkItem(externalId);
           if (state === 'mismatch') return await itemMismatch();
-          if (state === 'unverified') return await unverified();
           if (state === 'active' || state === 'processing') return confirmed(externalId, state);
         }
         if (match) {
+          if (state === 'unverified' && canCheckItem) {
+            // Vinteds Daten hatten inzwischen Zeit; ein bleibender Widerspruch zählt weiterhin.
+            state = await checkItem(match.externalId);
+            if (state === 'mismatch') return await itemMismatch();
+          }
           lookup = 'wardrobe';
-          if (
-            canCheckItem &&
-            (state === 'content' || !Object.keys(snapshot.content.attributes).length)
-          )
-            return confirmed(match.externalId, match.providerState);
+          // Alle frischen Fotos in richtiger Reihenfolge, Konto, Titel, Preis und Status stimmen.
+          // Eine noch unvollständige Einzelabfrage widerlegt diesen Beleg nicht, auch nicht bei
+          // Zusatzmerkmalen wie der Zielgruppe eines Schals. Ein echter Widerspruch endet oben.
+          if (canCheckItem) return confirmed(match.externalId, match.providerState);
         } else if (typeof created === 'string') lookup = created;
+        if (state === 'unverified') return await unverified();
       }
       if (!externalId) return await unconfirmed();
       contentVerified = state === 'content';

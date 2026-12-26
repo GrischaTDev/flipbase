@@ -45,6 +45,7 @@ import {
   type VintedListingDraft,
 } from '../../models/vinted-listing-draft';
 import {
+  canReconcileListingPublication,
   isVintedListingConfirmationPending,
   vintedListingJobLabel,
   type VintedListingJob,
@@ -248,11 +249,7 @@ export class VintedListingDraftsComponent {
   }
   canAssign(draft: VintedListingDraftOverview): boolean {
     const job = this.uncertainPublication(draft);
-    return (
-      job?.executionMode === 'cloud' &&
-      job.errorCode === 'provider_unconfirmed_save_response' &&
-      !job.externalId
-    );
+    return !!job && canReconcileListingPublication(job);
   }
   async assignPublication(draft: VintedListingDraftOverview): Promise<void> {
     const context = this.context(),

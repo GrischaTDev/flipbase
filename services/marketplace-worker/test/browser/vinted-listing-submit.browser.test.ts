@@ -105,8 +105,6 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
       await page.route('**/api/v2/item_upload/items/456', (route) => {
         itemGets++;
         assert.equal(route.request().method(), 'GET');
-        if (mode === 'incomplete' && itemGets === 2)
-          return route.fulfill({ status: 404, json: {} });
         if (mode === 'processing' && itemGets === 1)
           return route.fulfill({
             json: {
@@ -118,7 +116,7 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
               },
             },
           });
-        if (mode === 'price' || mode === 'incomplete')
+        if (mode === 'price')
           return route.fulfill({
             json: { item: { ...item, price: { ...item.price, amount: '13.50' } } },
           });
@@ -130,9 +128,16 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
       });
       await page.route('**/api/v2/wardrobe/123/items**', (route) => {
         wardrobeGets++;
+        // Der Kleiderschrank widerspricht erst und zeigt das Inserat danach gar nicht mehr.
+        const unstable = wardrobeGets === 1 ? [{ ...item, title: 'Anderer Titel' }] : [];
         return route.fulfill({
           json: {
-            items: mode === 'missing' || mode === 'partial' ? [] : [item],
+            items:
+              mode === 'incomplete'
+                ? unstable
+                : mode === 'missing' || mode === 'partial'
+                  ? []
+                  : [item],
             pagination: { total_pages: mode === 'partial' ? 4 : 1 },
           },
         });
@@ -167,7 +172,7 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
             result.errorCode,
             mode === 'price'
               ? 'provider_unconfirmed_saved_item_mismatch'
-              : 'provider_unconfirmed_saved_item_check',
+              : 'provider_unconfirmed_save_response',
           );
           assert.equal(
             diagnostics[0]?.step,
@@ -176,7 +181,11 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
           assert.equal(diagnostics[0]?.requested, false);
           assert.equal(diagnostics[0]?.destination, 'profile');
           assert.equal(diagnostics[0]?.relist, true);
-          assert.equal('uploadedPhotoFolders' in result, false);
+          // Ein wechselnder Zwischenstand ist kein Widerspruch: Der Kontoabgleich braucht den Fotobeleg.
+          assert.deepEqual(
+            'uploadedPhotoFolders' in result ? result.uploadedPhotoFolders : undefined,
+            mode === 'incomplete' ? uploadedPhotoFolders : undefined,
+          );
         } else {
           assert.equal(result.outcome, mode === 'rejected' ? 'failed' : 'outcome_unknown', mode);
           const diagnostic = diagnostics[0]!;
@@ -212,21 +221,121 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
       );
       assert.equal(
         itemGets,
-        profile || mode === 'reordered' ? 2 : direct || mode === 'lost' ? 1 : 0,
+        mode === 'incomplete'
+          ? 0
+          : profile || mode === 'reordered'
+            ? 2
+            : direct || mode === 'lost'
+              ? 1
+              : 0,
         mode,
       );
       assert.equal(editGets, 0, mode);
       assert.equal(
         wardrobeGets,
-        profile || mode === 'lost' || mode === 'foreign'
-          ? 1
-          : mode === 'missing'
-            ? 2
+        mode === 'missing' || mode === 'incomplete'
+          ? 2
+          : profile || mode === 'lost' || mode === 'foreign'
+            ? 1
             : mode === 'partial'
               ? 4
               : 0,
         mode,
       );
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Ein sofort aktiver Schal-Relist gilt mit seinen Fotos als veröffentlicht, auch wenn der Einzelabruf noch schwankt', async () => {
+  const browser = await firefox.launch();
+  try {
+    const folders = ['a', 'b', 'c'].map((letter) => letter.repeat(33));
+    for (const mode of ['settling', 'silent', 'contradiction'] as const) {
+      const page = await browser.newPage({ serviceWorkers: 'block' });
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        localPreview: true,
+        directUpload: true,
+        omitSaveHeader: true,
+        saveRedirect: 'profile',
+        scarfCategories: 'shared',
+        modernControls: true,
+        uploadedPhotoFolders: folders,
+      });
+      const jpeg = Buffer.from(
+        await page.evaluate(() => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 480;
+          canvas.height = 640;
+          return canvas.toDataURL('image/jpeg').split(',')[1]!;
+        }),
+        'base64',
+      );
+      const { images, item } = directUploadFixture(folders, jpeg);
+      const content = {
+        ...listingClaimFixture.snapshot.content,
+        categoryId: 5555,
+        categoryLabel: 'Tücher & Schals',
+        sizeId: null,
+        sizeLabel: '',
+        attributes: { accessory_department: '576', accessory_department_label: 'Damen' },
+      };
+      const scarf = (departmentId: number) => ({
+        ...item,
+        catalog_id: 5555,
+        item_attributes: [
+          { code: 'condition', ids: [2] },
+          { code: 'accessory_department', ids: [departmentId] },
+        ],
+      });
+      page.on('request', (request) => {
+        if (request.method() === 'POST' && request.url().endsWith('/images/public/api/v2/images'))
+          request.postDataBuffer = () => null;
+      });
+      let itemGets = 0;
+      await page.route('**/api/v2/item_upload/items/456', (route) => {
+        itemGets++;
+        // Direkt nach dem Speichern noch verborgen, danach kurz gar nicht lesbar.
+        if (mode !== 'silent' && itemGets === 1)
+          return route.fulfill({ json: { item: { ...scarf(576), is_hidden: true } } });
+        if (mode === 'contradiction' && itemGets > 2)
+          return route.fulfill({ json: { item: scarf(575) } });
+        return route.fulfill({ status: 404, json: {} });
+      });
+      await page.route('**/api/v2/wardrobe/123/items**', (route) =>
+        route.fulfill({ json: { items: [item], pagination: { total_pages: 1 } } }),
+      );
+      await page.goto('about:blank');
+      const diagnostics: VintedListingSaveDiagnostic[] = [];
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        {
+          ...listingClaimFixture.snapshot,
+          content,
+          images,
+          relistExternalId: '321',
+          relistStage: 'publish',
+        },
+        async () => undefined,
+        async () => undefined,
+        async (id) => ({ id, fileName: 'jacke.jpg', mimeType: 'image/jpeg', bytes: jpeg }),
+        [5496],
+        { saveTimeoutMs: 500, onSaveUnconfirmed: (value) => diagnostics.push(value) },
+      );
+      if (mode === 'contradiction') {
+        assert.equal(result.outcome, 'outcome_unknown', JSON.stringify({ result, diagnostics }));
+        assert.equal(diagnostics[0]?.step, 'save_mismatch_accessory_department');
+      } else {
+        assert.equal(result.outcome, 'confirmed', JSON.stringify({ mode, result, diagnostics }));
+        assert.equal(result.externalId, '456');
+        assert.equal(result.providerState, 'active');
+        assert.deepEqual(diagnostics, []);
+      }
+      assert.equal(form.saves(), 1, 'Genau ein Speichervorgang');
     }
   } finally {
     await browser.close();
