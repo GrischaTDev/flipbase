@@ -202,12 +202,22 @@ beforeEach(() => {
       { provide: VintedInboxUnreadCountStore, useValue: { onRefresh: vi.fn() } },
       {
         provide: InventoryService,
-        useValue: { items: inventoryItems, ...sourceState, loadInventory: vi.fn() },
+        useValue: {
+          keepAllLoaded: vi.fn(),
+          items: inventoryItems,
+          ...sourceState,
+          loadInventory: vi.fn(),
+        },
       },
       { provide: StockService, useValue: { lots: stockLots, ...sourceState, loadPositions } },
       {
         provide: PurchaseService,
-        useValue: { purchases: signal([]), ...sourceState, loadPurchases: vi.fn() },
+        useValue: {
+          keepAllLoaded: vi.fn(),
+          purchases: signal([]),
+          ...sourceState,
+          loadPurchases: vi.fn(),
+        },
       },
       {
         provide: ExpenseService,
@@ -535,6 +545,7 @@ describe('DashboardComponent', () => {
     const purchaseWorkspace = signal<string | null>(null);
     TestBed.overrideProvider(PurchaseService, {
       useValue: {
+        keepAllLoaded: vi.fn(),
         purchases: signal([]),
         ...sourceState,
         loadedWorkspaceId: purchaseWorkspace,

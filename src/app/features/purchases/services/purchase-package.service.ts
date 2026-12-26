@@ -123,7 +123,7 @@ export class PurchasePackageService {
     // Ein fehlgeschlagenes Nachladen macht eine bereits gespeicherte Erfassung nicht rückgängig.
     if (this.workspaceService.currentWorkspace()?.id === workspaceId) {
       try {
-        await this.inventory.loadInventory(workspaceId);
+        await this.inventory.refreshInventory(workspaceId);
       } catch (cause: unknown) {
         this.syncStatus.melde('Inventar nach Paketerfassung laden', cause);
       }

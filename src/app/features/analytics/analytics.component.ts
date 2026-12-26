@@ -52,6 +52,7 @@ import {
   SourcePerformance,
 } from './services/analytics.service';
 import { SalesService } from '../../core/services/sales.service';
+import { isWorkspaceShopActive } from '../../core/models/workspace-shop.models';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { InventoryService } from '../../core/services/inventory.service';
@@ -144,12 +145,23 @@ export class AnalyticsComponent {
 
   readonly platformAppearance = marketplacePlatformAppearance;
   readonly workspaceId = computed(() => this.workspace.currentWorkspace()?.id ?? null);
-  readonly salesReady = computed(
-    () =>
-      !!this.workspaceId() &&
-      !this.salesService.loadError() &&
-      this.salesService.loadedWorkspaceId() === this.workspaceId(),
-  );
+  readonly failedList = computed(() => {
+    if (this.salesService.loadError()) return 'Verkäufe';
+    if (this.purchaseService.loadError()) return 'Einkäufe';
+    return this.inventoryService.loadError() ? 'Artikel' : null;
+  });
+  /** Ausgewertet wird erst, wenn Verkäufe, Einkäufe und Artikel vollständig vorliegen. */
+  readonly isReady = computed(() => {
+    const workspaceId = this.workspaceId();
+    return (
+      !!workspaceId &&
+      !this.failedList() &&
+      this.salesService.loadedWorkspaceId() === workspaceId &&
+      this.purchaseService.loadedWorkspaceId() === workspaceId &&
+      (!isWorkspaceShopActive(this.workspace.currentWorkspace()) ||
+        this.inventoryService.loadedWorkspaceId() === workspaceId)
+    );
+  });
   readonly completedSales = computed(() =>
     this.salesService
       .sales()
@@ -255,11 +267,16 @@ export class AnalyticsComponent {
 
   constructor() {
     this.salesService.keepAllLoaded();
+    this.purchaseService.keepAllLoaded();
+    this.inventoryService.keepAllLoaded();
   }
 
-  reloadSales(): void {
+  reload(): void {
     const workspaceId = this.workspaceId();
-    if (workspaceId) void this.salesService.loadSales(workspaceId);
+    if (!workspaceId) return;
+    void this.salesService.loadSales(workspaceId);
+    void this.purchaseService.loadPurchases(workspaceId);
+    void this.inventoryService.loadInventory(workspaceId);
   }
 
   setTimeRange(range: AnalyticsTimeRange): void {

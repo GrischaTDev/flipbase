@@ -1,6 +1,7 @@
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
+import { listQuery } from '../../../test-support/list-query.fixture';
 import type { InventoryItem, Purchase, Sale } from '../models/flipbase.models';
 import { InventoryService } from './inventory.service';
 import { PurchaseService } from './purchase.service';
@@ -10,28 +11,15 @@ import { SyncStatusService } from './sync-status.service';
 interface QueryResult<T> {
   readonly data: T[] | null;
   readonly error: Error | null;
-  readonly count?: number;
 }
 
 function deferredQueries<T>() {
   const resolvers = new Map<string, (result: QueryResult<T>) => void>();
-  const queryFor = () => {
-    let workspaceId = '';
-    const query = {
-      select: () => query,
-      eq: (_column: string, value: string) => {
-        workspaceId = value;
-        return query;
-      },
-      order: () => query,
-      limit: () => query,
-      then: (resolve: (result: QueryResult<T>) => unknown, reject: (reason: unknown) => unknown) =>
-        new Promise<QueryResult<T>>((requestResolve) => {
-          resolvers.set(workspaceId, requestResolve);
-        }).then(resolve, reject),
-    };
-    return query;
-  };
+  const queryFor = () =>
+    listQuery(
+      (workspaceId) =>
+        new Promise<QueryResult<T>>((resolve) => resolvers.set(workspaceId, resolve)),
+    );
   return { queryFor, resolvers };
 }
 
@@ -90,22 +78,18 @@ describe('workspacegebundene Listenladevorgänge', () => {
         client: {
           from: (table: string) => {
             if (table === 'inventory_items') return inventoryQueries.queryFor();
-            return {
-              select: () => ({
-                eq: async (_column: string, workspaceId: string) => ({
-                  data: [
-                    {
-                      inventory_item_id: `item-${workspaceId}`,
-                      workspace_id: workspaceId,
-                      sale_state: 'no_active_sale',
-                      active_sale_count: 0,
-                      active_sale_id: null,
-                    },
-                  ],
-                  error: null,
-                }),
-              }),
-            };
+            return listQuery((workspaceId) => ({
+              data: [
+                {
+                  inventory_item_id: `item-${workspaceId}`,
+                  workspace_id: workspaceId,
+                  sale_state: 'no_active_sale',
+                  active_sale_count: 0,
+                  active_sale_id: null,
+                },
+              ],
+              error: null,
+            }));
           },
         },
       },
@@ -148,14 +132,8 @@ describe('workspacegebundene Listenladevorgänge', () => {
       syncStatus: new SyncStatusService(),
       supabase: {
         client: {
-          from: () => {
-            const query = {
-              select: () => query,
-              eq: () => query,
-              order: async () => ({ data: null, error: new Error('Inventar nicht erreichbar') }),
-            };
-            return query;
-          },
+          from: () =>
+            listQuery(() => ({ data: null, error: new Error('Inventar nicht erreichbar') })),
         },
       },
     });
@@ -220,13 +198,11 @@ describe('workspacegebundene Listenladevorgänge', () => {
     });
     salesQueries.resolvers.get('workspace-b')?.({
       data: [sale('workspace-b')],
-      count: 1,
       error: null,
     });
     await loadB;
     salesQueries.resolvers.get('workspace-a')?.({
       data: [sale('workspace-a')],
-      count: 1,
       error: null,
     });
     await loadA;

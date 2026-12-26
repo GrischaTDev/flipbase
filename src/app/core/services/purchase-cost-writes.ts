@@ -4,7 +4,12 @@ import {
   CostAllocationMode,
   PurchaseCostTaxTreatment,
 } from '../models/flipbase.models';
-import { applyPurchaseChange, PurchaseWriteTarget, PurchaseRecords } from './purchase-write-target';
+import {
+  applyPurchaseChange,
+  findLoadedPurchase,
+  PurchaseWriteTarget,
+  PurchaseRecords,
+} from './purchase-write-target';
 
 export type AdditionalPurchaseCosts = {
   type: string;
@@ -86,7 +91,7 @@ export async function replacePurchaseCosts(
   purchaseId: string,
   kosten: AdditionalPurchaseCosts,
 ): Promise<{ error: Error | null }> {
-  const purchase = records.purchasesRaw().find((entry) => entry.id === purchaseId);
+  const purchase = findLoadedPurchase(records, purchaseId);
   if (!purchase) return { error: new Error('Der Einkauf wurde nicht gefunden.') };
 
   // Leerzeilen aus dem Formular sind keine Kosten. Sie wegzulassen ist
@@ -169,7 +174,7 @@ export async function addPurchaseCost(
   description?: string,
   taxTreatment: PurchaseCostTaxTreatment | null = null,
 ): Promise<{ error: Error | null }> {
-  const purchase = records.purchasesRaw().find((entry) => entry.id === purchaseId);
+  const purchase = findLoadedPurchase(records, purchaseId);
   if (!purchase) return { error: new Error('Der Einkauf wurde nicht gefunden.') };
 
   let costId: string;

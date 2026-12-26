@@ -45,9 +45,9 @@
       @for (line of summary.lines; track line.id) {
         <li class="flex min-h-20 items-center gap-3 p-3">
           <app-product-thumbnail
-            [src]="imageUrls()[line.catalogProductId || ''] || null"
+            [src]="imageUrl(line.imagePath)"
             size="md"
-            (imageFailed)="onImageFailed(line.catalogProductId)"
+            (imageFailed)="onImageFailed(line.imagePath)"
           />
           <div class="min-w-0 flex-1">
             <p class="break-words text-body font-medium leading-5">{{ line.title }}</p>

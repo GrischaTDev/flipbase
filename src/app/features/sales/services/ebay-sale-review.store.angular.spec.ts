@@ -114,10 +114,11 @@ describe('eBay-Bestellprüfung', () => {
         EbaySaleReviewStore,
         { provide: EbayOrderImportApiService, useValue: api },
         { provide: SalesService, useValue: { refreshAfterExternalSale: refresh } },
-        { provide: InventoryService, useValue: { items: signal([]) } },
+        { provide: InventoryService, useValue: { items: signal([]), refreshInventory: vi.fn() } },
         {
           provide: StockService,
           useValue: {
+            loadPositions: vi.fn(),
             positions: signal([
               { catalog_product_id: id, title: 'Artikel', available_quantity: 5 },
             ]),

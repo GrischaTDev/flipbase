@@ -283,6 +283,8 @@ export class DashboardComponent {
 
   constructor() {
     this.salesService.keepAllLoaded();
+    this.purchases.keepAllLoaded();
+    this.inventory.keepAllLoaded();
     effect((cleanup) => {
       const now = this.today();
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);

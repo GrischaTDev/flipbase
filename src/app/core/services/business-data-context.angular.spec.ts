@@ -27,6 +27,7 @@ describe('workspace and account isolation of finance data', () => {
   const workspace = signal<{ id: string } | null>(null);
   const currentUser = signal<{ id: string } | null>(null);
   const requireAllSales = vi.fn(async (_workspaceId: string) => []);
+  const requireAllPurchases = vi.fn(async (_workspaceId: string) => []);
   let reads: PendingRead[];
   let rpc: ReturnType<typeof vi.fn>;
   let bank: BankReconciliationService;
@@ -60,7 +61,7 @@ describe('workspace and account isolation of finance data', () => {
         { provide: AuthService, useValue: { currentUser } },
         { provide: StoreService, useValue: { orders: signal([]) } },
         { provide: SalesService, useValue: { sales: signal([]), requireAllSales } },
-        { provide: PurchaseService, useValue: { purchases: signal([]) } },
+        { provide: PurchaseService, useValue: { purchases: signal([]), requireAllPurchases } },
         { provide: TaxEngineService, useValue: {} },
         { provide: WebhookService, useValue: {} },
         { provide: WebPushService, useValue: {} },
@@ -155,8 +156,11 @@ describe('workspace and account isolation of finance data', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('imports no bank statement when the sales for matching are incomplete', async () => {
-    requireAllSales.mockRejectedValueOnce(new Error('Verkäufe unvollständig'));
+  it.each([
+    ['Verkäufe unvollständig', requireAllSales],
+    ['Einkäufe unvollständig', requireAllPurchases],
+  ])('imports no bank statement when matching data is incomplete: %s', async (message, load) => {
+    load.mockRejectedValueOnce(new Error(message));
     const file = new File([], 'bank.csv');
     Object.defineProperty(file, 'text', {
       value: async () =>
@@ -165,9 +169,9 @@ describe('workspace and account isolation of finance data', () => {
 
     await expect(bank.importBankStatementFile(file)).resolves.toMatchObject({
       success: false,
-      message: expect.stringContaining('Verkäufe unvollständig'),
+      message: expect.stringContaining(message),
     });
-    expect(requireAllSales).toHaveBeenCalledWith('workspace-a');
+    expect(load).toHaveBeenCalledWith('workspace-a');
     expect(rpc).not.toHaveBeenCalled();
   });
 

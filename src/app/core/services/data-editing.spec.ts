@@ -45,6 +45,8 @@ describe('Bearbeiten vorhandener Daten', () => {
         purchasesRaw,
         selectedPurchaseRaw,
         dienst: baue<PurchaseService>(PurchaseService.prototype, {
+          changeCount: signal(0),
+          isLoading: signal(false),
           purchasesRaw,
           selectedPurchaseRaw,
           sourcesService: { sources: () => [{ id: 'q-1', name: 'Flohmarkt' }] },
@@ -104,6 +106,8 @@ describe('Bearbeiten vorhandener Daten', () => {
         geschrieben,
         purchasesRaw,
         dienst: baue<PurchaseService>(PurchaseService.prototype, {
+          changeCount: signal(0),
+          isLoading: signal(false),
           purchasesRaw,
           selectedPurchaseRaw,
           sourcesService: { sources: () => [] },

@@ -253,17 +253,29 @@
             >
               Druckansicht / PDF
             </app-button>
-            <app-button variant="secondary" size="slim" (clicked)="downloadPurchasesCsv()">
+            <app-button
+              variant="secondary"
+              size="slim"
+              [loading]="loadingCsv() === 'Einkäufe'"
+              [disabled]="loadingCsv() !== null"
+              (clicked)="downloadPurchasesCsv()"
+            >
               Einkäufe als CSV
             </app-button>
-            <app-button variant="secondary" size="slim" (clicked)="downloadInventoryCsv()">
+            <app-button
+              variant="secondary"
+              size="slim"
+              [loading]="loadingCsv() === 'Artikel'"
+              [disabled]="loadingCsv() !== null"
+              (clicked)="downloadInventoryCsv()"
+            >
               Inventar als CSV
             </app-button>
             <app-button
               variant="secondary"
               size="slim"
-              [loading]="isLoadingSalesCsv()"
-              [disabled]="isLoadingSalesCsv()"
+              [loading]="loadingCsv() === 'Verkäufe'"
+              [disabled]="loadingCsv() !== null"
               (clicked)="downloadSalesCsv()"
             >
               Verkäufe als CSV

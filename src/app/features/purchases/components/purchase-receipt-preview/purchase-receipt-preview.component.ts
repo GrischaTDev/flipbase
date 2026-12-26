@@ -9,8 +9,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideChevronDown } from '@lucide/angular';
-import { CatalogService } from '../../../../core/services/catalog.service';
-import { WorkspaceService } from '../../../../core/services/workspace.service';
+import { MediaService } from '../../../../core/services/media.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import type { PurchaseReceiptSummary } from '../../models/purchase-presentation.models';
@@ -31,8 +30,7 @@ let nextReceiptPreviewId = 0;
 })
 export class PurchaseReceiptPreviewComponent {
   private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly catalogService = inject(CatalogService);
-  private readonly workspaceService = inject(WorkspaceService);
+  private readonly mediaService = inject(MediaService);
   private readonly previewState = inject(PurchaseReceiptPreviewStateService);
   private readonly previewId = `purchase-receipt-preview-${++nextReceiptPreviewId}`;
 
@@ -49,11 +47,6 @@ export class PurchaseReceiptPreviewComponent {
     left: 0,
     maxHeight: 0,
   });
-  readonly imageUrls = computed(() =>
-    this.catalogService.loadedWorkspaceId() === this.workspaceService.currentWorkspace()?.id
-      ? this.catalogService.imageUrls()
-      : {},
-  );
 
   readonly chevronIcon = LucideChevronDown;
   readonly panelId = this.previewId;
@@ -88,14 +81,14 @@ export class PurchaseReceiptPreviewComponent {
       maxHeight: Math.max(0, openBelow ? spaceBelow : spaceAbove),
     });
     this.previewState.open(this.previewId);
-    const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    if (workspaceId && this.catalogService.loadedWorkspaceId() !== workspaceId) {
-      void this.catalogService.loadProducts(workspaceId);
-    }
   }
 
-  onImageFailed(productId: string | null): void {
-    if (productId) this.catalogService.invalidateProductImage(productId);
+  imageUrl(imagePath: string | null): string | null {
+    return imagePath ? this.mediaService.getProductThumbnailUrl(imagePath) : null;
+  }
+
+  onImageFailed(imagePath: string | null): void {
+    if (imagePath) this.mediaService.reportProductThumbnailFailure(imagePath);
   }
 
   close(restoreFocus: boolean): void {

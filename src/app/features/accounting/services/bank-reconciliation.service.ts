@@ -303,7 +303,11 @@ export class BankReconciliationService {
         };
       }
 
-      if (context.workspaceId) await this.salesService.requireAllSales(context.workspaceId);
+      if (context.workspaceId)
+        await Promise.all([
+          this.salesService.requireAllSales(context.workspaceId),
+          this.purchaseService.requireAllPurchases(context.workspaceId),
+        ]);
       if (!this.isCurrentContext(context))
         throw new Error('Das Konto wurde inzwischen gewechselt.');
 

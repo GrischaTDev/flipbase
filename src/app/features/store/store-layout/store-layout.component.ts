@@ -44,6 +44,10 @@ export class StoreLayoutComponent {
   readonly percentIcon = BadgePercent;
   readonly heartIcon = Heart;
 
+  constructor() {
+    this.storeService.keepProductsLoaded();
+  }
+
   readonly remainingForFreeShipping = computed(() => {
     const subtotal = this.storeService.cartSubtotal();
     const threshold = this.storeService.storeSettings().freeShippingThreshold;

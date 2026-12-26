@@ -250,12 +250,8 @@ export class EbaySaleActivityStore {
   private async refreshLoadedStock(workspaceId: string, current: () => boolean): Promise<void> {
     if (!current()) return;
     await Promise.all([
-      this.stock.loadedWorkspaceId() === workspaceId
-        ? this.stock.loadPositions(workspaceId)
-        : undefined,
-      this.inventory.loadedWorkspaceId() === workspaceId
-        ? this.inventory.loadInventory(workspaceId, true)
-        : undefined,
+      this.stock.refreshPositions(workspaceId),
+      this.inventory.refreshInventory(workspaceId),
     ]);
   }
   async markAsRead(id: string): Promise<void> {

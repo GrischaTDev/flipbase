@@ -127,6 +127,8 @@ export class EbayArticleMappingComponent {
     });
   });
   constructor() {
+    this.inventory.keepAllLoaded();
+    this.purchases.keepAllLoaded();
     effect(() => {
       const scope = this.scope();
       this.listing();

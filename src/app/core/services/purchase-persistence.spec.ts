@@ -28,6 +28,8 @@ describe('PurchaseService – fehlgeschlagenes Löschen', () => {
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
 
     Object.assign(service, {
+      changeCount: signal(0),
+      isLoading: signal(false),
       purchasesRaw,
       selectedPurchaseRaw,
       selectedPurchase: () => selectedPurchaseRaw(),
@@ -52,6 +54,8 @@ describe('PurchaseService – fehlgeschlagenes Löschen', () => {
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
 
     Object.assign(service, {
+      changeCount: signal(0),
+      isLoading: signal(false),
       purchasesRaw,
       selectedPurchaseRaw,
       selectedPurchase: () => selectedPurchaseRaw(),
@@ -79,6 +83,8 @@ describe('PurchaseService – fehlgeschlagenes Bearbeiten', () => {
     const selectedPurchaseRaw = signal<Purchase | null>(einkauf);
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
     Object.assign(service, {
+      changeCount: signal(0),
+      isLoading: signal(false),
       purchasesRaw,
       selectedPurchaseRaw,
       sourcesService: { sources: signal([]) },
@@ -111,6 +117,8 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
 
     Object.assign(service, {
+      changeCount: signal(0),
+      isLoading: signal(false),
       purchasesRaw,
       purchases: () => purchasesRaw(),
       selectedPurchaseRaw,
@@ -149,7 +157,8 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
 
     Object.assign(service, {
-      purchases: signal<Purchase[]>([einkauf]),
+      purchasesRaw: signal<Purchase[]>([einkauf]),
+      selectedPurchaseRaw: signal<Purchase | null>(null),
       setPurchaseWorkflowStatus: vi.fn(async () => ({ error: workflowError })),
       inventory: {
         items: signal<InventoryItem[]>([artikel]),
@@ -169,6 +178,8 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
 
     Object.assign(service, {
+      changeCount: signal(0),
+      isLoading: signal(false),
       purchasesRaw,
       selectedPurchaseRaw,
       selectedPurchase: () => selectedPurchaseRaw(),
@@ -210,6 +221,8 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
     const tabellen: string[] = [];
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
     Object.assign(service, {
+      changeCount: signal(0),
+      isLoading: signal(false),
       purchasesRaw,
       selectedPurchaseRaw,
       selectedPurchase: () => selectedPurchaseRaw(),
@@ -259,6 +272,8 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
     const tabellen: string[] = [];
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
     Object.assign(service, {
+      changeCount: signal(0),
+      isLoading: signal(false),
       purchasesRaw,
       selectedPurchaseRaw,
       selectedPurchase: () => selectedPurchaseRaw(),
@@ -324,7 +339,7 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
     const items = signal<InventoryItem[]>([]);
     const rawItems: InventoryItem[] = [];
     const authoritativeItems: InventoryItem[] = [];
-    const loadInventory = vi.fn(async (workspaceId: string) => {
+    const refreshInventory = vi.fn(async (workspaceId: string) => {
       items.set(
         authoritativeItems
           .filter((item) => item.workspace_id === workspaceId)
@@ -377,6 +392,9 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
     });
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
     Object.assign(service, {
+      changeCount: signal(0),
+      isLoading: signal(false),
+      loadedWorkspaceId: signal<string | null>(einkauf.workspace_id),
       workspaceService: { currentWorkspace: workspace },
       purchasesRaw,
       selectedPurchaseRaw,
@@ -384,7 +402,7 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
       purchaseLinesRaw,
       inventory: {
         items,
-        loadInventory,
+        refreshInventory,
         uebernehmeArtikelAenderungen: unsafeUpsert,
       },
       syncStatus: new SyncStatusService(),
@@ -394,7 +412,7 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
       service,
       workspace,
       items,
-      loadInventory,
+      refreshInventory,
       unsafeUpsert,
       authoritativeItems,
       purchaseLinesRaw,
@@ -402,7 +420,7 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
   }
 
   it('lädt nach dem Wareneingang den autoritativen Inventarzustand statt das rohe RPC-Objekt einzusetzen', async () => {
-    const { service, items, loadInventory, unsafeUpsert } = createReceiptService();
+    const { service, items, refreshInventory, unsafeUpsert } = createReceiptService();
 
     const result = await service.receiveIndividualPurchaseLine(einkauf.id, line.id, {
       title: line.title_snapshot,
@@ -410,7 +428,7 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
     });
 
     expect(result.error).toBeNull();
-    expect(loadInventory).toHaveBeenCalledWith(einkauf.workspace_id, true);
+    expect(refreshInventory).toHaveBeenCalledWith(einkauf.workspace_id);
     expect(unsafeUpsert).not.toHaveBeenCalled();
     expect(items()).toMatchObject([
       { id: 'item-1', sale_state: 'no_active_sale', active_sale_count: 0 },
@@ -466,9 +484,9 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
   });
 
   it('veröffentlicht nach einem Workspacewechsel während des Inventar-Refresh keine A-Details', async () => {
-    const { service, workspace, loadInventory, purchaseLinesRaw } = createReceiptService();
+    const { service, workspace, refreshInventory, purchaseLinesRaw } = createReceiptService();
     let releaseRefresh!: () => void;
-    loadInventory.mockImplementation(
+    refreshInventory.mockImplementation(
       () => new Promise<void>((resolve) => (releaseRefresh = resolve)),
     );
 
@@ -476,7 +494,7 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
       title: line.title_snapshot,
       condition: 'used',
     });
-    await vi.waitFor(() => expect(loadInventory).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(refreshInventory).toHaveBeenCalledOnce());
     workspace.set({ id: '99999999-9999-4999-8999-999999999999' });
     purchaseLinesRaw.set([]);
     releaseRefresh();
@@ -501,8 +519,8 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
       purchase_lines: [],
     };
     const loadPurchases = vi.fn(async () => purchasesRaw.set([finalizedPurchase]));
-    const loadPositions = vi.fn(async () => undefined);
-    const loadInventory = vi.fn(async () =>
+    const refreshPositions = vi.fn(async () => undefined);
+    const refreshInventory = vi.fn(async () =>
       inventoryItems.set([
         {
           id: 'item-finalized',
@@ -520,6 +538,9 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
     );
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
     Object.assign(service, {
+      changeCount: signal(0),
+      demand: { needed: () => true },
+      isLoading: signal(false),
       workspaceService: { currentWorkspace: workspace },
       purchasesRaw,
       selectedPurchaseRaw,
@@ -527,15 +548,26 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
       purchaseItemsFallback,
       loadError: signal<Error | null>(null),
       loadPurchases,
-      stockService: { loadPositions },
-      inventory: { items: inventoryItems, loadInventory },
+      stockService: { refreshPositions },
+      inventory: { items: inventoryItems, refreshInventory },
+    });
+
+    const detail = {
+      select: () => detail,
+      eq: () => detail,
+      single: async () => ({ data: finalizedPurchase, error: null }),
+      order: async () => ({ data: [], error: null }),
+    };
+    Object.assign(service, {
+      detailLoadRequestId: 0,
+      supabase: { client: { from: () => detail } },
     });
 
     await service.refreshAfterCostingChange(einkauf.workspace_id, einkauf.id);
 
     expect(loadPurchases).toHaveBeenCalledWith(einkauf.workspace_id, true);
-    expect(loadPositions).toHaveBeenCalledWith(einkauf.workspace_id, true);
-    expect(loadInventory).toHaveBeenCalledWith(einkauf.workspace_id, true);
+    expect(refreshPositions).toHaveBeenCalledWith(einkauf.workspace_id);
+    expect(refreshInventory).toHaveBeenCalledWith(einkauf.workspace_id);
     expect(selectedPurchaseRaw()).toMatchObject({ entry_status: 'finalized' });
     expect(inventoryItems()).toMatchObject([{ allocated_purchase_cost: 31.98 }]);
   });
@@ -564,6 +596,9 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
     const purchaseLinesRaw = signal<PurchaseLine[]>([existingLine]);
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
     Object.assign(service, {
+      changeCount: signal(0),
+      demand: { needed: () => true },
+      isLoading: signal(false),
       workspaceService: { currentWorkspace: workspace },
       purchasesRaw,
       selectedPurchaseRaw,
@@ -573,8 +608,8 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
       loadPurchases: vi.fn(async () =>
         purchasesRaw.set([{ ...einkauf, entry_status: 'finalized' }]),
       ),
-      stockService: { loadPositions: vi.fn(async () => undefined) },
-      inventory: { loadInventory: vi.fn(async () => undefined) },
+      stockService: { refreshPositions: vi.fn(async () => undefined) },
+      inventory: { refreshInventory: vi.fn(async () => undefined) },
     });
 
     await service.refreshAfterCostingChange(einkauf.workspace_id, einkauf.id);
@@ -592,6 +627,9 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
     const refreshFailure = new Error('Netzwerk unterbrochen');
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
     Object.assign(service, {
+      changeCount: signal(0),
+      demand: { needed: () => true },
+      isLoading: signal(false),
       workspaceService: { currentWorkspace: workspace },
       purchasesRaw,
       selectedPurchaseRaw,
@@ -599,8 +637,8 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
       purchaseItemsFallback: signal<InventoryItem[]>([]),
       loadError,
       loadPurchases: vi.fn(async () => loadError.set(refreshFailure)),
-      stockService: { loadPositions: vi.fn(async () => undefined) },
-      inventory: { loadInventory: vi.fn(async () => undefined) },
+      stockService: { refreshPositions: vi.fn(async () => undefined) },
+      inventory: { refreshInventory: vi.fn(async () => undefined) },
     });
 
     const error = await service.refreshAfterCostingChange(einkauf.workspace_id, einkauf.id, {

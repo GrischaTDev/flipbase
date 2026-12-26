@@ -31,6 +31,7 @@ import { StockService } from './stock.service';
 import { SupabaseService } from './supabase.service';
 import { SyncStatusService } from './sync-status.service';
 import { WebPushService } from './web-push.service';
+import { CompleteListDemand } from './complete-list';
 import { WorkspaceService } from './workspace.service';
 
 const STORAGE_KEY_SETTINGS = 'flipbase_store_settings';
@@ -200,6 +201,15 @@ export class StoreService {
     return this.cartSubtotal() + this.cartShippingCost();
   });
 
+  private readonly productDemand = new CompleteListDemand();
+
+  /** Hält alle Artikel des Shops geladen, solange die aufrufende Shopseite geöffnet ist. */
+  keepProductsLoaded(): void {
+    this.productDemand.keepWhileAlive();
+    this.inventoryService?.keepAllLoaded();
+    this.purchaseService?.keepAllLoaded();
+  }
+
   constructor() {
     // Alte lokale Bestellungen und Einstellungen lassen sich keinem Konto sicher zuordnen.
     if (!this.supabase) this.loadPersistedStoreData();
@@ -214,7 +224,7 @@ export class StoreService {
         const ws = this.workspaceService?.currentWorkspace();
         const workspaceId = ws?.id ?? '';
         untracked(() => void this.loadFromSupabase(workspaceId));
-        if (workspaceId && isWorkspaceShopActive(ws)) {
+        if (this.productDemand.needed() && workspaceId && isWorkspaceShopActive(ws)) {
           void this.catalogService?.loadProducts(workspaceId);
           void this.stockService?.loadPositions(workspaceId);
         }
@@ -755,7 +765,7 @@ export class StoreService {
         };
         await Promise.all([
           this.salesService?.refreshSales(ws.id),
-          this.stockService?.loadPositions(ws.id, true),
+          this.stockService?.refreshPositions(ws.id),
         ]);
       } catch (error: unknown) {
         return this.fehlgeschlageneBestellung(error);

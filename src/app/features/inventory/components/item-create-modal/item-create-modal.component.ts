@@ -388,6 +388,7 @@ export class ItemCreateModalComponent {
 
   constructor() {
     this.destroyRef.onDestroy(this.releaseWorkspaceLock);
+    this.purchaseService.keepAllLoaded();
     effect(() => {
       const vorhandener = this.item();
       if (!vorhandener) return;

@@ -1,5 +1,6 @@
 import { PendingRead, readContext, workspaceValue } from './pending-read';
-import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { CompleteListDemand } from './complete-list';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
 import { ProfitEngineService } from './profit-engine.service';
@@ -213,8 +214,7 @@ export class SalesService {
   readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspaceService, null);
   /** Steigt mit jeder gebuchten Änderung; seitenweise Ansichten lesen danach neu. */
   readonly changeCount = signal(0);
-  private readonly allSalesUsers = signal(0);
-  private readonly allSalesNeeded = computed(() => this.allSalesUsers() > 0);
+  private readonly demand = new CompleteListDemand();
   private loadRequestId = 0;
 
   constructor() {
@@ -227,11 +227,10 @@ export class SalesService {
       effect(() => {
         readContext(this.workspaceService);
         const ws = this.workspaceService.currentWorkspace();
-        const needed = this.allSalesNeeded();
+        const needed = this.demand.needed();
         untracked(() => {
           if (!ws) {
             this.discardLoadedSales();
-            this.loadError.set(null);
           } else if (needed && this.loadedWorkspaceId() !== ws.id) {
             void this.loadSales(ws.id);
           }
@@ -246,9 +245,8 @@ export class SalesService {
    * Hält alle Verkäufe geladen, solange der Aufrufer lebt. Nur für Ansichten, die mit
    * sämtlichen Verkäufen rechnen; Listen und Einzelansichten lesen gezielt.
    */
-  keepAllLoaded(): void {
-    this.allSalesUsers.update((count) => count + 1);
-    inject(DestroyRef).onDestroy(() => this.allSalesUsers.update((count) => count - 1));
+  keepAllLoaded(isActive?: () => boolean): void {
+    this.demand.keepWhileAlive(isActive);
   }
 
   private pendingList?: PendingRead<void>;
@@ -276,7 +274,7 @@ export class SalesService {
   async refreshSales(workspaceId: string): Promise<void> {
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
     this.changeCount.update((count) => count + 1);
-    if (this.allSalesNeeded()) await this.loadSales(workspaceId, true);
+    if (this.demand.needed()) await this.loadSales(workspaceId, true);
     else this.discardLoadedSales();
   }
 
@@ -284,6 +282,7 @@ export class SalesService {
     this.loadRequestId += 1;
     this.pendingList?.invalidate();
     this.isLoading.set(false);
+    this.loadError.set(null);
     this.loadedWorkspaceId.set(null);
     this.sales.set([]);
   }
@@ -749,20 +748,12 @@ export class SalesService {
     }
     await Promise.all([
       this.refreshSales(workspaceId),
-      this.stockService.loadPositions(workspaceId, true),
-      this.inventoryService.loadInventory(workspaceId, true),
+      this.stockService.refreshPositions(workspaceId),
+      this.inventoryService.refreshInventory(workspaceId),
     ]);
-    const refreshed = [
-      ...(this.allSalesNeeded() ? [this] : []),
-      this.stockService,
-      this.inventoryService,
-    ];
-    for (const service of refreshed) {
+    for (const service of [this, this.stockService, this.inventoryService]) {
       const error = service.loadError();
       if (error) throw error;
-      if (service.loadedWorkspaceId() !== workspaceId) {
-        throw new Error('Die Ansicht gehört nicht mehr zum aktiven Konto.');
-      }
     }
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) {
       throw new Error('Das aktive Konto hat sich geändert.');
@@ -771,8 +762,8 @@ export class SalesService {
 
   /** Aktualisiert erst nach erfolgreicher RPC-Antwort die betroffenen Ansichten. */
   private async refreshAffectedState(workspaceId: string): Promise<void> {
-    await this.stockService.loadPositions(workspaceId, true);
-    await this.inventoryService?.loadInventory(workspaceId, true);
+    await this.stockService.refreshPositions(workspaceId);
+    await this.inventoryService.refreshInventory(workspaceId);
   }
 
   private mutationFailure<T>(operation: string, cause: unknown): MutationResult<T> {

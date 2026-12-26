@@ -220,8 +220,8 @@ export class EbaySaleReviewStore {
   }
   private async refreshStock(workspaceId: string): Promise<void> {
     await Promise.all([
-      this.stock.loadPositions?.(workspaceId),
-      this.inventory.loadInventory?.(workspaceId, true),
+      this.stock.loadPositions(workspaceId, true),
+      this.inventory.refreshInventory(workspaceId),
     ]);
   }
   async saveDraft(editor: ExternalSaleEntryEditorSnapshot): Promise<boolean> {

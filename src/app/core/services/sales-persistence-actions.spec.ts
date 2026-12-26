@@ -175,8 +175,11 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
     const dienst = Object.create(SalesService.prototype) as SalesService;
     Object.assign(dienst, {
       workspaceService: { currentWorkspace: () => workspace },
-      inventoryService: { items: signal([artikel]), loadInventory: vi.fn(async () => undefined) },
-      stockService: { loadPositions: vi.fn(async () => undefined) },
+      inventoryService: {
+        items: signal([artikel]),
+        refreshInventory: vi.fn(async () => undefined),
+      },
+      stockService: { refreshPositions: vi.fn(async () => undefined) },
       profitEngine: {
         calculateProfit: () => 30,
         calculateRoi: () => 150,

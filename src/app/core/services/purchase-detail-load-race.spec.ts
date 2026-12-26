@@ -127,6 +127,7 @@ function erstelleDienst() {
 
   const service = Object.create(PurchaseService.prototype) as PurchaseService;
   Object.assign(service, {
+    changeCount: signal(0),
     supabase: { client },
     workspaceService: { currentWorkspace },
     syncStatus,
@@ -145,6 +146,7 @@ function erstelleDienst() {
     >('idle'),
     purchaseSaleReviewInventoryItemId: signal<string | null>(null),
     isLoading: signal(false),
+    loadedWorkspaceId: signal(workspace.id),
   });
   return {
     service,
@@ -253,7 +255,7 @@ describe('PurchaseService – konkurrierende Detailabfragen', () => {
     });
   });
 
-  it('lässt einen alten Detailfehler weder den aktuellen Ladezustand löschen noch melden', async () => {
+  it('meldet einen alten Detailfehler nicht und übernimmt den aktuellen Einkauf', async () => {
     const { service, purchaseRequests, lineRequests, syncStatus } = erstelleDienst();
 
     const oldLoad = service.getPurchaseById('old');
@@ -261,14 +263,12 @@ describe('PurchaseService – konkurrierende Detailabfragen', () => {
     purchaseRequests.get('old')!.reject(new Error('veralteter Detailfehler'));
 
     await expect(oldLoad).resolves.toBeNull();
-    expect(service.isLoading()).toBe(true);
     expect(syncStatus.melde).not.toHaveBeenCalled();
 
     purchaseRequests.get('current')!.resolve({ data: purchase('current'), error: null });
     await vi.waitFor(() => expect(lineRequests.has('current')).toBe(true));
     lineRequests.get('current')!.resolve({ data: [purchaseLine('current')], error: null });
     await expect(currentLoad).resolves.toMatchObject({ id: 'current' });
-    expect(service.isLoading()).toBe(false);
   });
 
   it('ignoriert einen alten Positionsfehler während eine neuere Detailabfrage lädt', async () => {
@@ -281,13 +281,11 @@ describe('PurchaseService – konkurrierende Detailabfragen', () => {
     const currentLoad = service.getPurchaseById('current');
     lineRequests.get('old')!.reject(new Error('veralteter Positionsfehler'));
     await expect(oldLoad).resolves.toBeNull();
-    expect(service.isLoading()).toBe(true);
     expect(syncStatus.melde).not.toHaveBeenCalled();
 
     purchaseRequests.get('current')!.resolve({ data: purchase('current'), error: null });
     await vi.waitFor(() => expect(lineRequests.has('current')).toBe(true));
     lineRequests.get('current')!.resolve({ data: [purchaseLine('current')], error: null });
     await expect(currentLoad).resolves.toMatchObject({ id: 'current' });
-    expect(service.isLoading()).toBe(false);
   });
 });

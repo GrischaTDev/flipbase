@@ -1,6 +1,7 @@
 import { expect, test, Page } from '@playwright/test';
 import axe from 'axe-core';
 import { mockMarketplace, workspaceId } from './support/marketplace-account-fixture';
+import { mockPurchases } from './support/purchases-fixture';
 import type { OfflinePurchaseDraftStore } from '../src/app/features/purchases/services/offline-purchase-draft.store';
 
 declare global {
@@ -400,12 +401,7 @@ test('normal save automatically retries the exact buffered request and retains n
   const purchaseId = '55000000-0000-4000-8000-000000000001';
   let savedPurchase: Record<string, unknown> | null = null;
   let loseResponses = true;
-  await page.route('https://api.flipbase.de/rest/v1/purchases?**', (route) => {
-    const url = new URL(route.request().url());
-    return route.fulfill({
-      json: url.searchParams.get('id') === 'eq.' + purchaseId ? savedPurchase : [],
-    });
-  });
+  await mockPurchases(page, () => (savedPurchase ? [savedPurchase] : []));
   await page.route('https://api.flipbase.de/rest/v1/rpc/create_purchase', async (route) => {
     const body = route.request().postDataJSON() as { p_purchase: Record<string, unknown> };
     creates.push(body);
