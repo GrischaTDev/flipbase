@@ -162,7 +162,33 @@ async function installBuild() {
     throw error;
   }
 }
-self.addEventListener('install', (event) => event.waitUntil(installBuild()));
+/**
+ * Was dieser Worker nie beantwortet, geht am Worker vorbei direkt ins Netz.
+ * Sonst startet Chromium ihn für jede API-Abfrage neu, auch wenn er gerade für seinen Nachfolger
+ * beendet wird. Die Abfragen offener Fenster halten ihn danach wach und das Update bleibt hängen.
+ */
+async function bypassNetworkRequests(event) {
+  if (!event.addRoutes) return;
+  const { protocol, hostname, port } = self.location;
+  try {
+    await event.addRoutes([
+      {
+        condition: { not: { urlPattern: new URLPattern({ protocol, hostname, port }) } },
+        source: 'network',
+      },
+      {
+        condition: { urlPattern: new URLPattern({ pathname: '/marketplace-browser/*' }) },
+        source: 'network',
+      },
+    ]);
+  } catch {
+    /* Ohne passende Browserunterstützung entscheidet weiterhin der fetch-Handler. */
+  }
+}
+self.addEventListener('install', (event) => {
+  event.waitUntil(bypassNetworkRequests(event));
+  event.waitUntil(installBuild());
+});
 
 self.addEventListener('activate', (event) =>
   event.waitUntil(
