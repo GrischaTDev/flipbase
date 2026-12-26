@@ -18,6 +18,8 @@ import {
   releaseVintedAccountActionRequest,
 } from './vinted-account-action-transport';
 
+const CONNECTED_REFRESH_DELAY_MS = 500;
+
 export interface VintedAccountActionEntry {
   readonly action: VintedAccountAction;
   readonly accountName: string;
@@ -46,6 +48,7 @@ export class VintedAccountActionStore {
   private readonly failure = signal<{ context: string; message: string } | null>(null);
   private reading: { context: string; repeat: boolean } | null = null;
   private readonly subscriptions = new Map<string, () => void>();
+  private connectedTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
   private readonly reconciliations = signal<ReadonlyMap<string, VintedAccountAction>>(new Map());
   private readonly allEntries = computed(() =>
@@ -158,9 +161,13 @@ export class VintedAccountActionStore {
         if (!this.subscriptions.has(account.connectionId)) {
           this.subscriptions.set(
             account.connectionId,
-            this.api.listen({ workspaceId, connectionId: account.connectionId }, () => {
-              if (this.context() === context) void this.refresh();
-            }),
+            this.api.listen(
+              { workspaceId, connectionId: account.connectionId },
+              () => {
+                if (this.context() === context) void this.refresh();
+              },
+              () => this.refreshAfterConnecting(context),
+            ),
           );
         }
       const results = await Promise.allSettled(
@@ -334,7 +341,17 @@ export class VintedAccountActionStore {
       if (context === this.context()) this.busy.set(null);
     }
   }
+  /** Alle Konten verbinden sich fast gleichzeitig; ein gemeinsamer Abruf holt Verpasstes nach. */
+  private refreshAfterConnecting(context: string): void {
+    if (this.connectedTimer) clearTimeout(this.connectedTimer);
+    this.connectedTimer = setTimeout(() => {
+      this.connectedTimer = null;
+      if (this.context() === context) void this.refresh();
+    }, CONNECTED_REFRESH_DELAY_MS);
+  }
   private disconnect(): void {
+    if (this.connectedTimer) clearTimeout(this.connectedTimer);
+    this.connectedTimer = null;
     for (const unsubscribe of this.subscriptions.values()) unsubscribe();
     this.subscriptions.clear();
   }

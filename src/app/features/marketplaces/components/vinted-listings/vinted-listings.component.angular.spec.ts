@@ -69,6 +69,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** Anzeige und Bestand teilen dieselben Pläne; ein eigenes Titelbild gibt es hier nicht. */
+function planSignals() {
+  const plans = signal<readonly VintedRelistingPlan[]>([]);
+  return { plans, displayedPlans: plans };
+}
 function setup(connectionId: string, outletData?: unknown) {
   const query = new BehaviorSubject(convertToParamMap({ connectionId }));
   const connections = signal<(typeof accountA)[]>([]);
@@ -113,7 +118,7 @@ function setup(connectionId: string, outletData?: unknown) {
       {
         provide: VintedRelistingPlanStore,
         useValue: {
-          plans: signal([]),
+          ...planSignals(),
           error: signal(null),
           combinedPublicationRevision: signal(0),
           refresh: vi.fn(),
@@ -631,7 +636,7 @@ function pendingPlans() {
         useValue: { listPlans, listen: vi.fn(() => () => undefined) },
       },
       { provide: VintedListingDraftService, useValue: {} },
-      { provide: VintedListingImageService, useValue: {} },
+      { provide: VintedListingImageService, useValue: { requestCoverPreviews: vi.fn() } },
     ],
   });
   const plans = TestBed.runInInjectionContext(() => new VintedRelistingPlanStore());
@@ -742,7 +747,7 @@ function loadedPlanStore(record = acceptedPlan()) {
       { provide: VintedListingDraftService, useValue: { load } },
       {
         provide: VintedListingImageService,
-        useValue: { thumbnailUrls: vi.fn().mockResolvedValue(new Map()) },
+        useValue: { coverPreviews: () => new Map(), requestCoverPreviews: vi.fn() },
       },
     ],
   });
@@ -750,41 +755,39 @@ function loadedPlanStore(record = acceptedPlan()) {
   return { plans, listPlans, load, reloadImportedSnapshot, selectedConnection, storedEntries };
 }
 
-it('hält einen verworfenen Relist auch bei verspäteter Bildauflösung eines alten Planabrufs freigegeben', async () => {
+it('hält einen verworfenen Relist auch bei einem verspäteten alten Planabruf freigegeben', async () => {
   const initial = acceptedPlan();
   const record = {
     ...initial,
-    draft: {
-      ...initial.draft,
-      images: [
-        {
-          id: '50',
-          storagePath: `${initial.draft.workspaceId}/${initial.draft.id}/50.jpg`,
-          fileName: 'original.jpg',
-          mimeType: 'image/jpeg' as const,
-          byteSize: 123,
-        },
-      ],
-    },
     job: { ...initial.job, state: 'failed' as const, relistDeletedAt: null },
   };
   const fixture = loadedPlanStore(record);
   await settlePlans();
-  const thumbnails = vi.spyOn(TestBed.inject(VintedListingImageService), 'thumbnailUrls');
-  let finishThumbnails: (urls: Map<string, string>) => void = () => {
-    throw new Error('Thumbnail request has not started');
-  };
-  thumbnails.mockReturnValueOnce(new Promise((resolve) => (finishThumbnails = resolve)));
-  fixture.listPlans.mockResolvedValueOnce([{ ...record, draft: { ...record.draft, revision: 2 } }]);
+  let finishPlans!: (records: readonly VintedRelistingPlanRecord[]) => void;
+  fixture.listPlans.mockReturnValueOnce(new Promise((resolve) => (finishPlans = resolve)));
   const refreshing = fixture.plans.refresh();
-  await settlePlans();
-  expect(thumbnails).toHaveBeenCalledTimes(2);
   await fixture.plans.discardFailed(record.job);
   expect(fixture.plans.plans()).toHaveLength(0);
 
-  finishThumbnails(new Map([[record.draft.id, 'https://example.test/original.jpg']]));
+  finishPlans([{ ...record, draft: { ...record.draft, revision: 2 } }]);
   await refreshing;
   expect(fixture.plans.plans()).toHaveLength(0);
+});
+
+it('zeigt für einen Plan das verkleinerte Titelbild, sobald es geladen ist', async () => {
+  const record = acceptedPlan();
+  const fixture = loadedPlanStore(record);
+  await settlePlans();
+  expect(fixture.plans.displayedPlans()[0]?.imageUrl).toBe(
+    fixture.plans.plans()[0]?.imageUrl ?? null,
+  );
+  vi.spyOn(TestBed.inject(VintedListingImageService), 'coverPreviews').mockReturnValue(
+    new Map([[record.draft.id, 'blob:titelbild']]),
+  );
+  await fixture.plans.refresh();
+  await settlePlans();
+  fixture.plans.plans.update((plans) => [...plans]);
+  expect(fixture.plans.displayedPlans()[0]?.imageUrl).toBe('blob:titelbild');
 });
 
 it('entfernt die Plansperre nach Verwerfen über die Auftragsübersicht auch bei fehlgeschlagenem Snapshot-Abruf', async () => {
@@ -1862,7 +1865,7 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
     filterCounts: {},
   });
   const planStore = {
-    plans: signal([]),
+    ...planSignals(),
     error: signal(null),
     combinedPublicationRevision: signal(0),
     refresh: vi.fn(),
@@ -2086,7 +2089,7 @@ it('blendet von Vinted geprüfte Artikel im Kleiderschrank mit Spinner aus und z
   });
   const query = new BehaviorSubject(convertToParamMap({}));
   const planStore = {
-    plans: signal([]),
+    ...planSignals(),
     error: signal(null),
     combinedPublicationRevision: signal(0),
     refresh: vi.fn(),
@@ -2339,32 +2342,34 @@ it('blendet die graue Aktionsleiste bei vorbereiteten Entwürfen ohne Aktionen a
     testAccount.workspaceId,
   );
   const query = new BehaviorSubject(convertToParamMap({}));
-  const planStore = {
-    plans: signal([
-      {
-        job: publishingJob,
-        draft: {
-          id: '101',
-          workspaceId: testAccount.workspaceId,
-          connectionId: testAccount.connectionId,
-          revision: 1,
-          relistExternalId: null,
-          inventoryItemId: null,
-          content: {
-            ...emptyVintedListingContent(),
-            title: 'Topomini Jacke Gr. 92',
-            priceCents: 300,
-            brandLabel: 'Topomini',
-            sizeLabel: '92',
-            conditionLabel: 'Sehr gut',
-          },
-          images: [],
-          createdAt: '2026-12-22T09:00:00Z',
-          updatedAt: '2026-12-22T09:00:00Z',
+  const plans = signal([
+    {
+      job: publishingJob,
+      draft: {
+        id: '101',
+        workspaceId: testAccount.workspaceId,
+        connectionId: testAccount.connectionId,
+        revision: 1,
+        relistExternalId: null,
+        inventoryItemId: null,
+        content: {
+          ...emptyVintedListingContent(),
+          title: 'Topomini Jacke Gr. 92',
+          priceCents: 300,
+          brandLabel: 'Topomini',
+          sizeLabel: '92',
+          conditionLabel: 'Sehr gut',
         },
-        coverUrl: null,
+        images: [],
+        createdAt: '2026-12-22T09:00:00Z',
+        updatedAt: '2026-12-22T09:00:00Z',
       },
-    ]),
+      coverUrl: null,
+    },
+  ]);
+  const planStore = {
+    plans,
+    displayedPlans: plans,
     error: signal(null),
     combinedPublicationRevision: signal(0),
     refresh: vi.fn(),

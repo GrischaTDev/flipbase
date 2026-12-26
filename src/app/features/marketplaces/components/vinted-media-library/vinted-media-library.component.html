@@ -293,7 +293,6 @@
               @for (folder of visibleFolders(); track folder.id) {
                 <app-vinted-media-folder-card
                   [folder]="folder"
-                  [priority]="$index < 3"
                   [items]="itemsForFolder(folder.id)"
                   [canManage]="canManage()"
                   [droppable]="canManage() && !busy()"
@@ -332,10 +331,7 @@
                   "
                   (dragstart)="onAssetDragStart($event, item.id)"
                 >
-                  <app-vinted-media-preview
-                    [item]="item"
-                    [priority]="$index < 8 && visibleFolders().length < 3"
-                  >
+                  <app-vinted-media-preview [item]="item">
                     <span
                       aria-hidden="true"
                       class="pointer-events-none absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full border text-xs shadow-sm transition-colors"

@@ -1,3 +1,4 @@
+import { vintedListingDraftsContext } from '../../models/vinted-draft-list-context';
 import { VintedProviderDraftsComponent } from '../vinted-provider-drafts/vinted-provider-drafts.component';
 import { VintedPhotoStatusComponent } from '../vinted-photo-status/vinted-photo-status.component';
 import { vintedAccountLabels } from '../../models/vinted-account-labels';
@@ -104,7 +105,7 @@ export class VintedListingDraftsComponent {
   private readonly draftLinks = viewChildren<ElementRef<HTMLAnchorElement>>('draftLink');
   private readonly viewSwitcher = viewChild<ElementRef<HTMLDivElement>>('viewSwitcher');
   readonly viewMode = signal<'grid' | 'list'>('grid');
-  readonly thumbnails = signal<ReadonlyMap<string, string>>(new Map());
+  readonly thumbnails = computed(() => this.images.coverPreviews(this.rows()));
   readonly deletingId = signal<string | null>(null);
   readonly actionError = signal<string | null>(null);
   readonly announcement = signal('');
@@ -129,19 +130,16 @@ export class VintedListingDraftsComponent {
     return account?.accountBanned === true && account.status !== 'disconnected';
   }
   private readonly context = computed(() => {
-    const scope = this.scope();
-    const connection = this.draftConnectionId();
-    return scope
-      ? JSON.stringify([
-          scope,
-          this.query(),
-          connection,
-          this.store
-            .connections()
-            .filter((account) => !connection || account.connectionId === connection)
-            .map((account) => [account.connectionId, account.externalAccountId]),
-        ])
-      : null;
+    const userId = this.auth.currentUser()?.id;
+    const workspaceId = this.workspace.currentWorkspace()?.id;
+    if (!this.scope() || !userId || !workspaceId) return null;
+    return vintedListingDraftsContext({
+      userId,
+      workspaceId,
+      connectionId: this.draftConnectionId(),
+      query: this.query(),
+      connections: this.store.connections(),
+    });
   });
   private readonly loaded = signal<string | null>(null);
   private readonly rows = signal<readonly VintedListingDraftOverview[]>([]);
@@ -176,6 +174,10 @@ export class VintedListingDraftsComponent {
     effect(() => {
       const context = this.context();
       untracked(() => void this.load(context));
+    });
+    effect(() => {
+      const covers = this.rows().flatMap((draft) => draft.images[0]?.storagePath ?? []);
+      this.images.requestCoverPreviews(covers, 'card');
     });
     effect(() => {
       this.refreshRound();
@@ -290,7 +292,6 @@ export class VintedListingDraftsComponent {
       this.deletedIds.add(draft.id);
       this.workspaceCache.forgetDraft(draft.id);
       this.rows.update((rows) => rows.filter((row) => row.id !== draft.id));
-      this.thumbnails.update((urls) => new Map([...urls].filter(([id]) => id !== draft.id)));
       this.saveCache(context);
       this.announcement.set('Veröffentlichung bestätigt.');
       if (!this.rows().length && this.nextCursor()) await this.loadMore();
@@ -427,11 +428,6 @@ export class VintedListingDraftsComponent {
       this.deletedIds.add(draft.id);
       this.workspaceCache.forgetDraft(draft.id);
       this.rows.update((rows) => rows.filter((row) => row.id !== draft.id));
-      this.thumbnails.update((urls) => {
-        const remaining = new Map(urls);
-        remaining.delete(draft.id);
-        return remaining;
-      });
       const currentContext = this.context();
       if (currentContext && currentContext === this.loaded()) this.saveCache(currentContext);
       this.announcement.set('Entwurf gelöscht.');
@@ -492,7 +488,6 @@ export class VintedListingDraftsComponent {
       this.cursor.set(page.nextCursor);
       this.pages++;
       this.saveCache(context);
-      this.updateThumbnails(generation, context);
     } catch (error) {
       if (
         this.current(generation, context) &&
@@ -546,7 +541,6 @@ export class VintedListingDraftsComponent {
         }),
       );
       this.saveCache(context);
-      this.updateThumbnails(generation, context);
       if (published)
         this.announcement.set(
           published === 1 ? 'Ein Entwurf wurde veröffentlicht.' : 'Entwürfe wurden veröffentlicht.',
@@ -574,35 +568,6 @@ export class VintedListingDraftsComponent {
       this.activeDelete === operation &&
       this.scope() === operation.scope
     );
-  }
-  private updateThumbnails(generation: number, context: string): void {
-    const drafts = this.rows();
-    const valid = this.images.cachedThumbnails(drafts);
-    this.thumbnails.set(valid);
-    const missing = drafts.filter((draft) => !valid.has(draft.id));
-    if (missing.length) void this.loadThumbnails(missing, generation, context);
-  }
-  private async loadThumbnails(
-    drafts: readonly VintedListingDraft[],
-    generation: number,
-    context: string,
-  ): Promise<void> {
-    try {
-      const urls = await this.images.thumbnailUrls(drafts);
-      if (!this.current(generation, context)) return;
-      const covers = new Map(this.rows().map((row) => [row.id, row.images[0]?.storagePath]));
-      this.thumbnails.update((current) => {
-        const next = new Map(current);
-        for (const draft of drafts) {
-          const url = urls.get(draft.id);
-          if (url && covers.has(draft.id) && covers.get(draft.id) === draft.images[0]?.storagePath)
-            next.set(draft.id, url);
-        }
-        return next;
-      });
-    } catch {
-      // Ohne Vorschaubild bleibt der gemeinsame Kleidungsplatzhalter sichtbar.
-    }
   }
   private saveCache(context: string, scrollY?: number): void {
     this.workspaceCache.setListingDrafts(context, {
@@ -634,7 +599,6 @@ export class VintedListingDraftsComponent {
       const visibleRows = cached.rows.filter((row) => !this.deletedIds.has(row.id));
       this.rows.set(visibleRows);
       this.cursor.set(cached.cursor);
-      this.updateThumbnails(generation, context);
       if (cached.viewMode) this.viewMode.set(cached.viewMode);
       const scrollY = cached.scrollY;
       if (scrollY)
@@ -648,7 +612,6 @@ export class VintedListingDraftsComponent {
     } else {
       this.rows.set([]);
       this.cursor.set(null);
-      this.thumbnails.set(new Map());
     }
     const workspace = this.workspace.currentWorkspace();
     if (!context || !workspace) {
@@ -682,7 +645,6 @@ export class VintedListingDraftsComponent {
       this.rows.set([...rows.values()].filter((row) => !this.deletedIds.has(row.id)));
       this.cursor.set(cursor);
       this.saveCache(context);
-      this.updateThumbnails(generation, context);
     } catch (error) {
       if (!this.current(generation, context)) return;
       if (error instanceof VintedListingStorageError && error.code === 'forbidden')

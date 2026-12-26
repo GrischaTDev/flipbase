@@ -4602,6 +4602,7 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
   segment.writeUInt16BE(metadata.length + 2, 2);
   metadata.copy(segment, 4);
   const photo = Buffer.concat([original.subarray(0, 2), segment, original.subarray(2)]);
+  const previewPaths: string[] = [];
   const originalPath = `${workspaceId}/40/25000000-0000-4000-8000-000000000041.jpg`;
   const uploadPath = `${workspaceId}/70/25000000-0000-4000-8000-000000000071.jpg`;
   const createdAt = new Date().toISOString();
@@ -4696,8 +4697,10 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
           error: null,
         })),
       });
-    if (request.method() === 'GET')
+    if (request.method() === 'GET') {
+      if (path.includes('/render/image/')) previewPaths.push(path);
       return route.fulfill({ headers, contentType: 'image/jpeg', body: photo });
+    }
     expect(request.method()).toBe('POST');
     expect(path).toBe(`/storage/v1/object/marketplace-listing-media/${uploadPath}`);
     const bytes = request.postDataBuffer();
@@ -4835,7 +4838,10 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
   await page.goto('/marketplaces/vinted/listings');
   const wardrobe = page.locator('app-vinted-listings');
   const cover = wardrobe.locator('app-product-thumbnail img');
-  await expect(cover).toHaveAttribute('src', new RegExp(originalPath));
+  await expect(cover).toHaveAttribute('src', /^blob:/);
+  expect(previewPaths).toEqual([
+    `/storage/v1/render/image/authenticated/marketplace-listing-media/${originalPath}`,
+  ]);
   await wardrobe.getByRole('button', { name: 'Meine Schuhe neu einstellen', exact: true }).click();
   const editor = page.locator('app-vinted-listing-editor');
   await expect(editor.getByRole('textbox', { name: 'Beschreibung', exact: true })).toHaveValue(
@@ -4882,7 +4888,7 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
   expect(uploadedPhotos[0]).toEqual(photo);
   expect(uploadedPhotos[0].includes(metadata)).toBe(true);
   expect(source.images[0].storagePath).toBe(originalPath);
-  await expect(cover).toHaveAttribute('src', new RegExp(originalPath));
+  await expect(cover).toHaveAttribute('src', /^blob:/);
   // Die volle Maske arbeitet mit der gespeicherten Lesekopie, ohne Vinted erneut zu lesen.
   expect(providerCalls).toEqual([]);
   await checkPage(page, errors);

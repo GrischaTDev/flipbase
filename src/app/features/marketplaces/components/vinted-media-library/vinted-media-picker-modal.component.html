@@ -118,7 +118,6 @@
               @for (folder of visibleFolders(); track folder.id) {
                 <app-vinted-media-folder-card
                   [folder]="folder"
-                  [priority]="$index < 3"
                   [items]="itemsForFolder(folder.id)"
                   [canManage]="false"
                   [droppable]="false"
@@ -153,10 +152,7 @@
                       : 'border-fb-border-subtle hover:border-fb-border'
                   "
                 >
-                  <app-vinted-media-preview
-                    [item]="item"
-                    [priority]="$index < 8 && visibleFolders().length < 3"
-                  >
+                  <app-vinted-media-preview [item]="item">
                     @if (order) {
                       <span
                         aria-hidden="true"

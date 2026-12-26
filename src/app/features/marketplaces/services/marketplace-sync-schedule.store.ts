@@ -12,6 +12,7 @@ import {
   MarketplaceSyncScheduleApiService,
   MarketplaceSyncScheduleError,
 } from './marketplace-sync-schedule-api.service';
+import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 
 function errorText(error: unknown): string {
   return error instanceof MarketplaceSyncScheduleError || error instanceof MarketplaceResponseError
@@ -25,6 +26,7 @@ export class MarketplaceSyncScheduleStore {
   private readonly api = inject(MarketplaceSyncScheduleApiService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   readonly account = signal<MarketplaceConnection | null>(null);
   readonly manageAllowed = signal(false);
   private readonly contextKey = computed(() => {
@@ -113,7 +115,7 @@ export class MarketplaceSyncScheduleStore {
     effect(() => {
       // Eine bestätigte Neuanmeldung kann denselben Verbindungsstatus behalten.
       // Auch dann muss der vom Server bereinigte Pausengrund neu geladen werden.
-      this.account();
+      const account = this.account();
       const key = this.contextKey();
       untracked(() => {
         if (key && key === this.loadedContext()) {
@@ -122,7 +124,9 @@ export class MarketplaceSyncScheduleStore {
         }
         this.revision++;
         this.loadedContext.set(key);
-        this.savedSchedule.set(null);
+        // Der letzte bekannte Stand erscheint sofort; der aktuelle folgt aus dem Hintergrund.
+        const known = key && account ? this.workspaceCache.getSyncSchedule(account) : null;
+        this.savedSchedule.set(known);
         this.capability.set({ enabled: false, allowedIntervals: [] });
         this.resetAvailabilityCheck();
         this.fetching.set(false);
@@ -130,7 +134,7 @@ export class MarketplaceSyncScheduleStore {
         this.loadError.set(null);
         this.needsReload.set(false);
         this.denied.set(false);
-        if (key) void this.reload();
+        if (key) void this.reload(known !== null);
       });
     });
     const statusTimer = setInterval(() => {
@@ -157,10 +161,16 @@ export class MarketplaceSyncScheduleStore {
     );
   }
 
+  private confirmSchedule(schedule: MarketplaceSyncSchedule | null): void {
+    this.savedSchedule.set(schedule);
+    const account = this.account();
+    if (account) this.workspaceCache.setSyncSchedule(account, schedule);
+  }
+
   private handleError(error: unknown): void {
     this.loadError.set(errorText(error));
     if (error instanceof MarketplaceSyncScheduleError && error.code === 'forbidden') {
-      this.savedSchedule.set(null);
+      this.confirmSchedule(null);
       this.capability.set({ enabled: false, allowedIntervals: [] });
       this.denied.set(true);
     }
@@ -221,7 +231,7 @@ export class MarketplaceSyncScheduleStore {
         connectionId: account.connectionId,
       });
       if (!this.isCurrent(key, revision)) return;
-      this.savedSchedule.set(schedule);
+      this.confirmSchedule(schedule);
       this.loadError.set(null);
       this.needsReload.set(false);
     } catch (error) {
@@ -287,7 +297,7 @@ export class MarketplaceSyncScheduleStore {
         interval,
         schedule.authorizationVersion,
       );
-      if (this.isCurrent(key, revision)) this.savedSchedule.set(result);
+      if (this.isCurrent(key, revision)) this.confirmSchedule(result);
     } catch (error) {
       if (this.isCurrent(key, revision)) {
         this.handleError(error);

@@ -87,6 +87,32 @@ it('lädt gespeicherte wartende Aktionen ohne die optionale Aktionsübersicht', 
   expect(listen).toHaveBeenCalledOnce();
 });
 
+it('holt nach dem Verbinden aller Konten Verpasstes mit einem gemeinsamen Abruf nach', async () => {
+  vi.useFakeTimers();
+  try {
+    TestBed.inject(VintedAccountActionStore);
+    await settle();
+    const [, changed, connected] = listen.mock.lastCall as unknown as [
+      unknown,
+      () => void,
+      () => void,
+    ];
+    list.mockClear();
+    connected();
+    await vi.advanceTimersByTimeAsync(300);
+    connected();
+    await vi.advanceTimersByTimeAsync(499);
+    expect(list).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(list).toHaveBeenCalledOnce();
+    changed();
+    await settle();
+    expect(list).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('hält den Artikelstatus für gespeicherte Serveraktionen ohne zweite Menükachel und beendet ihn nach Abschluss', async () => {
   const store = TestBed.inject(VintedAccountActionStore);
   const operations = TestBed.inject(VintedListingOperationStore);

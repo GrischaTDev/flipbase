@@ -32,7 +32,7 @@ import {
 } from '../../models/vinted-media-library';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import { VintedMediaFolderCardComponent } from './vinted-media-folder-card.component';
-import { VintedMediaPreviewComponent, watchMediaPreviews } from './vinted-media-preview.component';
+import { VintedMediaPreviewComponent } from './vinted-media-preview.component';
 
 export interface VintedMediaPickerResult {
   readonly files: readonly File[];
@@ -122,10 +122,6 @@ export class VintedMediaPickerModalComponent {
   );
 
   constructor() {
-    watchMediaPreviews(this.items, () => [
-      ...this.visibleFolders().flatMap((folder) => this.itemsForFolder(folder.id).slice(0, 4)),
-      ...this.visibleItems(),
-    ]);
     effect(() => {
       const workspaceId = this.workspaceId();
       const initial = this.initialFilter();

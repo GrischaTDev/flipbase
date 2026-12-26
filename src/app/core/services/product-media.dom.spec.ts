@@ -2,6 +2,7 @@ import '@angular/compiler';
 import { computed, Injector, runInInjectionContext, signal } from '@angular/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MediaService } from './media.service';
+import { StoredImagePreviewService } from './stored-image-preview.service';
 import { SupabaseService } from './supabase.service';
 import { SyncStatusService } from './sync-status.service';
 import { WorkspaceService } from './workspace.service';
@@ -15,12 +16,20 @@ const product = {
   is_public_store: false,
 };
 const injectors: ReturnType<typeof Injector.create>[] = [];
-function setup(client: unknown) {
+function setup(
+  client: unknown,
+  previews: Partial<StoredImagePreviewService> = {
+    url: () => null,
+    request: () => undefined,
+    forget: () => undefined,
+  },
+) {
   const workspace = signal({ id: product.workspace_id });
   const session = signal<{ access_token: string } | null>({ access_token: 'session-a' });
   const injector = Injector.create({
     providers: [
-      { provide: SupabaseService, useValue: { client } },
+      { provide: SupabaseService, useValue: { client, storedUserId: () => null } },
+      { provide: StoredImagePreviewService, useValue: previews },
       { provide: SyncStatusService, useValue: new SyncStatusService() },
       { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
       { provide: AuthService, useValue: { session } },
@@ -228,49 +237,48 @@ describe('Produktmedien', () => {
     expect(service.getMediaUrl('a.png')).not.toBe(first);
   });
 
-  it('lädt kleine Produktvorschauen und verwirft deren URLs nach Workspacewechsel', async () => {
+  it('zeigt kleine Produktvorschauen nur im zugehörigen Workspace', () => {
     const path = 'catalog-products/workspace-1/product-1/a.jpg';
-    const createSignedUrl = vi.fn(async () => ({
-      data: { signedUrl: 'https://images/thumbnail' },
-      error: null,
-    }));
-    const { service, workspace } = setup({ storage: { from: () => ({ createSignedUrl }) } });
+    const loaded = new Set<string>();
+    const url = vi.fn((_bucket: string, key: string) => (loaded.has(key) ? 'blob:klein' : null));
+    const request = vi.fn();
+    const { service, workspace } = setup({}, { url, request });
 
     expect(service.getProductThumbnailUrl(path)).toBe('');
-    await Promise.resolve();
-    expect(createSignedUrl).toHaveBeenCalledExactlyOnceWith(path, 3600, {
-      transform: { width: 96, height: 96, resize: 'contain', quality: 75 },
-    });
-    expect(service.getProductThumbnailUrl(path)).toBe('https://images/thumbnail');
-    expect(service.getProductThumbnailUrl(path)).toBe('https://images/thumbnail');
-    expect(createSignedUrl).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledExactlyOnceWith('item-media', [path], 'row');
+    loaded.add(path);
+    expect(service.getProductThumbnailUrl(path)).toBe('blob:klein');
+    expect(request).toHaveBeenCalledTimes(1);
 
     workspace.set({ id: 'workspace-2' });
     expect(service.getProductThumbnailUrl(path)).toBe('');
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it('zeigt das Originalbild, wenn die kleine Vorschau fehlschlägt', async () => {
+  it('zeigt das Originalbild, wenn sich die kleine Vorschau nicht darstellen lässt', async () => {
     const path = 'catalog-products/workspace-1/product-1/a.jpg';
-    const createSignedUrl = vi.fn(async () => ({
-      data: null,
-      error: new Error('Vorschau nicht verfügbar'),
-    }));
     const createSignedUrls = vi.fn(async (paths: string[]) => ({
       data: paths.map((entry) => ({ path: entry, signedUrl: 'https://images/original' })),
       error: null,
     }));
-    const { service } = setup({
-      storage: { from: () => ({ createSignedUrl, createSignedUrls }) },
-    });
+    const { service } = setup(
+      { storage: { from: () => ({ createSignedUrls }) } },
+      { url: () => 'blob:defekt', request: vi.fn() },
+    );
 
-    expect(service.getProductThumbnailUrl(path)).toBe('');
-    await Promise.resolve();
+    expect(service.getProductThumbnailUrl(path)).toBe('blob:defekt');
+    service.reportProductThumbnailFailure(path);
     expect(service.getProductThumbnailUrl(path)).toBe('');
     await Promise.resolve();
     await Promise.resolve();
     expect(service.getProductThumbnailUrl(path)).toBe('https://images/original');
-    expect(createSignedUrl).toHaveBeenCalledTimes(1);
-    expect(createSignedUrls).toHaveBeenCalledTimes(1);
+  });
+
+  it('lädt nur gespeicherte Bilder im Voraus, keine fertigen Adressen', async () => {
+    const preload = vi.fn().mockResolvedValue(undefined);
+    const { service } = setup({}, { preload });
+    await service.preloadProductThumbnails(['a.jpg', '', 'https://images/fertig.jpg']);
+    expect(preload).toHaveBeenCalledExactlyOnceWith('item-media', ['a.jpg'], 'row');
   });
 
   it('verwirft verspätete Signaturen nach Workspacewechsel', async () => {
@@ -333,6 +341,7 @@ describe('Produktmedien', () => {
           provide: SupabaseService,
           useValue: { client: { storage: { from: () => ({ createSignedUrls }) } } },
         },
+        { provide: StoredImagePreviewService, useValue: {} },
         { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
         { provide: AuthService, useValue: { session } },
       ],
