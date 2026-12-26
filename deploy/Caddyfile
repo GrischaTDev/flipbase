@@ -177,7 +177,7 @@ flipbase.de {
 	# Besucher fordern "/" an, nicht "/index.html" - die Aufloesung auf die
 	# Datei passiert erst im file_server, nach den Matchern. Ein Matcher auf
 	# den exakten Pfad "/index.html" traf deshalb nie zu.
-	@seite path / /index.html /en /en/ /en/index.html /vinted-feed /vinted-feed/ /vinted-feed/index.html /vinted-automatisierung /vinted-automatisierung/ /vinted-automatisierung/index.html /ki-fotostudio /ki-fotostudio/ /ki-fotostudio/index.html /reselling-software /reselling-software/ /reselling-software/index.html /reselling-buchhaltung /reselling-buchhaltung/ /reselling-buchhaltung/index.html /gebuehren-vergleich /gebuehren-vergleich/ /gebuehren-vergleich/index.html /ebay-gebuehrenrechner /ebay-gebuehrenrechner/ /ebay-gebuehrenrechner/index.html /ratgeber /ratgeber/* /llms.txt /sitemap.xml /robots.txt
+	@seite path / /index.html /en /en/ /en/index.html /vinted-feed /vinted-feed/ /vinted-feed/index.html /vinted-automatisierung /vinted-automatisierung/ /vinted-automatisierung/index.html /ki-fotostudio /ki-fotostudio/ /ki-fotostudio/index.html /reselling-software /reselling-software/ /reselling-software/index.html /reselling-buchhaltung /reselling-buchhaltung/ /reselling-buchhaltung/index.html /preise /preise/ /preise/index.html /gebuehren-vergleich /gebuehren-vergleich/ /gebuehren-vergleich/index.html /ebay-gebuehrenrechner /ebay-gebuehrenrechner/ /ebay-gebuehrenrechner/index.html /ratgeber /ratgeber/* /llms.txt /sitemap.xml /robots.txt
 	@rechtliches path /impressum /impressum/* /datenschutz /datenschutz/* /agb /agb/* /widerrufsbelehrung /widerrufsbelehrung/*
 	file_server
 	encode zstd gzip
@@ -208,4 +208,15 @@ flipbase.de {
 	}
 
 	header /fonts/* Cache-Control "public, max-age=31536000, immutable"
+
+	# Unbekannte Adressen behalten den Status 404, zeigen aber eine lesbare Seite.
+	# Bewusst kein handle_errors: Dort gelten die Sicherheits-Header von oben nicht.
+	@nicht_gefunden not file {path} {path}/index.html
+	handle @nicht_gefunden {
+		header Cache-Control "no-cache"
+		rewrite * /404.html
+		file_server {
+			status 404
+		}
+	}
 }

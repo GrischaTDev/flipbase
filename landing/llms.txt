@@ -36,6 +36,7 @@
 
 - [Startseite (DE)](https://flipbase.de/): Überblick über Flipbase, Funktionen, Rechner, Pakete und Beta-Bewerbung.
 - [Homepage (EN)](https://flipbase.de/en/): English overview of Flipbase, features, plans, and beta application.
+- [Preise & Pakete](https://flipbase.de/preise/): Lokale Beta, vier Cloud-Tarife im Vergleich, Kündigung, KI-Credits und zusätzliche Cloud-Plätze.
 - [Vinted Sniper & Live-Monitor](https://flipbase.de/vinted-feed/): Filter, Live-Feed-Ablauf und FAQ zum Vinted Sniper (kein Auto-Buy).
 - [Vinted-Automatisierung](https://flipbase.de/vinted-automatisierung/): Favoritennachrichten, Preisangebote mit Untergrenze, Relisting und zentrales Postfach.
 - [KI-Fotostudio](https://flipbase.de/ki-fotostudio/): Vorher-Nachher-Vergleich, Workflow und FAQ zum KI-Fotostudio für Secondhand-Mode.

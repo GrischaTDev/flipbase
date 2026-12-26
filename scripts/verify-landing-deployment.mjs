@@ -142,6 +142,7 @@ async function verify() {
     'ki-fotostudio',
     'reselling-software',
     'reselling-buchhaltung',
+    'preise',
     'gebuehren-vergleich',
     'ebay-gebuehrenrechner',
     'ratgeber',
@@ -153,6 +154,13 @@ async function verify() {
     if (!sitemap.includes(`<loc>https://flipbase.de/${slug}/</loc>`)) {
       throw new Error(`Die Sitemap enthält die Seite /${slug}/ nicht.`);
     }
+  }
+  const missing = await fetch(new URL('/seite-die-es-nicht-gibt', baseUrl), {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (missing.status !== 404 || !(await missing.text()).includes('Diese Seite gibt es nicht.')) {
+    throw new Error('Unbekannte Adressen zeigen keine Fehlerseite mit HTTP 404.');
   }
   if (!llms.includes('# Flipbase')) {
     throw new Error('llms.txt enthält nicht den erwarteten Flipbase-Titel.');

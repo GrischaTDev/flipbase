@@ -91,6 +91,8 @@ Zusätzlich gefunden:
 
 Unabhängig von den Etappen 0 bis 3, in eigenem Zweig.
 
+**Stand 26. Dezember 2026:** weitgehend umgesetzt. Vorhanden sind `/en/`, Vorschaubild, strukturierte Daten, Themenseiten, Ratgeber, Preisseite, beide Rechner und eine Fehlerseite für unbekannte Adressen. Die Rechner laufen als eigenes Skript, ein getrenntes Angular-Projekt war dafür nicht nötig. Offen sind die fachliche Prüfung der Steuertexte, der Indexstatus in der Search Console und das Entfernen gelöschter Seiten beim Deploy.
+
 **Ausgangslage:** Die Seite ist zur Indexierung freigegeben, der Text steht vollständig im HTML. Es gibt aber nur eine einzige indexierbare Seite. Deutsch und Englisch liegen gemeinsam auf derselben Adresse. Vorschaubild und strukturierte Daten fehlen.
 
 1. **Startseite ordnen:** Hauptüberschrift oder Unterzeile nennt Reselling und Software. Vorschaubild ergänzen. Überschriften der Produktdemo zurückstufen.
@@ -105,6 +107,8 @@ Unabhängig von den Etappen 0 bis 3, in eigenem Zweig.
 Shop, Community und Nutzerdaten bleiben nicht öffentlich. Der Shop enthält noch vorgetäuschte Zahlungen und Platzhalter in den Rechtstexten.
 
 ### 5 · Entscheidung über SSR der Übersicht
+
+**Zurückgestellt am 26. Dezember 2026:** Wiederkehrende Nutzer erhalten die App vom Gerät und sehen seit Etappe 3 sofort den letzten Stand. SSR würde nur beim Erstbesuch oder auf einem neuen Gerät helfen, bräuchte aber einen weiteren Serverdienst und eine getrennte Serversitzung. Das Folgende bleibt als Grundlage, falls die Frage erneut aufkommt.
 
 Ein Prototyp in der isolierten Umgebung tritt gegen die beschleunigte App aus den Etappen 1 bis 3 an.
 
@@ -124,6 +128,39 @@ Bei den zwei vorgerenderten Formularen wurde die Überschrift früher sichtbar (
 - **Schreibschutz:** Der Renderer liest ausschließlich, mit Nutzerrechten und nie mit Administratorschlüssel. Alle oben genannten Startdienste brauchen eine Serverfassung ohne Wirkung.
 - **Service Worker:** Server-HTML nur bei identischer Baukennung übernehmen, sonst die lokale Hülle. Neues HTML mit alten Skripten hat schon einmal den Start abgebrochen (KI-Zustimmungsseite). Personalisiertes HTML wird nie gespeichert. `/push/open` bleibt bei der Hülle.
 - **Betrieb:** Node hinter Nginx mit Speicher- und CPU-Grenze, Zeitlimit und automatischem Rückfall auf die Hülle. Neue Dienste müssen auf dem Server zunächst von Hand eingerichtet werden. Angular-SSR braucht zeitnahe Sicherheitsupdates.
+
+### 6 · Seiten ohne sichtbares Nachladen
+
+**Auftrag vom 26. Dezember 2026, noch nicht umgesetzt.** Kleiderschrank, Entwürfe, Mediathek, Einkäufe und Verkäufe sollen beim Durchklicken keine sichtbaren Ladezustände mehr zeigen.
+
+Gemessen am selben Tag in der veröffentlichten App (schneller Anschluss, ein Konto, je ein Durchlauf, ohne Service Worker):
+
+| Seite                | Ladehinweis, erster Besuch | Letztes sichtbares Bild, erster Besuch | Ladehinweis, zweiter Besuch | Letztes sichtbares Bild, zweiter Besuch |
+| -------------------- | -------------------------: | -------------------------------------: | --------------------------: | --------------------------------------: |
+| Kleiderschrank       |                      0,6 s |                             über 5,0 s |                      keiner |                                   0,7 s |
+| Entwürfe (1 Entwurf) |                      0,3 s |                                  0,5 s |                      keiner |                                  sofort |
+| Mediathek            |                      0,6 s |                                  4,2 s |                      keiner |                                   0,7 s |
+| Einkäufe             |                      0,2 s |                           keine Bilder |                       0,2 s |                            keine Bilder |
+| Verkäufe             |                      0,3 s |                                  1,1 s |                       0,3 s |                                   0,4 s |
+
+Nach einem Neuladen der Mediathek war das letzte von 66 Bildern erst nach 9,7 s da.
+
+Ursachen:
+
+- Kleiderschrank, Entwürfe und Mediathek laden Originalbilder. Im Kleiderschrank waren es bis zu 3,2 MB für eine 287 Pixel breite Karte.
+- Bildadressen gelten nur für die laufende Sitzung. Nach einem Neuladen entstehen neue Adressen, und der Browser lädt dieselben Bilder erneut.
+- Einkäufe und Verkäufe merken sich ihre Liste nicht und fragen bei jedem Besuch neu ab.
+- Beim Öffnen fragt `VintedAccountActionStore` dieselben Kontoaktionen bis zu sechsmal nacheinander ab, weil jeder Live-Kanal beim Verbinden alle Konten neu lädt. Ein Seitenaufruf kommt so auf 76 bis 101 Anfragen in den ersten Sekunden.
+
+Reihenfolge:
+
+1. Kleine Vorschaubilder für Karten und Listen. Der Server liefert sie für Artikellisten schon (96 Pixel, 2 bis 20 KB, 24 Stück in 0,45 s). Größere Vorschauen für Karten und deren Serverlast vorher messen. Originale bleiben unverändert.
+2. Vorschaubilder auf dem Gerät behalten, zugeordnet zum Speicherpfad statt zur befristeten Adresse, und beim Abmelden löschen.
+3. Einkäufe und Verkäufe sofort mit dem letzten Stand zeigen und im Hintergrund aktualisieren.
+4. Doppelte Startabfragen zusammenfassen.
+5. Diese Seiten nach dem App-Start im Hintergrund vorladen, damit auch der erste Klick ohne Ladezustand auskommt.
+
+Fertig, wenn dieselbe Messung beim ersten Klick nach dem Vorladen und bei jedem weiteren Besuch weder Ladehinweis noch fehlende sichtbare Bilder zeigt. Auf einem neuen Gerät bleibt der allererste Abruf nötig.
 
 ## Korrekturen am vorherigen Entwurf
 

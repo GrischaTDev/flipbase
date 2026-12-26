@@ -224,7 +224,7 @@
 
   document
     .querySelectorAll(
-      'a[href="/vinted-feed/"], a[href="/vinted-automatisierung/"], a[href="/ki-fotostudio/"], a[href="/reselling-software/"], a[href="/reselling-buchhaltung/"], a[href="/gebuehren-vergleich/"], a[href="/ebay-gebuehrenrechner/"], a[href="/ratgeber/"], a[href^="/ratgeber/"]',
+      'a[href="/vinted-feed/"], a[href="/vinted-automatisierung/"], a[href="/ki-fotostudio/"], a[href="/reselling-software/"], a[href="/reselling-buchhaltung/"], a[href="/preise/"], a[href="/gebuehren-vergleich/"], a[href="/ebay-gebuehrenrechner/"], a[href="/ratgeber/"], a[href^="/ratgeber/"]',
     )
     .forEach(function (link) {
       link.addEventListener('click', function () {
