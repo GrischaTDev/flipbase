@@ -88,7 +88,7 @@ beforeAll(async () => {
     'suffix',
     'prefixIcon',
     'clearable',
-    'monospaced',
+    'tabularNumbers',
     'error',
     'helpText',
     'disabled',

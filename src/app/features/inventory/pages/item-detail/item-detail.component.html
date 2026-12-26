@@ -1,7 +1,6 @@
 <div class="space-y-6 animate-fade-in">
   <!-- Gemeinsamer Artikelkopf -->
   <app-page-header
-    appearance="content"
     [title]="currentItem()?.title || 'Artikeldetail'"
     [backLink]="backTarget()"
     [backLabel]="backLabel()"
@@ -405,7 +404,7 @@
                 <!-- Primary Badge -->
                 @if (media.is_primary) {
                   <span
-                    class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-micro font-bold uppercase bg-fb-success text-fb-on-accent shadow-xs"
+                    class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-micro font-semibold bg-fb-success text-fb-on-accent shadow-xs"
                   >
                     ⭐ Hauptbild
                   </span>
@@ -456,7 +455,7 @@
 
               <!-- Media Info Footer -->
               <div
-                class="p-1.5 text-micro font-mono text-fb-text-muted flex items-center justify-between border-t border-fb-border"
+                class="p-1.5 text-micro tabular-nums text-fb-text-muted flex items-center justify-between border-t border-fb-border"
               >
                 <span class="truncate max-w-[90px]">{{ media.file_name || 'Bild' }}</span>
                 @if (media.file_size) {
@@ -498,7 +497,7 @@
                   >
                     {{ item.purchase.title }}
                   </a>
-                  <p class="text-caption text-fb-text-muted mt-0.5 font-mono">
+                  <p class="text-caption text-fb-text-muted mt-0.5 tabular-nums">
                     Gekauft am {{ item.purchase.purchase_date | date: 'dd.MM.yyyy' }}
                   </p>
                 </div>
@@ -593,13 +592,11 @@
             }
 
             @if (inventoryService.itemCosts().length > 0) {
-              <div class="divide-y divide-fb-border font-mono">
+              <div class="divide-y divide-fb-border tabular-nums">
                 @for (c of inventoryService.itemCosts(); track c.id) {
                   <div class="py-2 flex items-center justify-between text-xs">
                     <div class="flex items-center gap-2.5">
-                      <span class="font-bold uppercase text-micro text-fb-text-muted">{{
-                        c.type
-                      }}</span>
+                      <span class="font-semibold text-micro text-fb-text-muted">{{ c.type }}</span>
                       <span class="text-fb-text-secondary font-sans">{{
                         c.description || '-'
                       }}</span>
@@ -646,7 +643,7 @@
                 <div class="flex-1">
                   <div class="flex items-center justify-between">
                     <strong class="text-fb-text-secondary font-semibold">{{ log.action }}</strong>
-                    <span class="text-micro font-mono text-fb-text-muted">{{
+                    <span class="text-micro tabular-nums text-fb-text-muted">{{
                       log.created_at | date: 'dd.MM.yy HH:mm'
                     }}</span>
                   </div>

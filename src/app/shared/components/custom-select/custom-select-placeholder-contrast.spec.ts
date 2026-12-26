@@ -19,7 +19,7 @@ describe('Platzhalter der gemeinsamen Auswahl', () => {
   it.each(['light', 'dark'] as const)(
     'bleibt im %s-Theme ruhend und beim Überfahren lesbar',
     (theme) => {
-      const { getPropertyValue: color } = themeColors(theme, 'admin');
+      const { getPropertyValue: color } = themeColors(theme);
       const muted = color('--fb-text-muted');
       const secondary = color('--fb-text-secondary');
       const control = color('--fb-control-bg');

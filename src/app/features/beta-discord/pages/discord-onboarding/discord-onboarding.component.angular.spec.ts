@@ -20,6 +20,8 @@ beforeAll(async () => {
       'src/app/features/beta-discord/pages/discord-onboarding/discord-onboarding.component.html',
     'beta-registration-progress.component.html':
       'src/app/features/onboarding/components/beta-registration-progress/beta-registration-progress.component.html',
+    'auth-page-layout.component.html':
+      'src/app/features/auth/components/auth-page-layout/auth-page-layout.component.html',
     'button.component.html': 'src/app/shared/components/button/button.component.html',
     'button.component.scss': 'src/app/shared/components/button/button.component.scss',
   };
@@ -77,6 +79,7 @@ describe('DiscordOnboardingComponent', () => {
             get: (key: string) => of(translate(key)),
             stream: (key: string) => of(translate(key)),
             translate: (key: string) => signal(translate(key)),
+            currentLang: signal('de'),
             onLangChange: of({ lang: 'de', translations: {} }),
             onTranslationChange: of({ lang: 'de', translations: {} }),
             onDefaultLangChange: of({ lang: 'de', translations: {} }),

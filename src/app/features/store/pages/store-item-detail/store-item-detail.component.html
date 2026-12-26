@@ -167,7 +167,7 @@
                 <span class="text-micro uppercase font-semibold text-shop-muted block"
                   >EAN / Barcode</span
                 >
-                <span class="font-mono text-shop-body mt-0.5 block">{{ currentItem.ean }}</span>
+                <span class="tabular-nums text-shop-body mt-0.5 block">{{ currentItem.ean }}</span>
               </div>
             }
             @if (currentItem.sku) {
@@ -175,7 +175,7 @@
                 <span class="text-micro uppercase font-semibold text-shop-muted block"
                   >Artikel-SKU</span
                 >
-                <span class="font-mono text-shop-body mt-0.5 block">{{ currentItem.sku }}</span>
+                <span class="tabular-nums text-shop-body mt-0.5 block">{{ currentItem.sku }}</span>
               </div>
             }
           </div>
@@ -202,7 +202,7 @@
             <span class="text-micro uppercase font-semibold text-shop-muted block"
               >Gesamtpreis</span
             >
-            <div class="text-3xl font-black font-mono text-shop-ink-deep">
+            <div class="text-3xl font-black tabular-nums text-shop-ink-deep">
               {{ getItemPrice(currentItem) | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
             </div>
             <p class="text-micro text-shop-muted">

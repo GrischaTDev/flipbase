@@ -17,15 +17,9 @@ import {
   LucideFileText as FileText,
   LucideExternalLink as ExternalLink,
   LucideSearch as Search,
-  LucideSliders as Sliders,
-  LucideSend as Send,
-  LucideQrCode as QrCode,
-  LucideAlertTriangle as AlertTriangle,
   LucideX as X,
   LucideMapPin as MapPin,
   LucideZap as Zap,
-  LucideCreditCard as CreditCard,
-  LucideLayers as Layers,
   LucideSparkles as Sparkles,
   LucideRotateCcw as RotateCcw,
   LucideBoxes as Boxes,
@@ -34,6 +28,7 @@ import { FulfillmentService } from '../../core/services/fulfillment.service';
 import { CardComponent } from '../../shared/components/card/card.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { TextFieldComponent } from '../../shared/components/text-field/text-field.component';
 import { LoggerService } from '../../core/services/logger.service';
 import {
@@ -55,6 +50,7 @@ import { SegmentedChoiceComponent } from '../../shared/components/segmented-choi
 @Component({
   selector: 'app-fulfillment',
   imports: [
+    PageHeaderComponent,
     SegmentedChoiceComponent,
     ButtonComponent,
     CardComponent,
@@ -127,15 +123,9 @@ export class FulfillmentComponent {
   readonly fileIcon = FileText;
   readonly linkIcon = ExternalLink;
   readonly searchIcon = Search;
-  readonly slidersIcon = Sliders;
-  readonly sendIcon = Send;
-  readonly qrIcon = QrCode;
-  readonly alertIcon = AlertTriangle;
   readonly closeIcon = X;
   readonly pinIcon = MapPin;
   readonly zapIcon = Zap;
-  readonly cardIcon = CreditCard;
-  readonly layersIcon = Layers;
   readonly sparklesIcon = Sparkles;
   readonly returnIcon = RotateCcw;
   readonly boxesIcon = Boxes;

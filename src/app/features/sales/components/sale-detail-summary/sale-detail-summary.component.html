@@ -3,15 +3,15 @@
 <!-- Kennzahlen des ausgewählten Verkaufs als eigenständige Karte -->
 <app-card title="Kennzahlen & Ergebnis">
   <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-    <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
+    <div class="rounded-xl border border-fb-line bg-fb-subtle p-3">
       <span class="block text-caption text-fb-text-muted">Verkaufserlös</span>
-      <strong class="mt-0.5 block font-mono text-sm font-semibold text-fb-text-primary">
+      <strong class="mt-0.5 block tabular-nums text-sm font-semibold text-fb-text-primary">
         {{ detailMetrics.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
       </strong>
     </div>
-    <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
+    <div class="rounded-xl border border-fb-line bg-fb-subtle p-3">
       <span class="block text-caption text-fb-text-muted">Wareneinsatz</span>
-      <strong class="mt-0.5 block font-mono text-sm font-semibold text-fb-text-primary">
+      <strong class="mt-0.5 block tabular-nums text-sm font-semibold text-fb-text-primary">
         @if (detailMetrics.costOfGoodsSold === null) {
           <span class="font-sans text-xs text-fb-warning">Kosten noch offen</span>
         } @else {
@@ -19,19 +19,19 @@
         }
       </strong>
     </div>
-    <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
+    <div class="rounded-xl border border-fb-line bg-fb-subtle p-3">
       <span class="block text-caption text-fb-text-muted">Verkaufskosten</span>
-      <strong class="mt-0.5 block font-mono text-sm font-semibold text-fb-text-primary">
+      <strong class="mt-0.5 block tabular-nums text-sm font-semibold text-fb-text-primary">
         {{ detailMetrics.sellingCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
       </strong>
     </div>
-    <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
+    <div class="rounded-xl border border-fb-line bg-fb-subtle p-3">
       <span class="block text-caption text-fb-text-muted">{{ salesLabels.profit }}</span>
       @if (detailMetrics.resultAfterDirectCosts === null) {
         <strong class="mt-0.5 block font-sans text-xs text-fb-warning">Kosten noch offen</strong>
       } @else {
         <strong
-          class="mt-0.5 block font-mono text-sm font-bold"
+          class="mt-0.5 block tabular-nums text-sm font-bold"
           [class.text-fb-success]="detailMetrics.resultAfterDirectCosts > 0"
           [class.text-fb-finance-negative]="detailMetrics.resultAfterDirectCosts < 0"
           [class.text-fb-text-primary]="detailMetrics.resultAfterDirectCosts === 0"
@@ -40,9 +40,9 @@
         </strong>
       }
     </div>
-    <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
+    <div class="rounded-xl border border-fb-line bg-fb-subtle p-3">
       <span class="block text-caption text-fb-text-muted">Marge</span>
-      <strong class="mt-0.5 block font-mono text-sm font-semibold text-fb-text-primary">
+      <strong class="mt-0.5 block tabular-nums text-sm font-semibold text-fb-text-primary">
         @if (detailMetrics.marginPercent === null) {
           –
         } @else {
@@ -50,9 +50,9 @@
         }
       </strong>
     </div>
-    <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
+    <div class="rounded-xl border border-fb-line bg-fb-subtle p-3">
       <span class="block text-caption text-fb-text-muted">Menge & Haltedauer</span>
-      <strong class="mt-0.5 block font-mono text-sm font-semibold text-fb-text-primary">
+      <strong class="mt-0.5 block tabular-nums text-sm font-semibold text-fb-text-primary">
         {{ quantity() }} Stk. · {{ detailSale.holding_duration_days || 0 }} Tage
       </strong>
     </div>
@@ -81,7 +81,7 @@
               {{ line.unit_sale_price | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
             </span>
           </div>
-          <strong class="font-mono text-fb-text-primary">
+          <strong class="tabular-nums text-fb-text-primary">
             {{ line.line_total | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
           </strong>
         </div>
@@ -102,7 +102,7 @@
             }}</span>
           }
         </div>
-        <strong class="font-mono text-fb-text-primary">
+        <strong class="tabular-nums text-fb-text-primary">
           {{ detailSale.sale_price | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
         </strong>
       </div>

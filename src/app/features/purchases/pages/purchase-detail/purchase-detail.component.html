@@ -347,7 +347,7 @@
 
           <div class="space-y-3">
             @if (!delivery.isEditingTracking() && delivery.trackingInfo(); as kurzinfo) {
-              <p class="text-micro text-fb-text-muted truncate font-mono">
+              <p class="text-micro text-fb-text-muted truncate tabular-nums">
                 {{ kurzinfo.carrier_name }} · {{ kurzinfo.tracking_number }}
               </p>
             } @else if (!delivery.isEditingTracking()) {
@@ -454,7 +454,7 @@
                     <app-badge>
                       {{ info.carrier_name }}
                     </app-badge>
-                    <span class="font-mono text-xs text-fb-text-secondary truncate">
+                    <span class="tabular-nums text-xs text-fb-text-secondary truncate">
                       {{ info.tracking_number }}
                     </span>
                   </div>

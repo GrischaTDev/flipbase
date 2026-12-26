@@ -33,8 +33,8 @@ describe('createVintedReachChartConfiguration', () => {
       false,
     );
     expect(options.colors).toEqual(['#fcc601']);
-    expect(options.chart?.foreColor).toBe('#a8a8a8');
-    expect(options.grid?.borderColor).toBe('#373737');
+    expect(options.chart?.foreColor).toBe('#b4bdce');
+    expect(options.grid?.borderColor).toBe('#343842');
   });
 
   it('zeigt nur ganze Zahlen auf der Achse und beginnt bei null', () => {

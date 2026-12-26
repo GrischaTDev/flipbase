@@ -1,4 +1,4 @@
-<app-page-header [title]="title()" [icon]="icon()" appearance="content">
+<app-page-header [title]="title()" [icon]="icon()">
   @let live = dashboard.live() && !stale();
   <span header-badge class="inline-flex min-w-16"
     ><app-badge [tone]="live ? 'success' : 'neutral'">

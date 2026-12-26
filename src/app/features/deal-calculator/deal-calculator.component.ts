@@ -5,12 +5,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import {
   LucideDynamicIcon,
   LucideCalculator as Calculator,
-  LucideTrendingUp as TrendingUp,
   LucideSparkles as Sparkles,
-  LucideShieldCheck as ShieldCheck,
-  LucideZap as Zap,
-  LucideArrowRight as ArrowRight,
-  LucideInfo as Info,
   LucideCamera as Camera,
 } from '@lucide/angular';
 import {
@@ -27,10 +22,14 @@ import {
 import { NumberInputComponent } from '../../shared/components/number-input/number-input.component';
 import { TextFieldComponent } from '../../shared/components/text-field/text-field.component';
 
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 @Component({
   selector: 'app-deal-calculator',
   imports: [
+    BadgeComponent,
+    PageHeaderComponent,
     ButtonComponent,
     ReactiveFormsModule,
     CurrencyPipe,
@@ -46,6 +45,14 @@ import { ButtonComponent } from '../../shared/components/button/button.component
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DealCalculatorComponent {
+  readonly verdictLabels: Record<DealEvaluationResult['verdict'], string> = {
+    very_attractive: 'Sehr attraktiv',
+    good: 'Gut',
+    acceptable: 'Akzeptabel',
+    weak: 'Schwach',
+    bad: 'Schlecht',
+  };
+
   /**
    * Vorgaben fuer die eigenen Auswahlfelder.
    *
@@ -67,12 +74,7 @@ export class DealCalculatorComponent {
   private readonly barcodeLookup = inject(BarcodeLookupService);
 
   readonly calcIcon = Calculator;
-  readonly trendingIcon = TrendingUp;
   readonly sparklesIcon = Sparkles;
-  readonly shieldIcon = ShieldCheck;
-  readonly zapIcon = Zap;
-  readonly arrowIcon = ArrowRight;
-  readonly infoIcon = Info;
   readonly cameraIcon = Camera;
 
   readonly isScanningBarcode = signal<boolean>(false);

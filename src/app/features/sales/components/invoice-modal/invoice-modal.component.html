@@ -15,7 +15,7 @@
   (closed)="closed.emit()"
 >
   <div
-    class="relative overflow-x-auto bg-fb-canvas py-6 sm:px-4 md:p-10 print:static print:overflow-visible print:bg-paper-sheet print:p-0"
+    class="relative overflow-x-auto bg-fb-bg py-6 sm:px-4 md:p-10 print:static print:overflow-visible print:bg-paper-sheet print:p-0"
     tabindex="0"
     role="region"
     aria-label="Druckfertiger Beleg"
@@ -59,10 +59,10 @@
             <div>E-Mail: {{ invoice().seller.email }}</div>
           }
           @if (invoice().seller.vatId) {
-            <div class="font-mono">USt-IdNr.: {{ invoice().seller.vatId }}</div>
+            <div class="tabular-nums">USt-IdNr.: {{ invoice().seller.vatId }}</div>
           }
           @if (invoice().seller.taxId) {
-            <div class="font-mono">Steuer-Nr.: {{ invoice().seller.taxId }}</div>
+            <div class="tabular-nums">Steuer-Nr.: {{ invoice().seller.taxId }}</div>
           }
         </div>
       </div>
@@ -100,7 +100,7 @@
           <div class="space-y-1 pt-1">
             <div>
               <span class="text-paper-subtle">Rechnungsnummer:</span>
-              <strong class="font-mono font-bold text-paper-ink ml-2">{{
+              <strong class="tabular-nums font-bold text-paper-ink ml-2">{{
                 invoice().invoiceNumber
               }}</strong>
             </div>
@@ -118,7 +118,7 @@
             </div>
             <div>
               <span class="text-paper-subtle">Bestellreferenz:</span>
-              <span class="font-mono text-paper-ink-soft ml-2">{{ invoice().orderNumber }}</span>
+              <span class="tabular-nums text-paper-ink-soft ml-2">{{ invoice().orderNumber }}</span>
             </div>
           </div>
         </div>
@@ -144,21 +144,21 @@
         <tbody class="divide-y divide-paper-line">
           @for (item of invoice().items; track item.sku || $index; let i = $index) {
             <tr class="align-top">
-              <td class="py-3 px-2 font-mono text-paper-subtle">{{ i + 1 }}</td>
+              <td class="py-3 px-2 tabular-nums text-paper-subtle">{{ i + 1 }}</td>
               <td class="py-3 px-2">
                 <strong class="text-paper-ink block font-semibold">{{ item.title }}</strong>
                 @if (item.sku) {
-                  <span class="text-micro text-paper-subtle font-mono">SKU: {{ item.sku }}</span>
+                  <span class="text-micro text-paper-subtle tabular-nums">SKU: {{ item.sku }}</span>
                 }
               </td>
               <td class="py-3 px-2 text-paper-muted">
                 {{ (item.condition | itemConditionLabel) || 'Gebraucht' }}
               </td>
-              <td class="py-3 px-2 text-center font-mono font-bold">{{ item.quantity }}</td>
-              <td class="py-3 px-2 text-right font-mono text-paper-body">
+              <td class="py-3 px-2 text-center tabular-nums font-bold">{{ item.quantity }}</td>
+              <td class="py-3 px-2 text-right tabular-nums text-paper-body">
                 {{ item.unitPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
               </td>
-              <td class="py-3 px-2 text-right font-mono font-bold text-paper-ink">
+              <td class="py-3 px-2 text-right tabular-nums font-bold text-paper-ink">
                 {{ item.totalPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
               </td>
             </tr>
@@ -171,13 +171,13 @@
         <div class="w-72 space-y-1.5 text-xs text-right">
           <div class="flex justify-between text-paper-muted">
             <span>Warenwert (Netto/Brutto):</span>
-            <span class="font-mono">{{
+            <span class="tabular-nums">{{
               invoice().subtotal | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
             }}</span>
           </div>
           <div class="flex justify-between text-paper-muted">
             <span>Versandkosten:</span>
-            <span class="font-mono">
+            <span class="tabular-nums">
               {{
                 invoice().shippingCost === 0
                   ? 'Kostenfrei'
@@ -189,7 +189,7 @@
             class="flex justify-between pt-2 border-t-2 border-paper-ink text-sm font-black text-paper-ink"
           >
             <span>Gesamtbetrag:</span>
-            <span class="font-mono">{{
+            <span class="tabular-nums">{{
               invoice().total | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
             }}</span>
           </div>
@@ -234,10 +234,10 @@
               <div>{{ invoice().seller.bankName }}</div>
             }
             @if (invoice().seller.iban) {
-              <div class="font-mono">IBAN: {{ invoice().seller.iban }}</div>
+              <div class="tabular-nums">IBAN: {{ invoice().seller.iban }}</div>
             }
             @if (invoice().seller.bic) {
-              <div class="font-mono">BIC: {{ invoice().seller.bic }}</div>
+              <div class="tabular-nums">BIC: {{ invoice().seller.bic }}</div>
             }
             <div class="text-micro text-paper-subtle mt-1">
               Verwendungszweck: {{ invoice().invoiceNumber }} / {{ invoice().orderNumber }}

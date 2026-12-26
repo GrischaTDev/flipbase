@@ -1,44 +1,19 @@
-<main
-  class="flex min-h-dvh flex-col items-center gap-6 bg-fb-well px-4 py-5 text-fb-text-primary sm:px-8"
->
-  <header class="flex w-full items-center justify-between gap-3">
-    <div class="flex items-center gap-2 text-xl font-bold tracking-tight">
-      <img
-        ngSrc="images/logo-mark.png"
-        width="32"
-        height="32"
-        alt=""
-        class="fb-logo-mark size-8"
-        priority
-      />
-      Flipbase
-    </div>
-    <app-segmented-choice
-      label="Language / Sprache"
-      [options]="languageOptions"
-      [value]="currentLanguage()"
-      (valueChange)="$event && switchLanguage($event)"
-    />
-  </header>
-
-  <section
-    aria-labelledby="beta-ended-title"
-    class="my-auto w-full max-w-md rounded-2xl border border-fb-line bg-fb-surface px-5 pt-8 pb-4 text-center shadow-xs sm:px-8"
-  >
+<app-auth-page-layout>
+  <div class="text-center">
     @if (access.error()) {
-      <h1 id="beta-ended-title" class="text-xl font-semibold">
+      <h1 id="auth-page-title" class="text-xl font-semibold">
         {{ 'BETA.CHECK_FAILED' | translate }}
       </h1>
       <p class="mt-2 text-body text-fb-text-secondary">{{ 'BETA.RETRY_HINT' | translate }}</p>
     } @else if (access.pending()) {
-      <h1 id="beta-ended-title" class="text-xl font-semibold">
+      <h1 id="auth-page-title" class="text-xl font-semibold">
         {{ 'BETA.PENDING_TITLE' | translate }}
       </h1>
       <p class="mt-2 text-body text-fb-text-secondary">{{ 'BETA.PENDING_TEXT' | translate }}</p>
     } @else if (!access.verifiedUserId() || access.hasActiveAccess()) {
-      <h1 id="beta-ended-title" class="text-xl font-semibold">{{ 'BETA.CHECKING' | translate }}</h1>
+      <h1 id="auth-page-title" class="text-xl font-semibold">{{ 'BETA.CHECKING' | translate }}</h1>
     } @else {
-      <h1 id="beta-ended-title" class="text-xl font-semibold text-balance">
+      <h1 id="auth-page-title" class="text-xl font-semibold text-balance">
         {{
           (!access.expired()
             ? 'BETA.UNAVAILABLE_TITLE'
@@ -96,17 +71,19 @@
       }}</app-button>
       <app-button variant="plain" (clicked)="logout()">{{ 'AUTH.LOGOUT' | translate }}</app-button>
     </div>
-  </section>
+  </div>
 
-  <footer class="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
-    <app-button variant="plain" link="/privacy-requests" [queryParams]="{ from: 'expired' }">{{
-      'BETA.PRIVACY_REQUESTS' | translate
-    }}</app-button>
-    <app-button variant="plain" link="/kuendigen">{{
-      'AUTH.CANCEL_CONTRACT' | translate
-    }}</app-button>
-    <app-button variant="plain" link="/widerrufen">{{
-      'AUTH.WITHDRAW_CONTRACT' | translate
-    }}</app-button>
-  </footer>
-</main>
+  <app-button
+    auth-page-footer
+    variant="plain"
+    link="/privacy-requests"
+    [queryParams]="{ from: 'expired' }"
+    >{{ 'BETA.PRIVACY_REQUESTS' | translate }}</app-button
+  >
+  <app-button auth-page-footer variant="plain" link="/kuendigen">{{
+    'AUTH.CANCEL_CONTRACT' | translate
+  }}</app-button>
+  <app-button auth-page-footer variant="plain" link="/widerrufen">{{
+    'AUTH.WITHDRAW_CONTRACT' | translate
+  }}</app-button>
+</app-auth-page-layout>

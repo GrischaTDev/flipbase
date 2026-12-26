@@ -243,7 +243,7 @@
                 "
                 (click)="openPurchase($event, row.id)"
                 class="cursor-pointer transition hover:bg-fb-surface-hover"
-                [class.bg-fb-surface-muted]="
+                [class.bg-fb-subtle]="
                   widescreen() &&
                   sidePanelMode() === 'detail' &&
                   activeDetailPurchaseId() === row.id
@@ -305,7 +305,7 @@
                       <td
                         [attr.data-column]="column.id"
                         [attr.data-caption]="column.label"
-                        class="min-w-28 text-right font-mono font-semibold tabular-nums"
+                        class="min-w-28 text-right font-semibold tabular-nums"
                       >
                         <app-cost-state [state]="row.totalCost" />
                       </td>

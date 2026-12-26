@@ -360,7 +360,7 @@ test('startup works with production CSP, theme and reduced motion', async ({ pag
   await expect(page.locator('#app-startup-retry')).toBeVisible();
   expect(
     await page
-      .locator('.fb-app-startup__activity')
+      .locator('.fb-startup-screen__activity')
       .evaluate((element) => getComputedStyle(element).animationName),
   ).toBe('none');
 });
@@ -513,7 +513,7 @@ test('a real second build updates independently while other windows keep unsaved
       // auch an den Bildschirmrändern nicht durchscheinen.
       const startupBackground = await page.evaluate(() => {
         const startup = document.createElement('section');
-        startup.className = 'fb-app-startup';
+        startup.className = 'fb-startup-screen';
         document.querySelector('[data-pwa-update-screen]')!.append(startup);
         const background = getComputedStyle(startup).backgroundColor;
         startup.remove();

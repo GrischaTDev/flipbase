@@ -6,32 +6,25 @@
         data-pwa-update-screen
         dialogTitel="App aktualisieren"
         [schliesstMitEscape]="false"
-        class="fixed inset-0 z-[100] flex min-h-dvh items-center justify-center overflow-y-auto bg-fb-bg px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] text-fb-text-primary"
+        class="fb-startup-screen"
       >
-        <div class="my-auto flex w-full max-w-md flex-col items-center gap-6 text-center">
-          <img ngSrc="/images/logo-mark.png" width="80" height="80" alt="Flipbase" />
-          @if (updates.isApplying()) {
-            <h1 class="text-2xl font-semibold tracking-tight">Flipbase wird aktualisiert …</h1>
-            <p class="text-sm text-fb-text-secondary" role="status">
-              Deine neue Version wird geöffnet.
-            </p>
-          } @else {
-            <h1 class="text-2xl font-semibold tracking-tight">Eine neue Version ist verfügbar</h1>
-            @if (updates.availableVersion(); as version) {
-              <p class="text-sm text-fb-text-secondary">Flipbase {{ version }} ist bereit.</p>
-            }
-            <p class="text-sm text-fb-text-secondary" role="status">
-              {{ updates.message() || 'Aktualisiere Flipbase, um weiterzuarbeiten.' }}
-            </p>
-            <app-button
-              variant="primary"
-              size="touch"
-              [loading]="updates.isApplying()"
-              (clicked)="updates.applyUpdate()"
-              >Jetzt aktualisieren</app-button
-            >
+        <img ngSrc="/images/logo-mark.png" width="80" height="80" alt="Flipbase" />
+        @if (updates.isApplying()) {
+          <h1>Flipbase wird aktualisiert …</h1>
+          <span class="fb-startup-screen__activity" aria-hidden="true"></span>
+          <p role="status">Deine neue Version wird geöffnet.</p>
+        } @else {
+          <h1>Eine neue Version ist verfügbar</h1>
+          @if (updates.availableVersion(); as version) {
+            <p>Flipbase {{ version }} ist bereit.</p>
           }
-        </div>
+          <p role="status">
+            {{ updates.message() || 'Aktualisiere Flipbase, um weiterzuarbeiten.' }}
+          </p>
+          <app-button variant="primary" size="touch" (clicked)="updates.applyUpdate()"
+            >Jetzt aktualisieren</app-button
+          >
+        }
       </div>
     </section>
   } @else if (updates.updateAvailable()) {
@@ -42,8 +35,8 @@
     >
       <p class="font-semibold">Eine neue Flipbase-Version ist bereit.</p>
       <p class="mt-1 text-fb-text-secondary">
-        Speichere oder verwerfe zuerst Deine offenen Eingaben und schließe die Eingabeansicht.
-        Danach kannst Du Flipbase aktualisieren.
+        Speichere oder verwerfe zuerst deine offenen Eingaben und schließe die Eingabeansicht.
+        Danach kannst du Flipbase aktualisieren.
       </p>
     </section>
   } @else if (updates.checkError()) {

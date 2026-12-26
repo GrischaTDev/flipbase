@@ -1,21 +1,10 @@
 <div class="mx-auto space-y-4 animate-fade-in">
-  <!-- Header -->
-  <div class="pb-1">
-    <div class="flex items-center gap-2">
-      <h1 class="text-xl font-bold tracking-tight text-fb-text-primary">
-        {{ 'NAV.DEAL_CALCULATOR' | translate }}
-      </h1>
-      <span
-        class="px-2 py-0.5 rounded-md text-micro font-mono font-bold bg-fb-subtle text-fb-text-secondary border border-fb-border"
-      >
-        100% Deterministisch
-      </span>
-    </div>
-    <p class="text-xs text-fb-text-muted mt-0.5">
-      Prüfe vor dem Kauf exakt, ob sich ein Deal lohnt – unter Berücksichtigung aller
-      Plattformgebühren, Reparaturen und Steuern.
-    </p>
-  </div>
+  <app-page-header
+    appearance="overview"
+    [title]="'NAV.DEAL_CALCULATOR' | translate"
+    [icon]="calcIcon"
+    subtitle="Prüfe vor dem Kauf, ob sich ein Deal nach Gebühren, Reparaturen und Steuern lohnt."
+  />
 
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
     <!-- Left Column: Input Form (7 cols) -->
@@ -26,7 +15,7 @@
         class="linear-surface rounded-xl p-4 md:p-5 space-y-4"
       >
         <div class="flex items-center justify-between border-b border-fb-border pb-2">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-fb-text-secondary">
+          <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
             Parameter des Deals
           </h2>
 
@@ -122,37 +111,31 @@
         >
           <div class="flex items-center justify-between">
             <span
-              class="text-xs font-bold uppercase tracking-wider"
+              class="text-xs font-semibold"
               [class.text-fb-success]="evalRes.expectedProfit > 0"
               [class.text-fb-critical]="evalRes.expectedProfit <= 0"
             >
               Score: {{ evalRes.dealScore }}/100
             </span>
 
-            <span
-              class="px-2 py-0.5 rounded text-micro font-mono font-bold uppercase"
-              [class.bg-fb-success-strong/20]="evalRes.expectedProfit > 0"
-              [class.text-fb-success]="evalRes.expectedProfit > 0"
-              [class.bg-fb-critical-strong/20]="evalRes.expectedProfit <= 0"
-              [class.text-fb-critical]="evalRes.expectedProfit <= 0"
-            >
-              {{ evalRes.verdict }}
-            </span>
+            <app-badge size="compact" [tone]="evalRes.expectedProfit > 0 ? 'success' : 'critical'">
+              {{ verdictLabels[evalRes.verdict] }}
+            </app-badge>
           </div>
 
           <div class="space-y-1">
-            <span class="text-micro font-semibold text-fb-text-muted uppercase tracking-wider block"
+            <span class="text-micro font-semibold text-fb-text-muted block"
               >Erwarteter Nettogewinn</span
             >
             <div
-              class="text-3xl font-black font-mono tracking-tight"
+              class="text-3xl font-semibold tabular-nums tracking-tight"
               [class.text-fb-success]="evalRes.expectedProfit > 0"
               [class.text-fb-critical]="evalRes.expectedProfit <= 0"
             >
               {{ evalRes.expectedProfit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
             </div>
             <span
-              class="text-xs font-mono font-bold"
+              class="text-xs tabular-nums font-semibold"
               [class.text-fb-success]="evalRes.expectedProfit > 0"
               [class.text-fb-critical]="evalRes.expectedProfit <= 0"
             >
@@ -160,7 +143,7 @@
             </span>
           </div>
 
-          <div class="pt-3 border-t border-fb-border space-y-2 text-xs font-mono">
+          <div class="pt-3 border-t border-fb-border space-y-2 text-xs tabular-nums">
             <div class="flex justify-between text-fb-text-secondary">
               <span class="font-sans">Gesamtkosten:</span>
               <strong>{{
@@ -177,10 +160,10 @@
         </div>
 
         <!-- Max Buy Price Calculator -->
-        <div class="linear-surface rounded-xl p-4 space-y-2 font-mono">
+        <div class="linear-surface rounded-xl p-4 space-y-2 tabular-nums">
           <div class="flex items-center gap-2 pb-2 border-b border-fb-border">
             <svg [lucideIcon]="sparklesIcon" class="w-4 h-4 text-fb-success"></svg>
-            <h3 class="text-xs font-bold uppercase tracking-wider text-fb-text-primary font-sans">
+            <h3 class="text-title leading-5 font-semibold text-fb-text-primary">
               Maximaler Einkaufspreis
             </h3>
           </div>
@@ -190,7 +173,7 @@
             maximal zahlen:
           </p>
 
-          <div class="text-2xl font-bold text-fb-success pt-1">
+          <div class="text-2xl font-semibold text-fb-success pt-1">
             {{ evalRes.maxBuyPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
           </div>
         </div>

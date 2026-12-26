@@ -84,8 +84,12 @@ Zeilenhöhe kommt wie bisher aus der Umgebung oder einem `leading-*`-Wert.
 | `text-body`               | 13px  | Standardtext, Felder, Tabellen      |
 | `text-title`              | 15px  | Abschnittsüberschriften             |
 | `text-dialog-title`       | 17px  | Dialogtitel                         |
-| `text-page-title-compact` | 26px  | Seitentitel in kompakter Kopfzeile  |
+| `text-page-title-compact` | 26px  | Seitentitel im Standardkopf         |
 | `text-page-title`         | 28px  | Seitentitel und große Kennzahlen    |
+
+Seitentitel kommen aus `app-page-header`: `overview` für die Hauptbereiche mit
+großem Symbol, sonst der Standardkopf. Überschriften und Beschriftungen stehen
+nicht in Großbuchstaben und nicht gesperrt.
 
 ## Farbnamen (13.12.2026)
 
@@ -99,6 +103,10 @@ Komponenten verwenden keine Tailwind-Standardfarben wie `text-emerald-600` oder
 | `shop-*`   | öffentlicher Shop, dauerhaft hell                                          |
 | `paper-*`  | Druck-, Beleg- und Etikettenansichten, unabhängig vom Design               |
 | `media-*`  | Flächen über Kamerabild und Fotos                                          |
+
+Die Farbwerte für Hell und Dunkel stehen einmal in
+`src/styles/flipbase-color-palette.css` und gelten in der App, auf den Seiten vor
+der Anmeldung und im Startbildschirm gleich. Keine eigenen Werte je Bereich.
 
 Offen sind noch wenige Farben mit eigener Bedeutung (Himmelblau, Türkis,
 Violett, Grau); sie bekommen in Phase 7 eigene Statusrollen.
@@ -185,6 +193,6 @@ Artikelzeilen öffnen über freie Flächen dasselbe Detailziel wie der Artikelli
 
 Verkaufstitel werden mit Auslassungspunkten gekürzt. Verkaufsnummer und Plattform haben eigene Spalten und werden beim Ausblenden nicht in die Artikelzelle verschoben. Bekannte Plattformen erscheinen als Logo mit zugänglichem Namen; eigene Plattformen ohne Logo als Text. Gewinn und Verkäufe übernehmen die Kennzahlendarstellung der Übersicht über `app-summary-metric` und dieselbe gemeinsame Kartenvariante. Dies sind Flipbase-Webentscheidungen, keine neuen Apple-Originalmaße.
 
-Ergänzung vom 23.10.2026: Die Warenwirtschaft heißt und folgt auf Desktop und Mobil **Einkäufe → Verkäufe → Bestand**. Bestand verwendet das Paket-Icon. Der Seitenkopf des Bestands nutzt dieselbe Standardvariante wie Einkäufe und Verkäufe; die größere und fettere Inhaltsvariante entfällt dort. Artikel bleiben die verwalteten Objekte, daher bleiben fachliche Aktionen wie „Artikel erstellen“ bestehen.
+Ergänzung vom 23.10.2026: Die Warenwirtschaft heißt und folgt auf Desktop und Mobil **Einkäufe → Verkäufe → Bestand**. Bestand verwendet das Paket-Icon. Artikel bleiben die verwalteten Objekte, daher bleiben fachliche Aktionen wie „Artikel erstellen“ bestehen.
 
 Verkaufserfassung: Neue Verkäufe starten ohne ausgewählte Plattform; vor dem Speichern ist eine Auswahl erforderlich. Erst die Auswahl zeigt den passenden Versandbereich. Vinted zeigt einen kurzen Hinweis zur Abwicklung über Vinted, ohne Eingaben zu Versand und Plattformgebühr. Direktverkauf, Shop und „Andere“ bieten bei eigenem Versand ausschließlich erhaltenes Käuferporto und tatsächliche Versandkosten; bei Abholung entfallen diese Felder. Euro-Einheiten stehen im Betragsfeld, nicht zusätzlich im sichtbaren Label. Bereits gespeicherte Beträge bleiben beim Bearbeiten sichtbar; importierte eBay-Bestellungen behalten ihre ausdrückliche Kostenbestätigung.

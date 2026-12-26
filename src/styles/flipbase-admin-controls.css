@@ -1,53 +1,4 @@
-/* Verwaltungsdesign: lokale Variablen, Navigation und gemeinsame Bedienelemente. */
-/* UI-Hilfsklassen, gebunden an die zentralen Variablen */
-/* Verwaltungsdesign: lokale Variablen lassen Shop, Login und Landingpage unverändert. */
-html:not(.dark) .fb-admin {
-  --fb-c-amber-200: var(--fb-color-warning-text);
-  --fb-bg-app: #f1f1f1;
-  --fb-bg-sidebar: #ebebeb;
-  --fb-bg-header: #f1f1f1;
-  --fb-bg-surface: #ffffff;
-  --fb-bg-surface-hover: #f7f7f7;
-  --fb-bg-subtle: #fafafa;
-  --fb-bg-surface-alt: #f7f7f7;
-  --fb-bg-well: #f7f7f7;
-  --fb-border: #e3e3e3;
-  --fb-border-subtle: #e3e3e3;
-  --fb-border-hover: #b5b5b5;
-  --fb-line: #e5e5e5;
-  --fb-text-primary: #303030;
-  --fb-text-secondary: #616161;
-  --fb-text-muted: #616161;
-  --fb-text-dimmed: #707070;
-  --fb-primary: var(--fb-brand-yellow);
-  --fb-primary-hover: #e5b201;
-  --fb-text-on-accent: #1a1a1a;
-  --fb-primary-subtle: rgb(var(--fb-brand-yellow-rgb) / 12%);
-  --fb-border-focus: var(--fb-nav-accent);
-  --fb-c-indigo-200: var(--fb-color-brand-text);
-  --fb-shadow-md:
-    0 5px 5px -2.5px rgb(0 0 0 / 3%), 0 3px 3px -1.5px rgb(0 0 0 / 2%),
-    0 2px 2px -1px rgb(0 0 0 / 2%), 0 1px 1px -0.5px rgb(0 0 0 / 3%), 0 0.5px 0.5px rgb(0 0 0 / 4%),
-    0 0 0 1px rgb(0 0 0 / 6%);
-  --fb-shadow-lg:
-    0 8px 24px -8px rgb(0 0 0 / 28%), 0 8px 16px -4px rgb(0 0 0 / 5%), 0 3px 6px rgb(0 0 0 / 5%),
-    0 2px 4px rgb(0 0 0 / 5%), 0 1px 2px rgb(0 0 0 / 5%), 0 0 0 1px rgb(0 0 0 / 6%);
-}
-
-/* Auch das dunkle Verwaltungsdesign nutzt fuer Primaeraktionen das helle
-   Logo-Gelb. Warnungen und Statusfarben bleiben davon getrennt. */
-html.dark .fb-admin {
-  --fb-primary: var(--fb-brand-yellow);
-  --fb-primary-hover: #e5b201;
-  --fb-text-on-accent: #1a1a1a;
-  --fb-primary-subtle: rgb(var(--fb-brand-yellow-rgb) / 15%);
-  --fb-border-focus: var(--fb-brand-yellow);
-}
-
-html:not(.dark) .fb-admin :is(.linear-card, .linear-card-interactive, .linear-kpi) {
-  background: var(--fb-bg-surface);
-}
-
+/* Gemeinsame Bedienelemente der App. */
 .fb-field-label {
   font-family: var(--fb-control-font);
   font-size: var(--fb-field-label-size);
@@ -110,8 +61,8 @@ html:not(.dark) .fb-admin :is(.linear-card, .linear-card-interactive, .linear-kp
   color: var(--fb-text-primary);
 }
 
-/* Kleine Hilfstexte und Statuswerte bleiben lesbar; Polaris verwendet für
-   normale Interaktionen keine 9- oder 10-Pixel-Schrift. */
+/* Kleine Hilfstexte und Statuswerte bleiben in Tabellen, Formularen und
+   im Menü lesbar: dort gibt es keine 9- oder 10-Pixel-Schrift. */
 .fb-admin
   :is(table, form, app-sidebar)
   :is([class~='text-badge'], [class~='text-micro'], [class~='text-caption']) {

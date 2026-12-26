@@ -1,93 +1,9 @@
-/* Gemeinsame Verwaltungs-Shell: konstante Farben und Geometrie beim Seitenwechsel.
+/* Aufbau der App-Hülle: Breiten, Kopfleiste und Seitenreiter.
  * Rollen und geprüfte Referenzen: docs/design/apple-ui-reference.md.
  */
-app-shell.fb-admin,
-app-account-shell {
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
-  font-family: var(--font-sans);
-  --fb-control-bg: var(--fb-mac-control);
-  --fb-control-hover: var(--fb-mac-control-hover);
-  --fb-control-menu: var(--fb-mac-menu);
-  --fb-control-menu-border: var(--fb-border);
-  --fb-field-bg: var(--fb-bg-subtle);
-  --fb-field-chip: var(--fb-border);
-  --fb-dialog-bg: var(--fb-bg-surface);
-  --fb-dialog-edge: var(--fb-border);
-  --fb-control-text: var(--fb-text-primary);
-  --fb-control-placeholder: var(--fb-text-muted);
-  --fb-bg-surface-alt: var(--fb-bg-subtle);
-  --fb-bg-well: var(--fb-bg-app);
-  --fb-text-dimmed: var(--fb-text-muted);
-  --fb-rail-bg: #171a22;
-  --fb-rail-text: #cdd2de;
-  --fb-shop-icon: #565ad9;
+app-shell.fb-admin {
   --rail-width: 94px;
   --menu-width: 274px;
-}
-html:not(.dark) :is(app-shell.fb-admin, app-account-shell, app-pwa-update-notice) {
-  --fb-nav-0: #3465da;
-  --fb-nav-1: #007c72;
-  --fb-nav-2: #7651c7;
-  --fb-nav-3: #bd4279;
-  --fb-nav-4: #56627a;
-  --fb-bg-app: #f6f7fa;
-  --fb-bg-header: #fff;
-  --fb-bg-sidebar: #fff;
-  --fb-sidebar-hover: #f5f6f8;
-  --fb-sidebar-current: #eceff3;
-  --fb-bg-surface: #fff;
-  --fb-bg-subtle: #f3f5f8;
-  --fb-bg-surface-hover: #eceff3;
-  --fb-text-primary: #191c25;
-  --fb-text-secondary: #454e5e;
-  --fb-text-muted: #586170;
-  --fb-border: #dce0e7;
-  --fb-border-subtle: #e6e8ed;
-  --fb-line: #e6e8ed;
-  --fb-border-focus: var(--fb-control-focus);
-  --fb-mac-control: #eceff3;
-  --fb-mac-control-hover: #e1e5eb;
-  --fb-mac-menu: #f6f7fa;
-  --fb-field-border: #818da0;
-  --fb-dialog-overlay: rgb(17 24 39 / 32%);
-}
-html.dark :is(app-shell.fb-admin, app-account-shell, app-pwa-update-notice) {
-  --fb-nav-0: #89acff;
-  --fb-nav-1: #61d6c3;
-  --fb-nav-2: #be9aff;
-  --fb-nav-3: #f08db6;
-  --fb-nav-4: #b2bcd1;
-  --fb-bg-app: #14161b;
-  --fb-bg-header: #1e2129;
-  --fb-bg-sidebar: #1e2129;
-  --fb-sidebar-hover: #282c36;
-  --fb-sidebar-current: #383e4a;
-  --fb-bg-surface: #1e2129;
-  --fb-bg-subtle: #282c36;
-  --fb-bg-surface-hover: #343842;
-  --fb-text-primary: #f6f7fb;
-  --fb-text-secondary: #d0d6e2;
-  --fb-text-muted: #b4bdce;
-  --fb-border: #424959;
-  --fb-border-subtle: #343842;
-  --fb-line: #343842;
-  --fb-border-focus: var(--fb-control-focus);
-  --fb-mac-control: #343842;
-  --fb-mac-control-hover: #424959;
-  --fb-mac-menu: #272b35;
-  --fb-field-border: #6a7689;
-  --fb-dialog-overlay: rgb(10 14 23 / 58%);
-}
-/* Text und Fläche wechseln gleichzeitig, damit der Kontrast beim Freischalten stabil bleibt. */
-:is(app-shell.fb-admin, app-account-shell) .linear-btn-primary {
-  transition-property: box-shadow;
-}
-
-:is(app-shell.fb-admin, app-account-shell)
-  .linear-btn-primary:is(:disabled, [aria-disabled='true']) {
-  background-color: var(--fb-control-bg);
-  color: var(--fb-text-muted);
-  opacity: 1;
 }
 
 /* Seitenwechsel und Filter behalten ihre eigenen Link-, Tab- und Schalterfunktionen. */
@@ -223,11 +139,11 @@ app-shell.fb-admin
   background: transparent;
 }
 app-shell.fb-admin app-header button:not([aria-pressed='true']):hover {
-  background-color: var(--fb-mac-control);
+  background-color: var(--fb-control-bg);
 }
 app-shell.fb-admin app-header :is(#header-notification-menu, #header-user-menu) {
   border-radius: 12px;
-  background: var(--fb-mac-menu);
+  background: var(--fb-control-menu);
   border-color: var(--fb-control-menu-border);
   box-shadow: 0 8px 32px rgb(0 0 0 / 18%);
 }

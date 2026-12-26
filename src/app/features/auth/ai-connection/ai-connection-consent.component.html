@@ -1,47 +1,45 @@
-<main class="mx-auto max-w-xl px-4 py-10">
-  <app-card variant="section">
-    <div class="space-y-5">
-      <header class="space-y-1">
-        <h1 class="break-words text-xl font-semibold text-fb-text-primary">
-          {{ clientName() ? clientName() + ' mit Flipbase verbinden' : 'KI-App verbinden' }}
-        </h1>
-        <div class="h-10 overflow-y-auto">
-          @if (error()) {
-            <p role="alert" class="text-sm text-fb-critical">{{ error() }}</p>
-          } @else if (busy() && !clientName()) {
-            <p role="status" class="text-sm text-fb-text-secondary">Anmeldung wird geladen …</p>
-          } @else {
-            <p class="text-sm text-fb-text-secondary">{{ workspace.currentWorkspace()?.name }}</p>
-          }
-        </div>
-      </header>
-      @if (clientName()) {
-        <form [formGroup]="form" (ngSubmit)="decide(true)" class="space-y-4">
-          <app-ai-access-editor
-            class="block"
-            [selection]="access"
-            [role]="role()"
+<app-auth-page-layout [wide]="true">
+  <div class="space-y-5 pb-4">
+    <header class="space-y-1">
+      <h1 id="auth-page-title" class="text-xl font-semibold break-words">
+        {{ clientName() ? clientName() + ' mit Flipbase verbinden' : 'KI-App verbinden' }}
+      </h1>
+      <div class="h-10 overflow-y-auto">
+        @if (error()) {
+          <p role="alert" class="text-body text-fb-critical">{{ error() }}</p>
+        } @else if (busy() && !clientName()) {
+          <p role="status" class="text-body text-fb-text-secondary">Anmeldung wird geladen …</p>
+        } @else {
+          <p class="text-body text-fb-text-secondary">{{ workspace.currentWorkspace()?.name }}</p>
+        }
+      </div>
+    </header>
+    @if (clientName()) {
+      <form [formGroup]="form" (ngSubmit)="decide(true)" class="space-y-4">
+        <app-ai-access-editor
+          class="block"
+          [selection]="access"
+          [role]="role()"
+          [disabled]="busy()"
+        />
+        <div class="flex flex-wrap justify-end gap-2 border-t border-fb-line pt-4">
+          <app-button
+            type="button"
+            variant="secondary"
+            size="touch"
             [disabled]="busy()"
-          />
-          <div class="flex flex-wrap justify-end gap-2 border-t border-fb-border pt-4">
-            <app-button
-              type="button"
-              variant="secondary"
-              size="touch"
-              [disabled]="busy()"
-              (clicked)="decide(false)"
-              >Abbrechen</app-button
-            >
-            <app-button
-              variant="primary"
-              type="submit"
-              size="touch"
-              [disabled]="busy() || !workspaceId() || !role()"
-              >Verbinden</app-button
-            >
-          </div>
-        </form>
-      }
-    </div>
-  </app-card>
-</main>
+            (clicked)="decide(false)"
+            >Abbrechen</app-button
+          >
+          <app-button
+            variant="primary"
+            type="submit"
+            size="touch"
+            [disabled]="busy() || !workspaceId() || !role()"
+            >Verbinden</app-button
+          >
+        </div>
+      </form>
+    }
+  </div>
+</app-auth-page-layout>

@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { BetaDiscordService } from '../../services/beta-discord.service';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { AuthPageLayoutComponent } from '../../../auth/components/auth-page-layout/auth-page-layout.component';
 
 @Component({
   selector: 'app-discord-callback',
-  imports: [RouterLink, TranslatePipe],
+  imports: [AuthPageLayoutComponent, ButtonComponent, TranslatePipe],
   templateUrl: './discord-callback.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

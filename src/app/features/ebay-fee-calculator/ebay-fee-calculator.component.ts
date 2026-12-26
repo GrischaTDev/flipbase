@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
-import { CurrencyPipe } from '@angular/common';
+import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -14,6 +14,7 @@ import {
 } from '../../shared/components/custom-select/custom-select.component';
 import { CustomCheckboxComponent } from '../../shared/components/custom-checkbox/custom-checkbox.component';
 import { NumberInputComponent } from '../../shared/components/number-input/number-input.component';
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import {
   EBAY_CATEGORY_DEFINITIONS,
   EBAY_FEE_RULES_VALID_FROM,
@@ -31,8 +32,10 @@ import {
 @Component({
   selector: 'app-ebay-fee-calculator',
   imports: [
+    PageHeaderComponent,
     ReactiveFormsModule,
     CurrencyPipe,
+    DatePipe,
     LucideDynamicIcon,
     CustomSelectComponent,
     CustomCheckboxComponent,

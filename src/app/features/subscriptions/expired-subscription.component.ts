@@ -10,17 +10,23 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { WorkspaceAccessService } from '../../core/services/workspace-access.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { AccountSubscriptionService } from './account-subscription.service';
 import { SubscriptionPlanSelectionComponent } from './subscription-plan-selection.component';
 import { SubscriptionSettingsComponent } from './subscription-settings.component';
 
 @Component({
   selector: 'app-expired-subscription',
-  imports: [ButtonComponent, SubscriptionPlanSelectionComponent, SubscriptionSettingsComponent],
+  imports: [
+    ButtonComponent,
+    PageHeaderComponent,
+    SubscriptionPlanSelectionComponent,
+    SubscriptionSettingsComponent,
+  ],
   providers: [AccountSubscriptionService],
   templateUrl: './expired-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'fb-admin block min-h-screen bg-fb-well text-fb-text-primary' },
+  host: { class: 'fb-admin block min-h-dvh bg-fb-bg text-fb-text-primary' },
 })
 export class ExpiredSubscriptionComponent {
   private readonly auth = inject(AuthService);

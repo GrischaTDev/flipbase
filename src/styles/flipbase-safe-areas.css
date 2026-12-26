@@ -1,5 +1,11 @@
 /* Bildschirmränder für installierte Apps, Displayaussparungen und mobile Leisten. */
-/* Gemeinsame Bildschirmränder für installierte Apps und Displayaussparungen. */
+:root {
+  --fb-safe-top: env(safe-area-inset-top, 0px);
+  --fb-safe-right: env(safe-area-inset-right, 0px);
+  --fb-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --fb-safe-left: env(safe-area-inset-left, 0px);
+  --fb-bottom-navigation-height: calc(3.5rem + var(--fb-safe-bottom));
+}
 .fb-safe-header {
   min-height: calc(3.5rem + var(--fb-safe-top));
   padding-top: calc(0.5rem + var(--fb-safe-top));

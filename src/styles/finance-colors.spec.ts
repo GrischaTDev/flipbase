@@ -27,10 +27,12 @@ describe('Gemeinsame Theme-Farben', () => {
   it.each(['light', 'dark'] as const)(
     'hält Badge, Diagrammfarbe und Platzhalter im %s-Theme lesbar',
     (theme) => {
-      const { getPropertyValue: color } = themeColors(theme, 'admin');
+      const { getPropertyValue: color } = themeColors(theme);
       const badgeText = color('--fb-badge-on-brand');
       const badgeBackground = color('--fb-badge-brand');
-      expect(theme === 'light' ? badgeText : badgeBackground).toMatch(/^#([0-9a-f]{2})\1\1$/);
+      expect(theme === 'light' ? badgeText : badgeBackground).toBe(
+        color(theme === 'light' ? '--fb-text-primary' : '--fb-control-bg'),
+      );
       expect(contrast(badgeText, badgeBackground)).toBeGreaterThanOrEqual(4.5);
 
       const advertising = chartPaletteForTest(theme).advertising;
@@ -60,7 +62,7 @@ describe('Finanzfarben im Admin', () => {
 
   it.each([
     { theme: 'light', background: '#ffffff' },
-    { theme: 'dark', background: '#2b2b2b' },
+    { theme: 'dark', background: '#1e2129' },
   ] as const)('liefert auf $background lesbares Grün und Rot für Finanztabellen', (mode) => {
     const { getPropertyValue } = themeColors(mode.theme);
     const positive = getPropertyValue('--fb-color-finance-positive-text');

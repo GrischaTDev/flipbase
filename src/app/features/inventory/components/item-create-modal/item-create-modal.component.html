@@ -134,7 +134,7 @@
               class="w-full h-full object-cover"
             />
             <span
-              class="absolute bottom-0 inset-x-0 bg-fb-success/90 text-micro font-mono font-bold text-center text-fb-text-primary py-0.5"
+              class="absolute bottom-0 inset-x-0 bg-fb-success/90 text-micro tabular-nums font-bold text-center text-fb-text-primary py-0.5"
             >
               1:1 FIX
             </span>
@@ -144,7 +144,7 @@
             <p class="text-xs font-semibold text-fb-text-primary truncate">
               {{ selectedImageFile()?.name || 'Zugeordnetes Produktfoto' }}
             </p>
-            <p class="text-micro text-fb-success font-mono mt-0.5">
+            <p class="text-micro text-fb-success tabular-nums mt-0.5">
               Automatisch auf 1:1 optimiert & komprimiert
             </p>
           </div>
@@ -219,7 +219,7 @@
       <app-text-field
         id="itemEan"
         formControlName="ean"
-        [monospaced]="true"
+        [tabularNumbers]="true"
         placeholder="z.B. 4005317316719"
         label="EAN / Barcode"
         [error]="

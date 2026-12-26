@@ -27,9 +27,7 @@
     </div>
   </div>
 
-  <div
-    class="printable-labels-container bg-fb-canvas p-4 print:bg-paper-sheet print:text-paper-black"
-  >
+  <div class="printable-labels-container bg-fb-bg p-4 print:bg-paper-sheet print:text-paper-black">
     <!-- Compact Layout (50x30mm) -->
     @if (selectedFormat() === 'compact') {
       <div class="label-grid grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
@@ -50,7 +48,7 @@
               </div>
               @if (showPrice() && item.expected_value) {
                 <span
-                  class="text-micro font-mono font-black border border-paper-black px-1 rounded bg-paper-neutral-100 shrink-0"
+                  class="text-micro tabular-nums font-black border border-paper-black px-1 rounded bg-paper-neutral-100 shrink-0"
                 >
                   {{ item.expected_value | currency: 'EUR' : 'symbol' : '1.0-0' : 'de' }}
                 </span>
@@ -58,7 +56,7 @@
             </div>
 
             <div
-              class="flex items-center justify-between pt-1 border-t border-paper-black text-micro font-mono"
+              class="flex items-center justify-between pt-1 border-t border-paper-black text-micro tabular-nums"
             >
               <span>{{ item.condition | itemConditionLabel: 'label' }}</span>
               @if (showDate() && item.created_at) {
@@ -69,7 +67,7 @@
             @if (showBarcode()) {
               <div class="text-center pt-0.5">
                 <div
-                  class="font-mono text-micro font-black tracking-widest print:tracking-normal print:line-clamp-2"
+                  class="tabular-nums text-micro font-black tracking-widest print:tracking-normal print:line-clamp-2"
                 >
                   {{ sku }}
                 </div>
@@ -110,7 +108,7 @@
             </div>
 
             <div
-              class="flex items-center justify-between text-micro font-mono border-t border-b border-paper-black py-1 print:py-0.5"
+              class="flex items-center justify-between text-micro tabular-nums border-t border-b border-paper-black py-1 print:py-0.5"
             >
               <span
                 >Zustand: <strong>{{ item.condition | itemConditionLabel: 'label' }}</strong></span
@@ -127,7 +125,7 @@
               <div class="text-center">
                 <app-barcode [value]="sku" [height]="24" class="h-6" />
                 <span
-                  class="text-micro font-mono font-black tracking-wider block mt-0.5 print:tracking-normal print:line-clamp-2"
+                  class="text-micro tabular-nums font-black tracking-wider block mt-0.5 print:tracking-normal print:line-clamp-2"
                 >
                   {{ sku }}
                 </span>
@@ -149,7 +147,7 @@
             <div class="flex justify-between items-start border-b-2 border-paper-black pb-3">
               <div>
                 <span
-                  class="text-micro font-mono font-black uppercase tracking-widest text-paper-gray-700 block"
+                  class="text-micro tabular-nums font-black uppercase tracking-widest text-paper-gray-700 block"
                   >Flipbase Lagerfach-Etikett</span
                 >
                 <h3
@@ -161,15 +159,15 @@
 
               @if (showPrice() && item.expected_value) {
                 <div class="text-right">
-                  <span class="text-micro font-mono block text-paper-gray-700">Zielpreis</span>
-                  <strong class="text-xl font-mono font-black">{{
+                  <span class="text-micro tabular-nums block text-paper-gray-700">Zielpreis</span>
+                  <strong class="text-xl tabular-nums font-black">{{
                     item.expected_value | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                   }}</strong>
                 </div>
               }
             </div>
 
-            <div class="grid grid-cols-2 gap-4 text-xs font-mono">
+            <div class="grid grid-cols-2 gap-4 text-xs tabular-nums">
               <div class="p-2 border border-paper-black rounded-lg">
                 <span class="text-micro text-paper-gray-700 block uppercase"
                   >Hersteller & Modell</span
@@ -193,7 +191,7 @@
                 <div class="min-w-[min(100%,10rem)] flex-1 text-center">
                   <app-barcode [value]="sku" [height]="40" class="my-1 h-10" />
                   <span
-                    class="text-xs font-mono font-black tracking-widest print:tracking-normal print:line-clamp-2"
+                    class="text-xs tabular-nums font-black tracking-widest print:tracking-normal print:line-clamp-2"
                     >{{ sku }}</span
                   >
                 </div>

@@ -195,7 +195,7 @@ beforeAll(async () => {
     'type',
     'autocomplete',
     'maxLength',
-    'monospaced',
+    'tabularNumbers',
   ]);
   registerSignalInputs(CustomSelectComponent, ['options', 'ariaLabel', 'value']);
   registerSignalInputs(CustomCheckboxComponent, ['label']);

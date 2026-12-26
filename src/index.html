@@ -22,7 +22,7 @@
       Startwert fuer die Adressleiste, bis die Anwendung laeuft. Danach setzt
       der Theme-Dienst ihn aus der Design-Variablen --fb-bg-app nach.
     -->
-    <meta name="theme-color" content="#1f1f1f" />
+    <meta name="theme-color" content="#14161b" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -42,22 +42,21 @@
     <link rel="stylesheet" href="fonts/fonts.css" />
   </head>
   <!--
-    Grundfarbe und Schriftfarbe stehen bewusst nicht hier, sondern in
-    styles.css unter :root und html.dark. Fest verdrahtete Klassen an dieser
-    Stelle haben den Umschalter ausgehebelt: Die Flaeche hinter der App blieb
-    immer zinc-950, egal welches Design gewaehlt war. Aufgefallen ist es erst,
-    als das dunkle Design einen anderen Grundton bekam - vorher war der
-    Unterschied zum alten Anthrazit zu klein, um ihn zu bemerken.
+    Grund- und Schriftfarbe stehen in src/styles/flipbase-color-palette.css.
+    Feste Farbklassen an dieser Stelle würden den Umschalter für Hell/Dunkel
+    aushebeln.
   -->
   <body
     class="font-sans antialiased selection:bg-fb-brand-strong/40 selection:text-fb-text-primary"
   >
-    <section id="app-startup" class="fb-app-startup" aria-label="Flipbase starten">
+    <section id="app-startup" class="fb-startup-screen" aria-label="Flipbase starten">
       <img src="images/logo-mark.png" width="80" height="80" alt="Flipbase" />
-      <h1>Flipbase</h1>
-      <span class="fb-app-startup__activity" aria-hidden="true"></span>
+      <h1 id="app-startup-title">Flipbase</h1>
+      <span class="fb-startup-screen__activity" aria-hidden="true"></span>
       <p id="app-startup-status" role="status" aria-live="polite">Deine App wird gestartet …</p>
-      <button id="app-startup-retry" type="button" hidden>Erneut versuchen</button>
+      <button id="app-startup-retry" class="fb-startup-screen__retry" type="button" hidden>
+        Erneut versuchen
+      </button>
       <noscript>Aktiviere JavaScript, damit du Flipbase nutzen kannst.</noscript>
     </section>
     <script src="app-startup.js"></script>

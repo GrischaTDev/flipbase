@@ -3,25 +3,20 @@
  * Diese Regeln bleiben getrennt von allgemeinen Inhaltskarten.
  */
 :root {
-  --fb-dialog-bg: #fff;
-  --fb-dialog-edge: rgb(0 0 0 / 10%);
   --fb-dialog-shadow: 0 0 0.5px rgb(0 0 0 / 35%), 0 18px 27px rgb(0 0 0 / 30%);
-  --fb-dialog-overlay: rgb(0 0 0 / 28%);
+  --fb-dialog-overlay: rgb(17 24 39 / 32%);
 }
 html.dark {
-  --fb-dialog-bg: #1e1e1e;
-  --fb-dialog-edge: rgb(255 255 255 / 20%);
   --fb-dialog-shadow: 0 0 0.5px rgb(0 0 0 / 80%), 0 18px 27px rgb(0 0 0 / 57%);
-  --fb-dialog-overlay: rgb(0 0 0 / 45%);
+  --fb-dialog-overlay: rgb(10 14 23 / 58%);
 }
 @media screen {
   .fb-dialog-overlay {
     background: var(--fb-dialog-overlay);
   }
   .fb-dialog-overlay > .fb-dialog-surface {
-    --fb-bg-surface: var(--fb-dialog-bg);
-    background: var(--fb-dialog-bg);
-    border: 1px solid var(--fb-dialog-edge);
+    background: var(--fb-bg-surface);
+    border: 1px solid var(--fb-border);
     box-shadow: var(--fb-dialog-shadow);
   }
   .fb-dialog-surface:not(.h-dvh) {

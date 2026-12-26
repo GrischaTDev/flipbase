@@ -12,14 +12,16 @@
   document.documentElement.classList.toggle('dark', isDark);
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', isDark ? '#1f1f1f' : '#f4f5f7');
+    ?.setAttribute('content', isDark ? '#14161b' : '#f6f7fa');
 
   const screen = document.getElementById('app-startup');
+  const title = document.getElementById('app-startup-title');
   const status = document.getElementById('app-startup-status');
   const retry = document.getElementById('app-startup-retry');
-  if (!screen || !status || !retry) return;
+  if (!screen || !title || !status || !retry) return;
   const prerendered = document.documentElement.hasAttribute('data-flipbase-prerender');
   if (prerendered) screen.hidden = true;
+  if (openedAfterUpdate()) showUpdate();
   let routeReady = false;
   let updatesReady = false;
 
@@ -36,7 +38,7 @@
     window.clearTimeout(failTimer);
     status.textContent = 'Flipbase konnte noch nicht gestartet werden. Bitte versuche es erneut.';
     retry.hidden = false;
-    screen.classList.add('fb-app-startup--failed');
+    screen.classList.add('fb-startup-screen--failed');
   }
 
   function ready() {
@@ -60,9 +62,24 @@
     updatesReady = true;
     ready();
   }
+  // Gleicher Wortlaut wie im Aktualisierungsbildschirm der App, siehe pwa-update-notice.
+  function showUpdate() {
+    title.textContent = 'Flipbase wird aktualisiert …';
+    status.textContent = 'Deine neue Version wird geöffnet.';
+  }
   function updating() {
     screen.hidden = false;
-    status.textContent = 'Flipbase wird aktualisiert …';
+    showUpdate();
+  }
+
+  // Die App merkt sich vor dem Neuladen, welche Version sie gerade öffnet.
+  function openedAfterUpdate() {
+    try {
+      const build = document.documentElement.dataset.flipbaseBuild;
+      return !!build && sessionStorage.getItem('flipbase_update_target') === build;
+    } catch {
+      return false;
+    }
   }
 
   function assetFailed(event) {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { NgOptimizedImage } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
@@ -14,7 +14,11 @@ import {
   type SegmentedChoiceOption,
 } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 
-/** Rahmen der Seiten vor der Anmeldung. Die Überschrift im Inhalt trägt die ID `auth-page-title`. */
+/**
+ * Rahmen der Seiten vor der App: Anmeldung, Registrierung und abgelaufener Zugang.
+ * Die Überschrift im Inhalt trägt die ID `auth-page-title`. Aktionen mit dem Attribut
+ * `auth-page-footer` ersetzen den Link zur Startseite.
+ */
 @Component({
   selector: 'app-auth-page-layout',
   imports: [NgOptimizedImage, TranslatePipe, ButtonComponent, SegmentedChoiceComponent],
@@ -25,6 +29,7 @@ import {
 export class AuthPageLayoutComponent {
   private readonly translate = inject(TranslateService);
   readonly themeService = inject(ThemeService);
+  readonly wide = input(false);
 
   readonly arrowLeftIcon = ArrowLeft;
   readonly sunIcon = Sun;

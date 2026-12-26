@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 
 /** Titel, Grundname fuer die Exportdateien und der Knopf zum Hinzufuegen. */
 @Component({
   selector: 'app-optimizer-header',
-  imports: [ButtonComponent, TextFieldComponent],
+  imports: [ButtonComponent, PageHeaderComponent, TextFieldComponent],
   templateUrl: './optimizer-header.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

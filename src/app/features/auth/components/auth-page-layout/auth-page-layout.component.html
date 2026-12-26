@@ -35,14 +35,17 @@
 
   <section
     aria-labelledby="auth-page-title"
-    class="my-auto w-full max-w-md rounded-2xl border border-fb-line bg-fb-surface px-5 pt-8 pb-4 shadow-xs sm:px-8"
+    class="my-auto w-full rounded-2xl border border-fb-line bg-fb-surface px-5 pt-8 pb-4 shadow-xs sm:px-8"
+    [class]="wide() ? 'max-w-xl' : 'max-w-md'"
   >
     <ng-content />
   </section>
 
-  <footer>
-    <app-button variant="plain" [href]="landingUrl" target="_blank" [icon]="arrowLeftIcon">
-      {{ 'AUTH.BACK_TO_HOME' | translate }}
-    </app-button>
+  <footer class="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+    <ng-content select="[auth-page-footer]">
+      <app-button variant="plain" [href]="landingUrl" target="_blank" [icon]="arrowLeftIcon">
+        {{ 'AUTH.BACK_TO_HOME' | translate }}
+      </app-button>
+    </ng-content>
   </footer>
 </main>

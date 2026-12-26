@@ -47,16 +47,16 @@
                 }
               </div>
             </td>
-            <td class="p-3 text-right font-mono text-fb-text-primary">
+            <td class="p-3 text-right tabular-nums text-fb-text-primary">
               {{ row.orderedQuantity }}
             </td>
-            <td class="p-3 text-right font-mono text-fb-text-primary">
+            <td class="p-3 text-right tabular-nums text-fb-text-primary">
               {{ row.receivedQuantity }}
             </td>
-            <td class="p-3 text-right font-mono font-bold">
+            <td class="p-3 text-right tabular-nums font-bold">
               <app-cost-state [state]="row.unitPurchasePrice" />
             </td>
-            <td class="p-3 text-right font-mono font-bold">
+            <td class="p-3 text-right tabular-nums font-bold">
               <app-cost-state [state]="row.lineTotal" />
             </td>
           </tr>

@@ -15,7 +15,6 @@ export type BadgeSize = 'compact' | 'sm' | 'md' | 'comfortable';
 export class BadgeComponent {
   readonly tone = input<BadgeTone>('neutral');
   readonly size = input<BadgeSize>('sm');
-  readonly mono = input<boolean>(false);
   readonly shape = input<'default' | 'pill'>('default');
 
   protected readonly badgeClasses = computed(() => {
@@ -41,13 +40,11 @@ export class BadgeComponent {
       critical: 'bg-fb-badge-critical text-fb-badge-on-critical',
     };
 
-    const monoClass = this.mono() ? 'font-mono' : '';
     return [
       base,
       this.shape() === 'pill' ? 'rounded-full' : 'rounded-lg',
       sizeClass,
       toneClasses[this.tone()],
-      monoClass,
     ]
       .filter(Boolean)
       .join(' ');

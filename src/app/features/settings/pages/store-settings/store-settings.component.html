@@ -47,7 +47,7 @@
           formControlName="stripePublishableKey"
           label="Stripe Publishable Key"
           placeholder="pk_live_... / pk_test_..."
-          [monospaced]="true"
+          [tabularNumbers]="true"
         />
       }
       <app-custom-checkbox
@@ -89,7 +89,7 @@
             >
           } @else if (storeService.companyBankAccount(); as account) {
             <p class="font-semibold text-fb-text-primary">{{ account.accountHolder }}</p>
-            <p class="font-mono text-fb-text-secondary">{{ maskIban(account.iban) }}</p>
+            <p class="tabular-nums text-fb-text-secondary">{{ maskIban(account.iban) }}</p>
             @if (account.bankName) {
               <p class="text-fb-text-secondary">{{ account.bankName }}</p>
             }

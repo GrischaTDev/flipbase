@@ -111,7 +111,7 @@
       <div class="max-h-[55dvh] space-y-5 overflow-y-auto pr-1">
         @if (visibleFolders().length) {
           <section class="space-y-2" aria-label="Ordner">
-            <h3 class="text-xs font-semibold tracking-wide text-fb-text-secondary uppercase">
+            <h3 class="text-xs font-semibold text-fb-text-secondary">
               Ordner ({{ visibleFolders().length }})
             </h3>
             <div class="vinted-media-picker-grid">
@@ -137,7 +137,7 @@
             [attr.aria-label]="currentFolder() ? 'Bilder im Ordner' : 'Einzelne Bilder'"
           >
             @if (!currentFolder()) {
-              <h3 class="text-xs font-semibold tracking-wide text-fb-text-secondary uppercase">
+              <h3 class="text-xs font-semibold text-fb-text-secondary">
                 Einzelne Bilder ({{ visibleItems().length }})
               </h3>
             }
@@ -160,7 +160,7 @@
                     @if (order) {
                       <span
                         aria-hidden="true"
-                        class="pointer-events-none absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-fb-primary text-xs font-semibold text-fb-on-primary shadow-sm"
+                        class="pointer-events-none absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-fb-primary text-xs font-semibold text-fb-on-accent shadow-sm"
                       >
                         {{ order }}
                       </span>

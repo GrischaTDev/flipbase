@@ -7,8 +7,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { NgOptimizedImage } from '@angular/common';
-import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { Router } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { accountSubscriptionStatus } from '../../subscriptions/account-subscription-status';
@@ -16,16 +15,12 @@ import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceAccessService } from '../../../core/services/workspace-access.service';
 import { CommunityApiService } from '../../community/community-api.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
+import { AuthPageLayoutComponent } from '../components/auth-page-layout/auth-page-layout.component';
 
-import {
-  SegmentedChoiceComponent,
-  type SegmentedChoiceOption,
-} from '../../../shared/components/segmented-choice/segmented-choice.component';
 @Component({
   selector: 'app-beta-ended',
-  imports: [NgOptimizedImage, SegmentedChoiceComponent, ButtonComponent, TranslatePipe],
+  imports: [AuthPageLayoutComponent, ButtonComponent, TranslatePipe],
   templateUrl: './beta-ended.component.html',
-  host: { class: 'fb-admin block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BetaEndedComponent {
@@ -33,12 +28,6 @@ export class BetaEndedComponent {
   readonly access = inject(WorkspaceAccessService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  private readonly translate = inject(TranslateService);
-  readonly languageOptions: readonly SegmentedChoiceOption<string>[] = [
-    { value: 'de', label: 'DE' },
-    { value: 'en', label: 'EN' },
-  ];
-  readonly currentLanguage = signal(this.translate.currentLang() || 'de');
   readonly ended = computed(() =>
     this.access.access().some((row) => row.access_status === 'ended'),
   );
@@ -60,11 +49,6 @@ export class BetaEndedComponent {
       if (this.access.hasActiveAccess() && !this.loading())
         void this.router.navigateByUrl('/dashboard', { replaceUrl: true });
     });
-  }
-
-  switchLanguage(language: string): void {
-    this.currentLanguage.set(language);
-    this.translate.use(language);
   }
 
   async retry(): Promise<void> {

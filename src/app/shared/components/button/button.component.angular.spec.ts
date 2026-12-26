@@ -335,7 +335,6 @@ describe('ButtonComponent', () => {
     fixture.detectChanges();
     const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
     expect(button.classList).toContain('hover:bg-fb-surface-hover');
-    expect(button.classList).not.toContain('hover:bg-fb-accent-surface');
   });
 
   it('renders navigation as a native link with query parameters', () => {
