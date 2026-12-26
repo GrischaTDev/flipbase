@@ -597,6 +597,7 @@ test('switches dashboard showcase slides, theme, and viewport variants without b
       };
       let mobile = false;
       let onMediaChange;
+      Object.defineProperty(dom.window.document, 'hidden', { value: false, configurable: true });
       dom.window.matchMedia = (q) => ({
         get matches() {
           return q.includes('max-width: 640px') ? mobile : false;
@@ -610,14 +611,14 @@ test('switches dashboard showcase slides, theme, and viewport variants without b
       const img = doc.getElementById('app-showcase-img');
       const vintedSlide = doc.querySelector('[data-showcase-slide="vinted"]');
       const feedSlide = doc.querySelector('[data-showcase-slide="feed"]');
-      const salesSlide = doc.querySelector('[data-showcase-slide="sales"]');
+      const reportsSlide = doc.querySelector('[data-showcase-slide="reports"]');
       const urlText = doc.querySelector('[data-showcase-url]');
       const stepText = doc.querySelector('[data-showcase-step]');
 
       assert.match(img.src, /overview-desktop-dark\.webp/u, `${label}: initial overview dark`);
       assert.match(vintedSlide.src, /vinted-desktop-dark\.webp/u, `${label}: vinted slide dark`);
       assert.match(feedSlide.src, /feed-desktop-dark\.webp/u, `${label}: feed slide dark`);
-      assert.match(salesSlide.src, /sales-desktop-dark\.webp/u, `${label}: sales slide dark`);
+      assert.match(reportsSlide.src, /reports-desktop-dark\.webp/u, `${label}: reports slide dark`);
 
       // Theme & viewport switching updates all slides
       doc.documentElement.dataset.theme = 'light';
@@ -628,28 +629,43 @@ test('switches dashboard showcase slides, theme, and viewport variants without b
       mobile = true;
       if (onMediaChange) onMediaChange();
       assert.match(img.src, /overview-mobile-light\.webp/u, `${label}: overview mobile light`);
-      assert.match(salesSlide.src, /sales-mobile-light\.webp/u, `${label}: sales mobile light`);
-
-      // Tab clicks update slide, address bar URL, and step counter
-      doc.querySelector('[data-showcase-tab="vinted"]').click();
-      assert.equal(
-        doc.querySelector('[data-showcase-tab="vinted"]').getAttribute('aria-selected'),
-        'true',
+      assert.match(
+        reportsSlide.src,
+        /reports-mobile-light\.webp/u,
+        `${label}: reports mobile light`,
       );
+
+      // Tab clicks update slide, address bar URL, and step counter — and keep autoplay runnable
+      const showcase = doc.querySelector('[data-hero-showcase]');
+      const vintedTab = doc.querySelector('[data-showcase-tab="vinted"]');
+      vintedTab.click();
+      showcase.dispatchEvent(new dom.window.Event('mouseleave'));
+      assert.equal(vintedTab.getAttribute('aria-selected'), 'true');
       assert.equal(vintedSlide.classList.contains('is-active'), true);
       assert.equal(img.classList.contains('is-active'), false);
       assert.equal(urlText.textContent, 'app.flipbase.de/marketplaces/vinted/listings');
       assert.equal(stepText.textContent, '2 / 4');
+      assert.equal(
+        showcase.dataset.autoplay,
+        'running',
+        `${label}: clicking a tab does not freeze autoplay`,
+      );
 
-      // Keyboard ArrowRight advances to Vinted Sniper
-      doc
-        .querySelector('[data-hero-showcase] [role="tablist"]')
-        .dispatchEvent(
-          new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
-        );
+      // Keyboard ArrowRight advances to Vinted Sniper, then Auswertungen
+      const tablist = doc.querySelector('[data-hero-showcase] [role="tablist"]');
+      tablist.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
       assert.equal(feedSlide.classList.contains('is-active'), true);
       assert.equal(urlText.textContent, 'app.flipbase.de/vinted-bot');
       assert.equal(stepText.textContent, '3 / 4');
+
+      tablist.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
+      assert.equal(reportsSlide.classList.contains('is-active'), true);
+      assert.equal(urlText.textContent, 'app.flipbase.de/analytics');
+      assert.equal(stepText.textContent, '4 / 4');
       assert.equal(fetched, false);
     } finally {
       dom.window.close();

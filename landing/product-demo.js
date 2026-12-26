@@ -123,6 +123,7 @@
 
   tabs.forEach(function (tab, idx) {
     tab.addEventListener('click', function () {
+      focusPaused = false;
       activate(idx, true);
     });
   });
@@ -148,9 +149,20 @@
   });
   showcase.addEventListener('mouseleave', function () {
     pointerPaused = false;
+    var activeTab = tabs[current];
+    if (activeTab && canAutoplay()) restartProgressBar(activeTab);
     scheduleNext();
   });
-  showcase.addEventListener('focusin', function () {
+  showcase.addEventListener('focusin', function (event) {
+    var isKeyboardFocus = false;
+    try {
+      isKeyboardFocus = Boolean(
+        event.target && event.target.matches && event.target.matches(':focus-visible'),
+      );
+    } catch (_) {
+      isKeyboardFocus = false;
+    }
+    if (!isKeyboardFocus) return;
     focusPaused = true;
     stopTimer();
     syncAutoplayState();
