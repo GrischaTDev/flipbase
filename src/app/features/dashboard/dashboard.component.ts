@@ -2,9 +2,8 @@ import { DashboardSalesComponent } from './components/dashboard-sales/dashboard-
 import { DashboardTrendComponent } from './components/dashboard-trend/dashboard-trend.component';
 import { DashboardFocusComponent } from './components/dashboard-focus/dashboard-focus.component';
 import { DashboardViewState } from './services/dashboard-view-state';
-import { MarketplaceSettingsService } from '../../core/services/marketplace-settings.service';
-import { readContext } from '../../core/services/pending-read';
-import { CurrencyPipe } from '@angular/common';
+import { DashboardFocusStore } from './services/dashboard-focus.store';
+import { CurrencyPipe, DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -32,6 +31,7 @@ import { dashboardRanges, dateKey } from '../../core/models/sale-period';
 import { DashboardOverviewStore } from './services/dashboard-overview.store';
 import { ExpenseRecurringService } from '../../core/services/expense-recurring.service';
 import { SalePlatformsService } from '../../core/services/sale-platforms.service';
+import { readContext } from '../../core/services/pending-read';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
@@ -43,7 +43,10 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
 import { TablePagerComponent } from '../../shared/components/table-pager/table-pager.component';
 import { clampTablePage } from '../../shared/components/table-pager/table-page';
 import { BetaDiscordBannerComponent } from '../beta-discord/components/beta-discord-banner/beta-discord-banner.component';
-import type { DashboardOverviewRequest } from './models/dashboard-overview-data';
+import {
+  DASHBOARD_VISIBLE_ROWS,
+  type DashboardOverviewRequest,
+} from './models/dashboard-overview-data';
 import { createDashboardReport } from './models/dashboard-report';
 import { kpiChange } from './models/kpi-change';
 import { DashboardMarketplacesComponent } from './components/dashboard-marketplaces/dashboard-marketplaces.component';
@@ -69,6 +72,7 @@ export interface OverviewMetric {
     DashboardSalesComponent,
     DashboardFocusComponent,
     CurrencyPipe,
+    DatePipe,
     LucideDynamicIcon,
     BadgeComponent,
     ButtonComponent,
@@ -92,10 +96,13 @@ export class DashboardComponent {
   private readonly workspace = inject(WorkspaceService);
   private readonly recurringExpenses = inject(ExpenseRecurringService);
   readonly salePlatforms = inject(SalePlatformsService);
-  readonly range = computed(() => this.preferences.preferences().range);
+  readonly range = computed(
+    () => this.overview.startRequest()?.range ?? this.preferences.preferences().range,
+  );
   private readonly soldPlatforms = computed(() => new Set(this.overview.soldPlatforms()));
   readonly platform = computed(() => {
-    const selected = this.preferences.preferences().platform;
+    const selected =
+      this.overview.startRequest()?.platform ?? this.preferences.preferences().platform;
     return this.overview.soldPlatforms() && !this.soldPlatforms().has(selected) ? 'all' : selected;
   });
   readonly saveError = this.preferences.saveError;
@@ -120,17 +127,16 @@ export class DashboardComponent {
     const loaded = this.overview.loaded();
     return createDashboardReport(loaded?.request ?? this.request(), loaded?.data);
   });
-  private readonly markets = inject(MarketplaceSettingsService);
-  protected readonly hasMarkets = computed(
-    () => this.markets.ready() && Object.values(this.markets.settings()).some(Boolean),
-  );
+  private readonly focus = inject(DashboardFocusStore);
+  protected readonly hasMarkets = computed(() => this.focus.enabled().length > 0);
+  protected readonly storedAt = this.overview.storedAt;
   protected readonly createOpen = signal(false);
   protected readonly createIcon = LucidePlus;
   readonly ready = computed(() => this.overview.loaded() !== null);
   protected readonly refreshing = this.overview.loading;
   protected readonly hasSales = computed(() => !!this.overview.data()?.hasSales);
   readonly loadError = this.overview.error;
-  protected readonly recentSalesPageSize = 4;
+  protected readonly recentSalesPageSize = DASHBOARD_VISIBLE_ROWS;
   readonly recentSalesPage = this.view.recentSalesPage;
   readonly recentSalesPagerVisible = computed(
     () => this.report().salesCount > this.recentSalesPageSize,
@@ -250,7 +256,8 @@ export class DashboardComponent {
     });
     effect(() => {
       const request = this.request();
-      if (readContext(this.workspace)) untracked(() => void this.overview.load(request));
+      if (readContext(this.workspace) && this.overview.accessConfirmed())
+        untracked(() => void this.overview.load(request));
     });
     // Eine Seite voraus, damit beim Blättern keine Lücke entsteht.
     effect(() => {
@@ -260,7 +267,7 @@ export class DashboardComponent {
     // Neue Buchungen entstehen offen und ändern keinen Wert der Übersicht.
     effect(() => {
       const today = dateKey(this.today());
-      if (readContext(this.workspace))
+      if (readContext(this.workspace) && this.overview.accessConfirmed())
         untracked(() => void this.recurringExpenses.bookDueOnce(today));
     });
   }

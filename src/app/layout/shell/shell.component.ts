@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ADMIN_NAVIGATION_GROUPS } from '../../core/config/platform-admin-navigation';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { LastOverviewStartService } from '../../core/services/last-overview-start.service';
 import { PageLayoutService, pageContentMaxWidth } from '../../core/services/page-layout.service';
 import { HeaderComponent } from '../header/header.component';
 import { SidebarComponent } from '../sidebar/sidebar.component';
@@ -25,6 +26,8 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
 export class ShellComponent {
   private readonly pageLayout = inject(PageLayoutService);
   private readonly router = inject(Router);
+  /** Bis zur bestätigten Zugangsprüfung ist der letzte Stand sichtbar, aber nichts bedienbar. */
+  protected readonly locked = inject(LastOverviewStartService).locked;
   private readonly currentPage = computed(
     () =>
       this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments[0]?.path,

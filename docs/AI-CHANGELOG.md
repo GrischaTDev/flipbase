@@ -21,6 +21,14 @@
 - Die Checkbox `useEbayInternationalShipping` / `#ebay-international-shipping` ist nun auch für private Auslandsverkäufe sichtbar (mit passender Beschriftung) und der FAQ-Eintrag (inkl. JSON-LD) sowie der private Hinweistext in der App sind aktualisiert.
 - `ebay-fees.spec.ts` und `scripts/landing-page.test.mjs` testen den Fall `100 € + 10 €` explizit.
 
+## 2026-12-26 - Juna - Letzten Stand der Übersicht sofort zeigen
+
+- Beim Öffnen der App erscheint die Übersicht jetzt mit den zuletzt gezeigten Werten und ihrem Zeitpunkt („Stand …“), während Zugang und neue Werte im Hintergrund geprüft und geladen werden. Vom Nutzer am 26. Dezember freigegeben: Die Werte dürfen kurz vor der Serverprüfung sichtbar sein.
+- Die Zugangsprüfungen selbst sind unverändert. Bis alle bestätigt sind und die Updateprüfung des Starts fertig ist, ist die Seite gesperrt. Geladen und gebucht wird erst danach. Lehnt eine Prüfung ab, verschwinden die Werte und werden gelöscht. Bleibt sie ohne Antwort, startet die App neu und wartet wie bisher.
+- Gespeichert wird nur auf dem Gerät und nur, was die Übersicht beim Öffnen zeigt, ohne Bestellnummern. Der Stand gilt höchstens sieben Tage, nur für dieselbe Person mit demselben Konto, derselben Rolle und denselben Rechten und nur im selben Zeitraum. Abmeldung und Rechteänderung löschen ihn.
+- Die Abrufe der persönlichen Übersichts- und Tabelleneinstellungen hielten alle anderen Datenbankabfragen an, bis ihre Antwort da war. Sie laufen jetzt daneben.
+- Gemessen mit nachgebildeter API: Am nächsten Tag erscheint der erste Umsatz mobil nach 1016 statt 1731 ms und am Desktop nach 275 statt 414 ms. Beim direkten Neuladen ist der Gewinn klein, der bestätigte Umsatz kommt dort 48 bis 126 ms später.
+
 ## 2026-12-26 - Juna - Kostenlose Rechner und fehlende SEO-Themenseiten auf flipbase.de ergänzen
 
 - Zwei ohne Anmeldung nutzbare Online-Werkzeuge ergänzt: **Gebühren- & Gewinnvergleich** (`/gebuehren-vergleich/`) mit direktem Nebeneinander von Vinted (inkl. Käuferschutz-Richtwert `0,70 € + 5 %`), eBay.de und Kleinanzeigen samt Steuerarten-Check (§ 25a Differenzbesteuerung, § 19 Kleinunternehmer, 19 % Regelbesteuerung) sowie **eBay-Gebührenrechner 2026** (`/ebay-gebuehrenrechner/`) als 1:1-Portierung aller 21 Kategorien, Re-Commerce-5-%-Regel, Sneaker-Sondertarif, Shop-Stufen, Auslandsgebühren und 19 % Gebühren-USt aus `src/app/features/ebay-fee-calculator/ebay-fees.ts`. Alle Berechnungen laufen lokal im Browser (`landing/calculators.js`).

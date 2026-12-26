@@ -29,6 +29,7 @@ import {
   LucideShirt,
 } from '@lucide/angular';
 import type { LucideIconInput } from '@lucide/angular';
+import { LastOverviewStartService } from '../../core/services/last-overview-start.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 
 interface QuickLink {
@@ -89,6 +90,7 @@ const SHOP_LINKS = [
 })
 export class BottomNavComponent {
   private readonly shop = inject(WorkspaceShopService);
+  private readonly lastOverview = inject(LastOverviewStartService).overview;
   private readonly router = inject(Router);
   private readonly workspace = inject(WorkspaceService);
   private readonly url = computed(
@@ -127,9 +129,8 @@ export class BottomNavComponent {
     if (isEbayWorkspaceRoute(url)) return EBAY_LINKS;
     if (isShopWorkspaceRoute(url)) return SHOP_LINKS;
     if (this.financeContext()) return [DASHBOARD, ...FINANCES];
-    return this.shop.active()
-      ? [DASHBOARD, PURCHASES, SALES, STOCK]
-      : [DASHBOARD, PURCHASES, SALES];
+    const shopActive = this.shop.active() || (!role && !!this.lastOverview()?.shop);
+    return shopActive ? [DASHBOARD, PURCHASES, SALES, STOCK] : [DASHBOARD, PURCHASES, SALES];
   });
 
   active(item: QuickLink): boolean {

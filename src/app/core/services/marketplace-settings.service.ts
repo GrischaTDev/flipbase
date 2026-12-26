@@ -12,6 +12,10 @@ export const DEFAULT_MARKETPLACE_SETTINGS: MarketplaceSettings = {
   ebay: true,
   kleinanzeigen: true,
 };
+
+export function enabledMarketplaces(settings: MarketplaceSettings): readonly MarketplaceId[] {
+  return (['vinted', 'ebay', 'kleinanzeigen'] as const).filter((id) => settings[id]);
+}
 const LEGACY_STORAGE_KEY = 'flipbase_marketplace_settings';
 
 function parseSettings(value: unknown): MarketplaceSettings {

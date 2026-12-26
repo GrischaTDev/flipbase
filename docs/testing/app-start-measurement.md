@@ -1,6 +1,6 @@
 # Startzeit der App messen
 
-`scripts/measure-app-start.mjs` startet einen oder mehrere Produktionsbauten in Chromium und misst, wann der Rahmen bedienbar ist und wann der erste richtige Umsatz erscheint. Eine Datenbank ist nicht nötig: Die API ist nachgebildet und antwortet mit fester Verzögerung. Sie liegt wie in Produktion unter einer eigenen Adresse, damit der Browser seine Vorabanfragen stellt.
+`scripts/measure-app-start.mjs` startet einen oder mehrere Produktionsbauten in Chromium und misst, wann der Rahmen bedienbar ist (`usable`), wann der erste Umsatz erscheint (`revenue`) und wann er aus der Datenbank bestätigt ist (`current`). Zeigt ein Bau zuerst den gespeicherten Stand, liegt `current` später als `revenue`. Eine Datenbank ist nicht nötig: Die API ist nachgebildet und antwortet mit fester Verzögerung. Sie liegt wie in Produktion unter einer eigenen Adresse, damit der Browser seine Vorabanfragen stellt.
 
 ## Aufruf
 
@@ -54,6 +54,21 @@ Je Aufruf entfallen sieben bis acht Anfragen. Das nachgebildete Konto hat nur ei
 | Nachher: Jahr samt Vorjahr         |  96 ms | 53 KB   |
 
 Übertragung über das Mobilfunknetz und Rechenzeit im Browser kommen beim bisherigen Weg noch hinzu.
+
+## Ergebnis vom 26. Dezember 2026: letzter Stand sofort
+
+Die Übersicht öffnet mit dem gespeicherten Stand, verglichen mit dem `master` desselben Tages. Median aus fünf Aufrufen in Millisekunden:
+
+| Fall                  | Erster Umsatz vorher | Erster Umsatz nachher | Bestätigter Umsatz nachher | Bedienbar vorher | Bedienbar nachher |
+| --------------------- | -------------------: | --------------------: | -------------------------: | ---------------: | ----------------: |
+| Desktop `first-visit` |                  509 |                   518 |                        518 |              409 |               412 |
+| Desktop `next-day`    |                  414 |                   275 |                        402 |              310 |               286 |
+| Desktop `reload`      |                  255 |                   238 |                        303 |              196 |               238 |
+| Mobil `first-visit`   |                 4409 |                  4319 |                       4319 |             3985 |              3942 |
+| Mobil `next-day`      |                 1731 |                  1016 |                       1758 |             1326 |              1380 |
+| Mobil `reload`        |                 1108 |                  1007 |                       1234 |              874 |              1072 |
+
+Beim ersten Aufruf gibt es noch keinen Stand. Beim direkten Neuladen ist der Gewinn klein, weil die nachgebildete API fast so schnell antwortet, wie das Gerät die Seite aufbaut. Der bestätigte Umsatz kommt dort 48 bis 126 ms später, weil die Seite mit Werten statt mit leeren Flächen aufgebaut wird. Der erste Umsatz wartet nicht mehr auf die Datenbank. Je langsamer sie antwortet, desto größer ist der Gewinn.
 
 ## Grenzen
 

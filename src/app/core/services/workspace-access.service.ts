@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
+import { clearLastOverviews } from '../utils/last-overview-storage';
 
 export interface WorkspaceAccess {
   workspace_id: string;
@@ -104,7 +105,9 @@ export class WorkspaceAccessService {
     if (!userId) return [];
     // Eltern- und Kindroute prüfen denselben Seitenwechsel nacheinander. Erst der nächste
     // Seitenwechsel fragt erneut. Broadcasts und Rechteänderungen überholen ältere Prüfungen.
-    const navigation = this.router.currentNavigation?.()?.id ?? null;
+    // Hinter dem gespeicherten Stand der Übersicht ist der Seitenwechsel dann schon beendet.
+    const navigation =
+      this.router.currentNavigation?.()?.id ?? this.router.lastSuccessfulNavigation?.()?.id ?? null;
     if (
       reason === 'navigation' &&
       this.latestRefresh &&
@@ -160,6 +163,7 @@ export class WorkspaceAccessService {
         active.permissions?.join() !== previous.permissions?.join())
     ) {
       // Auch bereits geöffnete Detailseiten und Dialoge verlieren die alten Rechte.
+      clearLastOverviews();
       window.location.replace('/');
     }
     if (this.timeout) clearTimeout(this.timeout);
@@ -198,6 +202,7 @@ export class WorkspaceAccessService {
       !rows.some((row) => row.workspace_id === this.accountId && row.access_status === 'active')
     ) {
       this.accountId = null;
+      clearLastOverviews();
       if (/^\/(?:support|team)(?:\/|\?|$)/.test(this.router.url)) return rows;
       if (/^\/community\//.test(this.router.url)) {
         void this.router.navigateByUrl(this.router.url.replace(/^\/community/, '/support'));

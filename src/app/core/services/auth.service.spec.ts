@@ -312,6 +312,23 @@ describe('AuthService: Sitzungsende bei offener App', () => {
     expect(umgebung.ziele).toEqual([['/auth/login']]);
   });
 
+  it('löscht den gespeicherten Stand der Übersicht, wenn eine Sitzung endet', () => {
+    const removed: string[] = [];
+    vi.stubGlobal('localStorage', {
+      length: 1,
+      key: () => 'flipbase_last_overview:nutzer-1:default',
+      removeItem: (key: string) => removed.push(key),
+    });
+    try {
+      umgebung.melde('SIGNED_IN', sitzung());
+      expect(removed).toEqual([]);
+      umgebung.melde('SIGNED_OUT', null);
+      expect(removed).toEqual(['flipbase_last_overview:nutzer-1:default']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('leitet nicht weiter, wenn beim Start ohnehin niemand angemeldet ist', () => {
     // Supabase meldet direkt nach dem Start INITIAL_SESSION mit null. Wer die
     // Anmeldeseite offen hat, darf davon nicht erneut dorthin geworfen werden.

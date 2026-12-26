@@ -1,11 +1,14 @@
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DashboardSaleRow } from '../../../core/models/flipbase.models';
+import { LastOverviewStartService } from '../../../core/services/last-overview-start.service';
+import { MarketplaceSettingsService } from '../../../core/services/marketplace-settings.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { SyncStatusService } from '../../../core/services/sync-status.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
+import { type LastOverview, readLastOverview } from '../../../core/utils/last-overview-storage';
 import type { DashboardOverviewRequest } from '../models/dashboard-overview-data';
 import { dashboardOverviewFromRecords } from '../testing/dashboard-overview-from-records';
 import { DashboardOverviewStore } from './dashboard-overview.store';
@@ -39,24 +42,73 @@ function overview(sales = 0, shown = Math.min(sales, 20)) {
 
 describe('Werte der Übersicht', () => {
   const currentWorkspace = signal<{ id: string } | null>({ id: 'workspace-1' });
+  const readContext = signal<{
+    scope: { userId: string };
+    workspaceId: string;
+    role: string;
+    permissions: string;
+    shop: boolean;
+  } | null>(null);
+  const checking = signal(false);
+  const unconfirmed = signal(false);
+  const startOverview = signal<LastOverview | null>(null);
+  const marketsReady = signal(true);
   const rpc = vi.fn();
   const melde = vi.fn((_: string, cause: unknown) => cause);
   let store: DashboardOverviewStore;
 
   beforeEach(() => {
     currentWorkspace.set({ id: 'workspace-1' });
+    checking.set(false);
+    unconfirmed.set(false);
+    startOverview.set(null);
+    marketsReady.set(true);
+    readContext.set({
+      scope: { userId: 'user-1' },
+      workspaceId: 'workspace-1',
+      role: 'owner',
+      permissions: '[]',
+      shop: false,
+    });
+    localStorage.clear();
+    sessionStorage.clear();
     rpc.mockReset();
     melde.mockClear();
+    openStore();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  function openStore(): void {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: WorkspaceService, useValue: { currentWorkspace } },
+        { provide: WorkspaceService, useValue: { currentWorkspace, readContext } },
+        {
+          provide: LastOverviewStartService,
+          useValue: { checking, unconfirmed, overview: startOverview },
+        },
+        {
+          provide: MarketplaceSettingsService,
+          useValue: {
+            ready: marketsReady,
+            settings: signal({ vinted: true, ebay: false, kleinanzeigen: true }),
+          },
+        },
         { provide: SupabaseService, useValue: { client: { rpc } } },
         { provide: SyncStatusService, useValue: { melde } },
       ],
     });
     store = TestBed.inject(DashboardOverviewStore);
-  });
+  }
+
+  /** Lädt einmal und öffnet die App danach neu. */
+  async function saveAndReopen(data = overview(9)): Promise<void> {
+    vi.useFakeTimers({ now: new Date(2026, 11, 24, 18), toFake: ['Date'] });
+    rpc.mockResolvedValueOnce({ data, error: null });
+    await store.load(month);
+    TestBed.tick();
+    openStore();
+  }
 
   it('fragt Zeitraum und Vergleich als Kalendertage des Geräts ab', async () => {
     rpc.mockResolvedValue({ data: overview(3), error: null });
@@ -110,6 +162,7 @@ describe('Werte der Übersicht', () => {
     rpc.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     const pending = store.load(month);
     currentWorkspace.set({ id: 'workspace-2' });
+    readContext.update((context) => ({ ...context!, workspaceId: 'workspace-2' }));
     finish({ data: overview(5), error: null });
     await pending;
     expect(store.data()).toBeNull();
@@ -137,5 +190,98 @@ describe('Werte der Übersicht', () => {
     rpc.mockResolvedValueOnce({ data: overview(45, 45), error: null });
     await store.load({ ...month });
     expect(rpc.mock.lastCall![1]).toMatchObject({ p_row_limit: 60 });
+  });
+
+  it('zeigt nach dem Neustart den letzten Stand mit Zeitpunkt, bis die neuen Werte da sind', async () => {
+    await saveAndReopen();
+    expect(store.data()?.current.sales).toBe(9);
+    expect(store.loaded()?.request).toEqual({
+      range: 'month',
+      platform: 'all',
+      today: new Date(2026, 11, 24),
+    });
+    expect(store.storedAt()).toBe(new Date(2026, 11, 24, 18).getTime());
+    expect(store.fetchedData()).toBeNull();
+    await store.ensureRows(8);
+    expect(rpc).toHaveBeenCalledOnce();
+
+    rpc.mockResolvedValueOnce({ data: overview(10), error: null });
+    await store.load(month);
+    expect(store.data()?.current.sales).toBe(10);
+    expect(store.storedAt()).toBeNull();
+  });
+
+  it('speichert nur die beim Öffnen sichtbaren Werte', async () => {
+    await saveAndReopen({
+      ...overview(45),
+      purchaseDrafts: 3,
+      openPackages: [
+        { id: 'p1', platform: 'vinted', order_number: 'geheime-nummer', item_title: 'Schal' },
+      ],
+    });
+    const saved = readLastOverview('user-1')!;
+    expect(saved.data.rows).toHaveLength(4);
+    expect(saved.marketplaces).toEqual(['vinted', 'kleinanzeigen']);
+    expect(JSON.stringify(localStorage)).not.toContain('geheime-nummer');
+  });
+
+  it('verwendet beim Start den geöffneten Stand samt Auswahl, solange das Konto unbestätigt ist', async () => {
+    await saveAndReopen();
+    startOverview.set(readLastOverview('user-1'));
+    readContext.set(null);
+    expect(store.data()).toBeNull();
+    checking.set(true);
+    expect(store.data()?.current.sales).toBe(9);
+    expect(store.startRequest()?.range).toBe('month');
+    readContext.set({
+      scope: { userId: 'user-1' },
+      workspaceId: 'workspace-1',
+      role: 'owner',
+      permissions: '[]',
+      shop: false,
+    });
+    expect(store.data()?.current.sales).toBe(9);
+    expect(store.startRequest()).toBeNull();
+  });
+
+  it.each([
+    ['Konto', { workspaceId: 'workspace-2' }],
+    ['Rolle', { role: 'admin' }],
+    ['Rechte', { permissions: '["finance"]' }],
+    ['Shop', { shop: true }],
+    ['Person', { scope: { userId: 'user-2' } }],
+  ])('zeigt den Stand nicht nach einem Wechsel: %s', async (_name, change) => {
+    await saveAndReopen();
+    readContext.update((context) => ({ ...context!, ...change }));
+    expect(store.data()).toBeNull();
+  });
+
+  it('gibt das Laden erst mit bestätigtem Zugang frei', () => {
+    unconfirmed.set(true);
+    expect(store.accessConfirmed()).toBe(false);
+    unconfirmed.set(false);
+    expect(store.accessConfirmed()).toBe(true);
+  });
+
+  it('behält den Stand bei einem Ladefehler nur für dieselbe Auswahl', async () => {
+    await saveAndReopen();
+    rpc.mockResolvedValue({ data: null, error: new Error('offline') });
+    await store.load(month);
+    expect(store.data()?.current.sales).toBe(9);
+    expect(store.storedAt()).not.toBeNull();
+    expect(store.error()).toBeTruthy();
+    await store.load(year);
+    expect(store.data()).toBeNull();
+  });
+
+  it('speichert erst, wenn die Marktplatzauswahl bekannt ist', async () => {
+    marketsReady.set(false);
+    rpc.mockResolvedValueOnce({ data: overview(9), error: null });
+    await store.load({ ...month, today: new Date() });
+    TestBed.tick();
+    expect(localStorage).toHaveLength(0);
+    marketsReady.set(true);
+    TestBed.tick();
+    expect(localStorage).toHaveLength(1);
   });
 });

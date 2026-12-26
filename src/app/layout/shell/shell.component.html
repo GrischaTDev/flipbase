@@ -1,6 +1,9 @@
-<a class="fb-skip-link" href="#hauptinhalt">Zum Inhalt springen</a>
+<a class="fb-skip-link" [attr.inert]="locked() ? '' : null" href="#hauptinhalt"
+  >Zum Inhalt springen</a
+>
 
 <div
+  [attr.inert]="locked() ? '' : null"
   [class]="
     viewportLocked()
       ? 'h-dvh overflow-clip bg-fb-bg text-fb-text-primary flex flex-col md:flex-row antialiased'

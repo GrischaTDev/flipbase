@@ -5,7 +5,9 @@
     title="Übersicht"
     [subtitle]="
       ready()
-        ? 'Umsatz · ' + (report().revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
+        ? 'Umsatz · ' +
+          (report().revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de') +
+          (storedAt() ? ' · Stand ' + (storedAt() | date: 'dd.MM., HH:mm') : '')
         : 'Dein Geschäft auf einen Blick.'
     "
     [icon]="overviewIcon"

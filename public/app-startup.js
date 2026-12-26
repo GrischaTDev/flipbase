@@ -24,6 +24,7 @@
   if (openedAfterUpdate()) showUpdate();
   let routeReady = false;
   let updatesReady = false;
+  let isUpdating = false;
 
   const warnTimer = window.setTimeout(() => {
     if (!retry.hidden) return;
@@ -54,8 +55,11 @@
     screen.remove();
   }
 
-  function routeFinished() {
+  function routeFinished(event) {
     routeReady = true;
+    // Der letzte Stand der Übersicht ist gesperrt sichtbar. Beginnt danach ein Update, kommt der
+    // Startbildschirm zurück, ohne dass Eingaben verloren gehen.
+    if (event.detail?.locked && !isUpdating) screen.hidden = true;
     ready();
   }
   function updatesFinished() {
@@ -68,6 +72,7 @@
     status.textContent = 'Deine neue Version wird geöffnet.';
   }
   function updating() {
+    isUpdating = true;
     screen.hidden = false;
     showUpdate();
   }

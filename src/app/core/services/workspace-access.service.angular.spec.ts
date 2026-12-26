@@ -20,6 +20,7 @@ function setupService() {
   const rpc = vi.fn().mockResolvedValue({ data: [activeAccess], error: null });
   const navigate = vi.fn().mockResolvedValue(true);
   const currentNavigation = signal<{ id: number } | null>(null);
+  const lastSuccessfulNavigation = signal<{ id: number } | null>(null);
   const account = {
     id: activeAccess.workspace_id,
     name: 'Firma',
@@ -50,7 +51,7 @@ function setupService() {
   TestBed.configureTestingModule({
     providers: [
       { provide: AuthService, useValue: { currentUser, userEmail: () => null } },
-      { provide: Router, useValue: { navigate, currentNavigation } },
+      { provide: Router, useValue: { navigate, currentNavigation, lastSuccessfulNavigation } },
       { provide: SyncStatusService, useValue: new SyncStatusService() },
       {
         provide: SupabaseService,
@@ -67,6 +68,7 @@ function setupService() {
     rpc,
     navigate,
     currentNavigation,
+    lastSuccessfulNavigation,
     currentUser,
     query,
     channel,
@@ -216,9 +218,11 @@ describe('WorkspaceAccessService', () => {
     const { service, rpc, navigate } = setupService();
     await service.refresh();
     service.trackAccount(activeAccess.workspace_id);
+    localStorage.setItem('flipbase_last_overview:admin-1:default', '{}');
     rpc.mockResolvedValueOnce({ data: [], error: null });
 
     await service.refresh();
+    expect(localStorage.getItem('flipbase_last_overview:admin-1:default')).toBeNull();
 
     expect(navigate).toHaveBeenCalledExactlyOnceWith(['/beta-ended']);
   });
@@ -262,6 +266,20 @@ describe('WorkspaceAccessService', () => {
     currentNavigation.set({ id: 2 });
     await service.refresh('navigation');
     expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('fragt hinter dem gespeicherten Stand der Übersicht nicht doppelt', async () => {
+    const { service, rpc, currentNavigation, lastSuccessfulNavigation } = setupService();
+    currentNavigation.set({ id: 1 });
+    await service.refresh();
+    rpc.mockClear();
+    currentNavigation.set(null);
+    lastSuccessfulNavigation.set({ id: 1 });
+    await service.refresh('navigation');
+    expect(rpc).not.toHaveBeenCalled();
+    currentNavigation.set({ id: 2 });
+    await service.refresh('navigation');
+    expect(rpc).toHaveBeenCalledOnce();
   });
 
   it('übernimmt im laufenden Seitenwechsel einen zwischenzeitlichen Entzug', async () => {

@@ -149,6 +149,7 @@ const responses = {
   },
   '/rest/v1/rpc/list_used_sale_platforms': [sale.platform],
   '/rest/v1/rpc/read_list_revision': '1',
+  '/rest/v1/marketplace_user_settings': [{ vinted: true, ebay: true, kleinanzeigen: true }],
 };
 
 const state = { latency: 0, preflightMaxAge: 0, log: [] };
@@ -285,21 +286,25 @@ async function prepareBuild(source, target) {
   ]);
 }
 
-/** Läuft vor der App und hält das erste Bild mit Rahmen und mit richtigen Zahlen fest. */
+/**
+ * Läuft vor der App und hält das erste Bild mit richtigen Zahlen und mit bedienbarem Rahmen
+ * fest. Mit gespeichertem Stand erscheinen die Zahlen zuerst, sonst der Rahmen.
+ */
 function observeStart() {
   const marks = {};
   window.__appStart = marks;
   const check = () => {
     const time = performance.now();
-    if (
-      !marks.usable &&
-      document.querySelector('app-shell') &&
-      !document.getElementById('app-startup')
-    )
+    const visible =
+      !!document.querySelector('app-shell') &&
+      !document.querySelector('#app-startup:not([hidden])');
+    if (visible && !marks.usable && !document.querySelector('app-shell > [inert]'))
       marks.usable = time;
     const text = document.querySelector('app-dashboard')?.textContent ?? '';
-    if (marks.usable && !marks.revenue && /1\.234,50\s*€/.test(text)) marks.revenue = time;
-    if (!marks.revenue) requestAnimationFrame(check);
+    if (visible && !marks.current && !text.includes('· Stand ') && /1\.234,50\s*€/.test(text))
+      marks.current = time;
+    if (visible && !marks.revenue && /1\.234,50\s*€/.test(text)) marks.revenue = time;
+    if (!marks.current || !marks.usable) requestAnimationFrame(check);
   };
   requestAnimationFrame(check);
 }
@@ -341,6 +346,15 @@ async function measure(browser, origin, entry, profile) {
       await setup.waitForFunction(() => window.__appStart?.revenue);
       await setup.evaluate(() => navigator.serviceWorker.ready);
       await setup.waitForFunction(() => navigator.serviceWorker.controller);
+      // Neuere Bauten merken sich den Stand der Übersicht, ältere nicht.
+      await setup
+        .waitForFunction(
+          () =>
+            Object.keys(localStorage).some((name) => name.startsWith('flipbase_last_overview:')),
+          undefined,
+          { timeout: 1000 },
+        )
+        .catch(() => undefined);
       await setup.close();
     }
 
@@ -353,11 +367,15 @@ async function measure(browser, origin, entry, profile) {
     state.log = [];
     const started = Date.now();
     await page.goto(`${origin}/dashboard`, { waitUntil: 'commit' });
-    await page.waitForFunction(() => window.__appStart?.revenue, undefined, { timeout: 30_000 });
+    await page.waitForFunction(
+      () => window.__appStart?.current && window.__appStart.usable,
+      undefined,
+      { timeout: 30_000 },
+    );
     const marks = await page.evaluate(() => window.__appStart);
     const log = state.log
       .map((row) => ({ ...row, at: row.at - started }))
-      .filter((row) => row.at <= marks.revenue + 50);
+      .filter((row) => row.at <= Math.max(marks.current, marks.usable) + 50);
     return {
       ...marks,
       requests: log.filter((row) => row.method !== 'OPTIONS').length,
@@ -416,6 +434,8 @@ try {
           usableP75: quantile(pick('usable'), 0.75),
           revenueMedian: quantile(pick('revenue'), 0.5),
           revenueP75: quantile(pick('revenue'), 0.75),
+          currentMedian: quantile(pick('current'), 0.5),
+          currentP75: quantile(pick('current'), 0.75),
           requests: quantile(pick('requests'), 0.5),
           preflights: quantile(pick('preflights'), 0.5),
         });

@@ -42,3 +42,39 @@ test('erkundet die Diagrammdaten vollstaendig mit der Tastatur @pr-smoke', async
     await expect(tooltip).toContainText(last);
   }
 });
+
+test('zeigt nach dem Neuladen gesperrt den letzten Stand, bis der Zugang bestätigt ist', async ({
+  page,
+}) => {
+  await openDashboard(page);
+  const stored = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage).some((key) => key.startsWith('flipbase_last_overview:')),
+    );
+  await expect.poll(stored).toBe(true);
+
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/rest/v1/rpc/list_my_workspace_access', async (route) => {
+    await released;
+    await route.continue();
+  });
+  await page.reload();
+  const content = page.locator('app-shell > [inert]');
+  await expect(content.getByText(/Stand \d{2}\.\d{2}\., \d{2}:\d{2}/)).toBeVisible();
+  await expect(page.locator('#app-startup')).toBeHidden();
+
+  release();
+  await expect(content).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Übersicht', exact: true })).toBeVisible();
+  await expect(page.getByText(/Stand \d{2}\.\d{2}\./)).toHaveCount(0);
+
+  // Ohne gültigen Zugang verschwinden die Werte und bleiben auch auf dem Gerät gelöscht.
+  await page.unroute('**/rest/v1/rpc/list_my_workspace_access');
+  await page.route('**/rest/v1/rpc/list_my_workspace_access', (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.reload();
+  await expect(page).toHaveURL(/\/beta-ended$/);
+  expect(await stored()).toBe(false);
+});

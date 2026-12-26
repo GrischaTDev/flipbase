@@ -525,7 +525,9 @@ export class TablePreferencesService {
 
   private async refresh(userId: string, generation: number, revision: number): Promise<void> {
     try {
-      const { data, error } = await this.supabase.client.auth.getUser();
+      // Ohne Token hielte Supabase alle anderen Abfragen an, bis diese Antwort da ist.
+      const token = this.auth.session()?.access_token;
+      const { data, error } = await this.supabase.client.auth.getUser(token);
       if (
         !error &&
         data.user?.id === userId &&

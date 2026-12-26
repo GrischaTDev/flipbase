@@ -76,11 +76,15 @@ Zusätzlich gefunden:
 
 ### 3 · Letzten Stand sofort zeigen
 
+**Stand 26. Dezember 2026:** für die Übersicht umgesetzt und gemessen, siehe [Startzeit der App messen](../testing/app-start-measurement.md).
+
 - Nach erfolgreichem Laden speichert die App ausschließlich die Werte, die auf der Übersicht zu sehen waren. Beim nächsten Öffnen erscheinen sie sofort und werden im Hintergrund ersetzt.
-- Speicherung in der IndexedDB, getrennt nach Nutzer, Konto, Rechten, Zeitraum und Plattform. Vorlage ist der vorhandene Speicher für Offline-Einkäufe.
-- Löschen bei Abmeldung, Kontowechsel des Nutzers, Rechteänderung, Datenformatwechsel und nach sieben Tagen.
-- Ein älterer Stand trägt seinen Zeitpunkt. Aktionen, die Daten ändern, werden erst nach der Zugangsprüfung aktiv.
-- **Vorschlag zur Freigabe:** Der Stand darf erscheinen, sobald eine passende lokale Sitzung vorhanden ist, also kurz vor der Serverprüfung. Ein gerade entferntes Teammitglied könnte so für einen Moment Zahlen sehen, die es auf diesem Gerät schon gesehen hatte. Ohne Verbindung bleibt der Stand nur für bereits heute offline erlaubte Bereiche sichtbar.
+- Gespeichert wird im lokalen Speicher des Browsers statt wie zuerst geplant in der IndexedDB. Er ist beim Start ohne Wartezeit lesbar und bei der Abmeldung sofort gelöscht. Es bleibt ein kleiner Stand je Nutzer und Kontoauswahl, ohne Bestellnummern und Folgeseiten.
+- Er gilt nur für denselben Nutzer mit demselben Konto, derselben Rolle und denselben Rechten. Der Zeitraum muss noch derselbe sein: Der Dezember erscheint nicht im Januar.
+- Gelöscht wird bei Abmeldung, Kontowechsel des Nutzers, Rechteänderung, Datenformatwechsel und nach sieben Tagen.
+- Ist die Zugangsprüfung fertig, sobald der Code der Seite geladen ist, öffnet die Übersicht wie bisher bestätigt. Sonst würde sie zweimal kurz hintereinander aufgebaut.
+- Ein älterer Stand trägt seinen Zeitpunkt. Bis Zugang und Updateprüfung abgeschlossen sind, ist die ganze Seite gesperrt. Geladen und gebucht wird erst nach bestätigtem Zugang.
+- **Freigegeben am 26. Dezember 2026:** Der Stand erscheint, sobald eine passende lokale Sitzung vorhanden ist, also kurz vor der Serverprüfung. Ein gerade entferntes Teammitglied könnte so für einen Moment Zahlen sehen, die es auf diesem Gerät schon gesehen hatte. Lehnt die Prüfung ab, verschwinden sie und werden gelöscht. Bleibt sie ohne Antwort, startet die App neu und wartet wie bisher auf die Prüfung. Ohne Verbindung erscheint kein Stand.
 - Bewährt sich das, folgen Kleiderschrank, Entwürfe und Verkäufe mit der jeweils ersten sichtbaren Seite.
 
 ### 4 · flipbase.de für Suche und KI-Antworten ausbauen
@@ -148,7 +152,7 @@ Jedes Paket ist ein eigener, für sich nutzbarer PR; D kann mehrere umfassen. Ge
 
 ## Offene Entscheidungen
 
-1. Darf der letzte Stand kurz vor der Serverprüfung erscheinen? Empfehlung: ja, wie in Etappe 3 beschrieben.
+1. Darf der letzte Stand kurz vor der Serverprüfung erscheinen? Entschieden am 26. Dezember 2026: ja, wie in Etappe 3 beschrieben.
 2. Bleibt die Landingpage zweisprachig? Empfehlung: ja, mit eigener Adresse `/en/`.
 3. Dürfen KI-Anbieter öffentliche Seiten auch zum Training verwenden? Heute ist alles erlaubt. Such- und Trainingsabrufe lassen sich getrennt steuern.
 

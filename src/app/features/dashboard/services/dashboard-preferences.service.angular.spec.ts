@@ -34,6 +34,7 @@ async function settle(): Promise<void> {
 
 describe('DashboardPreferencesService', () => {
   const currentUser = signal<User | null>(null);
+  const session = signal({ access_token: 'token' });
   const getUser = vi.fn();
   const updateUser = vi.fn();
 
@@ -45,7 +46,7 @@ describe('DashboardPreferencesService', () => {
     TestBed.configureTestingModule({
       providers: [
         DashboardPreferencesService,
-        { provide: AuthService, useValue: { currentUser } },
+        { provide: AuthService, useValue: { currentUser, session } },
         { provide: SupabaseService, useValue: { client: { auth: { getUser, updateUser } } } },
       ],
     });
@@ -64,6 +65,8 @@ describe('DashboardPreferencesService', () => {
     expect(service.preferences()).toEqual({ range: 'year', platform: 'all' });
     await settle();
     expect(service.preferences()).toEqual({ range: 'last_7_days', platform: 'ebay' });
+    // Nur mit Token warten andere Abfragen nicht auf diese Antwort.
+    expect(getUser).toHaveBeenCalledWith('token');
   });
 
   it('does not let the initial server response overwrite a newer local edit', async () => {
