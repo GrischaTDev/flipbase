@@ -1,14 +1,9 @@
-<div class="flex flex-col gap-4 p-5 lg:flex-row lg:items-end lg:justify-between">
-  <div class="max-w-2xl">
-    <p class="mb-1 text-xs font-medium text-fb-text-muted">Produktbilder</p>
-    <h1 class="text-lg font-bold text-fb-text-primary">Bildoptimierer</h1>
-    <p class="mt-1 text-xs leading-relaxed text-fb-text-secondary">
-      Plattform wählen, Ausschnitt festlegen und fertige Bilder herunterladen. Alles bleibt in
-      deinem Browser.
-    </p>
-  </div>
-
-  <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+<app-page-header
+  class="p-5 pb-3"
+  title="Bildoptimierer"
+  subtitle="Plattform wählen, Ausschnitt festlegen und fertige Bilder herunterladen. Alles bleibt in deinem Browser."
+>
+  <div header-actions class="flex flex-col gap-3 sm:flex-row sm:items-end">
     <div class="w-56">
       <app-text-field
         id="export-base-name"
@@ -28,6 +23,7 @@
       multiple
       [disabled]="disabled()"
       class="sr-only"
+      aria-label="Bilder auswählen"
       data-shared-ui-exception="native-file-picker"
       (change)="onFileInput($event.target)"
     />
@@ -35,4 +31,4 @@
       Bilder hinzufügen
     </app-button>
   </div>
-</div>
+</app-page-header>

@@ -94,7 +94,7 @@
               @for (column of orderedVisibleColumns(); track column.id) {
                 @switch (column.id) {
                   @case ('record_number') {
-                    <th scope="col" class="border-b border-fb-line px-4 py-2.5 font-[450]">
+                    <th scope="col" class="border-b border-fb-line px-4 py-2.5 font-medium">
                       {{ column.label }}
                     </th>
                   }
@@ -111,13 +111,13 @@
                   @case ('quantity') {
                     <th
                       scope="col"
-                      class="border-b border-fb-line px-3 py-2.5 text-right font-[450]"
+                      class="border-b border-fb-line px-3 py-2.5 text-right font-medium"
                     >
                       Menge
                     </th>
                   }
                   @case ('platform') {
-                    <th scope="col" class="border-b border-fb-line px-3 py-2.5 font-[450]">
+                    <th scope="col" class="border-b border-fb-line px-3 py-2.5 font-medium">
                       Plattform
                     </th>
                   }
@@ -145,7 +145,7 @@
                   @case ('cost_of_goods_sold') {
                     <th
                       scope="col"
-                      class="border-b border-fb-line px-3 py-2.5 text-right font-[450]"
+                      class="border-b border-fb-line px-3 py-2.5 text-right font-medium"
                     >
                       <span [title]="salesHelp.purchaseCosts">{{ column.label }}</span>
                     </th>
@@ -153,7 +153,7 @@
                   @case ('selling_costs') {
                     <th
                       scope="col"
-                      class="border-b border-fb-line px-3 py-2.5 text-right font-[450]"
+                      class="border-b border-fb-line px-3 py-2.5 text-right font-medium"
                     >
                       <span [title]="salesHelp.sellingCosts">{{ column.label }}</span>
                     </th>
@@ -195,7 +195,7 @@
                   @case ('actions') {
                     <th
                       scope="col"
-                      class="w-28 border-b border-fb-line px-4 py-2.5 text-right font-[450]"
+                      class="w-28 border-b border-fb-line px-4 py-2.5 text-right font-medium"
                     >
                       Aktionen
                     </th>
@@ -218,7 +218,7 @@
                 (click)="selectSaleRow($event, sale.id)"
                 class="hover:bg-fb-surface-alt transition group outline-none"
                 [class.cursor-pointer]="widescreen()"
-                [class.bg-fb-surface-muted]="
+                [class.bg-fb-subtle]="
                   widescreen() &&
                   sidePanelMode() === 'detail' &&
                   activeRow()?.id === sale.id &&
@@ -233,7 +233,7 @@
                   @switch (column.id) {
                     @case ('record_number') {
                       <td
-                        class="whitespace-nowrap px-4 py-3 font-mono font-semibold text-fb-text-primary"
+                        class="whitespace-nowrap px-4 py-3 tabular-nums font-semibold text-fb-text-primary"
                       >
                         {{ sale.recordNumber || '–' }}
                       </td>
@@ -264,7 +264,7 @@
                             <app-badge tone="neutral">Korrigiert</app-badge>
                           }
                           @if (sale.hasReturn) {
-                            <app-badge tone="critical" [mono]="true">{{
+                            <app-badge tone="critical">{{
                               sale.returned ? 'Retourniert' : 'Teilweise erstattet'
                             }}</app-badge>
                           }
@@ -272,7 +272,7 @@
                       </td>
                     }
                     @case ('quantity') {
-                      <td class="px-3 py-3 text-right font-mono text-fb-text-secondary">
+                      <td class="px-3 py-3 text-right tabular-nums text-fb-text-secondary">
                         {{ sale.quantity }}
                       </td>
                     }
@@ -288,19 +288,19 @@
                       </td>
                     }
                     @case ('sale_date') {
-                      <td class="px-3 py-3 font-mono text-caption text-fb-text-muted">
+                      <td class="px-3 py-3 tabular-nums text-caption text-fb-text-muted">
                         {{ sale.saleDate | date: 'dd.MM.yyyy' }}
                       </td>
                     }
                     @case ('revenue') {
                       <td
-                        class="px-3 py-3 text-right font-mono font-semibold text-fb-text-secondary"
+                        class="px-3 py-3 text-right tabular-nums font-semibold text-fb-text-secondary"
                       >
                         {{ sale.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                       </td>
                     }
                     @case ('cost_of_goods_sold') {
-                      <td class="px-3 py-3 text-right font-mono text-fb-text-secondary">
+                      <td class="px-3 py-3 text-right tabular-nums text-fb-text-secondary">
                         @if (sale.costOfGoodsSold === null) {
                           <span class="font-sans text-caption text-fb-warning"
                             >Kosten noch offen</span
@@ -311,13 +311,13 @@
                       </td>
                     }
                     @case ('selling_costs') {
-                      <td class="px-3 py-3 text-right font-mono text-fb-text-secondary">
+                      <td class="px-3 py-3 text-right tabular-nums text-fb-text-secondary">
                         {{ sale.sellingCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                       </td>
                     }
                     @case ('profit') {
                       <td
-                        class="px-3 py-3 text-right font-mono font-bold"
+                        class="px-3 py-3 text-right tabular-nums font-bold"
                         [class.text-fb-success]="sale.result !== null && sale.result > 0"
                         [class.text-fb-finance-negative]="sale.result !== null && sale.result < 0"
                         [class.text-fb-text-primary]="sale.result === null || sale.result === 0"
@@ -332,7 +332,9 @@
                       </td>
                     }
                     @case ('margin') {
-                      <td class="px-3 py-3 text-right font-mono font-bold text-fb-text-secondary">
+                      <td
+                        class="px-3 py-3 text-right tabular-nums font-bold text-fb-text-secondary"
+                      >
                         @if (sale.marginPercent === null) {
                           –
                         } @else {
@@ -341,7 +343,7 @@
                       </td>
                     }
                     @case ('holding_days') {
-                      <td class="px-3 py-3 text-right font-mono text-fb-text-secondary">
+                      <td class="px-3 py-3 text-right tabular-nums text-fb-text-secondary">
                         {{ sale.holdingDays === null ? '–' : sale.holdingDays + ' Tage' }}
                       </td>
                     }
@@ -368,7 +370,7 @@
             [id]="'sale-mobile-' + sale.id"
             tabindex="-1"
             [attr.data-sale-highlighted]="highlightedSaleId() === sale.id ? 'true' : null"
-            class="linear-card-interactive p-3.5 rounded-xl block space-y-2.5 font-mono outline-none"
+            class="linear-card-interactive p-3.5 rounded-xl block space-y-2.5 tabular-nums outline-none"
             [class.bg-fb-brand-strong/15]="highlightedSaleId() === sale.id"
             [class.ring-2]="highlightedSaleId() === sale.id"
             [class.ring-fb-brand]="highlightedSaleId() === sale.id"
@@ -400,7 +402,7 @@
                     <app-badge tone="neutral">Korrigiert</app-badge>
                   }
                   @if (sale.hasReturn) {
-                    <app-badge tone="critical" [mono]="true">{{
+                    <app-badge tone="critical">{{
                       sale.returned ? 'Retourniert' : 'Teilweise erstattet'
                     }}</app-badge>
                   }
@@ -522,7 +524,7 @@
               <app-badge header-badge tone="neutral">Korrigiert</app-badge>
             }
             @if (detailRow.hasReturn) {
-              <app-badge header-badge tone="critical" [mono]="true">{{
+              <app-badge header-badge tone="critical">{{
                 detailRow.returned ? 'Retourniert' : 'Teilweise erstattet'
               }}</app-badge>
             }

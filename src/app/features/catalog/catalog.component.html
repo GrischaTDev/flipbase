@@ -97,7 +97,7 @@
             @for (row of csvRows(); track $index) {
               <tr>
                 <td class="px-3 py-2">{{ row.title || '—' }}</td>
-                <td class="px-3 py-2 font-mono">{{ row.ean || '—' }}</td>
+                <td class="px-3 py-2 tabular-nums">{{ row.ean || '—' }}</td>
                 <td class="px-3 py-2" [class.text-fb-critical]="row.error">
                   {{ row.error || 'Bereit' }}
                 </td>
@@ -235,7 +235,7 @@
                         <a
                           [routerLink]="product.detailLink"
                           [queryParams]="{ returnTo: '/catalog' }"
-                          class="min-w-0 break-words font-semibold text-fb-text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--fb-control-focus)]"
+                          class="min-w-0 break-words font-semibold text-fb-text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-fb-focus"
                           >{{ product.title }}</a
                         >
                       </div>
@@ -252,17 +252,19 @@
                     </td>
                   }
                   @case ('ean') {
-                    <td class="px-3 py-3 font-mono text-xs text-fb-text-secondary">
+                    <td class="px-3 py-3 tabular-nums text-xs text-fb-text-secondary">
                       {{ product.ean || '—' }}
                     </td>
                   }
                   @case ('on_hand') {
-                    <td class="px-3 py-3 text-right font-mono font-semibold text-fb-text-primary">
+                    <td
+                      class="px-3 py-3 text-right tabular-nums font-semibold text-fb-text-primary"
+                    >
                       {{ product.onHand === null ? 'Zu prüfen' : product.onHand + ' Stück' }}
                     </td>
                   }
                   @case ('reserved') {
-                    <td class="px-3 py-3 text-right font-mono text-fb-text-secondary">
+                    <td class="px-3 py-3 text-right tabular-nums text-fb-text-secondary">
                       {{ product.reserved === null ? 'Zu prüfen' : product.reserved + ' Stück' }}
                     </td>
                   }
@@ -317,13 +319,13 @@
                   <a
                     [routerLink]="product.detailLink"
                     [queryParams]="{ returnTo: '/catalog' }"
-                    class="break-words text-fb-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-[var(--fb-control-focus)]"
+                    class="break-words text-fb-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-fb-focus"
                     >{{ product.title }}</a
                   >
                 </h2>
               </div>
               @if (visibleColumns().includes('ean')) {
-                <p class="mt-0.5 font-mono text-xs text-fb-text-muted">
+                <p class="mt-0.5 tabular-nums text-xs text-fb-text-muted">
                   EAN {{ product.ean || '—' }}
                 </p>
               }

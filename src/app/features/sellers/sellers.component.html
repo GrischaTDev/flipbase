@@ -5,9 +5,7 @@
       subtitle="Unternehmen und Privatpersonen für deine Einkäufe verwalten."
       [icon]="usersIcon"
     >
-      <app-badge header-badge tone="neutral" [mono]="true">
-        {{ filteredSellers().length }} Verkäufer
-      </app-badge>
+      <app-badge header-badge tone="neutral"> {{ filteredSellers().length }} Verkäufer </app-badge>
       @if (!readOnly()) {
         <div header-actions>
           <app-button variant="primary" size="md" [icon]="plusIcon" (clicked)="openCreateDialog()">

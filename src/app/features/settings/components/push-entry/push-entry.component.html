@@ -1,19 +1,21 @@
-<main
-  class="fb-admin flex min-h-dvh items-center justify-center bg-fb-well p-6 text-fb-text-primary"
->
+<main class="fb-admin flex min-h-dvh items-center justify-center bg-fb-bg p-6 text-fb-text-primary">
   @if (navigation.isOpening() || !navigation.message()) {
     <p role="status">
       <app-loading-indicator size="md" />
       <span class="sr-only">Benachrichtigung wird geöffnet …</span>
     </p>
   } @else {
-    <section class="w-full max-w-lg space-y-4 rounded-lg border border-fb-border bg-fb-surface p-5">
+    <section
+      class="w-full max-w-md space-y-4 rounded-2xl border border-fb-line bg-fb-surface p-5 shadow-xs sm:p-8"
+    >
       <h1 class="text-xl font-semibold">Benachrichtigung öffnen</h1>
-      <p role="status">{{ navigation.message() }}</p>
-      <app-button (clicked)="navigation.openPending()" [disabled]="!navigation.pending()"
-        >Erneut prüfen</app-button
-      >
-      <app-button link="/dashboard">Zur App</app-button>
+      <p role="status" class="text-body text-fb-text-secondary">{{ navigation.message() }}</p>
+      <div class="flex flex-wrap gap-2">
+        <app-button (clicked)="navigation.openPending()" [disabled]="!navigation.pending()"
+          >Erneut prüfen</app-button
+        >
+        <app-button link="/dashboard">Zur App</app-button>
+      </div>
     </section>
   }
 </main>

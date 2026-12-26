@@ -45,7 +45,7 @@ import { DeletionMonitorComponent } from './retention/deletion-monitor.component
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'block min-w-0 text-body text-fb-text-primary',
-    '[class.bg-fb-background]': '!api.admin',
+    '[class.bg-fb-bg]': '!api.admin',
     '[class.min-h-dvh]': '!api.admin',
     '[class.p-4]': '!api.admin',
   },

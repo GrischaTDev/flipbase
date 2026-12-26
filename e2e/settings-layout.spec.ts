@@ -793,28 +793,26 @@ for (const { hasTouch, theme } of [
       ).toEqual([]);
       await page.screenshot({ path: testInfo.outputPath('apple-form-focus.png') });
       await page.goto('/auth/set-password');
-      const terms = page.getByRole('button', { name: 'AGB', exact: true });
-      await terms.click();
+      await expect(page.locator('#auth-page-title')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'AGB', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /Datenschutzerklärung/u })).toHaveCount(0);
+      await page.goto('/privacy-requests');
+      const newRequest = page.getByRole('button', { name: 'Neue Anfrage', exact: true });
+      await newRequest.click();
       const publicDialog = page.getByRole('dialog');
       await expect(page.locator('app-shell')).toHaveCount(0);
       await expect(publicDialog).toHaveCSS(
         'background-color',
-        theme === 'light' ? 'rgba(0, 0, 0, 0.28)' : 'rgba(0, 0, 0, 0.45)',
+        theme === 'light' ? 'rgba(17, 24, 39, 0.32)' : 'rgba(10, 14, 23, 0.58)',
       );
       await expect(publicDialog.locator('[data-modal-surface]')).toHaveCSS('border-radius', '16px');
-      await expect(
-        publicDialog.getByRole('link', { name: 'Vollständige AGB öffnen' }),
-      ).toHaveAttribute('href', 'https://flipbase.de/agb/');
       const publicClose = publicDialog.getByRole('button', { name: 'Dialog schließen' });
       await expect
         .poll(async () => (await publicClose.boundingBox())?.height)
         .toBe(hasTouch ? 44 : 28);
       await page.keyboard.press('Escape');
       await expect(publicDialog).toHaveCount(0);
-      await expect(terms).toBeFocused();
-      await page.getByRole('button', { name: 'Datenschutzerklärung', exact: true }).click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Dialog schließen' }).click();
-      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(newRequest).toBeFocused();
     });
   });
 }

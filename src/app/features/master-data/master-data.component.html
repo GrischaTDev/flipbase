@@ -1,9 +1,7 @@
 <div class="space-y-5 animate-fade-in">
   <app-page-header title="Stammdaten" [icon]="databaseIcon">
     @if (section !== 'sellers') {
-      <app-badge header-badge tone="neutral" [mono]="true">
-        {{ rows().length }} Einträge
-      </app-badge>
+      <app-badge header-badge tone="neutral"> {{ rows().length }} Einträge </app-badge>
     }
 
     @if (canEdit()) {

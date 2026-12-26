@@ -1,3 +1,4 @@
+import { LucideMoon, LucideSun } from '@lucide/angular';
 import {
   ChangeDetectionStrategy,
   computed,
@@ -43,7 +44,7 @@ import {
   ],
   templateUrl: './public-contract-request.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block fb-admin min-h-dvh bg-fb-app' },
+  host: { class: 'block fb-admin min-h-dvh bg-fb-bg' },
 })
 export class PublicContractRequestComponent {
   private readonly requests = inject(PublicContractRequestService);
@@ -65,6 +66,8 @@ export class PublicContractRequestComponent {
       .split(/[?#]/u, 1)[0] === '/settings/legal';
   private readonly auth = isPlatformBrowser(inject(PLATFORM_ID)) ? inject(AuthService) : null;
   readonly theme = inject(ThemeService);
+  readonly sunIcon = LucideSun;
+  readonly moonIcon = LucideMoon;
   readonly inApp = computed(() => this.fromSettings && this.auth?.canAccessApp());
   constructor() {
     const auth = this.auth;

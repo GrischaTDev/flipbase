@@ -328,7 +328,7 @@
               class="flex h-1.5 overflow-hidden rounded-full bg-fb-surface-alt"
             >
               <span class="bg-fb-info-strong" [style.flex-grow]="p.plan?.seats ?? 0"></span>
-              <span class="bg-(--fb-accent-purple)" [style.flex-grow]="p.bought"></span>
+              <span class="bg-(--fb-nav-2)" [style.flex-grow]="p.bought"></span>
               <span class="bg-fb-success-strong" [style.flex-grow]="p.free"></span>
             </div>
             <div class="grid grid-cols-3 gap-1 text-xs">
@@ -365,7 +365,7 @@
                 @for (address of cloudData?.addresses; track $index) {
                   <li class="space-y-1 py-2 first:pt-0 last:pb-0">
                     <div class="flex flex-wrap items-center justify-between gap-1">
-                      <span class="font-mono text-sm select-all">{{
+                      <span class="tabular-nums text-sm select-all">{{
                         address.ip || 'IP nicht verfügbar'
                       }}</span>
                       <app-badge
@@ -410,7 +410,7 @@
                 class="bg-fb-info-strong"
                 [style.flex-grow]="p.credits - p.member.balance"
               ></span
-              ><span class="bg-(--fb-accent-purple)" [style.flex-grow]="p.member.balance"></span>
+              ><span class="bg-(--fb-nav-2)" [style.flex-grow]="p.member.balance"></span>
             </div>
             <div class="grid grid-cols-2 gap-1 text-xs">
               <div>

@@ -1,52 +1,57 @@
-/* Startfläche vor dem Laden von Angular. */
-/* Startfläche bleibt auch ohne Angular und unter der Produktions-CSP sichtbar. */
-.fb-app-startup {
+/*
+  Vollbild vor dem Start der App und während einer Aktualisierung.
+
+  Beide nutzen denselben Aufbau, damit beim Neuladen nichts umspringt. Der
+  Startbildschirm steht in index.html und ist auch ohne Angular sichtbar.
+*/
+.fb-startup-screen {
   position: fixed;
   inset: 0;
   z-index: 1000;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 1rem;
-  padding: 2rem;
+  padding: max(2rem, var(--fb-safe-top)) 2rem max(2rem, var(--fb-safe-bottom));
+  overflow-y: auto;
   text-align: center;
   background: var(--fb-bg-app);
   color: var(--fb-text-primary);
 }
-.fb-app-startup h1 {
+.fb-startup-screen h1 {
   font-size: 1.5rem;
+  line-height: 2rem;
   font-weight: 600;
+  letter-spacing: -0.025em;
 }
-.fb-app-startup p {
+.fb-startup-screen p {
   max-width: 28rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   color: var(--fb-text-secondary);
 }
-.fb-app-startup button {
+.fb-startup-screen__retry {
   min-height: 44px;
   padding: 0.5rem 1.25rem;
-  border-radius: 0.5rem;
-  background: #fcc601;
-  color: #111827;
+  border-radius: var(--fb-control-radius);
+  background: var(--fb-primary);
+  color: var(--fb-text-on-accent);
   font-weight: 600;
 }
-.fb-app-startup[hidden],
-.fb-app-startup button[hidden] {
+.fb-startup-screen[hidden],
+.fb-startup-screen__retry[hidden] {
   display: none;
 }
-.fb-app-startup button:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 4px;
-}
-.fb-app-startup__activity {
+.fb-startup-screen__activity {
   width: 1.5rem;
   height: 1.5rem;
   border: 3px solid var(--fb-border);
-  border-top-color: #fcc601;
+  border-top-color: var(--fb-color-brand);
   border-radius: 50%;
   animation: fb-startup-spin 1s linear infinite;
 }
-.fb-app-startup--failed .fb-app-startup__activity {
+.fb-startup-screen--failed .fb-startup-screen__activity {
   animation: none;
 }
 @keyframes fb-startup-spin {
@@ -55,7 +60,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fb-app-startup__activity {
+  .fb-startup-screen__activity {
     animation: none;
   }
 }

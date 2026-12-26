@@ -122,7 +122,7 @@
       class="min-w-0 space-y-5 animate-fade-in rounded-xl"
       data-bank-drop-target
       [class.ring-2]="isDraggingFile()"
-      [class.ring-fb-accent]="isDraggingFile()"
+      [class.ring-fb-focus]="isDraggingFile()"
       (dragover)="onDragOver($event)"
       (dragleave)="onDragLeave()"
       (drop)="onFileDrop($event)"
@@ -464,7 +464,7 @@
               }}</app-button
             >
           }
-          <app-badge tone="neutral" [mono]="true"> {{ journalRows().length }} Einträge </app-badge>
+          <app-badge tone="neutral"> {{ journalRows().length }} Einträge </app-badge>
         </div>
 
         <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Steuerjournal scrollen">
@@ -666,7 +666,7 @@
                 ? '1 bis 99999'
                 : null
             "
-            [monospaced]="true"
+            [tabularNumbers]="true"
             [required]="true"
           />
           <app-text-field
@@ -680,7 +680,7 @@
                 ? '1001 bis 9999999'
                 : null
             "
-            [monospaced]="true"
+            [tabularNumbers]="true"
             [required]="true"
           />
           <div>

@@ -81,7 +81,7 @@
           class="absolute inset-0 bg-fb-success-strong/40 backdrop-blur-sm flex flex-col items-center justify-center gap-2 animate-fade-in text-fb-text-primary font-bold"
         >
           <svg [lucideIcon]="checkIcon" class="w-10 h-10 text-fb-text-primary animate-bounce"></svg>
-          <span class="text-sm font-mono">{{ scannedResult() }}</span>
+          <span class="text-sm tabular-nums">{{ scannedResult() }}</span>
           <span class="text-xs text-media-success-100 font-sans">Erfolgreich erkannt!</span>
         </div>
       }
@@ -121,7 +121,7 @@
           id="barcod-oder-ean-barcode-manuell"
           label="Oder EAN / Barcode manuell eingeben"
           [formControl]="manualEanControl"
-          [monospaced]="true"
+          [tabularNumbers]="true"
           placeholder="z.B. 4005317316719"
         />
         <app-button

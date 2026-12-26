@@ -1,237 +1,116 @@
-/* Farbvariablen für helles und dunkles Design sowie die feste Shop-Palette. */
-/* ==========================================================================
-   FLIPBASE OS – ZENTRALE DESIGN-VARIABLEN (THEME CONFIG)
+/*
+  Grundfarben von Flipbase: Flächen, Linien, Texte und Aktionen.
 
-   Das gesamte Erscheinungsbild der Verwaltungs-App wird hier gesteuert.
+  :root      helles Design
+  html.dark  dunkles Design
 
-   Aufbau:
-     :root      → helles Design (Standard)
-     html.dark  → dunkles Design
-     @theme     → verbindet die Variablen mit den Tailwind-Klassen
+  Diese eine Palette gilt überall: in der App, auf der Anmeldung, im Start- und
+  Aktualisierungsbildschirm und in Meldungen. Einzelne Bereiche legen keine
+  eigenen Grundfarben darüber.
 
-   Wichtig: Die Werte unter html.dark sind exakt die bisherigen Flaechen- und
-   Textfarben. Das dunkle Design bleibt erhalten; die Navigation bekommt
-   zusaetzlich den gelben Markenakzent.
-
-   Der oeffentliche Shop (/shop) hat ein eigenes, dauerhaft helles
-   Kundendesign und wird ueber .fb-palette-fixed vom Umschalter ausgenommen.
-   ========================================================================== */
-
+  Der öffentliche Shop (shop-*) sowie Papier- und Fotoansichten (paper-*,
+  media-*) haben eigene feste Farben in flipbase-tailwind-tokens.css.
+*/
 :root {
-  --fb-safe-top: env(safe-area-inset-top, 0px);
-  --fb-safe-right: env(safe-area-inset-right, 0px);
-  --fb-safe-bottom: env(safe-area-inset-bottom, 0px);
-  --fb-safe-left: env(safe-area-inset-left, 0px);
-  --fb-bottom-navigation-height: calc(3.5rem + var(--fb-safe-bottom));
-  /* 1. Hintergruende */
-  --fb-bg-app: #f4f5f7; /* Haupt-Hintergrund der gesamten App */
-  --fb-bg-sidebar: #ffffff; /* Hintergrund der Sidebar */
-  --fb-bg-header: #ffffff; /* Hintergrund des Headers */
-  --fb-bg-surface: #ffffff; /* Hintergrund von Kacheln & Karten */
-  --fb-bg-surface-hover: #eef0f4; /* Hover-Hintergrund fuer Karten & Tabellenzeilen */
-  --fb-bg-subtle: #f7f8fa; /* Hintergrund fuer Eingabefelder, Dropdowns & Wells */
-  --fb-bg-surface-alt: #fbfcfd; /* Leicht abgesetzte Flaeche innerhalb von Karten */
-  --fb-bg-well: #eef1f5; /* Tabellenkoepfe und eingelassene Bereiche */
+  /* Flächen */
+  --fb-bg-app: #f6f7fa;
+  --fb-bg-sidebar: #fff;
+  --fb-bg-header: #fff;
+  --fb-bg-surface: #fff;
+  --fb-bg-surface-hover: #eceff3;
+  --fb-bg-subtle: #f3f5f8;
+  --fb-bg-surface-alt: var(--fb-bg-subtle); /* abgesetzte Fläche innerhalb einer Karte */
+  --fb-bg-well: var(--fb-bg-app); /* eingelassener Bereich */
 
-  /* 2. Rahmen & Linien */
-  --fb-border: #d9dde5; /* Standard-Rahmen fuer Karten & Tabellen */
-  --fb-border-subtle: #e8ebf0; /* Dezentere Trennlinie fuer Sidebar/Header */
-  --fb-border-hover: #b4bcca; /* Rahmen bei Mauszeiger-Hover */
-  --fb-border-focus: #4f46e5; /* Rahmen bei Tastatur-Fokus / Eingabe */
-  --fb-line: #e2e6ec; /* Trennlinien innerhalb von Karten & Tabellen */ /* Kraeftigere Trennlinie */
+  /* Rahmen und Linien */
+  --fb-border: #dce0e7;
+  --fb-border-subtle: #e6e8ed;
+  --fb-border-hover: #b4bcca;
+  --fb-border-focus: var(--fb-control-focus);
+  --fb-line: #e6e8ed;
 
-  /* 3. Textfarben */
-  --fb-text-primary: #111827; /* Hauptueberschriften, Geldbetraege, wichtige Zahlen */
-  --fb-text-secondary: #374151; /* Fliesstext, Tabellenspalten, Formular-Labels */
-  --fb-text-muted: #596273; /* Beschreibungen, Einheiten, Zeitstempel */
-  --fb-text-dimmed: #6b7280; /* Platzhalter, inaktive Elemente */
-  --fb-text-on-accent: #ffffff; /* Text auf farbigen Flaechen (Buttons, Badges) */
+  /* Text */
+  --fb-text-primary: #191c25;
+  --fb-text-secondary: #454e5e;
+  --fb-text-muted: #586170;
+  --fb-text-dimmed: var(--fb-text-muted);
+  --fb-text-on-accent: #1a1a1a; /* dunkle Schrift auf Marken-Gelb */
 
-  /* 4. Primaer-Aktionen */
-  --fb-primary: #4f46e5;
-  --fb-primary-hover: #4338ca;
-  --fb-primary-subtle: rgba(79, 70, 229, 0.1);
+  /* Hauptaktion */
+  --fb-primary: var(--fb-color-brand);
+  --fb-primary-hover: #e5b201;
+  --fb-primary-subtle: rgb(252 198 1 / 12%);
 
-  /* Marken-Gelb fuer Navigation. Im hellen Theme liegt das echte Gelb auf
-     der Flaeche; Text und Icons bleiben dunkel und damit gut lesbar. */
-  --fb-brand-yellow: #fcc601;
-  --fb-brand-yellow-rgb: 252 198 1;
-  --fb-nav-accent: var(--fb-color-brand-text);
-  --fb-nav-badge-text: #1a1a1a;
-  --fb-nav-accent-surface: var(--fb-color-brand);
-  --fb-nav-accent-border: var(--fb-color-brand);
+  /* Bedienelemente und Eingabefelder */
+  --fb-control-text: var(--fb-text-primary);
+  --fb-control-placeholder: var(--fb-text-muted);
+  --fb-control-bg: #eceff3;
+  --fb-control-hover: #e1e5eb;
+  --fb-control-pressed-overlay: rgb(0 0 0 / 10%);
+  --fb-control-focus: #007aff;
+  --fb-control-menu: #f6f7fa;
+  --fb-control-menu-border: var(--fb-border);
+  --fb-field-bg: var(--fb-bg-subtle);
+  --fb-field-border: #818da0;
+  --fb-field-chip: var(--fb-border); /* ausgewählte Werte als Chips im Eingabefeld */
+  --fb-field-error: #b42332;
 
-  /* 5. Finanz- & Statusfarben */
+  /* Navigation: Bereichsfarben, Zeilen im Menü und die dauerhaft dunkle Leiste */
+  --fb-nav-0: #3465da;
+  --fb-nav-1: #007c72;
+  --fb-nav-2: #7651c7;
+  --fb-nav-3: #bd4279;
+  --fb-nav-4: #56627a;
+  --fb-sidebar-hover: #f5f6f8;
+  --fb-sidebar-current: #eceff3;
+  --fb-rail-bg: #171a22;
+  --fb-rail-text: #cdd2de;
 
-  --fb-accent-purple: #7e22ce;
-
-  /* 6. Schatten – im hellen Design deutlich zurueckhaltender */
-  --fb-shadow-md: 0 1px 3px 0 rgba(16, 24, 40, 0.08);
-  --fb-shadow-lg: 0 4px 10px -2px rgba(16, 24, 40, 0.1);
-
-  /* 7. Akzentfarben für Texte */
-  --fb-c-emerald-300: #065f46;
-  --fb-c-emerald-400: #047857;
-  --fb-c-amber-400: #b45309;
-  --fb-c-cyan-300: #155e75;
-
-  /* Diagrammfarben.
-     Reihenfolge nach Bedeutung: die erste ist die guenstigste Auspraegung,
-     die letzte die unguenstigste. Sie stehen hier, damit ein Farbwechsel
-     auch die Auswertungen erreicht - vorher standen sie als feste Hex-Werte
-     im Analytics-Dienst und in der Kostenverteilung. */
-  --fb-chart-1: #4f46e5;
-  --fb-chart-2: #047857;
-  --fb-chart-3: var(--fb-c-cyan-300);
-  --fb-chart-4: #be123c;
-
-  /* Neutrale Statusfarbe fuer Zustaende ohne eigene Bedeutung
-     (reserviert, retourniert, archiviert). */
-  --fb-neutral-marker: #94a3b8;
-
-  /* Flächen und Rahmen */
-  --fb-c-emerald-500: #10b981;
-  --fb-c-emerald-600: #059669;
-  --fb-c-emerald-700: #047857;
-  --fb-c-emerald-800: #065f46;
-  --fb-c-rose-600: #e11d48;
-  --fb-c-amber-500: #f59e0b;
-  --fb-c-amber-700: #b45309;
-  --fb-c-blue-600: #2563eb;
-
-  /* Helle Akzenttoene, die nur auf farbigem Grund vorkommen – dort bleiben
-     sie hell, damit der Kontrast erhalten bleibt. */
-  --fb-c-emerald-100: #d1fae5;
-  --fb-c-indigo-200: #c7d2fe;
-  --fb-c-amber-200: #fde68a;
+  /* Schatten */
+  --fb-shadow-md:
+    0 5px 5px -2.5px rgb(0 0 0 / 3%), 0 3px 3px -1.5px rgb(0 0 0 / 2%),
+    0 2px 2px -1px rgb(0 0 0 / 2%), 0 1px 1px -0.5px rgb(0 0 0 / 3%), 0 0.5px 0.5px rgb(0 0 0 / 4%),
+    0 0 0 1px rgb(0 0 0 / 6%);
+  --fb-shadow-lg:
+    0 8px 24px -8px rgb(0 0 0 / 28%), 0 8px 16px -4px rgb(0 0 0 / 5%), 0 3px 6px rgb(0 0 0 / 5%),
+    0 2px 4px rgb(0 0 0 / 5%), 0 1px 2px rgb(0 0 0 / 5%), 0 0 0 1px rgb(0 0 0 / 6%);
 }
 
 html.dark {
-  /* --------------------------------------------------------------------
-     PALETTE: Grau mit Aktions- und Navigationsakzent
+  --fb-bg-app: #14161b;
+  --fb-bg-sidebar: #1e2129;
+  --fb-bg-header: #1e2129;
+  --fb-bg-surface: #1e2129;
+  --fb-bg-surface-hover: #343842;
+  --fb-bg-subtle: #282c36;
 
-     Orange bleibt der Aktionsakzent, Logo-Gelb markiert die Navigation.
-       #F89D13  Aktionen und Status
-       #FCC601  aktiver Navigationspunkt und Logo
-       #505050  das Grau der Vorlage - hier der Rahmen bei Mauszeiger
+  --fb-border: #424959;
+  --fb-border-subtle: #343842;
+  --fb-border-hover: #566074;
+  --fb-line: #343842;
 
-     Alle Flaechen sind reine Graustufen ohne jeden Farbstich und nur in der
-     Helligkeit gestaffelt. Dadurch gibt es in der Oberflaeche genau eine
-     Farbe, und die bedeutet etwas: Geld und Handlung. Alles andere ordnet
-     sich ueber Helligkeit.
+  --fb-text-primary: #f6f7fb;
+  --fb-text-secondary: #d0d6e2;
+  --fb-text-muted: #b4bdce;
 
-     Eine Umkehrung gegenueber allen bisherigen Entwuerfen: Das Orange ist so
-     hell, dass weisse Schrift darauf nur 2.1:1 erreicht. Auf orangefarbenen
-     Flaechen steht deshalb dunkle Schrift (8.1:1), nicht helle. Wo eine
-     orangefarbene Flaeche helle Schrift tragen muss, kommt die dunkle Stufe
-     zum Zug.
+  --fb-primary-subtle: rgb(252 198 1 / 15%);
 
-     Neben dem Grau tragen drei Farben eine Aussage, und nur diese drei:
+  --fb-control-bg: #343842;
+  --fb-control-hover: #424959;
+  --fb-control-pressed-overlay: rgb(255 255 255 / 10%);
+  --fb-control-focus: #0a84ff;
+  --fb-control-menu: #272b35;
+  --fb-field-border: #6a7689;
+  --fb-field-error: #ffadb3;
 
-       Orange  #F89D13  Handlung und Hinweis - Schaltflaechen, aktive
-                        Zustaende, der Zaehler an der Glocke, Warnungen
-       Gruen   #57C776  was verdient wurde - Marge, Gewinn, Rendite
-       Rot     #F58C8C  was verloren ging - Verlust, Fehler, Retoure
+  --fb-nav-0: #89acff;
+  --fb-nav-1: #61d6c3;
+  --fb-nav-2: #be9aff;
+  --fb-nav-3: #f08db6;
+  --fb-nav-4: #b2bcd1;
+  --fb-sidebar-hover: #282c36;
+  --fb-sidebar-current: #383e4a;
 
-     Gruen und Orange sind auf denselben Kontrast abgestimmt (6.6:1 auf der
-     Karte): Keine der beiden draengt sich vor die andere.
-
-     Blau und Violett gibt es nicht mehr - sie waren in den Vorlagen blosse
-     Unterscheidungsmerkmale ohne eigene Aussage und sind zu Graustufen
-     geworden. Auch der fruehere Mandelton fuer Hinweise ist weg: Mit 60
-     Prozent Saettigung neben einem Orange mit 94 wirkte er wie ein
-     Fremdkoerper. Hinweise tragen jetzt dasselbe Orange.
-     -------------------------------------------------------------------- */
-
-  /* 1. Hintergruende - reine Graustufen */
-  --fb-bg-app: #1f1f1f;
-  --fb-bg-sidebar: #1a1a1a;
-  --fb-bg-header: #1f1f1f;
-  --fb-bg-surface: #2b2b2b;
-  --fb-bg-surface-hover: #373737;
-  --fb-bg-subtle: #161616;
-  --fb-bg-surface-alt: #252525;
-  --fb-bg-well: #111111;
-
-  /* 2. Rahmen & Linien */
-  --fb-border: #494949;
-  --fb-border-subtle: #3c3c3c;
-  --fb-border-hover: #505050; /* das Grau der Vorlage */
-  --fb-border-focus: #f89d13; /* der Akzent */
-  --fb-line: #373737;
-
-  /* 3. Textfarben */
-  --fb-text-primary: #f5f5f5;
-  --fb-text-secondary: #d6d6d6;
-  --fb-text-muted: #a8a8a8;
-  --fb-text-dimmed: #a0a0a0;
-  /* Dunkel, nicht hell: Schrift steht auf der orangefarbenen Flaeche. */
-  --fb-text-on-accent: #1a1a1a;
-
-  /* 4. Primaer-Aktionen (der Akzent) */
-  --fb-primary: #f89d13;
-  --fb-primary-hover: #fbb040;
-  --fb-primary-subtle: rgba(248, 157, 19, 0.15);
-
-  /* Im dunklen Design kann das helle Logo-Gelb direkt als Iconfarbe dienen. */
-  --fb-nav-accent: var(--fb-color-brand-text);
-  --fb-nav-badge-text: #1a1a1a;
-  --fb-nav-accent-surface: var(--fb-color-brand);
-  --fb-nav-accent-border: var(--fb-color-brand);
-
-  /* 5. Finanz- & Statusfarben */
-
-  --fb-accent-purple: #c4c4c4;
-
-  /* 6. Schatten */
-  --fb-shadow-md: 0 1px 3px 0 rgba(0, 0, 0, 0.35);
-  --fb-shadow-lg: 0 4px 10px -2px rgba(0, 0, 0, 0.45);
-
-  /* 7. Akzentfarben für Texte */
-  --fb-c-emerald-300: #8adca0;
-  --fb-c-emerald-400: #57c776;
-  --fb-c-amber-400: #f89d13;
-  --fb-c-cyan-300: #d6d6d6;
-
-  /* Diagrammfarben: eine Farbe, drei Graustufen - die Reihenfolge zeigt die
-     Bewertung an, das Orange hebt den guenstigsten Fall heraus. */
-  --fb-chart-1: #57c776;
-  --fb-chart-2: #f89d13;
-  --fb-chart-3: #a8a8a8;
-  --fb-chart-4: #f58c8c;
-
-  --fb-neutral-marker: #8a8a8a;
-
-  /* Flächen und Rahmen */
-  --fb-c-emerald-500: #45b565;
-  --fb-c-emerald-600: #28683c;
-  --fb-c-emerald-700: #215733;
-  --fb-c-emerald-800: #1b4629;
-  --fb-c-rose-600: #a33b3b;
-  --fb-c-amber-500: #f89d13;
-  --fb-c-amber-700: #7a4c05;
-  --fb-c-blue-600: #4a4a4a;
-
-  --fb-c-emerald-100: #cdeed8;
-  --fb-c-indigo-200: #fbd7a3;
-  --fb-c-amber-200: #fdd9a3;
-}
-
-/* Der oeffentliche Shop ist dauerhaft hell gestaltet, verwendet aber dunkle
-   Leisten mit hellen Akzenttoenen. Er bleibt deshalb vom Umschalter
-   unberuehrt und behaelt immer die urspruenglichen Tailwind-Farben. */
-.fb-palette-fixed {
-  --fb-c-emerald-500: #10b981;
-  --fb-c-emerald-600: #059669;
-  --fb-c-emerald-700: #047857;
-  --fb-c-emerald-800: #065f46;
-  --fb-c-rose-600: #e11d48;
-  --fb-c-amber-500: #f59e0b;
-  --fb-c-amber-700: #b45309;
-  --fb-c-blue-600: #2563eb;
-
-  --fb-c-emerald-300: #6ee7b7;
-  --fb-c-emerald-400: #34d399;
-  --fb-c-amber-400: #fbbf24;
-  --fb-c-cyan-300: #67e8f9;
+  --fb-shadow-md: 0 1px 3px 0 rgb(0 0 0 / 35%);
+  --fb-shadow-lg: 0 4px 10px -2px rgb(0 0 0 / 45%);
 }

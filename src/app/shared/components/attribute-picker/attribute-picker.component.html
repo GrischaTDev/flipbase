@@ -29,7 +29,7 @@
               [attr.aria-label]="item + ' entfernen'"
               [disabled]="isDisabled()"
               (click)="remove(item)"
-              class="flex min-h-5 min-w-5 items-center justify-center rounded p-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fb-control-focus)]"
+              class="flex min-h-5 min-w-5 items-center justify-center rounded p-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
             >
               <svg [lucideIcon]="removeIcon" class="size-3.5" aria-hidden="true"></svg>
             </button>
@@ -72,7 +72,7 @@
           type="button"
           (click)="clear()"
           [attr.aria-label]="label() + ' entfernen'"
-          class="flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded-md p-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-fb-text-muted transition-colors hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fb-control-focus)]"
+          class="flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded-md p-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-fb-text-muted transition-colors hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
         >
           <svg [lucideIcon]="removeIcon" class="size-3.5" aria-hidden="true"></svg>
         </button>
@@ -107,7 +107,7 @@
               [id]="listboxId() + '-0'"
               [attr.aria-selected]="!value()"
               (click)="clear()"
-              class="flex min-h-6 w-full items-center justify-between rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fb-control-focus)]"
+              class="flex min-h-6 w-full items-center justify-between rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
               [class.bg-fb-surface-hover]="activeIndex() === 0"
             >
               <span class="flex min-w-0 items-center gap-2"
@@ -129,7 +129,7 @@
               [attr.aria-disabled]="limitReached() && !selected().includes(option) ? 'true' : null"
               [class.opacity-50]="limitReached() && !selected().includes(option)"
               (click)="choose(option)"
-              class="flex min-h-6 w-full items-center justify-between rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fb-control-focus)]"
+              class="flex min-h-6 w-full items-center justify-between rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
               [class.bg-fb-surface-hover]="activeIndex() === index + clearOffset()"
             >
               <span class="flex min-w-0 items-center gap-2"
@@ -156,7 +156,7 @@
               [id]="listboxId() + '-' + (matches().length + clearOffset())"
               aria-selected="false"
               (click)="choose(custom)"
-              class="min-h-6 w-full rounded-md bg-[var(--fb-control-bg)] px-2.5 py-0.5 font-medium pointer-coarse:min-h-11 text-left text-body text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fb-control-focus)]"
+              class="min-h-6 w-full rounded-md bg-[var(--fb-control-bg)] px-2.5 py-0.5 font-medium pointer-coarse:min-h-11 text-left text-body text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
               [class.bg-fb-surface-hover]="activeIndex() === matches().length + clearOffset()"
             >
               „{{ custom }}“ übernehmen

@@ -2,7 +2,7 @@
   type="button"
   [attr.data-table-sort-field]="sortField()"
   [attr.aria-label]="'Nach ' + label() + ' sortieren'"
-  class="group inline-flex min-h-7 w-full cursor-pointer items-center gap-1 rounded-md px-1 py-1 text-left text-body font-medium text-fb-text-secondary transition-colors hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fb-control-focus)]"
+  class="group inline-flex min-h-7 w-full cursor-pointer items-center gap-1 rounded-md px-1 py-1 text-left text-body font-medium text-fb-text-secondary transition-colors hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
   [class.justify-center]="align() === 'center'"
   [class.justify-end]="align() === 'right'"
   (click)="sort()"

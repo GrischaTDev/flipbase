@@ -1,18 +1,14 @@
 /*
-  Flipbase Theme – Farben und Design-Variablen
+  Maße, Status-, Marken- und Diagrammfarben.
 
-  Markenakzent und Warnmarkierung: Gelb #FCC601.
-  Warntexte bleiben im hellen Modus neutral und lesbar, im dunklen Modus gelb.
-
-  Alle Komponenten greifen auf zentrale Farbnamen statt auf konkrete Tailwind-Farben zu.
-  Dadurch bleiben Badge, Toast, Avatar, Navigation und Statusdarstellungen
-  in derselben Farbfamilie. Aktuell gilt die Apple-orientierte Flipbase-Richtlinie:
-  neutrale Oberflaechen, sparsame Farbflaechen, Farbe traegt Bedeutung.
+  Marken-Gelb #fcc601 ist Akzent und Warnmarkierung; Warntexte bleiben im hellen
+  Design neutral, im dunklen gelb. Flächen, Linien und Texte stehen in
+  flipbase-color-palette.css.
 */
 
 :root {
   /* Apple-Kit/Lissie: gemeinsame Web-Controls, Herkunft im Maßvertrag. */
-  --fb-control-font: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  --fb-control-font: var(--font-sans);
   --fb-control-radius: 7px;
   /* F: Flipbase-Webmaße, keine unveränderten nativen Apple-Punktwerte. */
   --fb-control-height: 28px;
@@ -26,19 +22,6 @@
   --fb-field-label-line-height: 20px;
   --fb-field-label-weight: 500;
   --fb-field-label-gap: 6px;
-  --fb-control-pressed-overlay: rgb(0 0 0 / 10%);
-  --fb-control-text: #1d1d1f;
-  --fb-control-placeholder: #68686f;
-  --fb-control-bg: #e8e8ed;
-  --fb-control-hover: #dedee4;
-  --fb-control-menu: #f1f1f4;
-  --fb-control-focus: #007aff;
-  --fb-control-menu-border: rgb(0 0 0 / 8%);
-  --fb-field-bg: #fff;
-  --fb-field-border: rgb(0 0 0 / 8%);
-  /* Ausgewählte Werte als Chips innerhalb eines Eingabefelds; muss sich vom Feld abheben. */
-  --fb-field-chip: #e8e8ed;
-  --fb-field-error: #b42332;
 
   /* Dashboard-Plattformen: feste Identität statt rangabhängiger Diagrammfarben. */
   --fb-platform-vinted: #0db9bc;
@@ -46,8 +29,16 @@
   --fb-platform-ebay: #2f78ff;
   --fb-platform-other: #bdc5d0;
 
+  /* Bewertete Diagrammreihen: 1 ist die günstigste, 4 die ungünstigste Ausprägung. */
+  --fb-chart-1: var(--fb-nav-1);
+  --fb-chart-2: var(--fb-nav-0);
+  --fb-chart-3: var(--fb-nav-4);
+  --fb-chart-4: #be123c;
+  /* Status ohne eigene Bedeutung, etwa reserviert oder archiviert. */
+  --fb-neutral-marker: #94a3b8;
+
   /* SVG-Diagramme verwenden zusätzlich Markenfarbe, Text und Trennlinien des Themes. */
-  --fb-chart-advertising: var(--fb-c-blue-600);
+  --fb-chart-advertising: #2563eb;
   --fb-chart-direct-request: #257de0;
   --fb-chart-browser-request: #878d96;
   --fb-chart-failed-request: #dc3c3d;
@@ -61,7 +52,7 @@
 
   /* Brand */
   --fb-color-brand: #fcc601;
-  --fb-color-brand-text: #303030;
+  --fb-color-brand-text: var(--fb-text-primary);
   --fb-color-brand-surface: rgb(252 198 1 / 22%);
   --fb-color-brand-border: rgb(229 178 1 / 70%);
 
@@ -69,17 +60,17 @@
   --fb-color-admin-surface: #dc2626;
   --fb-color-admin-text: #ffffff;
 
-  /* Ergebniszahlen bleiben auf hellen Tabellenflaechen lesbar. */
+  /* Ergebniszahlen bleiben auf hellen Tabellenflächen lesbar. */
   --fb-color-finance-positive-text: #15803d;
   --fb-color-finance-negative-text: #b91c1c;
 
-  /* Status-Badges nutzen ruhige Flaechen mit klarer Schriftfarbe. */
+  /* Status-Badges nutzen ruhige Flächen mit klarer Schriftfarbe. */
   --fb-badge-brand: #fff0a8;
   --fb-badge-on-brand: var(--fb-color-brand-text);
   --fb-badge-success: #d8f2e8;
   --fb-badge-on-success: #08674d;
   --fb-badge-warning: #fff1a8;
-  --fb-badge-on-warning: #303030;
+  --fb-badge-on-warning: var(--fb-text-primary);
   --fb-badge-critical: #ffe2e4;
   --fb-badge-on-critical: #a51f28;
   --fb-badge-neutral: #e8ebef;
@@ -87,7 +78,7 @@
   --fb-badge-info: #dbf1fa;
   --fb-badge-on-info: #075f78;
 
-  /* Erfolg / positiver Zustand – bewusst warmes, weiches Gruen. */
+  /* Erfolg / positiver Zustand – bewusst warmes, weiches Grün. */
   --fb-color-success: #86c98c;
   --fb-color-success-text: #3f6f49;
   --fb-color-success-surface: rgb(134 201 140 / 14%);
@@ -95,7 +86,7 @@
 
   /* Warnung – Marken-Gelb mit neutralem, gut lesbarem Text; kein Braun/Orange. */
   --fb-color-warning: #fcc601;
-  --fb-color-warning-text: #303030;
+  --fb-color-warning-text: var(--fb-text-primary);
   --fb-color-warning-surface: rgb(252 198 1 / 14%);
   --fb-color-warning-border: rgb(252 198 1 / 35%);
 
@@ -105,7 +96,7 @@
   --fb-color-critical-surface: rgb(245 140 140 / 14%);
   --fb-color-critical-border: rgb(168 75 75 / 28%);
 
-  /* Information ist bewusst neutral und fuehrt keine zusaetzliche Markenfarbe ein. */
+  /* Information ist bewusst neutral und führt keine zusätzliche Markenfarbe ein. */
   --fb-color-info: #9aa0a8;
   --fb-color-info-text: #5f6670;
   --fb-color-info-surface: rgb(95 102 112 / 9%);
@@ -120,9 +111,9 @@
   --fb-color-neutral-surface: rgb(95 102 112 / 8%);
   --fb-color-neutral-border: rgb(95 102 112 / 16%);
 
-  /* Wiederverwendbare Oberflaechenrollen. */
-  --fb-toast-surface: rgb(255 255 255 / 98%);
-  --fb-toast-border: #dedede;
+  /* Wiederverwendbare Oberflächenrollen. */
+  --fb-toast-surface: color-mix(in srgb, var(--fb-bg-surface) 98%, transparent);
+  --fb-toast-border: var(--fb-border);
   --fb-toast-shadow: 0 12px 32px -12px rgb(0 0 0 / 20%);
 
   /* Der Bildeditor bleibt absichtlich dunkel, damit helle Produktbilder neutral beurteilbar sind. */
@@ -144,9 +135,9 @@
   --fb-ai-rim: #9474ce;
   --fb-ai-button-bg: color-mix(in srgb, var(--fb-bg-surface) 72%, transparent);
   --fb-ai-button-hover: color-mix(in srgb, var(--fb-bg-surface) 88%, transparent);
-  --fb-ai-button-border: color-mix(in srgb, #8d77b7 28%, #dcdce2);
+  --fb-ai-button-border: color-mix(in srgb, #8d77b7 28%, var(--fb-border));
   --fb-ai-button-text: #493b73;
-  --fb-ai-button-icon: color-mix(in srgb, #8d77b7 85%, #1d1d1f);
+  --fb-ai-button-icon: color-mix(in srgb, #8d77b7 85%, var(--fb-text-primary));
   --fb-ai-button-glow: color-mix(in srgb, #8d77b7 22%, transparent);
 }
 
@@ -157,24 +148,12 @@ html.dark {
   --fb-ai-stroke: #c9b9e8;
   --fb-ai-ring-opacity: 0.28;
   --fb-ai-grain-opacity: 0.14;
-  --fb-ai-button-border: color-mix(in srgb, #b29bd4 28%, #444);
+  --fb-ai-button-border: color-mix(in srgb, #b29bd4 28%, var(--fb-border));
   --fb-ai-button-text: var(--fb-text-primary);
-  --fb-ai-button-icon: color-mix(in srgb, #b29bd4 85%, #f5f5f5);
+  --fb-ai-button-icon: color-mix(in srgb, #b29bd4 85%, var(--fb-text-primary));
   --fb-ai-button-glow: color-mix(in srgb, #b29bd4 22%, transparent);
 
-  --fb-control-text: #f2f2f7;
-  --fb-control-placeholder: #aaaab2;
-  --fb-control-bg: #39393d;
-  --fb-control-hover: #48484d;
-  --fb-control-menu: #303033;
-  --fb-control-focus: #0a84ff;
-  --fb-control-pressed-overlay: rgb(255 255 255 / 10%);
-  --fb-control-menu-border: rgb(255 255 255 / 12%);
-  --fb-field-bg: #333336;
-  --fb-field-border: rgb(255 255 255 / 12%);
-  --fb-field-chip: #4a4a4f;
-  --fb-field-error: #ffadb3;
-
+  --fb-chart-4: #f58c8c;
   /* Mindestens 3:1 gegenüber der dunklen Karte und der benachbarten gelben Säule. */
   --fb-chart-advertising: #256aeb;
   --fb-chart-direct-request: #338ced;
@@ -187,13 +166,9 @@ html.dark {
   --fb-product-placeholder-blue: #304360;
   --fb-product-placeholder-lilac: #443e56;
 
-  --fb-color-brand: #fcc601;
   --fb-color-brand-text: #fcc601;
   --fb-color-brand-surface: rgb(252 198 1 / 13%);
   --fb-color-brand-border: rgb(252 198 1 / 30%);
-
-  --fb-color-admin-surface: #dc2626;
-  --fb-color-admin-text: #ffffff;
 
   --fb-color-finance-positive-text: #4ade80;
   --fb-color-finance-negative-text: #f87171;
@@ -202,7 +177,7 @@ html.dark {
   --fb-badge-on-brand: #ffe56a;
   --fb-badge-success: #204837;
   --fb-badge-on-success: #86dfbb;
-  --fb-badge-warning: #343434;
+  --fb-badge-warning: var(--fb-control-bg);
   --fb-badge-on-warning: #fcc601;
   --fb-badge-critical: #4c242c;
   --fb-badge-on-critical: #ffadb3;
@@ -216,72 +191,24 @@ html.dark {
   --fb-color-success-surface: rgb(143 203 120 / 13%);
   --fb-color-success-border: rgb(143 203 120 / 28%);
 
-  --fb-color-warning: #fcc601;
   --fb-color-warning-text: #fcc601;
   --fb-color-warning-surface: rgb(252 198 1 / 13%);
   --fb-color-warning-border: rgb(252 198 1 / 28%);
 
-  --fb-color-critical: #f58c8c;
   --fb-color-critical-text: #f7aaaa;
   --fb-color-critical-surface: rgb(245 140 140 / 13%);
   --fb-color-critical-border: rgb(245 140 140 / 28%);
 
-  --fb-color-info: #c4c4c4;
-  --fb-color-info-text: #d6d6d6;
-  --fb-color-info-surface: rgb(196 196 196 / 10%);
-  --fb-color-info-border: rgb(196 196 196 / 20%);
+  --fb-color-info: var(--fb-text-muted);
+  --fb-color-info-text: var(--fb-text-secondary);
+  --fb-color-info-surface: rgb(180 189 206 / 10%);
+  --fb-color-info-border: rgb(180 189 206 / 20%);
 
   --fb-color-vinted: oklch(74.6% 0.16 232.661);
   --fb-color-vinted-text: oklch(82.8% 0.111 230.318);
-  --fb-color-neutral-text: #c4c4c4;
-  --fb-color-neutral-surface: rgb(196 196 196 / 8%);
-  --fb-color-neutral-border: rgb(196 196 196 / 16%);
+  --fb-color-neutral-text: var(--fb-text-muted);
+  --fb-color-neutral-surface: rgb(180 189 206 / 8%);
+  --fb-color-neutral-border: rgb(180 189 206 / 16%);
 
-  --fb-toast-surface: rgb(43 43 43 / 98%);
-  --fb-toast-border: #494949;
   --fb-toast-shadow: 0 16px 38px -14px rgb(0 0 0 / 70%);
-}
-
-/*
-  Kompatibilitaet fuer bestehende Templates:
-  alte Tailwind-Farbnamen werden innerhalb der Verwaltungs-App auf die
-  zentralen Flipbase-Farbrollen gelegt. Neue Komponenten sollen direkt die
-  fb-* Rollen verwenden.
-*/
-html:not(.dark) .fb-admin {
-  --fb-c-emerald-300: var(--fb-color-success-text);
-  --fb-c-emerald-400: var(--fb-color-success-text);
-  --fb-c-emerald-500: var(--fb-color-success);
-  --fb-c-emerald-600: var(--fb-color-success-text);
-  --fb-c-emerald-700: var(--fb-color-success-text);
-  --fb-c-emerald-800: #31563a;
-
-  --fb-c-amber-200: var(--fb-color-warning-text);
-  --fb-c-amber-400: var(--fb-color-warning-text);
-  --fb-c-amber-500: var(--fb-color-warning);
-  --fb-c-amber-700: var(--fb-color-warning-text);
-  --fb-c-rose-600: var(--fb-color-critical-text);
-
-  --fb-c-indigo-200: var(--fb-color-brand-text);
-  --fb-c-blue-600: var(--fb-color-info-text);
-  --fb-c-cyan-300: var(--fb-color-info-text);
-}
-
-html.dark .fb-admin {
-  --fb-c-emerald-300: var(--fb-color-success-text);
-  --fb-c-emerald-400: var(--fb-color-success);
-  --fb-c-emerald-500: var(--fb-color-success);
-  --fb-c-emerald-600: #497a43;
-  --fb-c-emerald-700: #3c6638;
-  --fb-c-emerald-800: #31532e;
-
-  --fb-c-amber-200: var(--fb-color-warning-text);
-  --fb-c-amber-400: var(--fb-color-warning);
-  --fb-c-amber-500: var(--fb-color-warning);
-  --fb-c-amber-700: var(--fb-color-warning-text);
-  --fb-c-rose-600: #a33b3b;
-
-  --fb-c-indigo-200: var(--fb-color-brand-text);
-  --fb-c-blue-600: #565656;
-  --fb-c-cyan-300: var(--fb-color-info-text);
 }

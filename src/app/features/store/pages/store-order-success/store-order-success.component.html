@@ -19,7 +19,7 @@
         </h1>
         <p class="text-xs text-shop-subtle">
           Bestellnummer:
-          <strong class="font-mono text-shop-ink font-bold">{{ ord.orderNumber }}</strong>
+          <strong class="tabular-nums text-shop-ink font-bold">{{ ord.orderNumber }}</strong>
         </p>
       </div>
 
@@ -74,7 +74,7 @@
         </div>
         <div class="flex justify-between pt-2 border-t border-shop-line">
           <span class="text-shop-subtle">Gesamtbetrag:</span>
-          <strong class="font-mono text-shop-ink-deep text-base font-black">{{
+          <strong class="tabular-nums text-shop-ink-deep text-base font-black">{{
             ord.total | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
           }}</strong>
         </div>
@@ -96,7 +96,7 @@
               unser Bankkonto:
             </p>
             <div
-              class="font-mono text-caption bg-shop-paper p-3.5 rounded-xl border border-shop-line space-y-1.5 shadow-2xs"
+              class="tabular-nums text-caption bg-shop-paper p-3.5 rounded-xl border border-shop-line space-y-1.5 shadow-2xs"
             >
               <div class="flex justify-between">
                 <span class="text-shop-subtle">Empfänger:</span>

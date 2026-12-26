@@ -63,7 +63,7 @@
               }}
               bis zum Gratisversand</span
             >
-            <span class="font-mono font-bold text-shop-ink"
+            <span class="tabular-nums font-bold text-shop-ink"
               >{{
                 (
                   (storeService.cartSubtotal() /
@@ -136,7 +136,7 @@
                 </div>
 
                 <div class="flex items-center justify-between pt-1">
-                  <span class="text-xs font-mono font-bold text-shop-ink-deep">
+                  <span class="text-xs tabular-nums font-bold text-shop-ink-deep">
                     {{
                       storeService.cartItemUnitPrice(cartItem)
                         | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
@@ -154,7 +154,7 @@
                     >
                       <svg [lucideIcon]="minusIcon" class="w-3 h-3"></svg>
                     </button>
-                    <span class="text-xs font-mono font-bold text-shop-ink">{{
+                    <span class="text-xs tabular-nums font-bold text-shop-ink">{{
                       cartItem.quantity
                     }}</span>
                     <button
@@ -185,13 +185,13 @@
           <div class="space-y-1.5 text-xs">
             <div class="flex justify-between text-shop-subtle">
               <span>Zwischensumme:</span>
-              <span class="font-mono text-shop-ink font-semibold">{{
+              <span class="tabular-nums text-shop-ink font-semibold">{{
                 storeService.cartSubtotal() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
               }}</span>
             </div>
             <div class="flex justify-between text-shop-subtle">
               <span>Versandkosten:</span>
-              <span class="font-mono">
+              <span class="tabular-nums">
                 @if (storeService.cartShippingCost() === 0) {
                   <span class="text-shop-success-700 font-bold">Kostenlos</span>
                 } @else {
@@ -205,7 +205,7 @@
               class="flex justify-between text-sm font-bold text-shop-ink pt-2 border-t border-shop-fill"
             >
               <span>Gesamtsumme:</span>
-              <span class="font-mono text-base text-shop-ink-deep font-black">{{
+              <span class="tabular-nums text-base text-shop-ink-deep font-black">{{
                 storeService.cartTotal() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
               }}</span>
             </div>

@@ -156,11 +156,7 @@
             <span class="h-2.5 flex-1 rounded-full bg-fb-surface-alt" aria-hidden="true">
               <span
                 class="block h-full rounded-full motion-safe:transition-all motion-safe:duration-300"
-                [style.background-color]="
-                  mode() === 'sale'
-                    ? 'var(--fb-nav-1,var(--fb-color-success-text))'
-                    : 'var(--fb-nav-0,var(--fb-chart-1))'
-                "
+                [style.background-color]="mode() === 'sale' ? 'var(--fb-nav-1)' : 'var(--fb-nav-0)'"
                 [style.width.%]="(slot.count * 100) / distribution.peak"
               ></span>
             </span>

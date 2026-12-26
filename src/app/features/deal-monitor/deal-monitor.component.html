@@ -31,7 +31,7 @@
         <p role="status" class="text-fb-text-secondary">{{ statusText }}</p>
       }
       @if (error(); as text) {
-        <span role="alert" class="text-fb-text-danger">{{ text }}</span>
+        <span role="alert" class="text-fb-critical">{{ text }}</span>
         <app-button size="slim" variant="secondary" (clicked)="loadFeeds()"
           >Erneut laden</app-button
         >

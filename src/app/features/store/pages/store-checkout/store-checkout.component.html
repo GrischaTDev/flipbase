@@ -169,7 +169,7 @@
                 type="text"
                 formControlName="zip"
                 placeholder="10115"
-                class="w-full px-3.5 py-2.5 rounded-xl text-xs font-mono font-medium bg-shop-canvas text-shop-ink border border-shop-line shadow-2xs focus:border-shop-faint focus:bg-shop-paper outline-none"
+                class="w-full px-3.5 py-2.5 rounded-xl text-xs tabular-nums font-medium bg-shop-canvas text-shop-ink border border-shop-line shadow-2xs focus:border-shop-faint focus:bg-shop-paper outline-none"
               />
             </div>
 
@@ -228,7 +228,7 @@
                   >
                 </div>
               </div>
-              <span class="font-mono font-bold text-xs text-shop-ink">
+              <span class="tabular-nums font-bold text-xs text-shop-ink">
                 {{
                   storeService.cartShippingCost() === 0
                     ? 'Kostenlos'
@@ -260,7 +260,7 @@
                   <span class="text-caption text-shop-subtle">Nach Terminabsprache vor Ort</span>
                 </div>
               </div>
-              <span class="font-mono font-bold text-xs text-shop-success-700">0,00 €</span>
+              <span class="tabular-nums font-bold text-xs text-shop-success-700">0,00 €</span>
             </label>
           </div>
         </div>
@@ -315,7 +315,7 @@
                   </div>
                 </div>
                 <span
-                  class="px-2 py-0.5 rounded text-micro font-mono bg-shop-line text-shop-ink-soft font-bold"
+                  class="px-2 py-0.5 rounded text-micro tabular-nums bg-shop-line text-shop-ink-soft font-bold"
                 >
                   {{ detectedCardBrand() }}
                 </span>
@@ -339,7 +339,7 @@
                     type="text"
                     formControlName="cardNumber"
                     placeholder="4242 4242 4242 4242"
-                    class="w-full px-3.5 py-2 rounded-xl text-xs font-mono bg-shop-canvas text-shop-ink border border-shop-line focus:border-shop-faint outline-none"
+                    class="w-full px-3.5 py-2 rounded-xl text-xs tabular-nums bg-shop-canvas text-shop-ink border border-shop-line focus:border-shop-faint outline-none"
                   />
                 </div>
 
@@ -356,7 +356,7 @@
                       type="text"
                       formControlName="cardExpiry"
                       placeholder="MM/JJ"
-                      class="w-full px-3.5 py-2 rounded-xl text-xs font-mono bg-shop-canvas text-shop-ink border border-shop-line focus:border-shop-faint outline-none"
+                      class="w-full px-3.5 py-2 rounded-xl text-xs tabular-nums bg-shop-canvas text-shop-ink border border-shop-line focus:border-shop-faint outline-none"
                     />
                   </div>
                   <div>
@@ -372,7 +372,7 @@
                       formControlName="cardCvc"
                       placeholder="123"
                       maxlength="4"
-                      class="w-full px-3.5 py-2 rounded-xl text-xs font-mono bg-shop-canvas text-shop-ink border border-shop-line focus:border-shop-faint outline-none"
+                      class="w-full px-3.5 py-2 rounded-xl text-xs tabular-nums bg-shop-canvas text-shop-ink border border-shop-line focus:border-shop-faint outline-none"
                     />
                   </div>
                 </div>
@@ -422,7 +422,7 @@
                   </div>
                 </div>
                 <span
-                  class="px-2 py-0.5 rounded text-micro font-mono bg-shop-info-50 text-shop-info-700 font-bold border border-shop-info-200"
+                  class="px-2 py-0.5 rounded text-micro tabular-nums bg-shop-info-50 text-shop-info-700 font-bold border border-shop-info-200"
                 >
                   PayPal Protection
                 </span>
@@ -474,7 +474,7 @@
                     </div>
                   </div>
                   <span
-                    class="px-2 py-0.5 rounded text-micro font-mono bg-shop-success-50 text-shop-success-700 font-bold border border-shop-success-200"
+                    class="px-2 py-0.5 rounded text-micro tabular-nums bg-shop-success-50 text-shop-success-700 font-bold border border-shop-success-200"
                   >
                     SEPA
                   </span>
@@ -484,7 +484,7 @@
               @if (selectedPayment() === 'bank_transfer') {
                 @if (storeService.companyBankAccount(); as account) {
                   <div
-                    class="p-3 bg-shop-paper border border-shop-line rounded-xl text-xs space-y-1.5 animate-fade-in font-mono text-caption shadow-2xs"
+                    class="p-3 bg-shop-paper border border-shop-line rounded-xl text-xs space-y-1.5 animate-fade-in tabular-nums text-caption shadow-2xs"
                   >
                     <div class="flex justify-between items-center text-shop-subtle text-micro">
                       <span>KONTOINHABER:</span>
@@ -567,7 +567,7 @@
               <div class="pt-2 flex items-center justify-between gap-3 text-xs">
                 <div class="flex items-center gap-2.5">
                   <span
-                    class="w-6 h-6 rounded-lg bg-shop-fill border border-shop-line flex items-center justify-center font-mono text-micro font-bold shrink-0 text-shop-ink-soft"
+                    class="w-6 h-6 rounded-lg bg-shop-fill border border-shop-line flex items-center justify-center tabular-nums text-micro font-bold shrink-0 text-shop-ink-soft"
                   >
                     {{ c.quantity }}x
                   </span>
@@ -575,7 +575,7 @@
                     <strong class="text-shop-ink line-clamp-1 block font-bold">{{
                       c.item.title
                     }}</strong>
-                    <span class="text-micro text-shop-faint font-mono">
+                    <span class="text-micro text-shop-faint tabular-nums">
                       {{
                         storeService.cartItemUnitPrice(c)
                           | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
@@ -584,7 +584,7 @@
                     </span>
                   </div>
                 </div>
-                <strong class="font-mono text-shop-ink-deep shrink-0 font-black">
+                <strong class="tabular-nums text-shop-ink-deep shrink-0 font-black">
                   {{
                     storeService.cartItemUnitPrice(c) * c.quantity
                       | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
@@ -598,7 +598,7 @@
           <div class="pt-3 border-t border-shop-fill space-y-2 text-xs">
             <div class="flex items-center justify-between text-shop-muted">
               <span>Zwischensumme (Warenwert):</span>
-              <span class="font-mono font-bold text-shop-ink">
+              <span class="tabular-nums font-bold text-shop-ink">
                 {{ storeService.cartSubtotal() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
               </span>
             </div>
@@ -606,7 +606,7 @@
             <div class="flex items-center justify-between text-shop-muted">
               <span>Versandkosten:</span>
               <span
-                class="font-mono font-bold"
+                class="tabular-nums font-bold"
                 [class.text-shop-success-700]="storeService.cartShippingCost() === 0"
               >
                 {{
@@ -620,7 +620,7 @@
 
             <div class="pt-3 border-t border-shop-fill flex items-center justify-between text-sm">
               <strong class="text-shop-ink font-bold">Gesamtbetrag:</strong>
-              <strong class="font-mono text-xl font-black text-shop-ink-deep">
+              <strong class="tabular-nums text-xl font-black text-shop-ink-deep">
                 {{ storeService.cartTotal() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
               </strong>
             </div>

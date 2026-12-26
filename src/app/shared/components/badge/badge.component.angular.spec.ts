@@ -30,13 +30,11 @@ describe('BadgeComponent', () => {
       ...metadata.inputs,
       tone: ['tone', 1, null],
       size: ['size', 1, null],
-      mono: ['mono', 1, null],
     };
     metadata.declaredInputs = {
       ...metadata.declaredInputs,
       tone: 'tone',
       size: 'size',
-      mono: 'mono',
     };
 
     TestBed.resetTestingModule();

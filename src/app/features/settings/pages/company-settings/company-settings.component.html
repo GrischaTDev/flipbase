@@ -241,7 +241,7 @@
         <app-text-field
           formControlName="iban"
           label="IBAN"
-          [monospaced]="true"
+          [tabularNumbers]="true"
           [error]="
             form.controls.iban.touched && form.controls.iban.hasError('invalidIban')
               ? 'Bitte gib eine gültige IBAN ein.'
@@ -249,7 +249,7 @@
           "
           helpText="Leerzeichen sind erlaubt und werden beim Speichern entfernt."
         />
-        <app-text-field formControlName="bic" label="BIC" [monospaced]="true" />
+        <app-text-field formControlName="bic" label="BIC" [tabularNumbers]="true" />
       </div>
     </app-card>
 

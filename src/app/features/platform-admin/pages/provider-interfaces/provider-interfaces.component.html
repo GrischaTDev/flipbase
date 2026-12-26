@@ -1,5 +1,5 @@
 <section class="grid grid-cols-1 gap-4">
-  <app-page-header title="Schnittstellen" [icon]="icons.plug" appearance="content">
+  <app-page-header title="Schnittstellen" [icon]="icons.plug">
     <span header-badge class="inline-flex min-w-16">
       <app-badge tone="success">
         <span class="mr-1 inline-block size-1.5 rounded-full bg-current"></span>Live
@@ -119,7 +119,7 @@
       <p class="min-w-0 text-fb-text-secondary">
         <span>{{ scan.note }}</span>
         @if (scan.unknownPaths.length > 0) {
-          <span class="ml-1 font-mono text-xs text-fb-text-primary">
+          <span class="ml-1 tabular-nums text-xs text-fb-text-primary">
             ({{ scan.unknownPaths.slice(0, 3).join(', ') }})
           </span>
         }
@@ -197,9 +197,7 @@
               <td class="min-w-0">
                 <div class="flex min-w-0 items-center gap-2.5">
                   <span class="inline-flex w-14 shrink-0 justify-start">
-                    <app-badge [tone]="methodTone(entry)" [mono]="true">{{
-                      entry.method
-                    }}</app-badge>
+                    <app-badge [tone]="methodTone(entry)">{{ entry.method }}</app-badge>
                   </span>
                   <div class="min-w-0 flex-1">
                     <button
@@ -210,7 +208,7 @@
                     >
                       {{ entry.name }}
                     </button>
-                    <p class="truncate font-mono text-xs text-fb-text-muted" [title]="entry.url">
+                    <p class="truncate tabular-nums text-xs text-fb-text-muted" [title]="entry.url">
                       {{ entry.url }}
                     </p>
                   </div>
@@ -299,12 +297,12 @@
     <div class="flex items-start justify-between gap-3 border-b border-fb-line pb-3">
       <div class="min-w-0 space-y-1.5">
         <div class="flex flex-wrap items-center gap-2">
-          <app-badge [tone]="methodTone(detail)" [mono]="true">{{ detail.method }}</app-badge>
+          <app-badge [tone]="methodTone(detail)">{{ detail.method }}</app-badge>
           <app-badge [tone]="detailBadge.tone" shape="pill">{{ detailBadge.label }}</app-badge>
           <span class="text-xs text-fb-text-muted">{{ detail.area }}</span>
         </div>
         <h2 class="text-title font-semibold text-fb-text-primary">{{ detail.name }}</h2>
-        <p class="break-all font-mono text-xs text-fb-text-muted">{{ detail.url }}</p>
+        <p class="break-all tabular-nums text-xs text-fb-text-muted">{{ detail.url }}</p>
       </div>
       <app-button
         size="slim"
@@ -341,17 +339,14 @@
       <div class="font-semibold text-fb-text-primary">Erwartete Felder &amp; Header</div>
       <div class="flex flex-wrap gap-1.5">
         @for (field of detail.fields; track field) {
-          <app-badge
-            [tone]="field === detail.deprecatedField ? 'caution' : 'neutral'"
-            [mono]="true"
-          >
+          <app-badge [tone]="field === detail.deprecatedField ? 'caution' : 'neutral'">
             {{ field }}
           </app-badge>
         }
       </div>
       <div class="flex flex-wrap gap-1.5 pt-0.5">
         @for (header of detail.headers; track header) {
-          <app-badge tone="neutral" [mono]="true">{{ header }}</app-badge>
+          <app-badge tone="neutral">{{ header }}</app-badge>
         }
       </div>
     </div>
@@ -362,7 +357,7 @@
       </div>
       <div class="flex flex-wrap gap-1.5">
         @for (ref of files(detail); track ref) {
-          <app-badge tone="neutral" [mono]="true">{{ ref }}</app-badge>
+          <app-badge tone="neutral">{{ ref }}</app-badge>
         }
       </div>
     </div>
@@ -390,7 +385,7 @@
     @if (detail.liveSteps.length > 0) {
       <div class="space-y-1.5 rounded-lg border border-fb-line bg-fb-subtle p-3 text-xs">
         <div class="font-semibold text-fb-text-primary">Live-Prüfprotokoll</div>
-        <div class="space-y-1 font-mono text-fb-text-secondary">
+        <div class="space-y-1 tabular-nums text-fb-text-secondary">
           @for (step of detail.liveSteps; track $index) {
             <div class="break-words">{{ step }}</div>
           }
@@ -405,7 +400,7 @@
           @for (item of detail.history; track $index) {
             <div class="flex items-center justify-between gap-2 bg-fb-subtle px-3 py-2">
               <div class="min-w-0">
-                <span class="font-mono font-medium text-fb-text-primary">
+                <span class="tabular-nums font-medium text-fb-text-primary">
                   {{ item.httpStatus ?? '–' }}
                 </span>
                 <span class="ml-1.5 text-fb-text-muted">{{ item.note }}</span>

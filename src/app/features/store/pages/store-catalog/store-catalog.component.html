@@ -280,11 +280,11 @@
               <div class="pt-2.5 border-t border-shop-fill flex items-center justify-between">
                 <div>
                   <div class="flex items-baseline gap-1.5">
-                    <span class="text-base font-black font-mono text-shop-ink">
+                    <span class="text-base font-black tabular-nums text-shop-ink">
                       {{ currPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                     </span>
                     @if (origPrice > currPrice) {
-                      <span class="text-caption font-mono text-shop-faint line-through">
+                      <span class="text-caption tabular-nums text-shop-faint line-through">
                         {{ origPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                       </span>
                     }
@@ -500,7 +500,7 @@
                   <span class="font-bold text-shop-body uppercase tracking-wider">{{
                     item.brand || item.category || 'Artikel'
                   }}</span>
-                  <span class="font-mono text-shop-faint">SKU: {{ item.sku }}</span>
+                  <span class="tabular-nums text-shop-faint">SKU: {{ item.sku }}</span>
                 </div>
 
                 <a
@@ -515,11 +515,11 @@
               <div class="pt-3 border-t border-shop-fill flex items-center justify-between">
                 <div>
                   <div class="flex items-baseline gap-1.5">
-                    <span class="text-base font-black font-mono text-shop-ink">
+                    <span class="text-base font-black tabular-nums text-shop-ink">
                       {{ currPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                     </span>
                     @if (origPrice > currPrice) {
-                      <span class="text-caption font-mono text-shop-faint line-through">
+                      <span class="text-caption tabular-nums text-shop-faint line-through">
                         {{ origPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                       </span>
                     }

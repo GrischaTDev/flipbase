@@ -1,29 +1,13 @@
 <div class="space-y-5 animate-fade-in">
-  <!-- Header & Tab Navigation -->
-  <div
-    class="pb-1 border-b border-fb-border flex flex-col md:flex-row md:items-center justify-between gap-3"
+  <app-page-header
+    appearance="overview"
+    [title]="'NAV.PRICE_RESEARCH' | translate"
+    [icon]="searchIcon"
+    subtitle="Verkaufspreise recherchieren und Konkurrenzangebote überwachen."
   >
-    <div>
-      <div class="flex items-center gap-2">
-        <h1 class="text-xl font-bold tracking-tight text-fb-text-primary">
-          {{ 'NAV.RESEARCH' | translate }} & Konkurrenz-Radar
-        </h1>
-        <span
-          class="px-2 py-0.5 rounded-md text-micro font-mono font-bold bg-fb-subtle text-fb-text-secondary border border-fb-border"
-        >
-          eBay Sold • Kleinanzeigen • Vinted
-        </span>
-      </div>
-      <p class="text-xs text-fb-text-muted mt-0.5">
-        Recherchiere Echtzeit-Verkaufspreise, überwache Konkurrenzangebote und passe deine Preise
-        mit 1 Klick an.
-      </p>
-    </div>
-
-    <!-- Main Tabs -->
     <app-segmented-choice
+      header-actions
       appearance="navigation"
-      class="self-start md:self-auto"
       label="Bereich"
       [options]="[
         { value: 'search', label: 'Marktrecherche', icon: searchIcon },
@@ -38,7 +22,7 @@
       [value]="activeTab()"
       (valueChange)="$event && activeTab.set($event)"
     />
-  </div>
+  </app-page-header>
 
   <!-- TAB 1: MARKTRECHERCHE -->
   @if (activeTab() === 'search') {
@@ -105,7 +89,7 @@
       <div
         class="linear-surface rounded-xl p-5 space-y-2 border border-fb-brand-strong/30 bg-fb-brand-strong/5 animate-fade-in"
       >
-        <h3 class="text-sm font-bold text-fb-warning">Keine Marktdaten verfügbar</h3>
+        <h3 class="text-sm font-semibold text-fb-warning">Keine Marktdaten verfügbar</h3>
         <p class="text-xs text-fb-text-secondary leading-relaxed">
           Für „{{ searchForm.get('query')?.value }}“ liegen keine echten Verkaufsdaten vor. Die
           frühere eBay-Schnittstelle für marktweite Verkaufsergebnisse wurde abgeschaltet. Auch eine
@@ -124,10 +108,10 @@
           class="flex items-center justify-between p-3 rounded-xl bg-fb-subtle border border-fb-border"
         >
           <div class="flex items-center gap-2 text-xs">
-            <span class="font-bold text-fb-text-primary"
+            <span class="font-semibold text-fb-text-primary"
               >Analyse für "{{ searchForm.get('query')?.value }}":</span
             >
-            <span class="font-mono text-fb-success font-bold"
+            <span class="tabular-nums text-fb-success font-semibold"
               >Median {{ s.medianPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}</span
             >
           </div>
@@ -156,42 +140,42 @@
         </div>
 
         <!-- KPI Metrics Grid -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
           <div class="linear-kpi p-3.5 rounded-xl">
-            <span class="text-micro text-fb-text-muted font-sans block uppercase font-bold"
+            <span class="text-micro text-fb-text-muted font-sans block font-semibold"
               >Geringster Preis</span
             >
-            <span class="text-xl font-bold text-fb-text-primary mt-1 block">{{
+            <span class="text-xl font-semibold text-fb-text-primary mt-1 block">{{
               s.minPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
             }}</span>
             <span class="text-micro text-fb-text-muted font-sans block">Untergrenze</span>
           </div>
 
           <div class="linear-kpi p-3.5 rounded-xl">
-            <span class="text-micro text-fb-text-muted font-sans block uppercase font-bold"
+            <span class="text-micro text-fb-text-muted font-sans block font-semibold"
               >Median-Marktwert</span
             >
-            <span class="text-xl font-bold text-fb-success mt-1 block">{{
+            <span class="text-xl font-semibold text-fb-success mt-1 block">{{
               s.medianPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
             }}</span>
             <span class="text-micro text-fb-text-muted font-sans block">Realistischer Wert</span>
           </div>
 
           <div class="linear-kpi p-3.5 rounded-xl">
-            <span class="text-micro text-fb-text-muted font-sans block uppercase font-bold"
+            <span class="text-micro text-fb-text-muted font-sans block font-semibold"
               >Durchschnitt</span
             >
-            <span class="text-xl font-bold text-fb-brand mt-1 block">{{
+            <span class="text-xl font-semibold text-fb-brand mt-1 block">{{
               s.avgPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
             }}</span>
             <span class="text-micro text-fb-text-muted font-sans block">Mittelwert</span>
           </div>
 
           <div class="linear-kpi p-3.5 rounded-xl">
-            <span class="text-micro text-fb-text-muted font-sans block uppercase font-bold"
+            <span class="text-micro text-fb-text-muted font-sans block font-semibold"
               >Max. Einkaufspreis</span
             >
-            <span class="text-xl font-bold text-fb-warning mt-1 block">{{
+            <span class="text-xl font-semibold text-fb-warning mt-1 block">{{
               s.maxBuyPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
             }}</span>
             <span class="text-micro text-fb-text-muted font-sans block">Für mind. 30% ROI</span>
@@ -201,14 +185,12 @@
         <!-- Strategy Options Cards -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
           @for (strat of s.strategies; track strat.type) {
-            <div
-              class="linear-surface rounded-xl p-4 border border-fb-border flex flex-col justify-between space-y-3"
-            >
+            <div class="linear-surface rounded-xl p-4 flex flex-col justify-between space-y-3">
               <div>
                 <div class="flex items-center justify-between">
-                  <h4 class="text-xs font-bold text-fb-text-primary">{{ strat.label }}</h4>
+                  <h4 class="text-xs font-semibold text-fb-text-primary">{{ strat.label }}</h4>
                   <span
-                    class="px-2 py-0.5 rounded text-micro font-mono bg-fb-subtle font-semibold text-fb-text-muted"
+                    class="px-2 py-0.5 rounded text-micro tabular-nums bg-fb-subtle font-semibold text-fb-text-muted"
                   >
                     {{ strat.turnaroundDays }}
                   </span>
@@ -219,11 +201,11 @@
               </div>
 
               <div
-                class="pt-2 border-t border-fb-border flex items-baseline justify-between font-mono"
+                class="pt-2 border-t border-fb-border flex items-baseline justify-between tabular-nums"
               >
                 <div>
                   <span class="text-micro text-fb-text-muted block font-sans">Empfohlener VK</span>
-                  <span class="text-lg font-black text-fb-brand">{{
+                  <span class="text-lg font-semibold text-fb-brand">{{
                     strat.recommendedPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                   }}</span>
                 </div>
@@ -231,7 +213,7 @@
                   <span class="text-micro text-fb-text-muted block font-sans"
                     >Geschätzter Gewinn</span
                   >
-                  <span class="text-sm font-bold text-fb-success"
+                  <span class="text-sm font-semibold text-fb-success"
                     >+{{
                       strat.estimatedProfit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                     }}</span
@@ -245,7 +227,7 @@
         <!-- Comparison List Header & Platform Filter -->
         <div class="flex items-center justify-between pt-2">
           <div class="flex items-center gap-2">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-fb-text-primary">
+            <h3 class="text-title leading-5 font-semibold text-fb-text-primary">
               Vergleichsangebote ({{ filteredComparisonItems().length }})
             </h3>
           </div>
@@ -267,7 +249,7 @@
         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
           @for (item of filteredComparisonItems(); track item.id) {
             <div
-              class="linear-surface rounded-xl overflow-hidden border border-fb-border p-2.5 flex flex-col justify-between space-y-2 transition relative group"
+              class="linear-surface rounded-xl overflow-hidden p-2.5 flex flex-col justify-between space-y-2 transition relative group"
               [class.opacity-40]="item.isExcluded"
             >
               <button
@@ -283,7 +265,7 @@
                   class="w-full h-full object-cover group-hover:scale-105 transition"
                 />
                 <span
-                  class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-micro font-mono font-bold bg-fb-scrim/75 text-fb-text-primary"
+                  class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-micro tabular-nums font-semibold bg-fb-scrim/75 text-fb-text-primary"
                 >
                   {{
                     item.source === 'ebay_sold'
@@ -302,8 +284,8 @@
                 >
                   {{ item.title }}
                 </h4>
-                <div class="flex items-center justify-between mt-1.5 font-mono">
-                  <span class="text-xs font-bold text-fb-success">{{
+                <div class="flex items-center justify-between mt-1.5 tabular-nums">
+                  <span class="text-xs font-semibold text-fb-success">{{
                     item.price | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                   }}</span>
                   <app-button variant="plain" size="slim" (clicked)="onToggleItem(item)">
@@ -322,7 +304,9 @@
         >
           <svg [lucideIcon]="searchIcon" class="w-5 h-5"></svg>
         </div>
-        <h3 class="text-sm font-bold text-fb-text-primary">Starte deine Marktpreis-Recherche</h3>
+        <h2 class="text-sm font-semibold text-fb-text-primary">
+          Starte deine Marktpreis-Recherche
+        </h2>
         <p class="text-xs text-fb-text-muted max-w-md mx-auto mt-1">
           Gib oben einen Produkttitel ein oder scanne einen Barcode, um echte Verkaufspreise zu
           analysieren.
@@ -336,7 +320,7 @@
     <div class="space-y-4 animate-fade-in">
       <!-- Radar Action & Status Bar -->
       <div
-        class="linear-surface rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-fb-border"
+        class="linear-surface rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
       >
         <div class="flex items-center gap-3">
           <div
@@ -345,7 +329,7 @@
             <svg [lucideIcon]="radarIcon" class="w-5 h-5"></svg>
           </div>
           <div>
-            <h2 class="text-sm font-bold text-fb-text-primary">
+            <h2 class="text-sm font-semibold text-fb-text-primary">
               Konkurrenz-Radar ({{ priceTrackerService.trackedItems().length }} überwachte Artikel)
             </h2>
             @if (priceTrackerService.marktdatenAngebunden) {
@@ -383,12 +367,10 @@
       </div>
 
       <!-- Radar KPI Counters -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
         <div class="linear-kpi p-3.5 rounded-xl">
-          <span class="text-micro text-fb-text-muted font-sans uppercase font-bold block"
-            >Überwacht</span
-          >
-          <span class="text-xl font-bold text-fb-text-primary mt-1 block">{{
+          <span class="text-micro text-fb-text-muted font-sans font-semibold block">Überwacht</span>
+          <span class="text-xl font-semibold text-fb-text-primary mt-1 block">{{
             priceTrackerService.trackedItems().length
           }}</span>
           <span class="text-micro text-fb-text-muted font-sans block">Aktive Artikel</span>
@@ -397,13 +379,11 @@
         <div
           class="linear-kpi p-3.5 rounded-xl border-fb-critical-strong/30 bg-fb-critical-strong/10"
         >
-          <span
-            class="text-micro text-fb-critical font-sans uppercase font-bold flex items-center gap-1"
-          >
+          <span class="text-micro text-fb-critical font-sans font-semibold flex items-center gap-1">
             <svg [lucideIcon]="alertIcon" class="w-3 h-3 text-fb-critical"></svg>
             <span>Unterboten</span>
           </span>
-          <span class="text-xl font-bold text-fb-critical mt-1 block">{{
+          <span class="text-xl font-semibold text-fb-critical mt-1 block">{{
             priceTrackerService.undercutCount()
           }}</span>
           <span class="text-micro text-fb-critical/80 font-sans block">Konkurrenz günstiger</span>
@@ -412,23 +392,21 @@
         <div
           class="linear-kpi p-3.5 rounded-xl border-fb-success-strong/30 bg-fb-success-strong/10"
         >
-          <span
-            class="text-micro text-fb-success font-sans uppercase font-bold flex items-center gap-1"
-          >
+          <span class="text-micro text-fb-success font-sans font-semibold flex items-center gap-1">
             <svg [lucideIcon]="trendingIcon" class="w-3 h-3 text-fb-success"></svg>
             <span>Preisanstieg</span>
           </span>
-          <span class="text-xl font-bold text-fb-success mt-1 block">{{
+          <span class="text-xl font-semibold text-fb-success mt-1 block">{{
             priceTrackerService.surgeCount()
           }}</span>
           <span class="text-micro text-fb-success/80 font-sans block">Preiserhöhung möglich</span>
         </div>
 
         <div class="linear-kpi p-3.5 rounded-xl">
-          <span class="text-micro text-fb-text-muted font-sans uppercase font-bold block"
+          <span class="text-micro text-fb-text-muted font-sans font-semibold block"
             >Scanner-Status</span
           >
-          <div class="text-sm font-bold text-fb-brand mt-2 flex items-center gap-1.5 font-sans">
+          <div class="text-sm font-semibold text-fb-brand mt-2 flex items-center gap-1.5 font-sans">
             @if (!priceTrackerService.marktdatenAngebunden) {
               <span class="w-2 h-2 rounded-full bg-fb-text-muted"></span>
               <span class="text-fb-text-muted">Nicht verbunden</span>
@@ -448,7 +426,7 @@
       <div class="space-y-3">
         @for (item of priceTrackerService.trackedItems(); track item.id) {
           <div
-            class="linear-surface rounded-2xl p-4 md:p-5 border transition flex flex-col md:flex-row md:items-center justify-between gap-4"
+            class="linear-surface rounded-xl p-4 md:p-5 border transition flex flex-col md:flex-row md:items-center justify-between gap-4"
             [class.border-fb-critical-strong/50]="item.alertTriggered === 'undercut'"
             [class.bg-fb-critical-strong/5]="item.alertTriggered === 'undercut'"
             [class.border-fb-success-strong/50]="item.alertTriggered === 'price_surge'"
@@ -458,32 +436,25 @@
             <!-- Left: Title, Category & Competitor Link -->
             <div class="space-y-1.5 flex-1">
               <div class="flex items-center gap-2">
-                <app-badge size="compact" [mono]="true" class="uppercase">{{
-                  item.category
-                }}</app-badge>
+                <app-badge size="compact" class="">{{ item.category }}</app-badge>
                 @if (!item.marketDataVerified) {
                   <app-badge size="compact">Keine Marktdaten</app-badge>
                 } @else if (item.alertTriggered === 'undercut') {
-                  <app-badge
-                    size="compact"
-                    [mono]="true"
-                    tone="critical"
-                    class="motion-safe:animate-pulse"
-                  >
+                  <app-badge size="compact" tone="critical" class="motion-safe:animate-pulse">
                     <svg [lucideIcon]="alertIcon" class="w-3 h-3" aria-hidden="true"></svg>
-                    <span>UNTERBOTEN ({{ item.priceDifferencePercent }}%)</span>
+                    <span>Unterboten ({{ item.priceDifferencePercent }}%)</span>
                   </app-badge>
                 } @else if (item.alertTriggered === 'price_surge') {
-                  <app-badge size="compact" [mono]="true" tone="success">
+                  <app-badge size="compact" tone="success">
                     <svg [lucideIcon]="trendingIcon" class="w-3 h-3" aria-hidden="true"></svg>
-                    <span>PREISANSTIEG (+{{ item.priceDifferencePercent }}%)</span>
+                    <span>Preisanstieg (+{{ item.priceDifferencePercent }}%)</span>
                   </app-badge>
                 } @else {
-                  <app-badge size="compact" [mono]="true">PREIS STABIL</app-badge>
+                  <app-badge size="compact">Preis stabil</app-badge>
                 }
               </div>
 
-              <h3 class="text-sm font-bold text-fb-text-primary">{{ item.title }}</h3>
+              <h3 class="text-sm font-semibold text-fb-text-primary">{{ item.title }}</h3>
 
               @if (item.lowestCompetitorTitle) {
                 <div class="text-caption text-fb-text-muted flex items-center gap-1.5">
@@ -504,11 +475,11 @@
             <!-- Middle: Price Comparison Metrics (Our Price vs Lowest vs Avg) -->
             @if (item.marketDataVerified) {
               <div
-                class="grid grid-cols-3 gap-3 font-mono text-xs text-center shrink-0 border-y md:border-y-0 md:border-x border-fb-border py-2 md:py-0 md:px-4"
+                class="grid grid-cols-3 gap-3 tabular-nums text-xs text-center shrink-0 border-y md:border-y-0 md:border-x border-fb-border py-2 md:py-0 md:px-4"
               >
                 <div>
                   <span class="text-micro font-sans text-fb-text-muted block">Unser Preis</span>
-                  <strong class="text-sm font-black text-fb-text-primary">{{
+                  <strong class="text-sm font-semibold text-fb-text-primary">{{
                     item.currentOurPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                   }}</strong>
                 </div>
@@ -516,7 +487,7 @@
                 <div>
                   <span class="text-micro font-sans text-fb-text-muted block">Günstigster</span>
                   <strong
-                    class="text-sm font-black"
+                    class="text-sm font-semibold"
                     [class.text-fb-critical]="item.currentMarketLowest < item.currentOurPrice"
                     [class.text-fb-success]="item.currentMarketLowest >= item.currentOurPrice"
                   >
@@ -526,7 +497,7 @@
 
                 <div>
                   <span class="text-micro font-sans text-fb-text-muted block">Ø Markt</span>
-                  <strong class="text-sm font-bold text-fb-brand">{{
+                  <strong class="text-sm font-semibold text-fb-brand">{{
                     item.currentMarketAverage | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                   }}</strong>
                 </div>
@@ -607,7 +578,7 @@
         <img
           [src]="pUrl"
           alt="Vollbild Vorschau"
-          class="max-w-full max-h-[75vh] rounded-xl object-contain shadow-2xl"
+          class="max-w-full max-h-[75vh] rounded-xl object-contain"
         />
       </div>
     </app-modal-shell>

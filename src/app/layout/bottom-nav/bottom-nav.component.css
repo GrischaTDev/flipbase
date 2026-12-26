@@ -37,7 +37,7 @@ nav {
 }
 
 .quick-link[aria-current='page'] .quick-icon {
-  background: var(--fb-brand-yellow);
+  background: var(--fb-color-brand);
   color: var(--fb-text-on-accent);
 }
 

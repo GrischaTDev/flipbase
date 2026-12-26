@@ -17,7 +17,7 @@
       [attr.aria-controls]="idPrefix() + '-panel-' + tab.value"
       [attr.tabindex]="value() === tab.value ? 0 : -1"
       [disabled]="disabled()"
-      class="flex min-h-8 cursor-pointer items-center justify-center gap-1.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fb-control-focus)] disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11"
+      class="flex min-h-8 cursor-pointer items-center justify-center gap-1.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11"
       [class]="appearance() === 'underline' ? 'border-b-[3px] px-1 py-2' : 'rounded-lg px-3 py-1.5'"
       [class.border-transparent]="appearance() === 'underline' && value() !== tab.value"
       [class.border-fb-primary]="appearance() === 'underline' && value() === tab.value"

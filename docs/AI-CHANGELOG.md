@@ -1,5 +1,14 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - Reste des alten Designs entfernt
+
+- Die Farben standen in drei Schichten: eine alte graue Grundpalette, eine zweite in der App-Hülle und eine dritte für Bedienelemente. Außerhalb der Hülle und im Startbildschirm kam deshalb das alte Grau durch. Es gibt jetzt eine Palette für alles in `flipbase-color-palette.css`. Unbenutzte Farbvariablen und wirkungslose Klassen sind entfernt.
+- Nach einer Aktualisierung wechselt das Bild nicht mehr. Updatebildschirm und Startbildschirm teilen sich Aufbau, Farben und Text. Die Aufnahmen beider Bildschirme sind in Hell und Dunkel bei 1440 und 390 px pixelgleich.
+- Discord-Schritt, „Beta beendet“ und KI-App-Freigabe nutzen den gemeinsamen Rahmen der Anmeldung. Kündigen, Widerrufen, abgelaufenes Abo, Push-Einstieg und Datenschutzanfragen sind angeglichen.
+- Alle Seiten haben dieselbe kräftige Überschrift. Deal-Rechner, eBay-Gebührenrechner, Preisrecherche, Packtisch und Bildoptimierer verwenden den gemeinsamen Seitenkopf. Großbuchstaben-Überschriften und die wirkungslose Schreibmaschinenschrift sind entfernt.
+- Beim Ändern des Passworts entfällt die Zeile mit AGB und Datenschutzerklärung. Bei Einladungen bleibt die Zustimmung.
+- Shop, Belege und Etiketten behalten ihre eigenen festen Farben.
+
 ## 2026-12-26 - Juna - „Passwort festlegen“ an die Anmeldeseite angeglichen
 
 - Einladung, Team-Beitritt, neues Passwort und ungültiger Link verwenden denselben Aufbau wie die Anmeldung. Der gemeinsame Rahmen mit Logo, Umschaltern, Karte und Fuß liegt jetzt in `auth-page-layout`.

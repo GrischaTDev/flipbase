@@ -40,13 +40,13 @@ const series = [
     key: 'bans',
     label: 'Sperrmeldungen',
     icon: LucideBan,
-    color: 'var(--fb-nav-0, var(--fb-chart-1))',
+    color: 'var(--fb-nav-0)',
   },
   {
     key: 'products',
     icon: LucideTrash2,
     label: 'Löschmeldungen',
-    color: 'var(--fb-nav-1, var(--fb-color-success-text))',
+    color: 'var(--fb-nav-1)',
   },
 ] as const;
 type Metric = (typeof series)[number]['key'];
@@ -96,10 +96,10 @@ export class VintedModerationComponent {
   readonly chart = signal('area');
   readonly trend = computed(() => banTrend(this.days(), this.selected()));
   readonly levelColors = [
-    'var(--fb-nav-1, var(--fb-color-success-text))',
-    'var(--fb-nav-0, var(--fb-chart-1))',
+    'var(--fb-nav-1)',
+    'var(--fb-nav-0)',
     'var(--fb-chart-4)',
-    'var(--fb-nav-2, var(--fb-accent-purple))',
+    'var(--fb-nav-2)',
   ];
   readonly bot = LucideBot;
   readonly tag = LucideTag;

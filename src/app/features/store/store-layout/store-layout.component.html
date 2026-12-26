@@ -1,5 +1,5 @@
 <div
-  class="fb-palette-fixed min-h-screen bg-shop-canvas text-shop-ink-soft flex flex-col selection:bg-shop-ink selection:text-shop-paper font-sans antialiased"
+  class="min-h-screen bg-shop-canvas text-shop-ink-soft flex flex-col selection:bg-shop-ink selection:text-shop-paper font-shop antialiased"
 >
   <!-- Top Announcement Bar (Midnight Slate & Emerald Accent) -->
   <div
@@ -98,7 +98,7 @@
             <svg [lucideIcon]="bagIcon" class="w-4 h-4"></svg>
             @if (storeService.cartItemCount() > 0) {
               <span
-                class="absolute -top-2 -right-2.5 w-4 h-4 rounded-full bg-shop-success-500 text-shop-paper text-micro font-black font-mono flex items-center justify-center shadow-md"
+                class="absolute -top-2 -right-2.5 w-4 h-4 rounded-full bg-shop-success-500 text-shop-paper text-micro font-black tabular-nums flex items-center justify-center shadow-md"
               >
                 {{ storeService.cartItemCount() }}
               </span>
@@ -106,7 +106,7 @@
           </div>
           <span class="hidden sm:inline">Warenkorb</span>
           @if (storeService.cartSubtotal() > 0) {
-            <span class="font-mono font-bold text-shop-paper pl-1.5 border-l border-shop-body">
+            <span class="tabular-nums font-bold text-shop-paper pl-1.5 border-l border-shop-body">
               {{ storeService.cartSubtotal() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
             </span>
           }

@@ -61,6 +61,7 @@ describe('DiscordCallbackComponent', () => {
             get: (key: string) => of(key),
             stream: (key: string) => of(key),
             translate: (key: string) => signal(key),
+            currentLang: signal('de'),
             onLangChange: of({ lang: 'de', translations: {} }),
             onTranslationChange: of({ lang: 'de', translations: {} }),
             onDefaultLangChange: of({ lang: 'de', translations: {} }),

@@ -1,6 +1,6 @@
 <main class="mx-auto max-w-3xl px-4 pb-12 text-fb-text-primary sm:px-5">
   <header
-    class="mb-8 flex min-h-16 items-center justify-between border-b border-fb-border sm:mb-12"
+    class="mb-8 flex min-h-16 flex-wrap items-center justify-between gap-x-3 border-b border-fb-line"
   >
     @if (inApp()) {
       <app-button variant="plain" size="slim" link="/settings/legal" [wrapLabel]="true"
@@ -9,22 +9,27 @@
     } @else {
       <a
         href="https://flipbase.de/"
-        class="inline-flex min-h-11 items-center gap-2 text-lg font-bold tracking-tight"
+        class="inline-flex min-h-11 items-center gap-2 text-xl font-bold tracking-tight"
       >
-        <img ngSrc="/images/logo-mark.png" alt="" class="size-7" width="28" height="28" />
+        <img
+          ngSrc="/images/logo-mark.png"
+          alt=""
+          class="fb-logo-mark size-8"
+          width="32"
+          height="32"
+        />
         Flipbase
       </a>
     }
     <div class="flex items-center gap-2">
       <app-button
-        size="slim"
-        variant="secondary"
-        (click)="theme.toggleTheme()"
-        [attr.aria-label]="
-          theme.isDark() ? 'Zum hellen Design wechseln' : 'Zum dunklen Design wechseln'
-        "
-        >{{ theme.isDark() ? 'Hell' : 'Dunkel' }}</app-button
-      >
+        size="search"
+        [icon]="theme.isDark() ? sunIcon : moonIcon"
+        [iconOnly]="true"
+        [ariaLabel]="theme.isDark() ? 'Zum hellen Design wechseln' : 'Zum dunklen Design wechseln'"
+        [title]="theme.isDark() ? 'Helles Design' : 'Dunkles Design'"
+        (clicked)="theme.toggleTheme()"
+      />
       <app-button
         size="slim"
         variant="plain"
@@ -34,17 +39,11 @@
       >
     </div>
   </header>
-  <div class="mb-6 space-y-3">
-    <p
-      class="flex items-center gap-2 text-xs font-medium tracking-[0.15em] text-fb-text-secondary uppercase"
-    >
-      <span class="h-1 w-6 rounded-full bg-fb-brand-strong" aria-hidden="true"></span
-      >Verbraucherrechte
-    </p>
-    <h1 class="text-3xl font-semibold tracking-tight sm:text-5xl">
+  <div class="mb-6 space-y-2">
+    <h1 class="text-page-title leading-9 font-semibold tracking-tight">
       {{ withdrawal ? 'Vertrag widerrufen' : 'Vertrag kündigen' }}
     </h1>
-    <p class="text-sm leading-6 text-fb-text-secondary sm:text-base">
+    <p class="text-sm leading-6 text-fb-text-secondary">
       {{
         withdrawal
           ? 'Hier kannst du deinen Vertrag oder einen Teil davon ohne Anmeldung widerrufen.'
@@ -66,7 +65,7 @@
           <div class="grid gap-3 md:grid-cols-2">
             @for (kind of kinds; track kind.value) {
               <label
-                class="flex cursor-pointer items-start gap-3 rounded-xl border border-fb-border p-3 text-sm has-checked:border-fb-brand-strong has-checked:bg-fb-subtle has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-fb-text-primary"
+                class="flex cursor-pointer items-start gap-3 rounded-xl border border-fb-border p-3 text-sm has-checked:border-fb-brand-strong has-checked:bg-fb-subtle has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-fb-focus"
               >
                 <input
                   type="radio"

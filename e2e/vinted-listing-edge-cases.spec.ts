@@ -1016,7 +1016,7 @@ test.describe('Kleiderschrank-Kontofilter', () => {
           const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
           const canvas = new OffscreenCanvas(image.width, image.height);
           const context = canvas.getContext('2d', { willReadFrequently: true })!;
-          context.fillStyle = getComputedStyle(button).getPropertyValue('--fb-brand-yellow').trim();
+          context.fillStyle = getComputedStyle(button).getPropertyValue('--fb-color-brand').trim();
           context.fillRect(0, 0, 1, 1);
           const yellow = context.getImageData(0, 0, 1, 1).data;
           context.drawImage(image, 0, 0);

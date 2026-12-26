@@ -9,21 +9,29 @@ import {
 } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
+import { LucideArrowLeft } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { AuthPageLayoutComponent } from '../../../auth/components/auth-page-layout/auth-page-layout.component';
 import { BetaRegistrationProgressComponent } from '../../../onboarding/components/beta-registration-progress/beta-registration-progress.component';
 import { BetaDiscordService, BetaDiscordStatus } from '../../services/beta-discord.service';
 
 @Component({
   selector: 'app-discord-onboarding',
-  imports: [NgOptimizedImage, TranslatePipe, ButtonComponent, BetaRegistrationProgressComponent],
+  imports: [
+    NgOptimizedImage,
+    TranslatePipe,
+    AuthPageLayoutComponent,
+    ButtonComponent,
+    BetaRegistrationProgressComponent,
+  ],
   templateUrl: './discord-onboarding.component.html',
-  host: { class: 'block fb-admin' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DiscordOnboardingComponent implements OnInit {
   private readonly discord = inject(BetaDiscordService);
   private readonly route = inject(ActivatedRoute);
 
+  readonly arrowLeftIcon = LucideArrowLeft;
   readonly status = signal<BetaDiscordStatus | null>(null);
   readonly loading = signal(true);
   readonly connecting = signal(false);

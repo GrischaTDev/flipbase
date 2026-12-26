@@ -9,7 +9,7 @@
     @if (saveError(); as error) {
       <p
         role="alert"
-        class="rounded-lg border border-fb-critical/30 bg-fb-critical/10 px-3 py-2 text-sm text-fb-text-danger"
+        class="rounded-lg border border-fb-critical/30 bg-fb-critical/10 px-3 py-2 text-sm text-fb-critical"
       >
         {{ error }}
       </p>
@@ -46,7 +46,7 @@
         >
       </div>
       @if (linkError(); as error) {
-        <p id="vinted-feed-import-status" role="status" class="text-xs text-fb-text-danger">
+        <p id="vinted-feed-import-status" role="status" class="text-xs text-fb-critical">
           {{ error }}
         </p>
       } @else if (linkImported()) {
@@ -65,7 +65,7 @@
       />
       @if (categoryError()) {
         <div class="flex items-center gap-2 text-xs">
-          <span role="alert" class="text-fb-text-danger"
+          <span role="alert" class="text-fb-critical"
             >Kategorien konnten nicht geladen werden.</span
           >
           <app-button size="slim" variant="secondary" (clicked)="loadCategories()"
@@ -128,9 +128,9 @@
     </div>
 
     @if (submitAttempted() && form.hasError('missingSource')) {
-      <p role="alert" class="text-sm text-fb-text-danger">{{ missingFeedSourceError }}</p>
+      <p role="alert" class="text-sm text-fb-critical">{{ missingFeedSourceError }}</p>
     } @else if (submitAttempted() && form.invalid && !form.hasError('priceRange')) {
-      <p role="alert" class="text-sm text-fb-text-danger">Bitte prüfe deine Angaben.</p>
+      <p role="alert" class="text-sm text-fb-critical">Bitte prüfe deine Angaben.</p>
     }
   </fieldset>
 </form>

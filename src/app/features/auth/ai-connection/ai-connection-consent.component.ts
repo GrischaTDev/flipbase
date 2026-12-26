@@ -14,12 +14,12 @@ import {
 } from '../../settings/components/ai-access-editor/ai-access-editor';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
-import { CardComponent } from '../../../shared/components/card/card.component';
+import { AuthPageLayoutComponent } from '../components/auth-page-layout/auth-page-layout.component';
 import { AiConnectionService } from '../../settings/services/ai-connection.service';
 
 @Component({
   selector: 'app-ai-connection-consent',
-  imports: [ReactiveFormsModule, ButtonComponent, CardComponent, AiAccessEditorComponent],
+  imports: [ReactiveFormsModule, AuthPageLayoutComponent, ButtonComponent, AiAccessEditorComponent],
   templateUrl: './ai-connection-consent.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -53,7 +53,7 @@ export class AiConnectionConsentComponent {
     try {
       if (!this.authorizationId)
         throw new Error(
-          'Die Anmeldeanfrage fehlt. Starte die Verbindung in Deinem KI-Client erneut.',
+          'Die Anmeldeanfrage fehlt. Starte die Verbindung in deinem KI-Client erneut.',
         );
       const { data, error } = await this.connections.authorizationDetails(this.authorizationId);
       if (error) throw error;

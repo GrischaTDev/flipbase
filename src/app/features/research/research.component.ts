@@ -11,27 +11,12 @@ import {
   LucideSearch as Search,
   LucideSparkles as Sparkles,
   LucideZap as Zap,
-  LucideTag as Tag,
   LucideCalculator as Calculator,
   LucideExternalLink as ExternalLink,
-  LucidePlusCircle as PlusCircle,
   LucideTrendingUp as TrendingUp,
-  LucideTrendingDown as TrendingDown,
   LucideAlertCircle as AlertCircle,
-  LucideCheckCircle2 as CheckCircle2,
-  LucideSliders as Sliders,
-  LucideHistory as History,
-  LucideShieldCheck as ShieldCheck,
-  LucidePercent as Percent,
   LucideCamera as Camera,
-  LucideBoxes as Boxes,
-  LucideLayers as Layers,
-  LucideLayoutGrid as LayoutGrid,
-  LucideList as List,
-  LucideImage as ImageIcon,
-  LucideEye as Eye,
   LucideX as X,
-  LucidePlus as Plus,
   LucideRadio as Radio,
   LucideRefreshCw as RefreshCw,
   LucideTrash2 as Trash2,
@@ -45,6 +30,7 @@ import { BarcodeLookupService } from '../../core/services/barcode-lookup.service
 import { PriceTrackerService } from './services/price-tracker.service';
 import { BarcodeScannerComponent } from '../../shared/components/barcode-scanner/barcode-scanner.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { NumberInputComponent } from '../../shared/components/number-input/number-input.component';
 import { TextFieldComponent } from '../../shared/components/text-field/text-field.component';
 import {
@@ -58,6 +44,7 @@ import { SegmentedChoiceComponent } from '../../shared/components/segmented-choi
 @Component({
   selector: 'app-research',
   imports: [
+    PageHeaderComponent,
     SegmentedChoiceComponent,
     BadgeComponent,
     LoadingIndicatorComponent,
@@ -105,29 +92,13 @@ export class ResearchComponent {
   readonly searchIcon = Search;
   readonly sparklesIcon = Sparkles;
   readonly zapIcon = Zap;
-  readonly tagIcon = Tag;
   readonly calcIcon = Calculator;
   readonly linkIcon = ExternalLink;
-  readonly plusIcon = PlusCircle;
   readonly trendingIcon = TrendingUp;
-  readonly trendingDownIcon = TrendingDown;
   readonly alertIcon = AlertCircle;
-  readonly checkIcon = CheckCircle2;
-  readonly slidersIcon = Sliders;
-  readonly historyIcon = History;
-  readonly shieldIcon = ShieldCheck;
-  readonly percentIcon = Percent;
   readonly cameraIcon = Camera;
-  readonly boxesIcon = Boxes;
-  readonly layersIcon = Layers;
-  readonly gridIcon = LayoutGrid;
-  readonly listIcon = List;
-  readonly imageIcon = ImageIcon;
-  readonly eyeIcon = Eye;
   readonly closeIcon = X;
-  readonly addMoreIcon = Plus;
   readonly radarIcon = Radio;
-  readonly radioIcon = Radio;
   readonly refreshIcon = RefreshCw;
   readonly trashIcon = Trash2;
 

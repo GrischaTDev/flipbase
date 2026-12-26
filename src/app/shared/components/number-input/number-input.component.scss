@@ -23,7 +23,7 @@
 
   .stepper:focus-within::after {
     border-color: transparent;
-    box-shadow: 0 0 0 2px var(--stepper-focus, var(--fb-brand-yellow));
+    box-shadow: 0 0 0 2px var(--stepper-focus, var(--fb-color-brand));
   }
 
   .stepper:has([aria-invalid='true']) {

@@ -60,7 +60,7 @@ export class TextFieldComponent implements ControlValueAccessor {
   readonly suffix = input<string>('');
   readonly prefixIcon = input<LucideIconInput | null>(null);
   readonly clearable = input<boolean>(false);
-  readonly monospaced = input<boolean>(false);
+  readonly tabularNumbers = input<boolean>(false);
   readonly error = input<string | null>(null);
   readonly helpText = input<string>('');
   readonly disabled = input<boolean>(false);
@@ -115,7 +115,7 @@ export class TextFieldComponent implements ControlValueAccessor {
       'linear-input min-h-7 pointer-coarse:!min-h-11 w-full px-[var(--fb-field-padding-x)] text-body transition-colors outline-none ' +
       'disabled:cursor-not-allowed disabled:opacity-40';
 
-    const mono = this.monospaced() ? 'font-mono' : '';
+    const numbers = this.tabularNumbers() ? 'tabular-nums' : '';
     const err = this.error() ? 'border-[var(--fb-field-error)]' : '';
 
     const pl = this.prefixIcon() ? 'pl-9' : this.prefix() ? 'pl-7' : '';
@@ -128,7 +128,7 @@ export class TextFieldComponent implements ControlValueAccessor {
         ? '!min-h-10 max-h-40 resize-none !rounded-2xl !bg-fb-well py-2.5'
         : 'rounded-lg py-1';
     const growth = this.autoGrow() && this.isTextarea() ? 'resize-none overflow-hidden' : '';
-    return [base, mono, err, pl, pr, size, appearance, growth].filter(Boolean).join(' ');
+    return [base, numbers, err, pl, pr, size, appearance, growth].filter(Boolean).join(' ');
   });
 
   constructor() {
