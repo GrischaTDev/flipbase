@@ -617,7 +617,16 @@ test('switches dashboard showcase slides, theme, and viewport variants without b
 
       assert.match(img.src, /overview-desktop-dark\.webp/u, `${label}: initial overview dark`);
       assert.match(vintedSlide.src, /vinted-desktop-dark\.webp/u, `${label}: vinted slide dark`);
-      assert.match(feedSlide.src, /feed-desktop-dark\.webp/u, `${label}: feed slide dark`);
+      assert.equal(
+        feedSlide.querySelectorAll('.hero-sniper-card').length,
+        6,
+        `${label}: live feed slide has 6 cards`,
+      );
+      assert.equal(
+        feedSlide.querySelectorAll('[data-sniper-age]').length,
+        6,
+        `${label}: live feed cards have age badges`,
+      );
       assert.match(reportsSlide.src, /reports-desktop-dark\.webp/u, `${label}: reports slide dark`);
 
       // Theme & viewport switching updates all slides
@@ -657,6 +666,7 @@ test('switches dashboard showcase slides, theme, and viewport variants without b
         new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
       );
       assert.equal(feedSlide.classList.contains('is-active'), true);
+      assert.equal(doc.getElementById('app-showcase-stage').dataset.activeSlide, 'feed');
       assert.equal(urlText.textContent, 'app.flipbase.de/vinted-bot');
       assert.equal(stepText.textContent, '3 / 4');
 

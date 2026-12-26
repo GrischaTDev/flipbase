@@ -624,14 +624,14 @@ html[data-theme='light'] .hero-glow {
   .app-showcase-tab[aria-selected='true']
   .app-showcase-progress {
   opacity: 1;
-  animation: showcaseProgress 5.5s linear forwards;
+  animation: showcaseProgress 6.5s linear forwards;
 }
 
 .app-showcase[data-autoplay='paused']
   .app-showcase-tab[aria-selected='true']
   .app-showcase-progress {
   opacity: 0.8;
-  animation: showcaseProgress 5.5s linear forwards;
+  animation: showcaseProgress 6.5s linear forwards;
   animation-play-state: paused;
 }
 
@@ -688,6 +688,377 @@ html[data-theme='light'] .hero-glow {
   z-index: 1;
 }
 
+.app-screen-stage[data-active-slide='feed']::after {
+  opacity: 0;
+}
+
+/* ---------- Live Vinted Sniper Slide im Hero ---------- */
+.hero-sniper-view {
+  inset: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  background: var(--fb-app-bg);
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.hero-sniper-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.hero-sniper-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.hero-sniper-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-muted);
+}
+
+.hero-sniper-new {
+  flex-shrink: 0;
+  padding: 0.28rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--fb-app-line);
+  background: var(--fb-app-surface);
+  color: var(--ink-soft);
+  font-size: 0.74rem;
+  font-weight: 580;
+}
+
+.hero-sniper-feeds {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.3rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.22rem;
+  border-radius: 10px;
+  border: 1px solid var(--fb-app-line);
+  background: var(--fb-app-surface);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.hero-sniper-feed-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.28rem 0.62rem;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  font-size: 0.74rem;
+  font-weight: 560;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.hero-sniper-feed-pill.is-selected {
+  background: var(--fb-app-bg);
+  border-color: var(--line-strong);
+  color: var(--ink);
+  font-weight: 630;
+}
+
+.hero-sniper-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #22c55e;
+  flex-shrink: 0;
+}
+
+.hero-sniper-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.58rem;
+  padding: 0.72rem;
+  border-radius: 12px;
+  border: 1px solid var(--fb-app-line);
+  background: color-mix(in srgb, var(--fb-app-surface) 78%, var(--fb-app-bg));
+  overflow: hidden;
+}
+
+.hero-sniper-panel-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--fb-app-line);
+}
+
+.hero-sniper-panel-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+
+.hero-sniper-panel-title {
+  font-size: 0.84rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.hero-sniper-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.hero-sniper-chip {
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg-well);
+  color: var(--ink-soft);
+  font-size: 0.67rem;
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.hero-sniper-live {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.22rem 0.58rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #22c55e 40%, var(--line));
+  background: color-mix(in srgb, #22c55e 12%, var(--fb-app-bg));
+  color: var(--ink);
+  font-size: 0.7rem;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@keyframes heroLivePulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.hero-sniper-live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #22c55e;
+  animation: heroLivePulse 1.8s ease-in-out infinite;
+}
+
+.hero-sniper-searchbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hero-sniper-search {
+  flex: 1;
+  min-width: 0;
+  padding: 0.3rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--fb-app-bg);
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero-sniper-bound,
+.hero-sniper-size {
+  flex-shrink: 0;
+  padding: 0.3rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--fb-app-bg);
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-sniper-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.hero-sniper-card {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 11px;
+  border: 1px solid var(--fb-app-line);
+  background: var(--fb-app-surface);
+  overflow: hidden;
+}
+
+@keyframes heroSniperIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.hero-sniper-card.is-incoming {
+  animation: heroSniperIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  border-color: color-mix(in srgb, #22c55e 55%, var(--fb-app-line));
+}
+
+.hero-sniper-media {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-well);
+}
+
+.hero-sniper-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+}
+
+.hero-sniper-age {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+  background: #10b981;
+  color: #052e16;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+}
+
+.hero-sniper-age.is-older {
+  background: rgba(20, 22, 27, 0.86);
+  color: #f6f7fb;
+}
+
+.hero-sniper-heart {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 22, 27, 0.78);
+  color: #f6f7fb;
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+.hero-sniper-body {
+  flex-shrink: 0;
+  padding: 0.5rem 0.6rem 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.hero-sniper-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.hero-sniper-title {
+  min-width: 0;
+  font-size: 0.77rem;
+  font-weight: 630;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero-sniper-price {
+  flex-shrink: 0;
+  font-size: 0.79rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.hero-sniper-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.hero-sniper-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.hero-sniper-tag {
+  padding: 0.1rem 0.38rem;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--bg-well);
+  color: var(--ink-muted);
+  font-size: 0.66rem;
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.hero-sniper-vinted {
+  flex-shrink: 0;
+  padding: 0.1rem 0.42rem;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.65rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 @media (max-width: 640px) {
   .app-showcase-bar {
     padding: 0.55rem 0.75rem;
@@ -720,11 +1091,58 @@ html[data-theme='light'] .hero-glow {
   .app-screen-stage {
     aspect-ratio: 358 / 1020;
   }
+
+  .hero-sniper-searchbar,
+  .hero-sniper-feed-pill:nth-child(n + 3),
+  .hero-sniper-card:nth-child(n + 5) {
+    display: none;
+  }
+
+  .hero-sniper-feed-pill {
+    font-size: 0.68rem;
+    padding: 0.24rem 0.48rem;
+  }
+
+  .hero-sniper-panel {
+    padding: 0.55rem;
+    gap: 0.45rem;
+  }
+
+  .hero-sniper-panel-head {
+    flex-direction: column;
+    gap: 0.4rem;
+    padding-bottom: 0.4rem;
+  }
+
+  .hero-sniper-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .hero-sniper-body {
+    padding: 0.42rem 0.46rem 0.46rem;
+  }
+
+  .hero-sniper-title {
+    font-size: 0.7rem;
+  }
+
+  .hero-sniper-price {
+    font-size: 0.72rem;
+  }
+
+  .hero-sniper-vinted {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-screen-slide {
+  .app-screen-slide,
+  .hero-sniper-card.is-incoming,
+  .hero-sniper-live i {
     transition: none;
+    animation: none;
     transform: none;
   }
 
