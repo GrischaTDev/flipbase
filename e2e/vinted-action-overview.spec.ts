@@ -827,7 +827,7 @@ test('zeigt bestätigte Vinted-Veröffentlichungen im Verlauf und bricht wartend
   await expect(publications.getByText('Wollschal', { exact: true })).toHaveCount(0);
 });
 
-test('setzt einen unklaren Relist außerhalb von Vinted nach dem Kontoabgleich fort @marketplace-preview', async ({
+test('stellt ein schon vorhandenes Inserat nicht neu ein und setzt sonst den unklaren Relist nach dem Kontoabgleich fort @marketplace-preview', async ({
   page,
 }) => {
   const fixture = await mockActionOverview(page);
@@ -835,7 +835,7 @@ test('setzt einen unklaren Relist außerhalb von Vinted nach dem Kontoabgleich f
   const job = {
     ...listingJob(),
     state: 'outcome_unknown',
-    errorCode: 'provider_unconfirmed_save_response',
+    errorCode: 'provider_unconfirmed_saved_item_check',
     itemTitle: 'Wollschal',
     relistExternalId: '456',
     relistDeletedAt: now,
@@ -873,9 +873,25 @@ test('setzt einen unklaren Relist außerhalb von Vinted nach dem Kontoabgleich f
         })
       : route.fulfill({ json: { ok: true } }),
   );
+  let isPublished = true;
+  await page.route('**/rest/v1/rpc/marketplace_reconcile_existing_publication', (route) =>
+    route.fulfill({
+      json: isPublished
+        ? { status: 'candidate', externalId: '789', title: 'Wollschal' }
+        : { status: 'unavailable' },
+    }),
+  );
   await page.goto('/settings/app');
   await page.getByRole('button', { name: /Laufende Aktionen \(/ }).click();
   await page.getByRole('tab', { name: /^Vergangen/ }).click();
+  await page.getByRole('button', { name: 'Relist fortsetzen', exact: true }).click();
+  const assignment = page.getByRole('dialog', { name: 'Veröffentlichtes Inserat zuordnen?' });
+  await expect(assignment).toContainText('Vinted-ID 789');
+  await assignment.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(assignment).toBeHidden();
+  expect(releases).toBe(0);
+
+  isPublished = false;
   const synced = page.waitForRequest('**/marketplace-browser/connections/sync/start');
   await page.getByRole('button', { name: 'Relist fortsetzen', exact: true }).click();
   await page.getByRole('button', { name: 'Geprüft und fortsetzen', exact: true }).click();

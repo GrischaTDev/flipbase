@@ -847,13 +847,40 @@ it('setzt einen unklaren Relist erst nach eigener Prüfung mit demselben Entwurf
   Object.assign(TestBed.inject(VintedListingDraftService), {
     load: vi.fn().mockResolvedValue(draft),
   });
+  const existingPublicationCandidate = vi
+    .fn()
+    .mockResolvedValueOnce({ externalId: '789', title: 'Schal' })
+    .mockResolvedValueOnce({ externalId: '789', title: 'Schal' })
+    .mockResolvedValue(null);
+  const confirmExistingPublication = vi.fn().mockResolvedValue(undefined);
+  Object.assign(TestBed.inject(VintedListingJobService), {
+    existingPublicationCandidate,
+    confirmExistingPublication,
+  });
   const component = TestBed.runInInjectionContext(() => new VintedListingActionOverviewComponent());
   vi.spyOn(component, 'entry').mockReturnValue({ job, accountName: 'Konto' });
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   const confirm = vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(false);
 
   expect(component.row()).toMatchObject({ releasable: true, dismissible: false });
+  // Ein schon vorhandenes Inserat wird zugeordnet; es entsteht kein zweites.
   await component.release(job);
+  expect(confirm).toHaveBeenLastCalledWith(
+    expect.objectContaining({ text: expect.stringContaining('Vinted-ID 789') }),
+  );
+  expect(confirmExistingPublication).not.toHaveBeenCalled();
+  confirm.mockResolvedValue(true);
+  await component.release(job);
+  expect(confirmExistingPublication).toHaveBeenCalledExactlyOnceWith(job, '789');
+  expect(release).not.toHaveBeenCalled();
+  expect(navigate).not.toHaveBeenCalled();
+  refresh.mockClear();
+
+  confirm.mockResolvedValue(false);
+  await component.release(job);
+  expect(confirm).toHaveBeenLastCalledWith(
+    expect.objectContaining({ titel: 'Relist fortsetzen?' }),
+  );
   expect(release).not.toHaveBeenCalled();
 
   confirm.mockResolvedValue(true);

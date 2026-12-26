@@ -438,7 +438,8 @@ begin
     for update of account,job;
   if not found then raise exception 'Kein Zugriff auf diesen Inseratauftrag.' using errcode='42501'; end if;
   if v_job.version<>p_expected_version or v_job.execution_mode<>'cloud' or v_job.action<>'publish'
-    or v_job.state<>'outcome_unknown' or v_job.error_code is distinct from 'provider_unconfirmed_save_response'
+    or v_job.state<>'outcome_unknown'
+    or coalesce(v_job.error_code,'') not in ('provider_unconfirmed_save_response','provider_unconfirmed_saved_item_check')
     or v_job.external_id is not null or v_job.started_at is null or v_job.finished_at is null
     or coalesce(v_job.provider_result ? 'uploadedPhotoFolders',false)
     -- Ohne belegte Löschung kann ein gleiches Inserat noch das Original sein.
@@ -460,9 +461,16 @@ begin
       and entry.body->>'text'=v_content->>'description'
       and entry.body->'price'=to_jsonb((v_content->>'priceCents')::numeric/100)
       and entry.body->>'currency'=v_content->>'currency'
-      and entry.body#>'{listingContent,categoryId}'=v_content->'categoryId'
-      and (v_content->>'brandId' is null or entry.body#>'{listingContent,brandId}'=v_content->'brandId')
-      and (v_content->>'sizeId' is null or entry.body#>'{listingContent,sizeId}'=v_content->'sizeId')
+      -- Vinted liefert die Detailangaben erst nach der Kleiderschrankkarte und nicht für jeden Artikel.
+      -- Vorhandene IDs entscheiden; ohne sie gelten die auf der Karte angezeigte Marke und Größe.
+      and coalesce(entry.body#>'{listingContent,categoryId}'=v_content->'categoryId',true)
+      and case when v_content->>'brandId' is null then true
+        when jsonb_typeof(entry.body#>'{listingContent,brandId}')='number' then entry.body#>'{listingContent,brandId}'=v_content->'brandId'
+        else coalesce(entry.body->>'brand'=v_content->>'brandLabel',false) end
+      and case when v_content->>'sizeId' is null then true
+        when jsonb_typeof(entry.body#>'{listingContent,sizeId}')='number' then entry.body#>'{listingContent,sizeId}'=v_content->'sizeId'
+        else coalesce(v_content->>'sizeLabel'=entry.body->>'size'
+          or v_content->>'sizeLabel'=any(regexp_split_to_array(entry.body->>'size','\s*/\s*')),false) end
       and case when jsonb_typeof(entry.body->'imageUrls')='array'
         then jsonb_array_length(entry.body->'imageUrls')=jsonb_array_length(v_job.snapshot->'images') else false end
       and not exists(select 1 from public.marketplace_listing_jobs other

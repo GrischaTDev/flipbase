@@ -291,7 +291,9 @@ export function canReconcileListingPublication(job: VintedListingJob): boolean {
     job.state === 'outcome_unknown' &&
     job.action === 'publish' &&
     job.executionMode === 'cloud' &&
-    job.errorCode === 'provider_unconfirmed_save_response' &&
+    ['provider_unconfirmed_save_response', 'provider_unconfirmed_saved_item_check'].includes(
+      job.errorCode ?? '',
+    ) &&
     !job.externalId &&
     (!job.relistExternalId || !!job.relistDeletedAt) &&
     !isVintedListingConfirmationPending(job)

@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - Veröffentlichte Relists nicht mehr als ungeklärt stehen lassen
+
+- Auftrag 226 (Burberry-Schal) war nach fünf Sekunden auf Vinted veröffentlicht, blieb in Flipbase aber „ohne eindeutiges Ergebnis“ und bot nur „Relist fortsetzen“ an. Der nächste Abgleich hatte das neue Inserat mit gleichem Titel, Text und Preis schon importiert.
+- Ursache: Der Einzelabruf eines neuen Inserats liefert kurz nach dem Speichern wechselnde Angaben. Der Worker beendete die Prüfung dann als unklar. Bei Artikeln mit Zusatzmerkmal, etwa der Zielgruppe eines Schals, verwarf er auch den passenden Treffer im eigenen Kleiderschrank. Ein nachgestellter Fall ergab mit dem alten Stand denselben Protokolleintrag wie Auftrag 226.
+- Der Treffer im Kleiderschrank bestätigt jetzt sofort, wenn Konto, alle frisch hochgeladenen Fotos in richtiger Reihenfolge, Titel, Preis und Status stimmen. Bei schwankenden Angaben liest der Worker das Inserat noch einmal. Ein bleibender Widerspruch, zum Beispiel bei der Zielgruppe, hält den Auftrag weiter offen.
+- Bleibt die Sofortprüfung trotzdem unklar, behält der Auftrag die Kennungen der hochgeladenen Fotos. Damit bestätigt ihn der nächste Kontoabgleich selbst.
+- „Inserat zuordnen“ gilt jetzt auch für diesen Fall und verlangt Vinteds spätere Detailangaben nicht mehr. Fehlen sie, zählen Marke und Größe der Kleiderschrankkarte. Titel, Text, Preis, Fotozahl und Zeitfenster müssen weiterhin genau passen.
+- „Relist fortsetzen“ sucht zuerst nach dem vorhandenen Inserat und bietet dann die Zuordnung an.
+- Offen: Der Worker erkennt Vinteds direkte Antwort auf das Absenden nicht. Sie fehlt in allen ungeklärten Protokolleinträgen seit dem 12. Dezember. Die Bestätigung stützt sich deshalb auf die Abfragen danach.
+
 ## 2026-12-26 - Juna - Kennzahlen der Übersicht in der Datenbank berechnen
 
 - Die Übersicht lud bisher alle Verkäufe und Einkäufe und rechnete im Browser. Jetzt liefert die Datenbank Kennzahlen, Vergleich, Verlauf und die ersten Verkaufszeilen fertig. Die Funktionen lesen nur, laufen mit den Rechten des Nutzers und verwenden dieselbe Kostenrechnung wie die Verkaufsliste.

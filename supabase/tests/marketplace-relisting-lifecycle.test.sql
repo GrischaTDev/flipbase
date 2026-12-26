@@ -471,6 +471,19 @@ select pg_temp.relist_import(jsonb_build_array(pg_temp.manual_publication_candid
 set local role authenticated;
 select is(pg_temp.resolve_normal_publication('46995')->>'status','unavailable','Ein zweiter gleich passender Treffer verhindert die Zuordnung');
 rollback to savepoint ambiguous_manual_candidate;
+-- Ohne Detailangaben entscheiden Marke und Größe der Kleiderschrankkarte.
+create function pg_temp.manual_candidate_card(p_brand text,p_size text) returns text language plpgsql as $$
+begin
+  update public.marketplace_account_entries set body=body||jsonb_build_object('listingContent',null,'brand',p_brand,'size',p_size)
+    where connection_id='46900000-0000-4000-8000-000000000021' and external_id='46995';
+  return coalesce(pg_temp.resolve_normal_publication()->>'externalId','unavailable');
+end;
+$$;
+reset role;
+select is(pg_temp.manual_candidate_card('On Running','45 / 11 / 10'),'46995','Passende Marke und Ländergröße der Karte genügen ohne Detailangaben');
+select is(pg_temp.manual_candidate_card('On Running','44 / 10 / 9'),'unavailable','Eine andere Größe der Karte verhindert die Zuordnung');
+select is(pg_temp.manual_candidate_card('Andere Marke','45'),'unavailable','Eine andere Marke der Karte verhindert die Zuordnung');
+rollback to savepoint ambiguous_manual_candidate;
 savepoint discard_unknown;
 create function pg_temp.discard_unknown(p_revision bigint default 1, p_version_offset integer default 0)
 returns void language sql as $$
