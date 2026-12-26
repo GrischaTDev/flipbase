@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - „Passwort festlegen“ an die Anmeldeseite angeglichen
+
+- Einladung, Team-Beitritt, neues Passwort und ungültiger Link verwenden denselben Aufbau wie die Anmeldung. Der gemeinsame Rahmen mit Logo, Umschaltern, Karte und Fuß liegt jetzt in `auth-page-layout`.
+- Meldungen stehen unter dem Knopf. Weder sie noch der Hinweis auf ungleiche Passwörter verschieben die Felder.
+- Die Zustimmung zu den AGB bleibt bei Einladungen, weil sie dort für den Zugang nötig ist. Abläufe und Prüfungen sind unverändert.
+
 ## 2026-12-25 - Juna - Anmeldeseite an das neue Design angeglichen
 
 - Anmeldung und „Passwort zurücksetzen“ verwenden denselben Aufbau wie die Seite nach dem Beta-Ende: Logo, Design- und Sprachumschalter im Kopf, eine ruhige Karte, „Zurück zur Startseite“ im Fuß.

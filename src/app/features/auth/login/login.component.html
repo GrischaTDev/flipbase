@@ -1,104 +1,59 @@
-<main
-  class="flex min-h-dvh flex-col items-center gap-6 bg-fb-well px-4 py-5 text-fb-text-primary sm:px-8"
->
-  <header class="flex w-full items-center justify-between gap-3">
-    <div class="flex items-center gap-2 text-xl font-bold tracking-tight">
-      <img
-        ngSrc="images/logo-mark.png"
-        width="32"
-        height="32"
-        alt=""
-        class="fb-logo-mark size-8"
-        priority
-      />
-      Flipbase
-    </div>
-    <div class="flex items-center gap-2">
-      <app-button
-        size="search"
-        [icon]="themeService.isDark() ? sunIcon : moonIcon"
-        [iconOnly]="true"
-        [ariaLabel]="
-          (themeService.isDark() ? 'COMMON.SWITCH_TO_LIGHT' : 'COMMON.SWITCH_TO_DARK') | translate
-        "
-        [title]="(themeService.isDark() ? 'COMMON.THEME_LIGHT' : 'COMMON.THEME_DARK') | translate"
-        (clicked)="themeService.toggleTheme()"
-      />
-      <app-segmented-choice
-        [label]="'COMMON.LANGUAGE' | translate"
-        [options]="languageOptions"
-        [value]="currentLanguage()"
-        (valueChange)="$event && switchLanguage($event)"
-      />
-    </div>
-  </header>
+<app-auth-page-layout>
+  <h1 id="auth-page-title" class="mb-6 text-center text-xl font-semibold text-balance">
+    {{ (isResettingPassword() ? 'AUTH.RESET_PASSWORD_TITLE' : 'AUTH.SIGN_IN_TITLE') | translate }}
+  </h1>
 
-  <section
-    aria-labelledby="login-title"
-    class="my-auto w-full max-w-md rounded-2xl border border-fb-line bg-fb-surface px-5 pt-8 pb-4 shadow-xs sm:px-8"
-  >
-    <h1 id="login-title" class="mb-6 text-center text-xl font-semibold text-balance">
-      {{ (isResettingPassword() ? 'AUTH.RESET_PASSWORD_TITLE' : 'AUTH.SIGN_IN_TITLE') | translate }}
-    </h1>
-
-    @if (isResettingPassword()) {
-      <app-password-reset-request
-        [initialEmail]="form.controls.email.value"
-        (back)="isResettingPassword.set(false)"
+  @if (isResettingPassword()) {
+    <app-password-reset-request
+      [initialEmail]="form.controls.email.value"
+      (back)="isResettingPassword.set(false)"
+    />
+  } @else {
+    <form [formGroup]="form" (ngSubmit)="onSubmit()" class="grid gap-4">
+      <app-text-field
+        id="email"
+        type="email"
+        size="comfortable"
+        formControlName="email"
+        [label]="'AUTH.EMAIL' | translate"
+        [placeholder]="'AUTH.EMAIL_PLACEHOLDER' | translate"
+        [prefixIcon]="mailIcon"
+        autocomplete="email"
       />
-    } @else {
-      <form [formGroup]="form" (ngSubmit)="onSubmit()" class="grid gap-4">
-        <app-text-field
-          id="email"
-          type="email"
-          size="comfortable"
-          formControlName="email"
-          [label]="'AUTH.EMAIL' | translate"
-          [placeholder]="'AUTH.EMAIL_PLACEHOLDER' | translate"
-          [prefixIcon]="mailIcon"
-          autocomplete="email"
-        />
-        <app-text-field
-          id="password"
-          type="password"
-          size="comfortable"
-          formControlName="password"
-          [label]="'AUTH.PASSWORD' | translate"
-          placeholder="••••••••"
-          [prefixIcon]="lockIcon"
-          [revealable]="true"
-          [showPasswordLabel]="'AUTH.PASSWORD_SHOW' | translate"
-          [hidePasswordLabel]="'AUTH.PASSWORD_HIDE' | translate"
-          autocomplete="current-password"
-        >
-          <app-button fieldActions variant="plain" size="slim" (clicked)="startPasswordReset()">
-            {{ 'AUTH.FORGOT_PASSWORD' | translate }}
-          </app-button>
-        </app-text-field>
-        <app-button
-          type="submit"
-          variant="primary"
-          size="comfortable"
-          class="mt-2"
-          [fullWidth]="true"
-          [disabled]="form.invalid"
-          [loading]="isLoading()"
-        >
-          {{ 'AUTH.SUBMIT_LOGIN' | translate }}
+      <app-text-field
+        id="password"
+        type="password"
+        size="comfortable"
+        formControlName="password"
+        [label]="'AUTH.PASSWORD' | translate"
+        placeholder="••••••••"
+        [prefixIcon]="lockIcon"
+        [revealable]="true"
+        [showPasswordLabel]="'AUTH.PASSWORD_SHOW' | translate"
+        [hidePasswordLabel]="'AUTH.PASSWORD_HIDE' | translate"
+        autocomplete="current-password"
+      >
+        <app-button fieldActions variant="plain" size="slim" (clicked)="startPasswordReset()">
+          {{ 'AUTH.FORGOT_PASSWORD' | translate }}
         </app-button>
-      </form>
-      <!-- Fester Platz, damit eine Fehlermeldung die Felder nicht verschiebt. -->
-      <div class="flex min-h-16 items-center justify-center text-center sm:min-h-12">
-        @if (errorMessage()) {
-          <p role="alert" class="text-body text-fb-critical">{{ errorMessage() }}</p>
-        }
-      </div>
-    }
-  </section>
-
-  <footer>
-    <app-button variant="plain" [href]="landingUrl" target="_blank" [icon]="arrowLeftIcon">
-      {{ 'AUTH.BACK_TO_HOME' | translate }}
-    </app-button>
-  </footer>
-</main>
+      </app-text-field>
+      <app-button
+        type="submit"
+        variant="primary"
+        size="comfortable"
+        class="mt-2"
+        [fullWidth]="true"
+        [disabled]="form.invalid"
+        [loading]="isLoading()"
+      >
+        {{ 'AUTH.SUBMIT_LOGIN' | translate }}
+      </app-button>
+    </form>
+    <!-- Fester Platz, damit eine Fehlermeldung die Felder nicht verschiebt. -->
+    <div class="flex min-h-16 items-center justify-center text-center sm:min-h-12">
+      @if (errorMessage()) {
+        <p role="alert" class="text-body text-fb-critical">{{ errorMessage() }}</p>
+      }
+    </div>
+  }
+</app-auth-page-layout>
