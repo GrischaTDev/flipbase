@@ -24,7 +24,7 @@ begin
  where job.workspace_id=p_workspace_id and job.connection_id=p_connection_id and job.state in ('queued','claimed') and job.started_at is null and not exists(
   select 1 from public.kleinanzeigen_local_grants grant_row join public.kleinanzeigen_connections connection on connection.workspace_id=grant_row.workspace_id and connection.id=grant_row.connection_id
   where grant_row.workspace_id=job.workspace_id and grant_row.connection_id=job.connection_id and grant_row.grant_generation=job.grant_generation and grant_row.approved_by=job.requested_by and grant_row.can_publish and grant_row.revoked_at is null and grant_row.expires_at>clock_timestamp()
-   and connection.status='connected' and connection.account_type='private' and connection.external_account_id=job.external_account_id and public.marketplace_sync_authorization_valid(job.workspace_id,job.requested_by) and public.marketplace_local_extension_user_valid(job.requested_by));
+   and connection.status='connected' and connection.account_type='private' and connection.external_account_id=job.external_account_id and public.marketplace_workspace_authorization_valid(job.workspace_id,job.requested_by) and public.marketplace_local_extension_user_valid(job.requested_by));
  update public.kleinanzeigen_publication_jobs job set state='cancelled',error_code='draft_changed',completed_at=clock_timestamp(),lease_until=null
  where job.workspace_id=p_workspace_id and job.connection_id=p_connection_id and job.state in ('queued','claimed') and job.started_at is null and not exists(select 1 from public.listings listing where listing.workspace_id=job.workspace_id and listing.id=job.draft_id and listing.target_connection_id=job.connection_id and listing.revision=job.draft_revision and listing.status='prepared');
  update public.kleinanzeigen_publication_jobs set state='needs_user_action',error_code='preparation_expired',completed_at=clock_timestamp(),lease_until=null where workspace_id=p_workspace_id and connection_id=p_connection_id and state in ('queued','claimed') and started_at is null and created_at<=clock_timestamp()-interval '15 minutes';
@@ -38,7 +38,7 @@ create or replace function public.kleinanzeigen_read_listing_job(p_workspace_id 
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare v_job public.kleinanzeigen_publication_jobs;
 begin
- if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Kein Zugriff auf diesen Auftrag.' using errcode='42501';end if;
+ if not public.marketplace_workspace_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Kein Zugriff auf diesen Auftrag.' using errcode='42501';end if;
  perform 1 from public.kleinanzeigen_connections where workspace_id=p_workspace_id and id=p_connection_id for update;
  perform public.kleinanzeigen_expire_listing_jobs(p_workspace_id,p_connection_id);
  select * into v_job from public.kleinanzeigen_publication_jobs where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_job_id;
@@ -193,7 +193,7 @@ create or replace function public.kleinanzeigen_find_listing_job(p_workspace_id 
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare v_job public.kleinanzeigen_publication_jobs;
 begin
- if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Kein Zugriff auf diesen Auftrag.' using errcode='42501';end if;
+ if not public.marketplace_workspace_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Kein Zugriff auf diesen Auftrag.' using errcode='42501';end if;
  select * into v_job from public.kleinanzeigen_publication_jobs where workspace_id=p_workspace_id and requested_by=p_user_id and request_id=p_request_id;
  if not found then return null;end if;
  if v_job.connection_id is distinct from p_connection_id or v_job.draft_id is distinct from p_draft_id or v_job.draft_revision is distinct from p_expected_revision then raise exception 'Request-ID gehört zu anderer Fassung.' using errcode='40001';end if;
@@ -222,7 +222,7 @@ create or replace function public.kleinanzeigen_read_draft_job(p_workspace_id uu
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare v_job public.kleinanzeigen_publication_jobs;
 begin
- if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Kein Zugriff auf diesen Auftrag.' using errcode='42501';end if;
+ if not public.marketplace_workspace_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Kein Zugriff auf diesen Auftrag.' using errcode='42501';end if;
  if not exists(select 1 from public.listings where workspace_id=p_workspace_id and id=p_draft_id and target_connection_id=p_connection_id and source_reference is not null) then raise exception 'Entwurf nicht verfügbar.' using errcode='42501';end if;
  perform 1 from public.kleinanzeigen_connections where workspace_id=p_workspace_id and id=p_connection_id for update;
  perform public.kleinanzeigen_expire_listing_jobs(p_workspace_id,p_connection_id);

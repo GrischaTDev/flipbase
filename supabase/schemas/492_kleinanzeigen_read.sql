@@ -6,14 +6,14 @@ returns jsonb language plpgsql volatile security definer set search_path='' as $
 declare v_accounts jsonb; v_now timestamptz;
 begin
  if not public.marketplace_can_manage(p_workspace_id) then return jsonb_build_object('workspaceId',p_workspace_id,'canManage',false,'accounts','[]'::jsonb); end if;
- if not public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid())) or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kein Zugriff auf diese Konten.' using errcode='42501'; end if;
+ if not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kein Zugriff auf diese Konten.' using errcode='42501'; end if;
  v_now:=clock_timestamp();
  select coalesce(jsonb_agg(jsonb_build_object(
   'workspaceId',c.workspace_id,'connectionId',c.id::text,'externalAccountId',c.external_account_id,'displayName',c.display_name,'accountType',c.account_type,'status',c.status,'lastSyncedAt',c.last_synced_at,
   'listingCount',case when c.last_synced_at is null then null else s.listing_count end,
   'activeCount',case when c.last_synced_at is null or s.unknown_count>0 then null else s.active_count end,
   'quota',case when c.quota_used is null then null else jsonb_build_object('used',c.quota_used,'observedAt',c.quota_observed_at,'source','account_settings') end,
-  'localGrant',case when g.id is null then null else jsonb_build_object('active',g.revoked_at is null and g.expires_at>v_now and c.status<>'disconnected' and public.marketplace_sync_authorization_valid(c.workspace_id,g.approved_by) and public.marketplace_local_extension_user_valid(g.approved_by),'canPublish',g.can_publish,'generation',g.grant_generation,'expiresAt',g.expires_at) end,
+  'localGrant',case when g.id is null then null else jsonb_build_object('active',g.revoked_at is null and g.expires_at>v_now and c.status<>'disconnected' and public.marketplace_workspace_authorization_valid(c.workspace_id,g.approved_by) and public.marketplace_local_extension_user_valid(g.approved_by),'canPublish',g.can_publish,'generation',g.grant_generation,'expiresAt',g.expires_at) end,
   'sync',case when r.id is null then null else jsonb_build_object('runId',r.id::text,'state',case when r.state in ('queued','reading') and r.lease_until<=v_now then 'failed' else r.state end,'errorCode',case when r.state in ('queued','reading') and r.lease_until<=v_now then 'interrupted' else r.error_code end,'pageCount',(select count(*) from jsonb_object_keys(r.accepted_pages)),'requestedAt',r.requested_at,'completedAt',r.completed_at) end
  ) order by c.created_at,c.id),'[]'::jsonb) into v_accounts
  from public.kleinanzeigen_connections c

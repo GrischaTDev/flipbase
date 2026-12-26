@@ -99,13 +99,13 @@ create or replace function public.kleinanzeigen_request_sync(p_workspace_id uuid
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare v_grant public.kleinanzeigen_local_grants; v_run public.kleinanzeigen_sync_runs;
 begin
- if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid()))
+ if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid()))
   or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kein Zugriff auf diesen Abgleich.' using errcode='42501'; end if;
  perform 1 from public.kleinanzeigen_connections where workspace_id=p_workspace_id and id=p_connection_id and status<>'disconnected' for update;
  if not found then raise exception 'Konto nicht verfügbar.' using errcode='42501'; end if;
  select * into v_grant from public.kleinanzeigen_local_grants where workspace_id=p_workspace_id and connection_id=p_connection_id for update;
  if not found or v_grant.revoked_at is not null or v_grant.expires_at<=clock_timestamp()
-  or not public.marketplace_sync_authorization_valid(p_workspace_id,v_grant.approved_by)
+  or not public.marketplace_workspace_authorization_valid(p_workspace_id,v_grant.approved_by)
   or not public.marketplace_local_extension_user_valid(v_grant.approved_by) then raise exception 'Keine aktive lokale Freigabe.' using errcode='42501'; end if;
  update public.kleinanzeigen_sync_runs set state='cancelled',error_code='interrupted',completed_at=clock_timestamp()
   where workspace_id=p_workspace_id and connection_id=p_connection_id and state in ('queued','reading') and (lease_until<=clock_timestamp() or grant_generation<>v_grant.grant_generation);
@@ -129,7 +129,7 @@ begin
  if not public.platform_feature_enabled('kleinanzeigen') then raise exception 'Kleinanzeigen ist vorübergehend geschlossen.' using errcode='55000'; end if;
  select * into v_run from public.kleinanzeigen_sync_runs where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_run_id for update;
  if not found or v_run.state<>'queued' or v_run.lease_until<=clock_timestamp() or v_run.grant_generation<>p_generation
-  or not public.marketplace_sync_authorization_valid(p_workspace_id,v_run.requested_by)
+  or not public.marketplace_workspace_authorization_valid(p_workspace_id,v_run.requested_by)
   or not public.marketplace_local_extension_user_valid(v_run.requested_by) then raise exception 'Abgleich nicht übernehmbar.' using errcode='55000'; end if;
  v_token:=encode(extensions.gen_random_bytes(32),'hex');
  update public.kleinanzeigen_sync_runs set state='reading',claim_token_hash=encode(extensions.digest(v_token,'sha256'),'hex'),lease_until=least((v_session->>'expiresAt')::timestamptz,clock_timestamp()+interval '2 minutes') where id=v_run.id;
@@ -149,7 +149,7 @@ begin
  select * into v_run from public.kleinanzeigen_sync_runs where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_run_id for update;
  if not found or p_claim_token is null or p_claim_token !~ '^[0-9a-f]{64}$' or v_run.claim_token_hash is distinct from encode(extensions.digest(p_claim_token,'sha256'),'hex')
   or v_run.grant_generation<>p_generation or v_run.state not in ('reading','confirmed') or (v_run.state='reading' and v_run.lease_until<=clock_timestamp())
-  or not public.marketplace_sync_authorization_valid(p_workspace_id,v_run.requested_by) or not public.marketplace_local_extension_user_valid(v_run.requested_by) then raise exception 'Abgleich nicht mehr gültig.' using errcode='55000'; end if;
+  or not public.marketplace_workspace_authorization_valid(p_workspace_id,v_run.requested_by) or not public.marketplace_local_extension_user_valid(v_run.requested_by) then raise exception 'Abgleich nicht mehr gültig.' using errcode='55000'; end if;
  return v_run;
 end;
 $$;

@@ -7,8 +7,8 @@ select has_table('public','kleinanzeigen_local_grants','Installationsfreigaben s
 insert into auth.users(id,aud,role,email,raw_app_meta_data,raw_user_meta_data) values
 ('50300000-0000-4000-8000-000000000001','authenticated','authenticated','ka-a@example.test','{}','{}'),
 ('50300000-0000-4000-8000-000000000002','authenticated','authenticated','ka-b@example.test','{}','{}');
-insert into public.platform_operators(user_id) values('50300000-0000-4000-8000-000000000001'),('50300000-0000-4000-8000-000000000002');
 insert into public.workspaces(id,name) values('50300000-0000-4000-8000-000000000011','Kleinanzeigen A'),('50300000-0000-4000-8000-000000000012','Kleinanzeigen B');
+insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at) select id,'beta','active',60,now(),now()+interval '60 days' from public.workspaces where id::text like '50300000-%';
 insert into public.workspace_members(workspace_id,user_id,role) values('50300000-0000-4000-8000-000000000011','50300000-0000-4000-8000-000000000001','owner');
 
 insert into public.kleinanzeigen_connections(workspace_id,external_account_id,display_name,account_type,status,created_by) values('50300000-0000-4000-8000-000000000011','123','Formularkonto','private','connected','50300000-0000-4000-8000-000000000001');

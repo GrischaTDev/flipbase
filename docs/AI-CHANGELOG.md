@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - Kleinanzeigen in der kostenlosen Beta freigeschaltet
+
+- Kleinanzeigen war ohne bezahltes Paket komplett gesperrt: verbinden, abgleichen, übernehmen und veröffentlichen. 19 Datenbankfunktionen verlangten dieselbe Berechtigung wie Vinted-Cloud-Konten. In der Übersicht stand deshalb „Konten nicht abrufbar“.
+- Kleinanzeigen läuft über die Browser-Erweiterung und kostet keine Serverleistung. Es gilt jetzt dieselbe Regel wie für das lokale Vinted: ein gültiger Zugang als Inhaber oder Admin genügt. Team-Rechte, gesperrte Zugänge und kostenpflichtige Cloud-Konten bleiben unverändert.
+- Alle elf Kleinanzeigen-Datenbanktests liefen bisher mit einem Plattform-Admin und konnten die Sperre nicht bemerken. Sie verwenden jetzt ein Beta-Konto ohne Paket.
+
 ## 2026-12-26 - Juna - Artikel und Einkäufe seitenweise laden
 
 - Artikelübersicht und Einkaufsliste luden bisher alle Einträge mit allen Einzelheiten und zeigten höchstens die neuesten 1000 Zeilen je Tabelle. Die Datenbank sucht, filtert, sortiert und summiert jetzt alle Einträge und liefert je Seite 50. Beide Listen haben dieselbe Seitennavigation wie die Verkaufsliste.

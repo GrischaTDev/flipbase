@@ -89,7 +89,7 @@ returns jsonb language plpgsql volatile security invoker set search_path='' as $
 declare v_source jsonb;v_connection public.marketplace_connections;v_entry public.marketplace_account_entries;
 begin
  v_source:=public.kleinanzeigen_validate_transfer_source(p_source);
- if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Quellzugriff widerrufen.' using errcode='42501';end if;
+ if not public.marketplace_workspace_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Quellzugriff widerrufen.' using errcode='42501';end if;
  select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' and status='connected' and execution_mode=p_mode for update;
  if not found or v_connection.external_account_id is distinct from v_source->>'externalAccountId' then raise exception 'Quellkonto nicht bestätigt.' using errcode='42501';end if;
  select * into v_entry from public.marketplace_account_entries where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_entry_id and external_id=v_source->>'externalId' and kind='publication' for update;
@@ -159,7 +159,7 @@ create or replace function public.kleinanzeigen_read_transfer_source(p_workspace
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare v_account public.marketplace_connections;v_entry public.marketplace_account_entries;v_source jsonb;
 begin
- if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid())) or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kein Zugriff auf diesen Transfer.' using errcode='42501';end if;
+ if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kein Zugriff auf diesen Transfer.' using errcode='42501';end if;
  perform 1 from public.kleinanzeigen_connections where workspace_id=p_workspace_id and id=p_target_connection_id and status<>'disconnected';if not found then raise exception 'Zielkonto nicht verfügbar.' using errcode='42501';end if;
  select * into v_account from public.marketplace_connections where workspace_id=p_workspace_id and id=p_source_connection_id and marketplace='vinted' and external_account_id is not null;
  if not found then raise exception 'Quellkonto nicht verfügbar.' using errcode='42501';end if;
@@ -180,7 +180,7 @@ begin
  select * into v_account from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' and execution_mode='local' and status='connected' for update;
  if not found then raise exception 'Lokales Quellkonto nicht verfügbar.' using errcode='42501';end if;
  select * into v_grant from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id and token_hash=p_token_hash for update;
- if not found or v_grant.revoked_at is not null or v_grant.expires_at<=clock_timestamp() or v_grant.external_account_id is distinct from v_account.external_account_id or not public.marketplace_sync_authorization_valid(p_workspace_id,v_grant.approved_by) or not public.marketplace_local_extension_user_valid(v_grant.approved_by) then raise exception 'Lokale Quellfreigabe ungültig.' using errcode='42501';end if;
+ if not found or v_grant.revoked_at is not null or v_grant.expires_at<=clock_timestamp() or v_grant.external_account_id is distinct from v_account.external_account_id or not public.marketplace_workspace_authorization_valid(p_workspace_id,v_grant.approved_by) or not public.marketplace_local_extension_user_valid(v_grant.approved_by) then raise exception 'Lokale Quellfreigabe ungültig.' using errcode='42501';end if;
  perform 1 from public.marketplace_account_entries where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_entry_id and external_id=p_external_id and kind='publication' for share;
  if not found then raise exception 'Eigenes Quellinserat nicht bestätigt.' using errcode='42501';end if;
  v_result:=jsonb_build_object('ok',true,'workspaceId',p_workspace_id,'connectionId',p_connection_id,'entryId',p_entry_id,'externalId',p_external_id,'externalAccountId',v_account.external_account_id,'generation',v_grant.grant_generation,'expiresAt',v_grant.expires_at);
