@@ -13,6 +13,7 @@ test('erkundet die Diagrammdaten vollstaendig mit der Tastatur @pr-smoke', async
   await chooseRange('Dieser Monat');
   const chart = page.getByRole('slider', { name: 'Umsatz im Verlauf' });
   const tooltip = chart.getByRole('tooltip');
+  await expect(chart).toHaveAttribute('aria-valuemax', '30');
   await chart.focus();
   await expect(chart).toBeFocused();
 

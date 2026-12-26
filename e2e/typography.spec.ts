@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { mockMarketplace } from './support/marketplace-account-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
+// Jede Engine setzt die Anführungszeichen um Schriftnamen nach eigener Regel.
+const systemFont = /^"?-apple-system"?,/;
 async function openDashboard(page: Page) {
   await mockMarketplace(page);
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
@@ -9,7 +11,7 @@ async function openDashboard(page: Page) {
   await expect(page.locator('main h1')).toBeVisible();
 }
 
-test('verwendet die Systemschrift im Verwaltungsbereich und Inter als lokalen Fallback @core-smoke', async ({
+test('verwendet durchgehend die Systemschrift und Inter als lokalen Fallback @core-smoke', async ({
   page,
 }) => {
   const fontRequests: string[] = [];
@@ -22,20 +24,12 @@ test('verwendet die Systemschrift im Verwaltungsbereich und Inter als lokalen Fa
     return faces.length;
   });
   expect(loaded).toBeGreaterThan(0);
-  // Dieselbe Schriftliste, unterschiedlich geschrieben: Jede Engine setzt die
-  // Anführungszeichen um Schriftnamen nach eigener Regel. Firefox meldet
-  // `"Inter", …`, Chromium und WebKit `Inter, …`; bei `JetBrains Mono` quotet
-  // Chromium, WebKit nicht. Das sagt nichts über die Seite aus, deshalb sind
-  // die Anführungszeichen unten überall freigestellt.
-  await expect(page.locator('body')).toHaveCSS('font-family', /^"?Inter"?,/);
+  await expect(page.locator('body')).toHaveCSS('font-family', systemFont);
   await expect(page.getByRole('combobox', { name: 'Plattform filtern' })).toHaveCSS(
     'font-family',
-    /^"?-apple-system"?,/,
+    systemFont,
   );
-  await expect(page.locator('[data-kpi] strong').first()).toHaveCSS(
-    'font-family',
-    /^"?-apple-system"?,/,
-  );
+  await expect(page.locator('[data-kpi] strong').first()).toHaveCSS('font-family', systemFont);
 
   for (const route of [
     '/dashboard',
@@ -73,12 +67,8 @@ test('verwendet die Systemschrift im Verwaltungsbereich und Inter als lokalen Fa
         .map((element) => ({
           element: element.tagName.toLowerCase(),
           fontFamily: getComputedStyle(element).fontFamily,
-          admin: !!element.closest('app-shell.fb-admin'),
         }))
-        .filter(
-          ({ fontFamily, admin }) =>
-            !(admin ? /^"?-apple-system"?,/ : /^"?Inter"?,/).test(fontFamily),
-        );
+        .filter(({ fontFamily }) => !/^"?-apple-system"?,/.test(fontFamily));
     });
     expect(unexpectedFontElements, `Unerwartete Schrift auf ${route}`).toEqual([]);
   }
@@ -92,7 +82,7 @@ test('verwendet die Systemschrift im Verwaltungsbereich und Inter als lokalen Fa
   const nativeTextElements = page.locator('[data-typography-fixture] :is(code, pre, kbd, samp)');
   await expect(nativeTextElements).toHaveCount(4);
   for (let index = 0; index < 4; index += 1) {
-    await expect(nativeTextElements.nth(index)).toHaveCSS('font-family', /^"?Inter"?,/);
+    await expect(nativeTextElements.nth(index)).toHaveCSS('font-family', systemFont);
   }
   expect(fontRequests.some((url) => url.endsWith('/fonts/inter-variable-4.1.woff2'))).toBe(true);
   expect(fontRequests.every((url) => new URL(url).origin === new URL(page.url()).origin)).toBe(

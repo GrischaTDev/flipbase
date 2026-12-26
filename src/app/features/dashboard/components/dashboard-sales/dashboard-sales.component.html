@@ -16,8 +16,8 @@
         <app-product-thumbnail
           class="shrink-0"
           fit="cover"
-          [src]="item.path ? media.getProductThumbnailUrl(item.path) || null : null"
-          (imageFailed)="item.path && media.reportProductThumbnailFailure(item.path)"
+          [src]="row.imagePath ? media.getProductThumbnailUrl(row.imagePath) || null : null"
+          (imageFailed)="row.imagePath && media.reportProductThumbnailFailure(row.imagePath)"
         />
         <span class="min-w-0 flex-1 overflow-hidden">
           <strong class="block truncate text-sm font-medium" [title]="row.articles">{{
@@ -50,9 +50,9 @@
           <span class="@xl:w-24"
             ><app-badge
               [tone]="
-                item.status === 'shipped'
+                row.shippingStatus === 'shipped'
                   ? 'info'
-                  : item.status === 'ready_to_pack' || item.status === 'label_printed'
+                  : row.shippingStatus === 'ready_to_pack' || row.shippingStatus === 'label_printed'
                     ? 'neutral'
                     : 'success'
               "
@@ -62,12 +62,10 @@
           <strong
             class="text-right text-sm tabular-nums @xl:min-w-19"
             [title]="
-              !costsReady()
-                ? null
-                : row.resultAfterDirectCosts === null
-                  ? 'Kosten noch offen'
-                  : 'Gewinn ' +
-                    (row.resultAfterDirectCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
+              row.resultAfterDirectCosts === null
+                ? 'Kosten noch offen'
+                : 'Gewinn ' +
+                  (row.resultAfterDirectCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
             "
             >{{ row.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}</strong
           >

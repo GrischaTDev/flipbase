@@ -12,7 +12,7 @@
   <div class="mt-4 flex flex-wrap items-baseline justify-between gap-1">
     <span class="text-xs text-fb-text-secondary">Umsatz · {{ period() }}</span>
     <strong class="text-base tabular-nums">{{
-      rows() ? (revenue() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de') : '–'
+      totals() ? (revenue() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de') : '–'
     }}</strong>
   </div>
   <div
@@ -53,7 +53,7 @@
           <span class="ml-1 min-w-28 flex-1"
             ><strong class="block text-sm font-semibold">{{ card.label }}</strong>
             <span class="block text-xs text-fb-text-muted">
-              @if (rows()) {
+              @if (totals()) {
                 {{ card.count }} {{ card.count === 1 ? 'Verkauf' : 'Verkäufe' }}
               } @else {
                 –
@@ -61,7 +61,7 @@
             </span></span
           >
           <strong class="text-sm tabular-nums">{{
-            rows() ? (card.cents / 100 | currency: 'EUR' : 'symbol' : '1.2-2' : 'de') : '–'
+            totals() ? (card.cents / 100 | currency: 'EUR' : 'symbol' : '1.2-2' : 'de') : '–'
           }}</strong>
         </span></app-button
       >

@@ -98,6 +98,14 @@ const sale = {
   refunds: [],
   cost_entries: [],
 };
+const noSales = {
+  sales: 0,
+  salesWithoutCost: 0,
+  revenue: 0,
+  grossProfit: 0,
+  buckets: [],
+  platforms: [],
+};
 const responses = {
   '/auth/v1/user': user,
   '/rest/v1/rpc/list_my_workspace_access': [
@@ -117,7 +125,30 @@ const responses = {
   '/rest/v1/workspaces': [workspace],
   '/rest/v1/workspace_members': [{ workspace_id: workspaceId, role: 'owner' }],
   '/rest/v1/profiles': { id: userId, full_name: 'Testperson', role: 'user' },
+  // Ältere Bauten lesen die Verkäufe selbst, neuere die fertigen Kennzahlen.
   '/rest/v1/sales': [sale],
+  '/rest/v1/rpc/read_dashboard_overview': {
+    current: { ...noSales, sales: 1, salesWithoutCost: 1, revenue: 1234.5, grossProfit: null },
+    previous: noSales,
+    rows: [
+      {
+        saleId: sale.id,
+        date: now.slice(0, 10),
+        articles: 'Artikel',
+        platform: sale.platform,
+        revenue: 1234.5,
+        resultAfterDirectCosts: null,
+        imagePath: null,
+        shippingStatus: null,
+      },
+    ],
+    hasSales: true,
+    soldPlatforms: [sale.platform],
+    purchaseDrafts: 0,
+    openPackages: [],
+  },
+  '/rest/v1/rpc/list_used_sale_platforms': [sale.platform],
+  '/rest/v1/rpc/read_list_revision': '1',
 };
 
 const state = { latency: 0, preflightMaxAge: 0, log: [] };
@@ -170,6 +201,12 @@ const api = createServer(async (request, response) => {
         : single || path.startsWith('/rest/v1/rpc/')
           ? null
           : [];
+  // Vollständig geladene Listen vergleichen ihre Zeilen mit dieser Gesamtzahl.
+  if (Array.isArray(body))
+    response.setHeader(
+      'Content-Range',
+      body.length ? `0-${body.length - 1}/${body.length}` : '*/0',
+    );
   response.end(JSON.stringify(body));
 });
 // Live-Verbindungen gehören nicht zur Messung. Die App startet auch ohne sie.
