@@ -38,7 +38,7 @@ test('a valid closed-app entry opens its authorized settings target', async ({ p
   await page.goto(`/push/open?context=${encodeURIComponent(JSON.stringify(payload))}`);
   await expect(page).toHaveURL(/\/settings\/notifications$/);
   await expect(
-    page.getByRole('heading', { name: 'Webhooks & Benachrichtigungen', exact: true }),
+    page.getByRole('heading', { name: 'Push-Benachrichtigungen', exact: true }),
   ).toBeVisible();
 });
 test('a favorite notification leads straight to its chat without any intermediate card', async ({

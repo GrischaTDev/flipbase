@@ -1002,3 +1002,107 @@ it('retries an unanswered activation request after 2.5 s automatically', async (
     vi.useRealTimers();
   }
 });
+
+function reportActive(opensPreparedBuild: boolean, buildId = 'b'.repeat(64)) {
+  const controller = { postMessage: vi.fn() };
+  Object.defineProperty(navigator.serviceWorker, 'controller', {
+    configurable: true,
+    value: controller,
+  });
+  navigator.serviceWorker.dispatchEvent(
+    Object.assign(new Event('message'), {
+      source: controller,
+      data: { type: 'PWA_ACTIVE_STATUS', buildId, opensPreparedBuild },
+    }),
+  );
+}
+
+function stubPreparedCache(put: () => Promise<void> = async () => undefined) {
+  const stored = vi.fn(put);
+  vi.stubGlobal('caches', { open: vi.fn(async () => ({ put: stored })) });
+  return stored;
+}
+
+it('öffnet die fertig geladene Version, ohne auf den wartenden Worker angewiesen zu sein', async () => {
+  const put = stubPreparedCache();
+  receive('PWA_WAITING_STATUS');
+  reportActive(true);
+  expect(await service.applyUpdate()).toBe('applied');
+  const [key, marker] = put.mock.calls[0] as unknown as [string, Response];
+  expect(key).toBe('/__pwa_next_build');
+  expect(await marker.json()).toEqual({
+    from: 'b'.repeat(64),
+    to: 'a'.repeat(64),
+    at: expect.any(Number),
+  });
+  expect(sessionStorage.getItem('flipbase_update_target')).toBe('a'.repeat(64));
+  expect(waiting.postMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'ACTIVATE_UPDATE' }),
+  );
+});
+
+it('wartet bei fertiger Version nur kurz auf ein langsames Netz', async () => {
+  vi.useFakeTimers();
+  stubPreparedCache();
+  receive('PWA_WAITING_STATUS');
+  reportActive(true);
+  registration.update.mockReturnValue(new Promise(() => undefined));
+  const result = service.applyUpdate();
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(await result).toBe('applied');
+});
+
+it('lädt nicht neu, wenn während der Vorbereitung eine Eingabe entsteht', async () => {
+  stubPreparedCache(async () => dirty.mockReturnValue(true) as never);
+  receive('PWA_WAITING_STATUS');
+  reportActive(true);
+  expect(await service.applyUpdate()).toBe('blocked');
+  expect(service.isApplying()).toBe(false);
+  expect(sessionStorage.getItem('flipbase_update_target')).toBeNull();
+});
+
+it('nutzt ohne Gerätespeicher weiterhin den Wechsel über den wartenden Worker', async () => {
+  stubPreparedCache(async () => Promise.reject(new Error('quota')));
+  receive('PWA_WAITING_STATUS');
+  reportActive(true);
+  void service.applyUpdate();
+  await vi.waitFor(() =>
+    expect(waiting.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'ACTIVATE_UPDATE' }),
+    ),
+  );
+});
+
+it('übernimmt den Worker der bereits geöffneten Version still und ohne Eingabesperre', () => {
+  receive('PWA_WAITING_STATUS', { buildId: 'b'.repeat(64) });
+  const attempt = waiting.postMessage.mock.calls.find(
+    ([message]) => message.type === 'ACTIVATE_UPDATE',
+  )![0];
+  receive('PWA_PREPARE_UPDATE', { attemptId: attempt.attemptId, buildId: 'b'.repeat(64) });
+  receive('PWA_COMMIT_UPDATE', { attemptId: attempt.attemptId, buildId: 'b'.repeat(64) });
+  expect(waiting.postMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'PWA_UPDATE_COMMIT_ACK', safe: true }),
+  );
+  expect(service.isApplying()).toBe(false);
+  const input = new Event('beforeinput', { cancelable: true });
+  document.dispatchEvent(input);
+  expect(input.defaultPrevented).toBe(false);
+});
+
+it('bietet den abgelösten Worker nach dem Öffnen der neuen Version nie als Update an', () => {
+  const previous = 'c'.repeat(64);
+  // Der bisherige Worker meldet sich, bevor der wartende seinen Bau genannt hat.
+  reportActive(true, previous);
+  expect(service.updateAvailable()).toBe(false);
+  receive('PWA_WAITING_STATUS', { buildId: 'b'.repeat(64) });
+  expect(service.updateAvailable()).toBe(false);
+  // Der neue Worker hat übernommen, die alte Meldung ist noch die letzte bekannte.
+  Object.defineProperty(registration, 'waiting', { configurable: true, value: null });
+  navigator.serviceWorker.dispatchEvent(new Event('controllerchange'));
+  reportActive(true, previous);
+  expect(service.updateAvailable()).toBe(false);
+  reportActive(true);
+  // Eine später wirklich aktivierte andere Version wird wieder angeboten.
+  reportActive(true, previous);
+  expect(service.updateAvailable()).toBe(true);
+});

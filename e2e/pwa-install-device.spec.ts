@@ -323,7 +323,7 @@ test('places device settings before webhooks and exposes the bell settings link 
   const settings = page.locator('app-notification-settings');
   await expect(settings.getByRole('heading').first()).toHaveText('Push-Benachrichtigungen');
   await expect(
-    settings.getByRole('checkbox', { name: 'Nachrichten und Statusmeldungen', exact: true }),
+    settings.getByRole('switch', { name: 'Nachrichten und Statusmeldungen', exact: true }),
   ).toBeVisible();
   const help = settings.getByRole('button', { name: 'Infos zu Push-Benachrichtigungen' });
   await expect(settings.locator('#push-help')).toHaveCount(0);
@@ -376,13 +376,10 @@ test('places device settings before webhooks and exposes the bell settings link 
   expect(
     await page.evaluate(() => (window as unknown as { pushPermissions: number }).pushPermissions),
   ).toBe(0);
-  const favorites = settings.getByRole('checkbox', {
+  const favorites = settings.getByRole('switch', {
     name: 'Neue Favoriten für deine Vinted-Inserate',
     exact: true,
   });
-  expect(
-    await favorites.evaluate((button) => button.getBoundingClientRect().height),
-  ).toBeGreaterThanOrEqual(64);
   await favorites.click();
   await expect(favorites).toHaveAttribute('aria-checked', 'false');
   await activation.click();

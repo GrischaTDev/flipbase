@@ -26,6 +26,8 @@ import { WebPushRevocationStoreService } from './web-push-revocation-store.servi
 import { WebhookService } from './webhook.service';
 import { WorkspaceService } from './workspace.service';
 
+const RESTORE_RETRY_MS = 30_000;
+
 export type { WebPushSettings } from '../models/web-push-settings';
 
 @Injectable({
@@ -71,6 +73,7 @@ export class WebPushService {
   private refreshRequested = false;
   private preferencesPending = false;
   private contextIdentity: string | null = null;
+  private lastRestoreAt = Number.NEGATIVE_INFINITY;
   readonly permission = signal<'granted' | 'denied' | 'default' | 'unsupported'>('default');
   readonly isSupported = signal<boolean>(false);
   readonly settings = signal<WebPushSettings>(loadPushSettings());
@@ -97,6 +100,7 @@ export class WebPushService {
             this.generation++;
             this.contextIdentity = contextIdentity;
             this.preferencesPending = false;
+            this.lastRestoreAt = Number.NEGATIVE_INFINITY;
             this.serverSettings.set(null);
             this.categories.set([]);
             this.deviceStatus.set(userId && workspaceId ? 'checking' : 'disabled');
@@ -208,10 +212,16 @@ export class WebPushService {
           : null;
       if (sequence !== this.generation) return;
       this.watchRegistration(registration);
+      const confirmedCategories = settings.preferences.find(
+        (preference) => preference.workspaceId === workspaceId,
+      )?.categories;
+      const consentedCategories = settings.allowedCategories.filter((category) =>
+        this.store?.consentedCategories(userId, workspaceId).includes(category),
+      );
       const selection = this.preferencesPending
         ? this.categories()
-        : (settings.preferences.find((preference) => preference.workspaceId === workspaceId)
-            ?.categories ??
+        : (confirmedCategories ??
+          (consentedCategories.length ? consentedCategories : undefined) ??
           (settings.binding && settings.preferences.length ? [] : [...settings.allowedCategories]));
       const selectionAdjusted = this.applyCategorySettings(settings, selection);
       if (capability !== 'supported') {
@@ -273,14 +283,11 @@ export class WebPushService {
             binding: { ...settings.binding, active: true, subscriptionExpired: false },
           });
       }
-      if (active)
-        this.deviceStatus.set(
-          this.preferencesPending ||
-            !settings.preferences.some((preference) => preference.workspaceId === workspaceId)
-            ? 'pending'
-            : 'active',
-        );
-      else {
+      if (active) {
+        const confirmed = !this.preferencesPending && confirmedCategories !== undefined;
+        this.deviceStatus.set(confirmed ? 'active' : 'pending');
+        if (confirmed) this.store.rememberConsent(userId, workspaceId, this.categories());
+      } else {
         this.deviceStatus.set(
           Notification.permission === 'granted' ? 'ready' : 'permission_required',
         );
@@ -291,6 +298,7 @@ export class WebPushService {
               : 'Aktiviere dieses Gerät und wähle die gewünschten Kategorien.',
           );
       }
+      if (consentedCategories.length) await this.restoreDevice();
     } catch (reason) {
       if (sequence === this.generation) {
         this.deviceStatus.set('error');
@@ -299,6 +307,25 @@ export class WebPushService {
         );
       }
     }
+  }
+
+  /**
+   * Schaltet Push nach Abmeldung, Sitzungswechsel oder Schlüsselwechsel ohne Klick wieder ein,
+   * wenn es auf diesem Gerät eingeschaltet war und die Browserfreigabe weiter besteht.
+   */
+  private async restoreDevice(): Promise<void> {
+    if (
+      this.preferencesPending ||
+      !['ready', 'pending'].includes(this.deviceStatus()) ||
+      Notification.permission !== 'granted' ||
+      !this.canActivate() ||
+      Date.now() - this.lastRestoreAt < RESTORE_RETRY_MS
+    )
+      return;
+    this.lastRestoreAt = Date.now();
+    // Nach einem Fehlschlag muss die Aktivierung von Hand möglich bleiben.
+    if (!(await this.activateDevice()) && this.deviceStatus() === 'error')
+      await this.refreshDevice();
   }
 
   private async repairSubscription(
@@ -443,6 +470,7 @@ export class WebPushService {
           if (!sameUser()) return false;
           this.preferencesPending = false;
           this.categories.set(selectedCategories);
+          store.rememberConsent(userId, workspaceId, selectedCategories);
           return true;
         };
         if (!sameUser()) return false;
@@ -614,6 +642,7 @@ export class WebPushService {
         return false;
       this.categories.set([...categories]);
       this.preferencesPending = false;
+      this.store.rememberConsent(binding.userId, workspaceId, categories);
       return true;
     } catch (reason) {
       if (sequence !== this.generation) return false;
@@ -647,6 +676,7 @@ export class WebPushService {
     const userId = this.auth?.currentUser()?.id;
     if (!userId) return false;
     this.isBusy.set(true);
+    store.forgetConsent(userId);
     const sequence = this.generation;
     const serverBinding = this.serverSettings()?.binding;
     try {

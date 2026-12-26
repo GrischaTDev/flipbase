@@ -6,6 +6,9 @@ const CACHE_PREFIX = 'flipbase-app-';
 const CACHE_NAME = `${CACHE_PREFIX}${BUILD_ID}`;
 const CLIENT_CACHE = 'flipbase-pwa-clients';
 const VERSION_CACHE = 'flipbase-pwa-versions';
+// Hier vermerkt eine Ansicht als { from, to, at }, welcher Worker sie mit welchem fertig geladenen
+// Bau neu starten soll. Jeder Worker beachtet nur Vermerke, die an ihn gerichtet sind.
+const NEXT_BUILD_KEY = '/__pwa_next_build';
 const repairs = new Set();
 let inventoryPromise;
 let assetsReady = false;
@@ -73,6 +76,12 @@ async function inventory() {
     });
   return inventoryPromise;
 }
+const activeStatus = () => ({
+  type: 'PWA_ACTIVE_STATUS',
+  buildId: BUILD_ID,
+  version: VERSION,
+  opensPreparedBuild: true,
+});
 async function announce(type, details = {}) {
   const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   for (const client of clients) client.postMessage({ type, buildId: BUILD_ID, ...details });
@@ -158,13 +167,18 @@ self.addEventListener('install', (event) => event.waitUntil(installBuild()));
 self.addEventListener('activate', (event) =>
   event.waitUntil(
     (async () => {
+      // Ein Vermerk aus einer früheren Laufzeit desselben Baus gilt nach einem Zurückrollen nicht mehr.
+      // Ein frischer bleibt: Der Browser meldet die Übernahme, bevor dieser Schritt an der Reihe ist.
+      const request = await openRequest();
+      if (request && !(Date.now() - request.at < 60_000))
+        await (await caches.open(VERSION_CACHE)).delete(NEXT_BUILD_KEY).catch(() => undefined);
       // Zuerst die Kontrolle übernehmen und offenen Fenstern sofort den neuen Bau melden,
       // bevor langsame mobile Cache-Bereinigungen laufen. Zuordnungen wurden vor skipWaiting gesichert.
       await self.clients.claim();
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of clients) {
         try {
-          client.postMessage({ type: 'PWA_ACTIVE_STATUS', buildId: BUILD_ID, version: VERSION });
+          client.postMessage(activeStatus());
         } catch {
           /* Ein inzwischen geschlossenes Fenster ist kein Aktivierungsfehler. */
         }
@@ -360,15 +374,48 @@ async function readBuildAsset(path, build, repairClientId) {
     { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } },
   );
 }
+async function openRequest() {
+  try {
+    const marker = await (await caches.open(VERSION_CACHE)).match(NEXT_BUILD_KEY);
+    const request = marker ? await marker.json() : null;
+    return request?.from === BUILD_ID && typeof request.to === 'string' ? request : null;
+  } catch {
+    return null;
+  }
+}
+/**
+ * Der Browser aktiviert einen neuen Worker erst, wenn der bisherige keine Anfrage mehr offen hat.
+ * Damit ein Update daran nicht hängen bleibt, liefert der bisherige Worker den vollständig
+ * installierten neuen Bau bereits selbst aus. Ohne lückenlosen Beleg bleibt es beim eigenen Bau.
+ */
+async function buildForNavigation() {
+  try {
+    const build = (await openRequest())?.to;
+    if (!build || build === BUILD_ID || !(await caches.keys()).includes(`${CACHE_PREFIX}${build}`))
+      return BUILD_ID;
+    const cache = await caches.open(`${CACHE_PREFIX}${build}`);
+    // Die Dateiliste wird erst nach allen geprüften Dateien gespeichert.
+    const listing = await cache.match('/pwa-assets.json');
+    const startFile = await cache.match('/index.html');
+    if (!listing || !startFile) return BUILD_ID;
+    const expected = validateInventory(await listing.json(), build).assets.find(
+      (asset) => asset.url === '/index.html',
+    );
+    return (await digest(startFile)) === expected.sha256 ? build : BUILD_ID;
+  } catch {
+    return BUILD_ID;
+  }
+}
 async function readNavigation(event) {
   const clientId = event.resultingClientId || event.clientId;
-  // Ein Neustart lädt immer den aktivierten Bau, auch ohne neue Browser-Client-ID.
+  // Ein Neustart lädt immer den neuesten freigegebenen Bau, auch ohne neue Browser-Client-ID.
   // Nur dieses Dokument wechselt; andere offene Ansichten behalten ihre Zuordnung.
-  const response = await readAsset('/index.html', '', clientId);
+  const build = await buildForNavigation();
+  const response = await readBuildAsset('/index.html', build, clientId);
   if (response.ok && clientId) {
     await (
       await caches.open(CLIENT_CACHE)
-    ).put(`/__pwa_clients/${encodeURIComponent(clientId)}`, new Response(BUILD_ID));
+    ).put(`/__pwa_clients/${encodeURIComponent(clientId)}`, new Response(build));
   }
   return response;
 }
@@ -519,8 +566,7 @@ async function bindDocument(event) {
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'PWA_BIND_CLIENT')
     event.waitUntil(bindDocument(event).catch(() => undefined));
-  if (event.data?.type === 'PWA_ACTIVE_QUERY')
-    event.source?.postMessage({ type: 'PWA_ACTIVE_STATUS', buildId: BUILD_ID, version: VERSION });
+  if (event.data?.type === 'PWA_ACTIVE_QUERY') event.source?.postMessage(activeStatus());
   if (event.data?.type === 'PWA_UPDATE_QUERY')
     event.source?.postMessage({ type: 'PWA_WAITING_STATUS', buildId: BUILD_ID, version: VERSION });
   if (event.data?.type === 'ACTIVATE_UPDATE') event.waitUntil(beginUpdate(event));

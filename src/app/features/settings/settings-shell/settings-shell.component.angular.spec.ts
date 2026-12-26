@@ -1,16 +1,10 @@
 import '@angular/compiler';
-import {
-  Component,
-  signal,
-  ɵresolveComponentResources,
-  ɵɵqueryAdvance,
-  ɵɵviewQuerySignal,
-} from '@angular/core';
+import { Component, signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, Routes } from '@angular/router';
 import axe from 'axe-core';
 import { readFile } from 'node:fs/promises';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CustomSelectComponent } from '../../../shared/components/custom-select/custom-select.component';
 import { PlatformOperatorService } from '../../../core/services/platform-operator.service';
 import { PageLayoutService } from '../../../core/services/page-layout.service';
@@ -23,8 +17,6 @@ Component({ selector: 'app-test-page', template: '<p>Testseite</p>' })(TestPageC
 describe('SettingsShellComponent', () => {
   const operator = signal(false);
   const currentWorkspace = signal({ shop_enabled: false, shop_entitled: true });
-  let shellMetadata: { viewQuery?: (flags: number, context: unknown) => void };
-  let originalViewQuery: typeof shellMetadata.viewQuery;
   beforeAll(async () => {
     await ɵresolveComponentResources((url) => {
       const resource = url.includes('custom-select.component')
@@ -32,22 +24,6 @@ describe('SettingsShellComponent', () => {
         : url;
       return readFile(new URL(resource, import.meta.url), 'utf8');
     });
-    shellMetadata = (
-      SettingsShellComponent as unknown as {
-        ɵcmp: typeof shellMetadata;
-      }
-    ).ɵcmp;
-    originalViewQuery = shellMetadata.viewQuery;
-    // Signal-Queries benötigen im JIT-Test denselben Bindungsschritt wie im Angular-Bau.
-    shellMetadata.viewQuery = (flags, context) => {
-      const component = context as { content: Parameters<typeof ɵɵviewQuerySignal>[0] };
-      if (flags & 1) ɵɵviewQuerySignal(component.content, ['settingsContent'], 5);
-      if (flags & 2) ɵɵqueryAdvance();
-    };
-  });
-
-  afterAll(() => {
-    shellMetadata.viewQuery = originalViewQuery;
   });
 
   beforeEach(async () => {
@@ -180,57 +156,35 @@ describe('SettingsShellComponent', () => {
     expect(router.url).toBe('/master-data');
   });
 
-  it('begrenzt Einstellungen auf den Viewport und gibt ihn beim Verlassen wieder frei', () => {
+  it('scrollt mit der Seite und räumt das Bereichsmenü beim Verlassen ab', () => {
     const layout = TestBed.inject(PageLayoutService);
     const fixture = TestBed.createComponent(SettingsShellComponent);
     fixture.detectChanges();
 
-    expect(layout.viewportLocked()).toBe(true);
+    expect(layout.viewportLocked()).toBe(false);
+    expect(fixture.nativeElement.querySelector('[class*="overflow-y"]')).toBeNull();
 
     fixture.destroy();
 
-    expect(layout.viewportLocked()).toBe(false);
     expect(layout.sectionMenu()).toBeNull();
   });
 
-  it('setzt beim Bereichswechsel nur den Inhaltsbereich an den Anfang', async () => {
+  it('beginnt nach einem Bereichswechsel oben auf der Seite', async () => {
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(SettingsShellComponent);
     fixture.detectChanges();
     await router.navigateByUrl('/settings/account');
     fixture.detectChanges();
-    const content = fixture.nativeElement.querySelector('[data-settings-content]') as HTMLElement;
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
     const menu = TestBed.inject(PageLayoutService).sectionMenu()!;
-    content.scrollTop = 320;
     expect(menu.activeId()).toBe('account');
 
     await fixture.componentInstance.onMobileSectionChange('data');
     fixture.detectChanges();
 
-    expect(content.scrollTop).toBe(0);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+    scrollTo.mockRestore();
     expect(menu.activeId()).toBe('data');
-  });
-
-  it('laesst die Druckansicht ohne Hoehenbegrenzung und sperrt erst die normale Ansicht wieder', async () => {
-    const router = TestBed.inject(Router);
-    await router.navigateByUrl('/settings/data/print?from=2026-01-01');
-    const fixture = TestBed.createComponent(SettingsShellComponent);
-    fixture.detectChanges();
-    const layout = TestBed.inject(PageLayoutService);
-
-    expect(layout.viewportLocked()).toBe(false);
-    expect(fixture.componentInstance.printView()).toBe(true);
-    expect(
-      fixture.nativeElement
-        .querySelector('[data-settings-content]')
-        .classList.contains('overflow-y-auto'),
-    ).toBe(false);
-
-    await router.navigateByUrl('/settings/data');
-    fixture.detectChanges();
-
-    expect(layout.viewportLocked()).toBe(true);
-    expect(fixture.componentInstance.printView()).toBe(false);
   });
 
   it('hat keine automatisch erkennbaren schwerwiegenden Barrieren', async () => {

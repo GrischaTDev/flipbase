@@ -63,6 +63,16 @@ select is(public.marketplace_browser_next_work()->>'connectionId','38500000-0000
 set local role authenticated;
 select public.marketplace_account_action_cancel('38500000-0000-4000-8000-000000000011','38500000-0000-4000-8000-000000000022',(body->>'id')::uuid) from favorite_fairness_context;
 set local role service_role;
+savepoint expired_favorite;
+select public.marketplace_expire_waiting_favorites();
+select is((select state from public.marketplace_favorite_message_events where external_id='38500000-0000-4000-8000-000000000041'),'queued','Frischer Favorit wartet weiter');
+update public.marketplace_favorite_message_events set event_at=clock_timestamp()-interval '25 hours';
+select public.marketplace_browser_prepare_work('38500000-0000-4000-8000-000000000051',1,false);
+select is((select state||':'||error_code from public.marketplace_favorite_message_events where external_id='38500000-0000-4000-8000-000000000041'),'skipped:expired','Einen Tag überfällige Nachricht wird ausgelassen');
+update public.marketplace_favorite_message_events set state='sent',error_code=null,offer_state='pending',updated_at=clock_timestamp()-interval '25 hours';
+select public.marketplace_expire_waiting_favorites();
+select is((select offer_state||':'||offer_error_code from public.marketplace_favorite_message_events where external_id='38500000-0000-4000-8000-000000000041'),'skipped:expired','Einen Tag überfälliges Angebot wird ausgelassen');
+rollback to savepoint expired_favorite;
 insert into favorite_context values(pg_temp.claim());
 select is((select body->>'phase' from favorite_context),'message','Message before offer');
 select is((select body->'command'->>'text' from favorite_context),'Danke für Dein Interesse an Boots! Du bekommst 12,25 % Rabatt.','Cloud renders the listing override through the shared template');

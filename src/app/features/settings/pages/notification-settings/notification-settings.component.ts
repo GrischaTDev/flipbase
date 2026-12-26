@@ -12,11 +12,19 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import {
   LucideSave,
-  LucideBell,
+  LucideBellOff,
+  LucideBellRing,
+  LucideCircleAlert,
   LucideDynamicIcon,
+  LucideHeart,
   LucideInfo,
+  LucideLink2Off,
+  LucideMessageCircle,
+  LucidePackage,
   LucideSend,
+  LucideStar,
   LucideVolume2,
+  type LucideIconInput,
 } from '@lucide/angular';
 import { SyncStatusService } from '../../../../core/services/sync-status.service';
 import {
@@ -32,6 +40,8 @@ import { TextFieldComponent } from '../../../../shared/components/text-field/tex
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { WebPushCategory, WebPushDeviceStatus } from '../../../../core/models/web-push.models';
+
+type WebhookChannel = 'discord' | 'telegram' | 'custom';
 
 @Component({
   selector: 'app-notification-settings',
@@ -54,11 +64,11 @@ export class NotificationSettingsComponent {
   private readonly workspaceService = inject(WorkspaceService);
   readonly teamAccount = computed(() => this.workspaceService.currentRole?.() === 'member');
   readonly teamCategories = [
-    { key: 'listings', label: 'Fehlgeschlagene Inserate' },
-    { key: 'sales', label: 'Verkäufe und Versand' },
-    { key: 'messages', label: 'Nachrichten' },
-    { key: 'favorites', label: 'Favoriten' },
-    { key: 'feedback', label: 'Bewertungen' },
+    { key: 'listings', label: 'Fehlgeschlagene Inserate', icon: LucideCircleAlert },
+    { key: 'sales', label: 'Verkäufe und Versand', icon: LucidePackage },
+    { key: 'messages', label: 'Nachrichten', icon: LucideMessageCircle },
+    { key: 'favorites', label: 'Favoriten', icon: LucideHeart },
+    { key: 'feedback', label: 'Bewertungen', icon: LucideStar },
   ];
   readonly muted = resource({
     params: () => (this.teamAccount() ? this.workspaceService.currentWorkspace()?.id : undefined),
@@ -87,7 +97,8 @@ export class NotificationSettingsComponent {
   private readonly syncStatus = inject(SyncStatusService);
   private readonly soundService = inject(NotificationSoundService);
   private readonly destroyRef = inject(DestroyRef);
-  readonly bellIcon = LucideBell;
+  readonly activeBellIcon = LucideBellRing;
+  readonly inactiveBellIcon = LucideBellOff;
   readonly sendIcon = LucideSend;
   readonly volumeIcon = LucideVolume2;
   readonly infoIcon = LucideInfo;
@@ -96,12 +107,67 @@ export class NotificationSettingsComponent {
   readonly pushNeedsAttention = computed(() =>
     ['disabled', 'pending', 'revoke_pending', 'error'].includes(this.webPushService.deviceStatus()),
   );
-  readonly pushCategories: { key: WebPushCategory; label: string }[] = [
-    { key: 'message', label: 'Nachrichten und Statusmeldungen' },
-    { key: 'order', label: 'Neue Bestellungen' },
-    { key: 'favorite', label: 'Neue Favoriten für deine Vinted-Inserate' },
-    { key: 'connection', label: 'Kontoverbindung braucht deine Anmeldung' },
+  readonly pushCategories: { key: WebPushCategory; label: string; icon: LucideIconInput }[] = [
+    { key: 'message', label: 'Nachrichten und Statusmeldungen', icon: LucideMessageCircle },
+    { key: 'order', label: 'Neue Bestellungen', icon: LucidePackage },
+    { key: 'favorite', label: 'Neue Favoriten für deine Vinted-Inserate', icon: LucideHeart },
+    {
+      key: 'connection',
+      label: 'Kontoverbindung braucht deine Anmeldung',
+      icon: LucideLink2Off,
+    },
   ];
+  readonly webhookChannels = [
+    {
+      key: 'discord',
+      label: 'Discord',
+      switchLabel: 'Discord Webhook aktivieren',
+      testLabel: 'Discord-Test senden',
+      enabledControl: 'discordEnabled',
+      credentialsFlag: 'hasDiscordCredentials',
+      fields: [
+        {
+          control: 'discordWebhookUrl',
+          label: 'Discord Webhook-URL',
+          placeholder: 'https://discord.com/api/webhooks/...',
+          secret: true,
+        },
+      ],
+    },
+    {
+      key: 'telegram',
+      label: 'Telegram',
+      switchLabel: 'Telegram Bot aktivieren',
+      testLabel: 'Telegram-Test senden',
+      enabledControl: 'telegramEnabled',
+      credentialsFlag: 'hasTelegramCredentials',
+      fields: [
+        {
+          control: 'telegramBotToken',
+          label: 'Telegram Bot Token',
+          placeholder: '',
+          secret: true,
+        },
+        { control: 'telegramChatId', label: 'Chat-ID', placeholder: '', secret: false },
+      ],
+    },
+    {
+      key: 'custom',
+      label: 'Eigener Webhook',
+      switchLabel: 'Eigener Webhook aktivieren',
+      testLabel: 'Webhook testen',
+      enabledControl: 'customWebhookEnabled',
+      credentialsFlag: 'hasCustomWebhookCredentials',
+      fields: [
+        {
+          control: 'customWebhookUrl',
+          label: 'Webhook-URL',
+          placeholder: 'https://',
+          secret: true,
+        },
+      ],
+    },
+  ] as const;
   readonly pushStatusText = computed(() => {
     const labels: Record<WebPushDeviceStatus, string> = {
       unsupported: 'Dieser Browser unterstützt Push nicht.',
@@ -238,18 +304,6 @@ export class NotificationSettingsComponent {
         this.webPushService.deviceMessage(),
       );
   }
-  onTogglePushSetting(
-    key:
-      | 'enabled'
-      | 'notifyOnShopOrder'
-      | 'notifyOnFulfillment'
-      | 'notifyOnMarginAlert'
-      | 'soundEnabled',
-    value: boolean,
-  ): void {
-    this.webPushService.updateSettings({ [key]: value });
-    this.toast.success('Benachrichtigungseinstellung wurde gespeichert.');
-  }
   get canSaveWebhooks(): boolean {
     return (
       !this.isLoadingWorkspaceConfig() &&
@@ -282,7 +336,7 @@ export class NotificationSettingsComponent {
       if (this.isCurrentSave(requestId, workspaceId)) this.isSavingWebhookConfig.set(false);
     }
   }
-  async testWebhook(channel: 'discord' | 'telegram' | 'custom'): Promise<void> {
+  async testWebhook(channel: WebhookChannel): Promise<void> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (!workspaceId || this.isLoadingWorkspaceConfig()) return;
     this.isTestingWebhook.set(true);
@@ -308,7 +362,7 @@ export class NotificationSettingsComponent {
       this.isTestingWebhook.set(false);
     }
   }
-  async clearWebhookCredentials(channel: 'discord' | 'telegram' | 'custom'): Promise<void> {
+  async clearWebhookCredentials(channel: WebhookChannel): Promise<void> {
     const result = await this.webhookService.updateConfig({ clearCredentials: [channel] });
     if (result.error) this.toast.error('Zugangsdaten konnten nicht gelöscht werden.');
     else this.toast.success('Zugangsdaten wurden gelöscht.');

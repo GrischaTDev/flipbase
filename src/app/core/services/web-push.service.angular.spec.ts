@@ -170,6 +170,70 @@ describe('Server-confirmed push devices', () => {
     expect(api.renewSubscription).toHaveBeenCalledTimes(2);
   });
 
+  describe('nach erneuter Anmeldung', () => {
+    const nextSessionId = '44444444-4444-4444-8444-444444444444';
+    const nextToken = `header.${btoa(JSON.stringify({ session_id: nextSessionId }))}.signature`;
+    async function activateThenLogOut(categories = ['order']) {
+      const context = setup();
+      await context.service.refreshDevice();
+      context.service.selectCategories(categories as never);
+      expect(await context.service.activateDevice()).toBe(true);
+      vi.stubGlobal('Notification', {
+        permission: 'granted',
+        requestPermission: context.requestPermission,
+      });
+      return context;
+    }
+    function logInAgain({ auth, store }: ReturnType<typeof setup>) {
+      store.markForRevoke(userId);
+      subscription = null;
+      auth.session.set({ user: { id: userId }, access_token: nextToken });
+      TestBed.tick();
+    }
+
+    it('schaltet Push mit der bisherigen Auswahl ohne Klick wieder ein', async () => {
+      const context = await activateThenLogOut();
+      logInAgain(context);
+      await vi.waitFor(() => expect(context.service.deviceStatus()).toBe('active'));
+      expect(context.requestPermission).toHaveBeenCalledOnce();
+      expect(context.api.register).toHaveBeenCalledTimes(2);
+      expect(context.api.savePreferences).toHaveBeenLastCalledWith(
+        expect.any(String),
+        workspaceId,
+        ['order'],
+      );
+      expect(context.store.listBindings()).toMatchObject([
+        { sessionId: nextSessionId, state: 'active' },
+      ]);
+    });
+
+    it('lässt bewusst ausgeschaltetes Push aus', async () => {
+      const context = await activateThenLogOut();
+      expect(await context.service.deactivateDevice()).toBe(true);
+      logInAgain(context);
+      await vi.waitFor(() => expect(context.service.deviceStatus()).toBe('ready'));
+      expect(context.api.register).toHaveBeenCalledOnce();
+    });
+
+    it('stellt nichts für ein anderes Konto auf demselben Gerät her', async () => {
+      const context = await activateThenLogOut();
+      context.auth.currentUser.set({ id: '55555555-5555-4555-8555-555555555555' });
+      logInAgain(context);
+      await vi.waitFor(() => expect(context.service.deviceStatus()).toBe('ready'));
+      expect(context.api.register).toHaveBeenCalledOnce();
+    });
+
+    it('bleibt nach einem Fehlschlag von Hand aktivierbar', async () => {
+      const context = await activateThenLogOut();
+      context.pushManager.subscribe.mockRejectedValueOnce(new Error('offline'));
+      logInAgain(context);
+      await vi.waitFor(() => expect(context.service.deviceStatus()).toBe('ready'));
+      expect(context.service.canActivate()).toBe(true);
+      expect(context.service.categories()).toEqual(['order']);
+      expect(context.api.register).toHaveBeenCalledOnce();
+      expect(await context.service.activateDevice()).toBe(true);
+    });
+  });
   it('keeps a confirmed subscription across worker updates and an incomplete session restore', async () => {
     const { service, api, store, auth, requestPermission, pushManager } = setup();
     await service.refreshDevice();

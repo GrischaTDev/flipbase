@@ -10,6 +10,7 @@ const legacyRoot = process.env.PWA_TEST_BUILD_LEGACY
   : null;
 let activeRoot = root;
 let delayedAsset = '';
+const openRequests = new Set();
 const port = Number(process.env.PWA_TEST_PORT ?? 4218);
 const security = await readFile(
   new URL('../docker/security-headers.conf', import.meta.url),
@@ -58,6 +59,18 @@ const server = createServer(async (request, response) => {
       return;
     }
     delayedAsset = asset;
+    response.setHeader('Cache-Control', 'no-store');
+    response.end('ok');
+    return;
+  }
+  // Eine unbeantwortete Anfrage hält den bisherigen Worker beschäftigt wie ein schlechtes Mobilnetz.
+  if (path === '/images/pwa-test-open-request.png') {
+    openRequests.add(response);
+    response.on('close', () => openRequests.delete(response));
+    return;
+  }
+  if (path === '/api/__pwa_test__/finish-open-requests' && request.method === 'POST') {
+    for (const pending of openRequests) pending.writeHead(404).end();
     response.setHeader('Cache-Control', 'no-store');
     response.end('ok');
     return;

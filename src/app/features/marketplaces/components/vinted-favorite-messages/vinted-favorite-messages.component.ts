@@ -109,6 +109,9 @@ const messageFailureLabels: Readonly<Record<string, string>> = {
   invalid_template: 'Der Text ist nach dem Einsetzen der Platzhalter zu lang.',
   source_partial:
     'Die Prüfung des Kleiderschranks oder Postfachs war unvollständig. Es wurde keine Nachricht gesendet.',
+  unread_support_chat:
+    'In Deinem Vinted-Postfach liegt eine ungelesene Nachricht ohne erkennbaren Absender, meist vom Vinted-Support. Öffne sie, damit neue Favoriten wieder angeschrieben werden.',
+  expired: 'Die Nachricht konnte nicht innerhalb eines Tages gesendet werden und entfällt.',
   inactive_item: 'Der Artikel ist nicht mehr aktiv.',
   login_required: 'Melde Dich im verknüpften Browserprofil wieder bei Vinted an.',
   rate_limited: 'Vinted verlangt eine Wartezeit.',

@@ -9,7 +9,8 @@ test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' }
 async function wheelInside(page: Page, region: Locator, delta: number): Promise<void> {
   const box = await region.boundingBox();
   expect(box).not.toBeNull();
-  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  const middle = Math.min(box!.y + box!.height / 2, page.viewportSize()!.height / 2);
+  await page.mouse.move(box!.x + box!.width / 2, middle);
   await page.mouse.wheel(0, delta);
   await page.evaluate(
     () =>
@@ -20,6 +21,9 @@ async function wheelInside(page: Page, region: Locator, delta: number): Promise<
 }
 
 const scrollTop = (region: Locator) => region.evaluate((element) => element.scrollTop);
+const pageScrollTop = (page: Page) => page.evaluate(() => window.scrollY);
+const remainingPageScroll = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollHeight - innerHeight - window.scrollY);
 const remainingScroll = (region: Locator) =>
   region.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
 
@@ -33,7 +37,24 @@ async function expectPageInsideViewport(page: Page): Promise<void> {
   ).toEqual({ top: 0, horizontalOverflow: 0, verticalOverflow: 0 });
 }
 
-test('Einstellungsmenü und Inhalt scrollen unabhängig bei geringer Fensterhöhe @pwa-layout', async ({
+/** Der Inhalt darf keinen eigenen Scrollbereich haben; nur die Seite scrollt. */
+async function expectOnlyPageScrolls(page: Page): Promise<void> {
+  expect(
+    await page.locator('app-settings-shell').evaluate((shell) => {
+      const nested: string[] = [];
+      for (let element: Element | null = shell; element; element = element.parentElement)
+        if (element !== document.documentElement && element !== document.body)
+          if (/auto|scroll/.test(getComputedStyle(element).overflowY)) nested.push(element.tagName);
+      const content = shell.querySelector('[data-settings-content]')!;
+      if (/auto|scroll/.test(getComputedStyle(content).overflowY))
+        nested.push('Einstellungsinhalt');
+      return nested;
+    }),
+  ).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+}
+
+test('Einstellungen scrollen mit der Seite und das Menü bleibt unabhängig stehen @pwa-layout', async ({
   page,
 }) => {
   await settingsBackend(page);
@@ -72,34 +93,34 @@ test('Einstellungsmenü und Inhalt scrollen unabhängig bei geringer Fensterhöh
     element.scrollTop = 0;
   });
   await expect.poll(() => remainingScroll(navigation)).toBeGreaterThan(0);
-  await expect.poll(() => remainingScroll(content)).toBeGreaterThan(0);
+  await expect.poll(() => remainingPageScroll(page)).toBeGreaterThan(0);
   const navigationTop = (await navigation.boundingBox())!.y;
 
   await wheelInside(page, content, 240);
-  await expect.poll(() => scrollTop(content)).toBeGreaterThan(0);
-  const contentPosition = await scrollTop(content);
+  await expect.poll(() => pageScrollTop(page)).toBeGreaterThan(0);
+  const contentPosition = await pageScrollTop(page);
   expect(await scrollTop(navigation)).toBe(0);
   expect((await navigation.boundingBox())!.y).toBe(navigationTop);
 
   await wheelInside(page, navigation, 220);
   await expect.poll(() => scrollTop(navigation)).toBeGreaterThan(0);
-  expect(await scrollTop(content)).toBe(contentPosition);
+  expect(await pageScrollTop(page)).toBe(contentPosition);
   await wheelInside(page, navigation, 10_000);
   await expect.poll(() => remainingScroll(navigation)).toBeLessThan(2);
   await wheelInside(page, navigation, 240);
-  expect(await scrollTop(content)).toBe(contentPosition);
+  expect(await pageScrollTop(page)).toBe(contentPosition);
   const navigationPosition = await scrollTop(navigation);
 
   await wheelInside(page, content, 10_000);
-  await expect.poll(() => remainingScroll(content)).toBeLessThan(2);
+  await expect.poll(() => remainingPageScroll(page)).toBeLessThan(2);
   await wheelInside(page, content, 240);
   expect(await scrollTop(navigation)).toBe(navigationPosition);
   expect((await navigation.boundingBox())!.y).toBe(navigationTop);
-  await expectPageInsideViewport(page);
+  await expectOnlyPageScrolls(page);
 
   await navigation.getByRole('link', { name: 'App Persönliche Darstellung', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/app$/);
-  expect(await scrollTop(content)).toBe(0);
+  expect(await pageScrollTop(page)).toBe(0);
   expect(await scrollTop(navigation)).toBe(navigationPosition);
 
   const sidebar = page.locator('app-sidebar');
@@ -112,14 +133,14 @@ test('Einstellungsmenü und Inhalt scrollen unabhängig bei geringer Fensterhöh
   await sidebar.locator('[data-area=settings]').click();
   await expect(page).toHaveURL(/\/settings\/account$/);
   await expect(navigation).toBeVisible();
-  await expect.poll(() => remainingScroll(content)).toBeGreaterThan(0);
-  await expectPageInsideViewport(page);
+  await expect.poll(() => remainingPageScroll(page)).toBeGreaterThan(0);
+  await expectOnlyPageScrolls(page);
 });
 
 test.describe('Mobile Einstellungsnavigation', () => {
   test.use({ viewport: { width: 390, height: 650 }, hasTouch: true, isMobile: true });
 
-  test('Bereichsauswahl bleibt beim Scrollen erreichbar und ein Bereichswechsel beginnt oben @pwa-layout', async ({
+  test('Einstellungen scrollen mit der Seite und ein Bereichswechsel beginnt oben @pwa-layout', async ({
     page,
   }) => {
     await settingsBackend(page);
@@ -130,29 +151,26 @@ test.describe('Mobile Einstellungsnavigation', () => {
     await expect(selection).toBeVisible();
     await expect(content.getByRole('heading', { name: 'Profil', exact: true })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Einstellungsbereiche' })).toBeHidden();
-    const selectionTop = (await selection.boundingBox())!.y;
 
     await wheelInside(page, content, 10_000);
-    await expect.poll(() => remainingScroll(content)).toBeLessThan(2);
+    await expect.poll(() => remainingPageScroll(page)).toBeLessThan(2);
     const signOut = content.getByRole('button', {
       name: 'Von allen Geräten abmelden',
       exact: true,
     });
     await expect(signOut).toBeInViewport();
-    expect((await selection.boundingBox())!.y).toBe(selectionTop);
     const bottomNavigation = await page.locator('[data-shell-bottom-nav] nav').boundingBox();
     const contentBox = (await content.boundingBox())!;
     expect(contentBox.y + contentBox.height).toBeLessThanOrEqual(bottomNavigation!.y);
-    await wheelInside(page, content, 240);
-    await expectPageInsideViewport(page);
+    await expectOnlyPageScrolls(page);
 
     await selection.click();
     await page.getByRole('option', { name: 'App', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/app$/);
     await expect(page.locator('app-settings-shell > div > header h1')).toHaveText('App');
-    expect(await scrollTop(content)).toBe(0);
+    expect(await pageScrollTop(page)).toBe(0);
     await expect(selection).toBeInViewport();
-    await expectPageInsideViewport(page);
+    await expectOnlyPageScrolls(page);
   });
 
   test('Profilbild wird über den Stift ausgewählt und erst beim Speichern dauerhaft übernommen @pwa-layout', async ({
@@ -247,7 +265,7 @@ test.describe('Mobile Einstellungsnavigation', () => {
     expect(downloads).toBeGreaterThan(downloadsBeforeReload);
     expect(profile.avatar_url).toBe(savedPath);
     expect(writes).toEqual(['upload', 'profile']);
-    await expectPageInsideViewport(page);
+    await expectOnlyPageScrolls(page);
   });
 });
 

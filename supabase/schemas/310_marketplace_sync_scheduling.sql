@@ -13,12 +13,14 @@ create table public.marketplace_sync_schedules (
   paused_reason text check (paused_reason in ('needs_login','forbidden','challenge','rate_limited','network','timeout','browser_context','read_failed','inbox_read_failed','invalid_response','server','retry_limit','access_revoked','cleanup','interrupted')),
   retry_after timestamptz,
   consecutive_failures integer not null default 0 check (consecutive_failures >= 0),
+  resume_after_login boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (workspace_id, connection_id),
   foreign key (workspace_id, connection_id) references public.marketplace_connections(workspace_id, id) on delete cascade
 );
 comment on table public.marketplace_sync_schedules is 'Widerrufbare Freigaben für ausschließlich lesende Kontoabrufe; keine Nutzer-JWT oder Anbieterzugänge.';
+comment on column public.marketplace_sync_schedules.resume_after_login is 'Flipbase hat den Abgleich selbst abgeschaltet; die nächste bestätigte Anmeldung startet ihn wieder.';
 create index marketplace_sync_schedules_due on public.marketplace_sync_schedules(next_due_at, id) where enabled;
 create index marketplace_sync_schedules_activator on public.marketplace_sync_schedules(activated_by);
 alter table public.marketplace_sync_schedules enable row level security;
@@ -63,6 +65,23 @@ begin
 end;
 $$;
 
+-- Merkt sich eine Abschaltung durch Flipbase selbst (Anmeldung, Zugriff, Sicherheitsprüfung).
+-- Eine bewusste Pause trägt keinen solchen Grund und läuft deshalb nie von allein wieder an.
+create or replace function public.marketplace_mark_sync_schedule_resumable()
+returns trigger language plpgsql volatile security invoker set search_path = '' as $$
+begin
+  if new.enabled then
+    new.resume_after_login := false;
+  elsif old.enabled then
+    new.resume_after_login := coalesce(new.paused_reason in ('needs_login','forbidden','challenge'),false);
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.marketplace_mark_sync_schedule_resumable() from public, anon, authenticated;
+create trigger marketplace_mark_sync_schedule_resumable before update of enabled on public.marketplace_sync_schedules
+  for each row execute function public.marketplace_mark_sync_schedule_resumable();
+
 create or replace function public.marketplace_read_sync_schedule(p_workspace_id uuid, p_connection_id uuid)
 returns jsonb language plpgsql stable security invoker set search_path = '' as $$
 declare v_schedule public.marketplace_sync_schedules;
@@ -98,7 +117,7 @@ begin
     values(p_workspace_id,p_connection_id,p_enabled,(select auth.uid()),p_interval_minutes,case when p_enabled then clock_timestamp()+make_interval(mins=>p_interval_minutes) end)
     on conflict(workspace_id,connection_id) do update set enabled=excluded.enabled,activated_by=excluded.activated_by,
       authorization_version=public.marketplace_sync_schedules.authorization_version+1,interval_minutes=excluded.interval_minutes,next_due_at=excluded.next_due_at,
-      paused_reason=null,retry_after=null,consecutive_failures=0,updated_at=clock_timestamp();
+      paused_reason=null,retry_after=null,consecutive_failures=0,resume_after_login=false,updated_at=clock_timestamp();
   update public.marketplace_operations set state='failed',error_code='access',finished_at=clock_timestamp()
     where workspace_id=p_workspace_id and connection_id=p_connection_id and state='queued' and authorization_kind='scheduled_read'
       and schedule_authorization_version is distinct from (select authorization_version from public.marketplace_sync_schedules where workspace_id=p_workspace_id and connection_id=p_connection_id);
@@ -383,9 +402,10 @@ begin
     -- Ein neuer bestätigter Abruf löst die alte Anbieter- oder Verbindungswarnung und holt einen
     -- dadurch aufgeschobenen Abruf auf das gewählte Intervall zurück. Eine Pause, Wartezeit des
     -- Anbieters, Freigabeänderung nach Abrufbeginn oder ungeklärte Bereinigung bleibt erhalten.
+    -- Hatte Flipbase den Abgleich wegen dieser Warnung selbst abgeschaltet, läuft er wieder an.
     update public.marketplace_sync_schedules set paused_reason=null,retry_after=null,
-      consecutive_failures=0,
-      next_due_at=case when enabled and next_due_at is not null
+      consecutive_failures=0,enabled=enabled or resume_after_login,
+      next_due_at=case when (enabled and next_due_at is not null) or resume_after_login
         then least(next_due_at,public.marketplace_next_sync_due_at(workspace_id,connection_id,interval_minutes)) else next_due_at end,
       updated_at=clock_timestamp()
       where id=v_schedule.id and paused_reason in ('needs_login','forbidden','challenge','network','timeout','browser_context','read_failed','inbox_read_failed','invalid_response','server','interrupted')

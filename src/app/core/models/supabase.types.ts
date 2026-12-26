@@ -7686,6 +7686,7 @@ export type Database = {
           last_success_at: string | null
           next_due_at: string | null
           paused_reason: string | null
+          resume_after_login: boolean
           retry_after: string | null
           updated_at: string
           workspace_id: string
@@ -7704,6 +7705,7 @@ export type Database = {
           last_success_at?: string | null
           next_due_at?: string | null
           paused_reason?: string | null
+          resume_after_login?: boolean
           retry_after?: string | null
           updated_at?: string
           workspace_id: string
@@ -7721,6 +7723,7 @@ export type Database = {
           last_success_at?: string | null
           next_due_at?: string | null
           paused_reason?: string | null
+          resume_after_login?: boolean
           retry_after?: string | null
           updated_at?: string
           workspace_id?: string
@@ -17295,6 +17298,10 @@ export type Database = {
       }
       marketplace_expire_cloud_listing_attempts: {
         Args: { p_workspace_id?: string }
+        Returns: undefined
+      }
+      marketplace_expire_waiting_favorites: {
+        Args: Record<PropertyKey, never>
         Returns: undefined
       }
       marketplace_favorite_account_selection_valid: {

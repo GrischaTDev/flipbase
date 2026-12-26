@@ -107,7 +107,7 @@ begin
     values(p_workspace_id,p_connection_id,p_enabled,public.marketplace_sync_actor(p_workspace_id),p_interval_minutes,case when p_enabled then clock_timestamp()+make_interval(mins=>p_interval_minutes) end)
     on conflict(workspace_id,connection_id) do update set enabled=excluded.enabled,activated_by=excluded.activated_by,
       authorization_version=public.marketplace_sync_schedules.authorization_version+1,interval_minutes=excluded.interval_minutes,next_due_at=excluded.next_due_at,
-      paused_reason=null,retry_after=null,consecutive_failures=0,updated_at=clock_timestamp();
+      paused_reason=null,retry_after=null,consecutive_failures=0,resume_after_login=false,updated_at=clock_timestamp();
   update public.marketplace_operations set state='failed',error_code='access',finished_at=clock_timestamp()
     where workspace_id=p_workspace_id and connection_id=p_connection_id and state='queued' and authorization_kind='scheduled_read'
       and schedule_authorization_version is distinct from (select authorization_version from public.marketplace_sync_schedules where workspace_id=p_workspace_id and connection_id=p_connection_id);

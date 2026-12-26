@@ -206,6 +206,47 @@ test('a real second build skips a waiting release with one confirmation and one 
   }
 });
 
+test('a real second build opens even while the active worker is still busy @worker', async ({
+  page,
+}) => {
+  await page.goto('/auth/login');
+  await expect(page.locator('#app-startup')).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+    .toBe(true);
+  await page.request.post('/api/__pwa_test__/build?name=b');
+  try {
+    const latest = (await (await page.request.get('/pwa-assets.json')).json()) as {
+      buildId: string;
+    };
+    await page.evaluate(async () => {
+      void fetch('/images/pwa-test-open-request.png').catch(() => undefined);
+      await (await navigator.serviceWorker.getRegistration('/'))?.update();
+    });
+    const update = page.getByRole('button', { name: 'Jetzt aktualisieren' });
+    await expect(update).toBeVisible({ timeout: 30_000 });
+    await update.click();
+    await expect(page.locator('html')).toHaveAttribute('data-flipbase-build', latest.buildId);
+    await expect(page.locator('app-login form')).toBeVisible();
+    await expect(update).toHaveCount(0);
+    // Sobald die offene Anfrage endet, übernimmt der neue Worker ohne weiteres Neuladen.
+    await page.request.post('/api/__pwa_test__/finish-open-requests');
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () =>
+            Boolean((await navigator.serviceWorker.getRegistration('/'))?.waiting),
+          ),
+        { timeout: 20_000 },
+      )
+      .toBe(false);
+    await expect(page.locator('app-login form')).toBeVisible();
+  } finally {
+    await page.request.post('/api/__pwa_test__/finish-open-requests');
+    await page.request.post('/api/__pwa_test__/build?name=a');
+  }
+});
+
 test('a real second build replaces the previous production protocol and supports a skipped release and rollback @worker', async ({
   page,
   context,

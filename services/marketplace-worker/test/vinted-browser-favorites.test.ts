@@ -546,8 +546,10 @@ for (const [rejectedPath, step] of [
 
 for (const scenario of [
   'portal',
+  'answered-support',
   'existing',
   'mixed',
+  'foreign-message',
   'empty',
   'unread',
   'wrong-id',
@@ -558,17 +560,31 @@ for (const scenario of [
     const { page, requests } = browser({
       messaging: (url) => {
         if (url.pathname.endsWith('/' + id)) {
-          const types =
+          const messages =
             scenario === 'empty'
               ? []
-              : ['portal_message', scenario === 'mixed' ? 'message' : 'action_message'];
+              : scenario === 'answered-support'
+                ? [
+                    { entity_type: 'portal_message' },
+                    { entity_type: 'message', entity: { user_id: 123 } },
+                    { entity_type: 'status_message' },
+                  ]
+                : scenario === 'foreign-message'
+                  ? [
+                      { entity_type: 'portal_message' },
+                      { entity_type: 'message', entity: { user_id: 456 } },
+                    ]
+                  : [
+                      { entity_type: 'portal_message' },
+                      { entity_type: scenario === 'mixed' ? 'message' : 'action_message' },
+                    ];
           return {
             id: scenario === 'wrong-id' ? id.replace(/1$/, '2') : id,
             core_id_deprecated: 701,
             data: scenario === 'transaction' ? { transaction_id: 889 } : {},
             opposite_users: [],
             is_unread_by_current_user: false,
-            messages: types.map((entity_type) => ({ conversation_id: id, data: { entity_type } })),
+            messages: messages.map((data) => ({ conversation_id: id, data })),
           };
         }
         if (url.searchParams.get('next_cursor') === 'more')
@@ -591,11 +607,16 @@ for (const scenario of [
       },
     });
     const result = await sendVintedFavoriteMessage(page, '123', command, async () => undefined);
-    if (scenario === 'portal') assert.equal(result.outcome, 'sent');
+    const allowed = scenario === 'portal' || scenario === 'answered-support';
+    if (allowed) assert.equal(result.outcome, 'sent');
     else if (scenario === 'existing')
       assert.deepEqual(result, { outcome: 'skipped', errorCode: 'existing_conversation' });
-    else assert.deepEqual(result, { outcome: 'failed', errorCode: 'source_partial' });
-    assert.equal(requests.filter((r) => r.method === 'POST').length, scenario === 'portal' ? 2 : 0);
+    else
+      assert.deepEqual(result, {
+        outcome: 'failed',
+        errorCode: scenario === 'unread' ? 'unread_support_chat' : 'source_partial',
+      });
+    assert.equal(requests.filter((r) => r.method === 'POST').length, allowed ? 2 : 0);
     if (scenario === 'unread') assert.ok(!requests.some((r) => r.path.endsWith('/' + id)));
   });
 }
