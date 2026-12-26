@@ -144,6 +144,11 @@ async function verify() {
     'reselling-buchhaltung',
     'gebuehren-vergleich',
     'ebay-gebuehrenrechner',
+    'ratgeber',
+    'ratgeber/differenzbesteuerung-reselling',
+    'ratgeber/psttg-dac7-gewerbe-reselling',
+    'ratgeber/vinted-schneller-verkaufen',
+    'ratgeber/vinted-deals-finden',
   ]) {
     if (!sitemap.includes(`<loc>https://flipbase.de/${slug}/</loc>`)) {
       throw new Error(`Die Sitemap enthält die Seite /${slug}/ nicht.`);

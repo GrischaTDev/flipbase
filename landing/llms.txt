@@ -15,6 +15,14 @@
 - [Gebühren- & Gewinnvergleich](https://flipbase.de/gebuehren-vergleich/): Vergleicht Verkaufsgebühren, Vinted-Käuferschutz und Gewinn für Vinted, eBay und Kleinanzeigen nebeneinander inklusive Steuerarten-Check (§ 25a Differenzbesteuerung, § 19 Kleinunternehmer, 19 % Regelbesteuerung).
 - [eBay-Gebührenrechner 2026](https://flipbase.de/ebay-gebuehrenrechner/): Alle 21 eBay.de-Kategorien (Stand 01.07.2026) inkl. Re-Commerce 5 %, Sneaker ab 100 €, Shop-Tarifen, Auslandsgebühren und 19 % USt auf Gebühren.
 
+## Reselling-Ratgeber
+
+- [Reselling-Ratgeber Übersicht](https://flipbase.de/ratgeber/): Praxisnahe Leitfäden zu Steuern, Meldegrenzen, schnelleren Verkäufen und Sourcing auf Vinted, eBay und Kleinanzeigen.
+- [Differenzbesteuerung (§ 25a UStG) im Reselling](https://flipbase.de/ratgeber/differenzbesteuerung-reselling/): Regeln, Rechenbeispiel (15 € EK → 45 € VK → 4,79 € USt), Vergleich zu § 19 & 19 % und Eigenbeleg-Checkliste.
+- [PStTG (DAC7) & Gewerbe beim Reselling](https://flipbase.de/ratgeber/psttg-dac7-gewerbe-reselling/): Meldegrenzen (30 Verkäufe / 2.000 €), Privatverkauf vs. Gewerbe und Checkliste für den Start ins Nebengewerbe.
+- [Schneller verkaufen auf Vinted](https://flipbase.de/ratgeber/vinted-schneller-verkaufen/): Fotos, Titel & Maße, Relisting-Rhythmus (7–14 Tage), Favoriten-Angebote und Mehrkonten-Verhandlungen.
+- [Vinted-Deals zuerst finden](https://flipbase.de/ratgeber/vinted-deals-finden/): Präzise Suchfilter, Live-Feed-Workflow, Echtheitscheck ohne Auto-Buy-Bot und Margencheck vor dem Kauf.
+
 ## Pakete & Preise
 
 - **Lokale Beta:** Kostenlos (inklusive eBay und Kleinanzeigen ohne Vinted-Cloud-Konto).

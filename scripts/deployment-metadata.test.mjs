@@ -283,7 +283,7 @@ test('bestätigt die echte Landingpage, lokale Demo-/Formularlogik und passende 
       if (request.url === '/sitemap.xml') {
         response.writeHead(200, { 'content-type': 'application/xml' });
         response.end(
-          '<loc>https://flipbase.de/</loc><loc>https://flipbase.de/en/</loc><loc>https://flipbase.de/vinted-feed/</loc><loc>https://flipbase.de/vinted-automatisierung/</loc><loc>https://flipbase.de/ki-fotostudio/</loc><loc>https://flipbase.de/reselling-software/</loc><loc>https://flipbase.de/reselling-buchhaltung/</loc><loc>https://flipbase.de/gebuehren-vergleich/</loc><loc>https://flipbase.de/ebay-gebuehrenrechner/</loc>',
+          '<loc>https://flipbase.de/</loc><loc>https://flipbase.de/en/</loc><loc>https://flipbase.de/vinted-feed/</loc><loc>https://flipbase.de/vinted-automatisierung/</loc><loc>https://flipbase.de/ki-fotostudio/</loc><loc>https://flipbase.de/reselling-software/</loc><loc>https://flipbase.de/reselling-buchhaltung/</loc><loc>https://flipbase.de/gebuehren-vergleich/</loc><loc>https://flipbase.de/ebay-gebuehrenrechner/</loc><loc>https://flipbase.de/ratgeber/</loc><loc>https://flipbase.de/ratgeber/differenzbesteuerung-reselling/</loc><loc>https://flipbase.de/ratgeber/psttg-dac7-gewerbe-reselling/</loc><loc>https://flipbase.de/ratgeber/vinted-schneller-verkaufen/</loc><loc>https://flipbase.de/ratgeber/vinted-deals-finden/</loc>',
         );
         return;
       }

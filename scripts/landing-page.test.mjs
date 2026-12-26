@@ -115,7 +115,7 @@ test('serves separate canonical German and English URLs with hreflang and valid 
     sitemapXml,
     /<xhtml:link rel="alternate" hreflang="x-default" href="https:\/\/flipbase\.de\/" \/>/u,
   );
-  assert.equal((sitemapXml.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/gu) ?? []).length, 9);
+  assert.equal((sitemapXml.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/gu) ?? []).length, 14);
   for (const slug of [
     'vinted-feed',
     'vinted-automatisierung',
@@ -124,6 +124,11 @@ test('serves separate canonical German and English URLs with hreflang and valid 
     'reselling-buchhaltung',
     'gebuehren-vergleich',
     'ebay-gebuehrenrechner',
+    'ratgeber',
+    'ratgeber/differenzbesteuerung-reselling',
+    'ratgeber/psttg-dac7-gewerbe-reselling',
+    'ratgeber/vinted-schneller-verkaufen',
+    'ratgeber/vinted-deals-finden',
   ]) {
     assert.match(sitemapXml, new RegExp(`<loc>https://flipbase\\.de/${slug}/</loc>`, 'u'));
   }
@@ -149,6 +154,11 @@ test('keeps llms.txt accurate and in sync with subscription-plans.ts and public 
     'https://flipbase.de/reselling-buchhaltung/',
     'https://flipbase.de/gebuehren-vergleich/',
     'https://flipbase.de/ebay-gebuehrenrechner/',
+    'https://flipbase.de/ratgeber/',
+    'https://flipbase.de/ratgeber/differenzbesteuerung-reselling/',
+    'https://flipbase.de/ratgeber/psttg-dac7-gewerbe-reselling/',
+    'https://flipbase.de/ratgeber/vinted-schneller-verkaufen/',
+    'https://flipbase.de/ratgeber/vinted-deals-finden/',
   ]) {
     assert.ok(llmsTxt.includes(url), `llms.txt must include ${url}`);
   }
@@ -934,6 +944,101 @@ test('computes eBay.de 2026 fees accurately for business, sneaker, re-commerce, 
     assert.equal(text('[data-out="international-fee"]'), '0,00 €');
     assert.equal(text('[data-out="fees-total"]'), '0,00 €');
     assert.match(text('[data-out="rule-label"]'), /qualifiziertem eBay-Versand/u);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('serves the Ratgeber hub and all four SEO guide articles with valid JSON-LD, sticky TOC anchors, and local assets', async () => {
+  const hubHtml = await readFile(path.join(landingDirectory, 'ratgeber/index.html'), 'utf8');
+  const hubDoc = new JSDOM(hubHtml, { url: 'https://flipbase.de/ratgeber/' }).window.document;
+  assert.equal(hubDoc.documentElement.lang, 'de');
+  assert.equal(hubDoc.querySelectorAll('h1').length, 1);
+  assert.equal(hubDoc.querySelector('link[rel="canonical"]').href, 'https://flipbase.de/ratgeber/');
+  assert.equal(hubDoc.querySelectorAll('.guide-hub-card').length, 4);
+  const hubLd = JSON.parse(hubDoc.querySelector('script[type="application/ld+json"]').textContent);
+  assert.ok(hubLd['@graph'].some((item) => item['@type'] === 'BreadcrumbList'));
+  assert.ok(hubLd['@graph'].some((item) => item['@type'] === 'CollectionPage'));
+  assert.ok(hubDoc.getElementById('analytics-consent'));
+  assert.ok(hubDoc.querySelector('[data-open-cookie-settings]'));
+  assert.ok(hubDoc.querySelector('script[src="/analytics-consent.js"][defer]'));
+
+  for (const slug of [
+    'differenzbesteuerung-reselling',
+    'psttg-dac7-gewerbe-reselling',
+    'vinted-schneller-verkaufen',
+    'vinted-deals-finden',
+  ]) {
+    const html = await readFile(
+      path.join(landingDirectory, 'ratgeber', slug, 'index.html'),
+      'utf8',
+    );
+    const doc = new JSDOM(html, { url: `https://flipbase.de/ratgeber/${slug}/` }).window.document;
+    assert.equal(doc.documentElement.lang, 'de', `${slug}: lang=de`);
+    assert.equal(doc.querySelectorAll('h1').length, 1, `${slug}: single h1`);
+    assert.equal(
+      doc.querySelector('link[rel="canonical"]').href,
+      `https://flipbase.de/ratgeber/${slug}/`,
+      `${slug}: canonical URL`,
+    );
+    const ld = JSON.parse(doc.querySelector('script[type="application/ld+json"]').textContent);
+    assert.ok(
+      ld['@graph'].some((item) => item['@type'] === 'BreadcrumbList'),
+      `${slug}: BreadcrumbList`,
+    );
+    assert.ok(
+      ld['@graph'].some((item) => item['@type'] === 'Article'),
+      `${slug}: Article JSON-LD`,
+    );
+    const faq = ld['@graph'].find((item) => item['@type'] === 'FAQPage');
+    assert.ok(faq && faq.mainEntity.length >= 5, `${slug}: FAQPage with >=5 items`);
+    assert.equal(doc.querySelectorAll('.faq-item').length, 5, `${slug}: 5 visible FAQs`);
+
+    const tocLinks = [...doc.querySelectorAll('.guide-toc a[href^="#"]')];
+    assert.ok(tocLinks.length >= 5, `${slug}: at least 5 TOC links`);
+    for (const link of tocLinks) {
+      const targetId = link.getAttribute('href').slice(1);
+      const target = doc.getElementById(targetId);
+      assert.ok(target && doc.querySelector('main').contains(target), `${slug}: #${targetId}`);
+    }
+
+    assert.ok(doc.getElementById('analytics-consent'), `${slug}: consent dialog present`);
+    assert.ok(
+      doc.querySelector('script[src="/analytics-consent.js"][defer]'),
+      `${slug}: deferred analytics script`,
+    );
+    assert.ok(doc.querySelector('[data-open-cookie-settings]'), `${slug}: cookie button`);
+
+    for (const el of doc.querySelectorAll('*')) {
+      for (const attr of el.attributes) {
+        assert.equal(/^on/iu.test(attr.name), false, `${slug}: inline handler ${attr.name}`);
+      }
+    }
+    for (const script of doc.querySelectorAll('script')) {
+      if (script.type === 'application/ld+json') continue;
+      const src = script.getAttribute('src');
+      assert.ok(src && src.startsWith('/'), `${slug}: local script only (${src})`);
+      assert.ok(script.hasAttribute('defer'), `${slug}: deferred script (${src})`);
+    }
+  }
+
+  // Verify topic_page_click fires for /ratgeber/... links after consent
+  const dom = createDom(hubHtml, 'https://flipbase.de/ratgeber/');
+  try {
+    dom.window.localStorage.setItem('flipbase_analytics_consent', savedChoice('accepted'));
+    dom.window.eval(analyticsJs);
+    const guideLink = dom.window.document.querySelector(
+      'a[href="/ratgeber/differenzbesteuerung-reselling/"]',
+    );
+    guideLink.addEventListener('click', (e) => e.preventDefault());
+    guideLink.click();
+    const event = (dom.window.dataLayer ?? []).find(
+      (entry) => entry[0] === 'event' && entry[1] === 'topic_page_click',
+    );
+    assert.ok(
+      event && event[2].topic_slug === 'ratgeber/differenzbesteuerung-reselling',
+      'topic_page_click tracks ratgeber guide slug',
+    );
   } finally {
     dom.window.close();
   }

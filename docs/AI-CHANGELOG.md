@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - Reselling-Ratgeber-Hub und vier SEO-Ratgeber ergänzen
+
+- Neuen öffentlichen Ratgeberbereich (`/ratgeber/`) samt vier praxisnahen Leitfäden für Suche und KI-Systeme angelegt: **Differenzbesteuerung (§ 25a UStG)** (`/ratgeber/differenzbesteuerung-reselling/`), **PStTG (DAC7) & Gewerbe** (`/ratgeber/psttg-dac7-gewerbe-reselling/`), **Schneller verkaufen auf Vinted** (`/ratgeber/vinted-schneller-verkaufen/`) und **Vinted-Deals zuerst finden** (`/ratgeber/vinted-deals-finden/`). Jeder Artikel enthält `BreadcrumbList`-, `Article`- und `FAQPage`-JSON-LD (je 5 FAQs), ein linkes Sticky-Inhaltsverzeichnis, klare Rechenbeispiele/Tabellen und Crosslinks auf Rechner und Produktseiten.
+- Footer-Spalte **Werkzeuge** auf allen bestehenden Seiten (inkl. `en/` und ausschließlich im `<footer>` der Rechtsseiten) um `Reselling-Ratgeber` erweitert; veraltete Formulierung in FAQ #5 von `/reselling-buchhaltung/` auf `Gebühren- & Gewinnvergleich` aktualisiert.
+- `landing/sitemap.xml` (14 URLs), `landing/llms.txt`, `deploy/Caddyfile` (`/ratgeber /ratgeber/*` mit `no-cache`), `landing/analytics-consent.js` (`topic_page_click` für `/ratgeber/...`), `scripts/verify-landing-deployment.mjs`, `scripts/deployment-metadata.test.mjs` und `scripts/landing-page.test.mjs` entsprechend aktualisiert.
+- In Google Analytics 4 (`G-8ZMSVBRJPK`) die ereignisbezogene Dimension `Rechner Typ` (`calculator_type`) angelegt und in der Google Search Console die Sitemap (`9` erkannte Seiten) erfolgreich neu eingereicht.
+
 ## 2026-12-26 - Juna - App-Update bleibt nicht mehr am alten Service Worker hängen
 
 - Ursache des seltenen Hängers nach „Jetzt aktualisieren“, mit Chromiums interner Ablaufspur belegt: Für den Wechsel beendet der Browser den bisherigen Service Worker. Kommt in diesem kurzen Moment eine API-Abfrage aus einem offenen Fenster, startet er ihn dafür neu und aktiviert den neuen nicht. Die laufenden Abfragen halten den alten danach wach, gemessen genau fünf Minuten lang. Gestreamte Antworten waren nicht beteiligt.
