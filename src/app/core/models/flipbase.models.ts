@@ -1,3 +1,4 @@
+import type { ShippingStatus } from './fulfillment.models';
 import type { ReturnRecord } from './return.models';
 
 export interface UserProfile {
@@ -645,51 +646,16 @@ export interface DashboardMetrics {
 /** Zeitraum, der im Verkaufsbericht einheitlich auf Kennzahlen, Diagramm und Tabelle wirkt. */
 export type DashboardRange = 'today' | 'last_7_days' | 'month' | 'year';
 
-export interface DashboardTimePoint {
-  /** Maschinenlesbarer Beginn des Tages bzw. Monats im lokalen Kalender. */
-  date: string;
-  /** Kurze, im Diagramm sichtbare Beschriftung. */
-  label: string;
-  revenue: number;
-  costOfGoodsSold: number | null;
-  sellingCosts: number;
-  resultAfterDirectCosts: number | null;
-  /** Einkaufszahlungen im Zeitraum. */
-  expenses: number;
-  operatingExpenseSpend: number;
-  /** Einkäufe, direkte Verkaufskosten und bezahlte Betriebsausgaben im Zeitraum. */
-  totalExpenses: number | null;
-  /** @deprecated Verwende resultAfterDirectCosts. */
-  realizedProfit: number | null;
-}
-
 export interface DashboardSaleRow {
   saleId: string;
   date: string;
   articles: string;
-  quantity: number;
   platform: string;
   revenue: number;
-  costOfGoodsSold: number | null;
-  sellingCosts: number;
   resultAfterDirectCosts: number | null;
-  marginPercent: number | null;
-  /** @deprecated Verwende resultAfterDirectCosts. */
-  profit: number | null;
-}
-
-/** Grund, warum Kosten eines Einkaufs im Dashboard noch nicht belastbar sind. */
-export type DashboardOpenCostReason = 'price_missing' | 'not_finalized' | 'cost_not_allocated';
-
-export interface DashboardOpenCost {
-  purchaseId: string;
-  title: string;
-  recordNumber: string | null;
-  reason: DashboardOpenCostReason;
-  /** Verkäufe im Zeitraum, deren Kosten an diesem Einkauf hängen. */
-  affectedSales: number;
-  /** Aktuell vorhandene Stück ohne bekannten Anschaffungswert. */
-  affectedInventory: number;
+  imagePath: string | null;
+  /** Gemeinsamer Stand aller Sendungen des Verkaufs, sonst `null`. */
+  shippingStatus: ShippingStatus | null;
 }
 
 /** Kennzahlen des gleich langen Zeitraums davor. */
@@ -698,43 +664,29 @@ export interface DashboardComparison {
   label: string;
   grossProfit: number | null;
   revenue: number;
-  totalExpenses: number;
-  soldItems: number;
   averageMarginPercent: number | null;
 }
 
+export interface DashboardTrendPoint {
+  weekday: string;
+  label: string;
+  revenue: number;
+  'gross-profit': number | null;
+  margin: number | null;
+  sales: number;
+}
+
 export interface DashboardReport {
+  /** Umsatz aus noch nicht retournierten, bestätigten Verkäufen. */
+  revenue: number;
   /** Erlös abzüglich Wareneinsatz und direkter Verkaufskosten. Bei offenen Kosten unbekannt. */
   grossProfit: number | null;
-  /** Umsatz aus noch nicht retournierten, bestaetigten Verkaeufen. */
-  revenue: number;
-  /** Anteil des Umsatzes, dessen Wareneinsatz noch nicht belegt ist. */
-  revenueWithoutCost: number;
-  salesWithoutCostCount: number;
-  /** Abgeschlossene Einkaufskosten nach Kaufdatum; 0 bei Plattformfilter. */
-  purchaseSpend: number;
-  /** Abgeschlossene Einkäufe, die in purchaseSpend enthalten sind. */
-  purchaseCount: number;
-  /** Direkte Verkaufskosten der Verkäufe im Zeitraum. */
-  sellingCosts: number;
-  /** Bezahlte allgemeine Betriebsausgaben nach Zahlungsdatum. */
-  operatingExpenseSpend: number;
-  totalExpenses: number;
-  /** Einkäufe haben keine Plattform und zählen nur ohne Plattformfilter. */
-  purchasesIncluded: boolean;
-  soldItems: number;
-  /** Durchschnitt der Verkäufe mit bekannten Kosten. */
   averageMarginPercent: number | null;
-  /** Anschaffungswert der aktuell vorhandenen Ware mit bekannten Kosten. */
-  inventoryCostValue: number;
-  /** Aktuell vorhandene Stück ohne bekannten Anschaffungswert. */
-  inventoryItemsWithoutCost: number;
+  salesCount: number;
+  salesWithoutCostCount: number;
   comparison: DashboardComparison;
-  openCosts: readonly DashboardOpenCost[];
-  /** Verkäufe ohne bekannte Kosten, die keinem Einkauf zugeordnet werden können. */
-  salesWithoutPurchase: number;
-  points: readonly DashboardTimePoint[];
-  rows: readonly DashboardSaleRow[];
+  trend: { current: readonly DashboardTrendPoint[]; previous: readonly DashboardTrendPoint[] };
+  platforms: readonly { platform: string; sales: number; revenue: number }[];
 }
 
 export interface TaxCalculationResult {

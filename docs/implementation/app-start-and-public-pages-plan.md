@@ -66,6 +66,8 @@ Zusätzlich gefunden:
 
 ### 2 · Übersicht auf dem Server berechnen
 
+**Stand 26. Dezember 2026:** umgesetzt und gemessen, siehe [Startzeit der App messen](../testing/app-start-measurement.md). Erlös, Kosten und Ergebnis je Verkauf kommen aus derselben Datenbankfunktion wie in der Verkaufsliste. Ausgaben, Einkaufssummen und Bestand berechnet die Übersicht nicht mehr, weil sie nur im entfernten alten Design standen.
+
 - Eine rein lesende Datenbankfunktion liefert Kennzahlen, Vergleich, Verlauf und die ersten Verkaufszeilen für Konto, Zeitraum, Plattform und Zeitzone. Sie läuft mit den Rechten des Nutzers.
 - Die Regeln aus `createReportForRecords` müssen exakt gelten, auch bei Erstattungen, stornierten Verkäufen und offenen Einkaufskosten. Alte und neue Berechnung laufen in Tests gegen dieselben Datensätze und müssen auf den Cent übereinstimmen.
 - Die Übersicht lädt keine vollständigen Tabellen mehr. Andere Seiten behalten ihre Datenwege zunächst.

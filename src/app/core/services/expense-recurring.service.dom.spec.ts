@@ -123,6 +123,20 @@ describe('ExpenseRecurringService', () => {
     );
   });
 
+  it('bucht fällige Ausgaben je Tag einmal und versucht es nach einem Fehler erneut', async () => {
+    const { service, upsert } = createService();
+    upsert.mockResolvedValueOnce({ error: new Error('offline') } as never);
+    await service.bookDueOnce('2026-09-18');
+    await service.bookDueOnce('2026-09-18');
+    expect(upsert).toHaveBeenCalledTimes(2);
+
+    await Promise.all([service.bookDueOnce('2026-09-18'), service.bookDueOnce('2026-09-18')]);
+    expect(upsert).toHaveBeenCalledTimes(2);
+
+    await service.bookDueOnce('2026-09-19');
+    expect(upsert).toHaveBeenCalledTimes(3);
+  });
+
   it('legt keine zukünftige Fälligkeit an', async () => {
     const { service, upsert } = createService();
     await service.load();

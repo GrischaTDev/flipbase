@@ -1,4 +1,6 @@
 import type { Sale } from '../src/app/core/models/flipbase.models';
+import type { ShippingOrder } from '../src/app/core/models/fulfillment.models';
+import { mockDashboardOverview } from './support/dashboard-overview-fixture';
 import { mockSales } from './support/sales-fixture';
 import { expect, test } from '@playwright/test';
 import axe from 'axe-core';
@@ -281,8 +283,7 @@ test('Dashboard zeigt alle Aufgaben und bestätigt nur vollständig geladene Dat
 }) => {
   const options = { pausedSecondAccount: false };
   await mockMarketplaceOverview(page, options);
-  for (const table of ['shipping_orders', 'carrier_configs'])
-    await page.route('**/rest/v1/' + table + '?**', (r) => r.fulfill({ json: [] }));
+  await mockDashboardOverview(page, {});
   await page.route('**/rest/v1/rpc/marketplace_list_listing_drafts', (r) =>
     r.fulfill({ json: { items: [], nextCursor: null } }),
   );
@@ -393,12 +394,11 @@ test('Dashboard zeigt alle Aufgaben und bestätigt nur vollständig geladene Dat
 
 test('Übersicht vergleicht Kennzahlen und trennt offene Postfächer', async ({ page }) => {
   await mockMarketplaceOverview(page);
-  await page.route('**/rest/v1/shipping_orders?**', (r) =>
-    r.fulfill({
-      json: [{ id: 'p', workspace_id: workspaceId, status: 'ready_to_pack', platform: 'ebay' }],
-    }),
-  );
-  await page.route('**/rest/v1/carrier_configs?**', (r) => r.fulfill({ json: [] }));
+  await mockDashboardOverview(page, {
+    shippingOrders: [
+      { id: 'p', workspace_id: workspaceId, status: 'ready_to_pack', platform: 'ebay' },
+    ] as ShippingOrder[],
+  });
   await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (r) =>
     r.fulfill({
       json: { items: [], total: 2, nextCursor: null, filterCounts: { unread: 2, negotiating: 1 } },
@@ -498,7 +498,7 @@ test('Dashboard zeigt den gesamten Vergleichszeitraum, verkaufte Plattformen und
       ],
     },
   };
-  await mockSales(page, [
+  const sales = [
     sale,
     {
       ...sale,
@@ -507,21 +507,20 @@ test('Dashboard zeigt den gesamten Vergleichszeitraum, verkaufte Plattformen und
       sale_price: 42,
       platform: 'ebay',
     },
-  ] as unknown as Sale[]);
-  await page.route('**/rest/v1/shipping_orders?**', (r) =>
-    r.fulfill({
-      json: [
-        {
-          id: 'p',
-          workspace_id: workspaceId,
-          status: 'shipped',
-          sale_id: sale.id,
-          platform: 'vinted',
-        },
-      ],
-    }),
-  );
-  await page.route('**/rest/v1/carrier_configs?**', (r) => r.fulfill({ json: [] }));
+  ] as unknown as Sale[];
+  await mockSales(page, sales);
+  await mockDashboardOverview(page, {
+    sales,
+    shippingOrders: [
+      {
+        id: 'p',
+        workspace_id: workspaceId,
+        status: 'shipped',
+        sale_id: sale.id,
+        platform: 'vinted',
+      },
+    ] as ShippingOrder[],
+  });
   await page.setViewportSize({ width: 1440, height: 940 });
   await page.goto('/dashboard');
   await page.locator('#dashboard-range').click();

@@ -4,7 +4,7 @@
     class="shrink-0"
     title="Übersicht"
     [subtitle]="
-      salesReady()
+      ready()
         ? 'Umsatz · ' + (report().revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
         : 'Dein Geschäft auf einen Blick.'
     "
@@ -109,27 +109,30 @@
       @if (hasMarkets()) {
         <app-card variant="overview" padding="lg" class="min-w-0" contentLayout="fill"
           ><app-dashboard-marketplaces
-            [rows]="salesReady() ? report().rows : null"
-            [today]="today()"
-            [range]="range()"
-            [filter]="platform()"
+            [totals]="ready() ? report().platforms : null"
+            [today]="shown().today"
+            [range]="shown().range"
+            [filter]="shown().platform"
         /></app-card>
       }
     </div>
     <app-card variant="overview" padding="none" class="min-w-0" contentLayout="fill">
-      @let series = trend();
-      @if (salesReady() && series) {
+      <div class="relative" [attr.aria-busy]="refreshing()">
+        <!-- Das unsichtbare Diagramm hält die Fläche frei, damit beim Laden nichts springt. -->
         <app-dashboard-trend
-          [series]="series"
-          [previous]="comparison()"
+          class="block"
+          [class.invisible]="!ready()"
+          [series]="report().trend"
+          [previous]="report().comparison"
           [metrics]="metrics()"
           [comparison]="comparisonLabel()"
         />
-      } @else {
-        <p role="status" class="p-6 text-sm text-fb-text-muted">
-          {{ loadError() ? 'Diagrammdaten nicht verfügbar.' : 'Übersicht wird geladen …' }}
-        </p>
-      }
+        @if (!ready()) {
+          <p role="status" class="absolute inset-x-0 top-0 p-6 text-sm text-fb-text-muted">
+            {{ loadError() ? 'Diagrammdaten nicht verfügbar.' : 'Übersicht wird geladen …' }}
+          </p>
+        }
+      </div>
     </app-card>
   </div>
   <div class="min-w-0">
@@ -143,22 +146,17 @@
             >Alle anzeigen</app-button
           >
         </div>
-        @if (!salesReady()) {
-          <p class="py-6 text-sm text-fb-text-muted">
-            {{
-              salesService.loadError() ? 'Verkäufe nicht verfügbar.' : 'Verkäufe werden geladen …'
-            }}
+        @if (!ready() || (report().salesCount > 0 && recentSales().length === 0)) {
+          <!-- Höhe einer vollen Seite, damit beim Laden nichts springt. -->
+          <p class="min-h-99 py-6 text-sm text-fb-text-muted sm:min-h-93">
+            {{ loadError() ? 'Verkäufe nicht verfügbar.' : 'Verkäufe werden geladen …' }}
           </p>
         } @else if (recentSales().length > 0) {
-          <app-dashboard-sales
-            class="min-w-0 flex-1"
-            [rows]="recentSales()"
-            [costsReady]="costsReady()"
-          />
+          <app-dashboard-sales class="min-w-0 flex-1" [rows]="recentSales()" />
           @if (recentSalesPagerVisible()) {
             <app-table-pager
               ariaLabel="Seiten der letzten Verkäufe"
-              [totalItems]="report().rows.length"
+              [totalItems]="report().salesCount"
               [pageSize]="recentSalesPageSize"
               [(page)]="recentSalesPage"
             />
@@ -166,13 +164,9 @@
         } @else {
           <div class="py-6 text-sm text-fb-text-muted">
             <p>
-              {{
-                salesService.sales().length
-                  ? 'Keine Treffer für diese Auswahl'
-                  : 'Keine bestätigten Verkäufe'
-              }}
+              {{ hasSales() ? 'Keine Treffer für diese Auswahl' : 'Keine bestätigten Verkäufe' }}
             </p>
-            @if (salesService.sales().length > 0 && (range() !== 'year' || platform() !== 'all')) {
+            @if (hasSales() && (range() !== 'year' || platform() !== 'all')) {
               <app-button data-expand-sales-period (clicked)="setRange('year'); setPlatform('all')"
                 >Dieses Jahr · alle Plattformen</app-button
               >

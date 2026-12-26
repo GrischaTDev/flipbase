@@ -264,6 +264,12 @@ const checks = {
       args: ['run', 'test:db'],
     },
     {
+      name: 'Compare the dashboard figures with the cost rules of the app',
+      command: 'node',
+      args: ['supabase/test-support/dashboard-overview-parity.mjs'],
+      env: { DASHBOARD_TEST_DB_CONTAINER: 'supabase_db_flipbase-supabase' },
+    },
+    {
       name: 'Test parallel marketplace browser reservations',
       command: 'node',
       args: ['scripts/marketplace-live-browser-concurrency.mjs'],

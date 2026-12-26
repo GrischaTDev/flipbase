@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - Kennzahlen der Übersicht in der Datenbank berechnen
+
+- Die Übersicht lud bisher alle Verkäufe und Einkäufe und rechnete im Browser. Jetzt liefert die Datenbank Kennzahlen, Vergleich, Verlauf und die ersten Verkaufszeilen fertig. Die Funktionen lesen nur, laufen mit den Rechten des Nutzers und verwenden dieselbe Kostenrechnung wie die Verkaufsliste.
+- Ein Vergleichstest rechnet zufällig erzeugte Konten mit der bisherigen und der neuen Berechnung und verlangt gleiche Beträge auf den Cent, auch bei Erstattungen, Stornos und offenen Einkaufskosten. Er läuft in der CI mit.
+- Fällige Serienausgaben werden getrennt vom Lesen einmal je Tag und Konto gebucht. Ladende Bereiche halten ihre Höhe frei. Eine Aktualisierung derselben Auswahl setzt die Ablesestelle im Verlauf nicht mehr zurück.
+- Gemessen mit einer lokalen Datenbank und 1000 Verkäufen: 98 statt 270 ms und 55 statt 8981 KB. Mit einem kleinen Konto erscheint die erste Zahl mobil 121 bis 151 ms früher.
+
 ## 2026-12-26 - Juna - Reste des alten Designs entfernt
 
 - Die Farben standen in drei Schichten: eine alte graue Grundpalette, eine zweite in der App-Hülle und eine dritte für Bedienelemente. Außerhalb der Hülle und im Startbildschirm kam deshalb das alte Grau durch. Es gibt jetzt eine Palette für alles in `flipbase-color-palette.css`. Unbenutzte Farbvariablen und wirkungslose Klassen sind entfernt.

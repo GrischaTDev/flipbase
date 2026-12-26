@@ -1,9 +1,8 @@
 import { DashboardRange } from '../../../core/models/flipbase.models';
-import { DashboardPlatform } from '../services/dashboard-report.service';
 
 export interface DashboardPreferences {
   readonly range: DashboardRange;
-  readonly platform: DashboardPlatform;
+  readonly platform: string;
 }
 
 export function parseDashboardPreferences(value: unknown): DashboardPreferences {
@@ -22,6 +21,6 @@ function isDashboardRange(value: unknown): value is DashboardRange {
   return value === 'today' || value === 'last_7_days' || value === 'month' || value === 'year';
 }
 
-function isDashboardPlatform(value: unknown): value is DashboardPlatform {
+function isDashboardPlatform(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 100;
 }
