@@ -914,6 +914,26 @@ test('computes eBay.de 2026 fees accurately for business, sneaker, re-commerce, 
     doc.querySelector('[data-ebay-seller="private"]').click();
     assert.equal(text('[data-out="fees-total"]'), '0,00 €');
     assert.match(text('[data-out="rule-label"]'), /keine Verkaufsprovision/u);
+
+    // Privat ins Ausland (100 € + 10 € Versand): ohne vs. mit qualifiziertem eBay-Versand
+    setVal('ebay-sale-price', '100');
+    setVal('ebay-buyer-shipping', '10');
+    setVal('ebay-destination', 'eurozone-sweden');
+    const intShipWrap = doc.getElementById('ebay-international-shipping-wrap');
+    const intShipCheck = doc.getElementById('ebay-international-shipping');
+    assert.equal(intShipWrap.hidden, false);
+    assert.match(
+      doc.querySelector('[data-ebay-int-ship-label]').textContent,
+      /Qualifizierter Versand über eBay/u,
+    );
+    assert.equal(text('[data-out="international-fee"]'), '5,50 €');
+    assert.equal(text('[data-out="fees-total"]'), '5,50 €');
+
+    intShipCheck.checked = true;
+    intShipCheck.dispatchEvent(new dom.window.Event('change'));
+    assert.equal(text('[data-out="international-fee"]'), '0,00 €');
+    assert.equal(text('[data-out="fees-total"]'), '0,00 €');
+    assert.match(text('[data-out="rule-label"]'), /qualifiziertem eBay-Versand/u);
   } finally {
     dom.window.close();
   }

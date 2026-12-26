@@ -348,7 +348,10 @@ export function calculateEbayFees(input: EbayFeeInput): EbayFeeResult {
 
 function calculatePrivateFees(input: EbayFeeInput, transactionAmount: number): EbayFeeResult {
   const listingFee = input.listingOutsideFreeQuota ? 0.5 : 0;
-  const internationalFee = input.destination === 'germany' ? 0 : money(transactionAmount * 0.05);
+  const internationalFee =
+    input.destination === 'germany' || input.useEbayInternationalShipping
+      ? 0
+      : money(transactionAmount * 0.05);
   const promotedFee = percentFee(transactionAmount, input.promotedRatePercent);
   const ebayFeesTotal = money(listingFee + internationalFee + promotedFee);
   const ownCosts = ownCostsFor(input);
@@ -372,7 +375,9 @@ function calculatePrivateFees(input: EbayFeeInput, transactionAmount: number): E
     ruleLabel:
       input.destination === 'germany'
         ? 'Privatverkauf innerhalb Deutschlands: keine Verkaufsprovision'
-        : 'Privatverkauf über eBay.de ins Ausland: 5 % internationale Gebühr',
+        : input.useEbayInternationalShipping
+          ? 'Privatverkauf über eBay.de ins Ausland mit qualifiziertem eBay-Versand: keine internationale Gebühr'
+          : 'Privatverkauf über eBay.de ins Ausland: 5 % internationale Gebühr',
   });
 }
 

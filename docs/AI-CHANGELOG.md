@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - Private eBay-Auslandsverkäufe mit qualifiziertem eBay-Versand mit 0 % berechnen
+
+- Rechenfehler im internen eBay-Gebührenrechner (`src/app/features/ebay-fee-calculator/ebay-fees.ts`) und im öffentlichen Rechner (`landing/calculators.js`, `landing/ebay-gebuehrenrechner/index.html`) behoben: Bei privaten Auslandsverkäufen gilt die Option für qualifizierten Versand über eBay jetzt ebenfalls (`0 %` statt pauschal `5 %` internationale Gebühr; Beispiel `100 € + 10 € Versand` ergibt `5,50 €` ohne bzw. `0,00 €` mit qualifiziertem Versand).
+- Die Checkbox `useEbayInternationalShipping` / `#ebay-international-shipping` ist nun auch für private Auslandsverkäufe sichtbar (mit passender Beschriftung) und der FAQ-Eintrag (inkl. JSON-LD) sowie der private Hinweistext in der App sind aktualisiert.
+- `ebay-fees.spec.ts` und `scripts/landing-page.test.mjs` testen den Fall `100 € + 10 €` explizit.
+
 ## 2026-12-26 - Juna - Kostenlose Rechner und fehlende SEO-Themenseiten auf flipbase.de ergänzen
 
 - Zwei ohne Anmeldung nutzbare Online-Werkzeuge ergänzt: **Gebühren- & Gewinnvergleich** (`/gebuehren-vergleich/`) mit direktem Nebeneinander von Vinted (inkl. Käuferschutz-Richtwert `0,70 € + 5 %`), eBay.de und Kleinanzeigen samt Steuerarten-Check (§ 25a Differenzbesteuerung, § 19 Kleinunternehmer, 19 % Regelbesteuerung) sowie **eBay-Gebührenrechner 2026** (`/ebay-gebuehrenrechner/`) als 1:1-Portierung aller 21 Kategorien, Re-Commerce-5-%-Regel, Sneaker-Sondertarif, Shop-Stufen, Auslandsgebühren und 19 % Gebühren-USt aus `src/app/features/ebay-fee-calculator/ebay-fees.ts`. Alle Berechnungen laufen lokal im Browser (`landing/calculators.js`).

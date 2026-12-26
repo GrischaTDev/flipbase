@@ -212,7 +212,10 @@
 
     if (input.sellerType === 'private') {
       var privListingFee = input.listingOutsideFreeQuota ? 0.5 : 0;
-      var privIntFee = input.destination === 'germany' ? 0 : money(transactionAmount * 0.05);
+      var privIntFee =
+        input.destination === 'germany' || input.useEbayInternationalShipping
+          ? 0
+          : money(transactionAmount * 0.05);
       var privPromotedFee = money(transactionAmount * (input.promotedRatePercent / 100));
       var privTotal = money(privListingFee + privIntFee + privPromotedFee);
       var privPayout = money(transactionAmount - privTotal);
@@ -239,7 +242,9 @@
         ruleLabel:
           input.destination === 'germany'
             ? 'Privatverkauf innerhalb Deutschlands: keine Verkaufsprovision'
-            : 'Privatverkauf über eBay.de ins Ausland: 5 % internationale Gebühr',
+            : input.useEbayInternationalShipping
+              ? 'Privatverkauf über eBay.de ins Ausland mit qualifiziertem eBay-Versand: keine internationale Gebühr'
+              : 'Privatverkauf über eBay.de ins Ausland: 5 % internationale Gebühr',
       };
     }
 
@@ -535,6 +540,7 @@
     var quotaCheck = root.querySelector('#ebay-outside-quota');
     var intShipCheck = root.querySelector('#ebay-international-shipping');
     var intShipWrap = root.querySelector('#ebay-international-shipping-wrap');
+    var intShipLabel = root.querySelector('[data-ebay-int-ship-label]');
     var vatWrap = root.querySelector('#ebay-vat-wrap');
     var businessOnlyNodes = Array.prototype.slice.call(
       root.querySelectorAll('[data-business-only]'),
@@ -574,7 +580,12 @@
       });
       if (vatWrap) vatWrap.hidden = !isBusiness;
       if (formatWrap) formatWrap.hidden = !(isBusiness && input.listingOutsideFreeQuota);
-      if (intShipWrap) intShipWrap.hidden = !(isBusiness && input.destination !== 'germany');
+      if (intShipWrap) intShipWrap.hidden = input.destination === 'germany';
+      if (intShipLabel) {
+        intShipLabel.textContent = isBusiness
+          ? 'eBay International Shipping genutzt (keine internationale Gebühr)'
+          : 'Qualifizierter Versand über eBay genutzt (0 % statt 5 % Auslandsgebühr)';
+      }
       if (sneakerHint) {
         sneakerHint.hidden = !(
           isBusiness &&
