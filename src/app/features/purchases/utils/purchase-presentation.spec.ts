@@ -309,7 +309,7 @@ describe('purchase presentation mapper', () => {
         {
           id: 'line-receipt',
           title: 'Schuhe',
-          catalogProductId: null,
+          imagePath: null,
           ean: null,
           received: 0,
           ordered: 2,

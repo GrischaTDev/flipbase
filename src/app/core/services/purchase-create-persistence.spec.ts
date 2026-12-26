@@ -90,6 +90,9 @@ function erstelleDienste(client: unknown) {
 
   const purchase = Object.create(PurchaseService.prototype) as PurchaseService;
   Object.assign(purchase, {
+    changeCount: signal(0),
+    loadedWorkspaceId: signal<string | null>(null),
+    isLoading: signal(false),
     supabase: { client },
     syncStatus,
     workspaceService: { currentWorkspace: signal(workspace) },

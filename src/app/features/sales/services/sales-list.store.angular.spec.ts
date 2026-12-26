@@ -31,7 +31,7 @@ const criteria: SalesListCriteria = {
   returnedOnly: false,
   range: null,
   sort: { field: 'sale_date', direction: 'desc' },
-  saleId: null,
+  linkedEntryId: null,
 };
 
 describe('SalesListStore', () => {
@@ -102,7 +102,7 @@ describe('SalesListStore', () => {
   });
 
   it('springt zum verlinkten Verkauf und lässt danach freies Blättern zu', async () => {
-    requested.set({ ...criteria, saleId: 'sale-9' });
+    requested.set({ ...criteria, linkedEntryId: 'sale-9' });
     respond = (parameters) => ({
       data: page(parameters['p_sale_id'] ? 42 : Number(parameters['p_page'])),
       error: null,

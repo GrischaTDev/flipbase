@@ -37,6 +37,25 @@ export function countPurchaseItems(
   return positionCount + legacyItemCount;
 }
 
+/** Einkauf mit Summen; Artikel und Positionen nur aus demselben Konto. */
+export function purchaseForWorkspace(purchase: Purchase, workspaceId: string): Purchase {
+  return purchaseWithTotals({
+    ...purchase,
+    items: (purchase.items ?? []).filter((item) => item.workspace_id === workspaceId),
+    purchase_lines: (purchase.purchase_lines ?? []).filter(
+      (line) => line.workspace_id === workspaceId,
+    ),
+  });
+}
+
+export function newestPurchaseFirst(first: Purchase, second: Purchase): number {
+  return (
+    second.purchase_date.localeCompare(first.purchase_date) ||
+    (second.created_at ?? '').localeCompare(first.created_at ?? '') ||
+    second.id.localeCompare(first.id)
+  );
+}
+
 export function mergePurchaseMutation(existing: Purchase, mutation: Purchase): Purchase {
   const definedMutation = Object.fromEntries(
     Object.entries(mutation).filter(([, value]) => value !== undefined),

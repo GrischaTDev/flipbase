@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { mockFinanceArea } from './finance-design-fixture';
 import { workspaceId } from './marketplace-account-fixture';
-import { salesTableResponse } from './sales-fixture';
+import { listTableResponse } from './list-table-response';
+import { mockPurchases } from './purchases-fixture';
 
 export async function mockBankAssignment(page: Page) {
   await mockFinanceArea(page);
@@ -31,7 +32,7 @@ export async function mockBankAssignment(page: Page) {
           json: { message: 'Laden nicht erreichbar' },
         })
       : state.emptySales
-        ? route.fulfill(salesTableResponse([]))
+        ? route.fulfill(listTableResponse([]))
         : route.fallback(),
   );
   await page.route('**/rest/v1/bank_transactions?**', async (route) => {
@@ -54,25 +55,21 @@ export async function mockBankAssignment(page: Page) {
     tx.match_json = body['match_json'] as Record<string, unknown>;
     return route.fulfill({ json: [{ id: tx.id }] });
   });
-  await page.route('**/rest/v1/purchases?**', (route) =>
-    route.fulfill({
-      json: [
-        {
-          id: 'manual-purchase',
-          workspace_id: workspaceId,
-          title: 'Kleiderpaket',
-          purchase_price: 50,
-          purchase_date: today,
-          type: 'single',
-          cost_allocation_mode: 'even',
-          entry_status: 'finalized',
-          items: [],
-          costs: [],
-          purchase_lines: [],
-        },
-      ],
-    }),
-  );
+  await mockPurchases(page, () => [
+    {
+      id: 'manual-purchase',
+      workspace_id: workspaceId,
+      title: 'Kleiderpaket',
+      purchase_price: 50,
+      purchase_date: today,
+      type: 'single',
+      cost_allocation_mode: 'even',
+      entry_status: 'finalized',
+      items: [],
+      costs: [],
+      purchase_lines: [],
+    },
+  ]);
   await page.route('**/rest/v1/store_settings?**', (route) => route.fulfill({ json: null }));
   await page.route('**/rest/v1/store_orders?**', (route) =>
     route.fulfill({

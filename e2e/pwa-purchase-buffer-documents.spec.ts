@@ -6,6 +6,7 @@ import type {
 } from '../src/app/features/purchases/models/offline-purchase-draft.models';
 import type { OfflinePurchaseDraftStore } from '../src/app/features/purchases/services/offline-purchase-draft.store';
 import { mockMarketplace, workspaceId } from './support/marketplace-account-fixture';
+import { mockPurchases } from './support/purchases-fixture';
 
 const origin = 'https://api.flipbase.de';
 const userId = '25000000-0000-4000-8000-000000000001';
@@ -101,13 +102,7 @@ test('normal purchase save reconciles lost responses and finishes only after all
     releaseLastDocument = resolve;
   });
 
-  await page.route(`${origin}/rest/v1/purchases?**`, (route) => {
-    const identifier = new URL(route.request().url()).searchParams.get('id');
-    return route.fulfill({
-      json:
-        identifier === `eq.${purchaseId}` ? [...purchases.values()][0] : [...purchases.values()],
-    });
-  });
+  await mockPurchases(page, () => [...purchases.values()]);
   await page.route(`${origin}/rest/v1/rpc/create_purchase`, async (route) => {
     const request = route.request().postDataJSON() as { p_purchase: Record<string, unknown> };
     creates.push(request);
@@ -353,15 +348,7 @@ for (const preserveSession of [true, false]) {
         undefined,
         { origin, userId, preserveExistingSession: preserveSession && windowPage === secondPage },
       );
-      await windowPage.route(`${origin}/rest/v1/purchases?**`, (route) => {
-        const identifier = new URL(route.request().url()).searchParams.get('id');
-        return route.fulfill({
-          json:
-            identifier === `eq.${purchaseId}`
-              ? [...purchases.values()][0]
-              : [...purchases.values()],
-        });
-      });
+      await mockPurchases(windowPage, () => [...purchases.values()]);
       await windowPage.route(`${origin}/rest/v1/rpc/create_purchase`, (route) => {
         const request = route.request().postDataJSON() as { p_purchase: Record<string, unknown> };
         creates.push(request);

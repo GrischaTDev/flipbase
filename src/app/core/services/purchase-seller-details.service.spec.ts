@@ -52,6 +52,8 @@ function createService(options: { rpc?: ReturnType<typeof vi.fn> } = {}) {
   const selectedPurchaseRaw = signal<Purchase | null>(finalizedPurchase);
   const service = Object.create(PurchaseService.prototype) as PurchaseService;
   Object.assign(service, {
+    changeCount: signal(0),
+    isLoading: signal(false),
     purchasesRaw,
     selectedPurchaseRaw,
     workspaceService: { currentWorkspace: signal(workspace) },

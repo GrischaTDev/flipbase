@@ -123,7 +123,10 @@ beforeEach(() => {
       // Übersicht bekommt geladene lokale Zustände statt echter Hintergrundabrufe.
       {
         provide: InventoryService,
-        useValue: { items: signal([]) } satisfies Pick<InventoryService, 'items'>,
+        useValue: { keepAllLoaded: vi.fn(), items: signal([]) } satisfies Pick<
+          InventoryService,
+          'items' | 'keepAllLoaded'
+        >,
       },
       {
         provide: StockService,

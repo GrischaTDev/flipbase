@@ -49,6 +49,7 @@ export class EbaySaleDraftsComponent {
     }),
     confirmed: new FormControl(false, { nonNullable: true, validators: [Validators.requiredTrue] }),
   });
+  private readonly hasReservations = computed(() => this.activity.reservations().length > 0);
   readonly reservationGroups = computed(() =>
     [...new Set(this.activity.reservations().map((row) => row.draftId))].map((draftId) => ({
       draftId,
@@ -77,9 +78,10 @@ export class EbaySaleDraftsComponent {
   );
   constructor() {
     void this.activity.reload();
+    this.inventory.keepAllLoaded(this.hasReservations);
     effect(() => {
       const workspace = this.workspace.currentWorkspace();
-      if (workspace && !workspace.archived_at)
+      if (workspace && !workspace.archived_at && this.hasReservations())
         untracked(() => {
           if (this.stock.loadedWorkspaceId() !== workspace.id)
             void this.stock.loadPositions(workspace.id);

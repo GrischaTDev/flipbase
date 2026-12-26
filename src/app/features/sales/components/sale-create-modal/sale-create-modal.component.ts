@@ -331,6 +331,8 @@ export class SaleCreateModalComponent extends SaleEntryForm {
     super();
     this.destroyRef.onDestroy(this.releaseWorkspaceLock);
     this.destroyRef.onDestroy(() => this.stockLoadRequestId++);
+    this.inventoryService.keepAllLoaded();
+    this.purchaseService?.keepAllLoaded();
     effect(() => {
       const draft = this.draft();
       if (!draft) return;
@@ -349,9 +351,6 @@ export class SaleCreateModalComponent extends SaleEntryForm {
       // Ladezustände dürfen diesen Effekt nicht erneut auslösen.
       untracked(() => {
         void this.loadStockPositions();
-        if (this.purchaseService?.loadedWorkspaceId() !== workspaceId) {
-          void this.purchaseService?.loadPurchases(workspaceId);
-        }
         if (this.catalogService?.loadedWorkspaceId() !== workspaceId) {
           void this.catalogService?.loadProducts(workspaceId);
         }

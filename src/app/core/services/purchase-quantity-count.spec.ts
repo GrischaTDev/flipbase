@@ -1,6 +1,7 @@
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
+import { listQuery } from '../../../test-support/list-query.fixture';
 import { InventoryItem, Purchase, PurchaseLine, Workspace } from '../models/flipbase.models';
 import { PurchaseService } from './purchase.service';
 
@@ -66,14 +67,14 @@ function erstelleDienst(purchaseOverrides: Partial<Purchase> = {}) {
     })),
     from(table: string) {
       if (table === 'purchases') {
-        let orderCount = 0;
+        const list = listQuery(() => listResult);
         const query = {
           select: (columns: string) => {
             purchaseSelects.push(columns);
             return query;
           },
           eq: () => query,
-          order: () => (++orderCount === 2 ? Promise.resolve(listResult) : query),
+          order: () => list,
           single: async () => detailResult,
         };
         return query;
@@ -92,6 +93,7 @@ function erstelleDienst(purchaseOverrides: Partial<Purchase> = {}) {
 
   const service = Object.create(PurchaseService.prototype) as PurchaseService;
   Object.assign(service, {
+    changeCount: signal(0),
     supabase: { client },
     workspaceService: { currentWorkspace: signal(workspace) },
     syncStatus: { melde: vi.fn() },

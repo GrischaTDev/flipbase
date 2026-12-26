@@ -18,7 +18,7 @@ import {
   type DialogAnfrage,
 } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { ArticleLifecycleService } from '../../services/article-lifecycle.service';
-import type { ArticleKind } from '../../models/article-row';
+import type { ArticleKind } from '../../models/article-view';
 
 export interface StockRemovalTarget {
   readonly workspaceId: string;

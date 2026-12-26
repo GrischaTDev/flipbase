@@ -103,6 +103,9 @@ describe('Zusatzkosten und Sendungsangaben', () => {
       purchasesRaw,
       selectedPurchaseRaw,
       dienst: baue<PurchaseService>(PurchaseService.prototype, {
+        changeCount: signal(0),
+        loadedWorkspaceId: signal<string | null>(null),
+        isLoading: signal(false),
         purchasesRaw,
         selectedPurchaseRaw,
         selectedPurchase: selectedPurchaseRaw.asReadonly(),
@@ -379,6 +382,9 @@ describe('Zusatzkosten und Sendungsangaben', () => {
         protokoll,
         purchasesRaw,
         dienst: baue<PurchaseService>(PurchaseService.prototype, {
+          changeCount: signal(0),
+          loadedWorkspaceId: signal<string | null>(null),
+          isLoading: signal(false),
           purchasesRaw,
           selectedPurchaseRaw,
           selectedPurchase: selectedPurchaseRaw.asReadonly(),

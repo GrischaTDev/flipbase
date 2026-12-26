@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, expect, it, vi } from 'vitest';
+import { listQuery } from '../../../test-support/list-query.fixture';
 import { InventoryService } from './inventory.service';
 import { PurchaseService } from './purchase.service';
 import { SourcesService } from './sources.service';
@@ -20,12 +21,12 @@ it('behält den direkt geöffneten Einkauf beim Laden der Liste und verwirft ihn
   const detail = new Promise<{ data: typeof purchase; error: null }>((resolve) => {
     finishDetail = () => resolve({ data: purchase, error: null });
   });
-  const loadList = vi.fn().mockResolvedValue({ data: [purchase], error: null });
+  const loadList = vi.fn().mockReturnValue({ data: [purchase], error: null });
   const query = {
     select: () => query,
     eq: () => query,
     single: () => detail,
-    order: () => ({ order: loadList }),
+    order: () => listQuery(loadList),
   };
   const client = {
     from: (table: string) =>
@@ -49,6 +50,9 @@ it('behält den direkt geöffneten Einkauf beim Laden der Liste und verwirft ihn
   });
   const service = TestBed.inject(PurchaseService);
   const pending = service.getPurchaseById(purchase.id);
+  TestBed.tick();
+  expect(loadList).not.toHaveBeenCalled();
+  TestBed.runInInjectionContext(() => service.keepAllLoaded());
   TestBed.tick();
   await vi.waitFor(() => expect(service.loadedWorkspaceId()).toBe(purchase.workspace_id));
   TestBed.tick();

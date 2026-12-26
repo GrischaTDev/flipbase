@@ -1,6 +1,7 @@
 import '@angular/compiler';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
+import { listQuery } from '../../../test-support/list-query.fixture';
 import { InventoryItem, ItemCost, Workspace } from '../models/flipbase.models';
 import { InventoryService } from './inventory.service';
 import { ProfitEngineService } from './profit-engine.service';
@@ -69,8 +70,7 @@ function verzoegerteAntwort<T>() {
 describe('Bestandsaktualisierung nach Reservierung', () => {
   it('erhält bereits geladene Zeilen während eines gezielten Hintergrundabrufs', async () => {
     const pending = verzoegerteAntwort<{ data: null; error: { code: string; message: string } }>();
-    const query = { select: () => query, eq: () => query, order: () => pending.promise };
-    const { dienst } = injiziereDienst({ from: () => query });
+    const { dienst } = injiziereDienst({ from: () => listQuery(() => pending.promise) });
     dienst.items.set([gespeicherterArtikel]);
     dienst.loadedWorkspaceId.set(workspace.id);
     const refresh = dienst.loadInventory(workspace.id, true);
@@ -265,15 +265,7 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
       from(tabelle: string) {
         if (tabelle === 'inventory_items') {
           return {
-            select() {
-              return {
-                eq() {
-                  return {
-                    order: async () => ({ data: [gespeicherterArtikel], error: null }),
-                  };
-                },
-              };
-            },
+            ...listQuery(() => ({ data: [gespeicherterArtikel], error: null })),
             update(payload: unknown) {
               updatePayload = payload as Record<string, unknown>;
               return { eq: async () => ({ error: null, count: 1 }) };
@@ -281,24 +273,18 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
           };
         }
         if (tabelle === 'inventory_item_sale_states') {
-          return {
-            select() {
-              return {
-                eq: async () => ({
-                  data: [
-                    {
-                      inventory_item_id: gespeicherterArtikel.id,
-                      workspace_id: workspace.id,
-                      sale_state: 'legacy_sold_unverified',
-                      active_sale_count: 0,
-                      active_sale_id: null,
-                    },
-                  ],
-                  error: null,
-                }),
-              };
-            },
-          };
+          return listQuery(() => ({
+            data: [
+              {
+                inventory_item_id: gespeicherterArtikel.id,
+                workspace_id: workspace.id,
+                sale_state: 'legacy_sold_unverified',
+                active_sale_count: 0,
+                active_sale_id: null,
+              },
+            ],
+            error: null,
+          }));
         }
         throw new Error(`Unerwartete Tabelle: ${tabelle}`);
       },
@@ -608,6 +594,7 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
       },
     };
     const { dienst } = injiziereDienst(client);
+    dienst.loadedWorkspaceId.set(workspace.id);
 
     const ergebnisPromise = dienst.createItem({
       title: 'Testartikel',
@@ -626,6 +613,7 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
       data: gespeicherterArtikel,
       error: null,
     });
+    dienst.loadedWorkspaceId.set(workspace.id);
 
     const ergebnis = await dienst.createItem({
       purchase_id: gespeicherterArtikel.purchase_id,

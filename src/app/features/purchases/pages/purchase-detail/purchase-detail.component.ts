@@ -434,6 +434,7 @@ export class PurchaseDetailComponent {
 
   constructor() {
     this.salesService.keepAllLoaded();
+    this.inventoryService.keepAllLoaded();
     effect(() => {
       const form = this.entryForm();
       if (!form || !this.requestedCostEditor()) return;
@@ -471,13 +472,6 @@ export class PurchaseDetailComponent {
       const purchaseId = this.id();
       const workspaceId = this.workspaceService.currentWorkspace()?.id;
       this.capturingPackage.set(null);
-      // Die Workspace-Initialisierung verwirft vorherige Detailanfragen. Erst danach
-      // laden; ein Listenfehler darf den unabhängig ladbaren Einkauf nicht blockieren.
-      if (
-        this.purchaseService.loadedWorkspaceId() !== workspaceId &&
-        !this.purchaseService.loadError()
-      )
-        return;
       this.isEditing.set(false);
       this.editingPurchase.set(null);
       this.openedEditId = null;

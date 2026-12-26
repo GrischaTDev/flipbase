@@ -1,6 +1,7 @@
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
+import { listQuery } from '../../../test-support/list-query.fixture';
 import { InventoryItem, Purchase, PurchaseLine, Workspace } from '../models/flipbase.models';
 import { InventoryService } from './inventory.service';
 import { PurchaseService, toExactCents } from './purchase.service';
@@ -26,19 +27,9 @@ describe('PurchaseService', () => {
       it('behält den letzten bestätigten Bestand desselben Workspaces sichtbar', async () => {
         const purchasesRaw = signal<Purchase[]>([einkauf]);
         const loadedWorkspaceId = signal<string | null>(einkauf.workspace_id);
-        let orderCalls = 0;
-        const query = {
-          select: () => query,
-          eq: () => query,
-          order: () => {
-            orderCalls += 1;
-            return orderCalls === 1
-              ? query
-              : Promise.resolve({ data: null, error: { message: 'offline' } });
-          },
-        };
         const service = Object.create(PurchaseService.prototype) as PurchaseService;
         Object.assign(service, {
+          changeCount: signal(0),
           loadRequestId: 0,
           purchasesRaw,
           loadedWorkspaceId,
@@ -46,7 +37,11 @@ describe('PurchaseService', () => {
           loadError: signal<Error | null>(null),
           workspaceService: { currentWorkspace: signal({ id: einkauf.workspace_id }) },
           syncStatus: new SyncStatusService(),
-          supabase: { client: { from: () => query } },
+          supabase: {
+            client: {
+              from: () => listQuery(() => ({ data: null, error: { message: 'offline' } })),
+            },
+          },
         });
 
         await service.loadPurchases(einkauf.workspace_id);
@@ -69,6 +64,9 @@ describe('PurchaseService', () => {
             throw failure;
           });
           Object.assign(service, {
+            changeCount: signal(0),
+            loadedWorkspaceId: signal<string | null>(einkauf.workspace_id),
+            isLoading: signal(false),
             purchases,
             purchasesRaw: purchases,
             selectedPurchaseRaw: signal(einkauf),
@@ -99,6 +97,9 @@ describe('PurchaseService', () => {
         }));
         const service = Object.create(PurchaseService.prototype) as PurchaseService;
         Object.assign(service, {
+          changeCount: signal(0),
+          loadedWorkspaceId: signal<string | null>(einkauf.workspace_id),
+          isLoading: signal(false),
           purchasesRaw,
           purchases: () => purchasesRaw(),
           selectedPurchaseRaw,
@@ -157,6 +158,9 @@ describe('PurchaseService', () => {
         }));
         const service = Object.create(PurchaseService.prototype) as PurchaseService;
         Object.assign(service, {
+          changeCount: signal(0),
+          loadedWorkspaceId: signal<string | null>(einkauf.workspace_id),
+          isLoading: signal(false),
           purchasesRaw,
           purchases: () => purchasesRaw(),
           selectedPurchaseRaw,
@@ -211,6 +215,9 @@ describe('PurchaseService', () => {
         }));
         const service = Object.create(PurchaseService.prototype) as PurchaseService;
         Object.assign(service, {
+          changeCount: signal(0),
+          loadedWorkspaceId: signal<string | null>(einkauf.workspace_id),
+          isLoading: signal(false),
           purchasesRaw,
           purchases: () => purchasesRaw(),
           selectedPurchaseRaw,
@@ -267,6 +274,9 @@ describe('PurchaseService', () => {
 
       const purchase = Object.create(PurchaseService.prototype) as PurchaseService;
       Object.assign(purchase, {
+        changeCount: signal(0),
+        loadedWorkspaceId: signal<string | null>(null),
+        isLoading: signal(false),
         supabase: { client },
         syncStatus,
         workspaceService: { currentWorkspace: signal(workspace) },
@@ -452,6 +462,9 @@ describe('PurchaseService', () => {
       const selectedPurchaseRaw = signal<Purchase | null>(purchases[0] ?? null);
       const service = Object.create(PurchaseService.prototype) as PurchaseService;
       Object.assign(service, {
+        changeCount: signal(0),
+        loadedWorkspaceId: signal<string | null>('ws-1'),
+        isLoading: signal(false),
         purchasesRaw,
         selectedPurchaseRaw,
         selectedPurchase: selectedPurchaseRaw.asReadonly(),

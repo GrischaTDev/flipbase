@@ -5,13 +5,11 @@ import { InventoryItem, Sale, SaleLine } from '../../../core/models/flipbase.mod
 import { TaxEngineService } from './tax-engine.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { SalesService } from '../../../core/services/sales.service';
-import { InventoryService } from '../../../core/services/inventory.service';
 
 const injector = Injector.create({
   providers: [
     { provide: WorkspaceService, useValue: {} },
     { provide: SalesService, useValue: {} },
-    { provide: InventoryService, useValue: {} },
   ],
 });
 const engine = runInInjectionContext(injector, () => new TaxEngineService());

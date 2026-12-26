@@ -66,11 +66,23 @@ describe('Artikelzuordnung im eBay-Inserat', () => {
         },
         {
           provide: InventoryService,
-          useValue: { items: signal([]), loadedWorkspaceId, loadError, loadInventory: vi.fn() },
+          useValue: {
+            keepAllLoaded: vi.fn(),
+            items: signal([]),
+            loadedWorkspaceId,
+            loadError,
+            loadInventory: vi.fn(),
+          },
         },
         {
           provide: PurchaseService,
-          useValue: { purchases: signal([]), loadedWorkspaceId, loadError, loadPurchases: vi.fn() },
+          useValue: {
+            keepAllLoaded: vi.fn(),
+            purchases: signal([]),
+            loadedWorkspaceId,
+            loadError,
+            loadPurchases: vi.fn(),
+          },
         },
         {
           provide: StockService,

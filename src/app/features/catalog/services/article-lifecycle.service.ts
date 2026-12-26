@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
-import type { ArticleKind } from '../models/article-row';
+import type { ArticleKind } from '../models/article-view';
 import { createLocalClientId } from '../../../core/utils/client-identity';
 
 @Injectable({ providedIn: 'root' })

@@ -78,11 +78,11 @@ describe('Persönliche eBay-Aktivität', () => {
         { provide: WebhookService, useValue: { playNotificationSound: playSound } },
         {
           provide: StockService,
-          useValue: { loadedWorkspaceId: signal(scope.workspaceId), loadPositions: stockReload },
+          useValue: { refreshPositions: stockReload },
         },
         {
           provide: InventoryService,
-          useValue: { loadedWorkspaceId: signal(scope.workspaceId), loadInventory: vi.fn() },
+          useValue: { items: signal([]), keepAllLoaded: vi.fn(), refreshInventory: vi.fn() },
         },
       ],
     });
