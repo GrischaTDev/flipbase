@@ -104,6 +104,33 @@ describe('calculateEbayFees', () => {
     expect(result.ebayFeesTotal).toBe(5.25);
   });
 
+  it('setzt die internationale Gebühr für private Auslandsverkäufe bei qualifiziertem eBay-Versand auf null', () => {
+    const withoutQualified = calculateEbayFees({
+      ...baseBusiness,
+      sellerType: 'private',
+      salePrice: 100,
+      buyerShipping: 10,
+      destination: 'eurozone-sweden',
+      useEbayInternationalShipping: false,
+    });
+    expect(withoutQualified.internationalFee).toBe(5.5);
+    expect(withoutQualified.ebayFeesTotal).toBe(5.5);
+
+    const withQualified = calculateEbayFees({
+      ...baseBusiness,
+      sellerType: 'private',
+      salePrice: 100,
+      buyerShipping: 10,
+      destination: 'eurozone-sweden',
+      useEbayInternationalShipping: true,
+    });
+    expect(withQualified.internationalFee).toBe(0);
+    expect(withQualified.ebayFeesTotal).toBe(0);
+    expect(withQualified.payoutAfterEbay).toBe(110);
+    expect(withQualified.ruleLabel).toContain('qualifiziertem eBay-Versand');
+    expect(withQualified.ruleLabel).toContain('keine internationale Gebühr');
+  });
+
   it('wendet den Re-Commerce-Satz von 5 % nur auf berechtigte Kategorien an', () => {
     const electronics = calculateEbayFees({
       ...baseBusiness,
