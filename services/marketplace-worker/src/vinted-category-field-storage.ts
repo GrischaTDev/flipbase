@@ -1,6 +1,16 @@
 import type { VintedListingCategoryFields } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 
 /**
+ * Eine einzelne Zielgruppe stammt aus dem gelesenen Inserat statt aus Vinteds Menü. Sie darf die
+ * vollständige gespeicherte Auswahl der Kategorie nicht ersetzen.
+ */
+export function hasCompleteVintedCategoryFields(fields: VintedListingCategoryFields): boolean {
+  return !fields.fields.some(
+    (field) => field.field === 'accessory_department' && field.choices.length < 2,
+  );
+}
+
+/**
  * Bereitet die bei Vinted gelesenen Auswahlwerte einer Kategorie zum Speichern vor.
  * Entfernt inseratbezogene Angaben: Auswahlmarkierungen und die Marke des gelesenen Inserats.
  */

@@ -297,7 +297,7 @@ export const vintedInterfaces: readonly VintedInterface[] = [
     writes: true,
     headers: writeHeaders,
     fields: ['item.id'],
-    note: 'Wird von Vinteds eigener Maske ausgelöst; Flipbase beobachtet nur die Antwort.',
+    note: 'Wird von Vinteds eigener Maske ausgelöst; Flipbase beobachtet nur die Antwort, auch über api.vinted.de, das Gateway oder einen veröffentlichten Entwurf.',
     usedIn: [`${worker}vinted-browser-listing-save.ts`],
   },
   {

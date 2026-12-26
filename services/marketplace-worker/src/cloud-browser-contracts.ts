@@ -71,7 +71,7 @@ export interface VintedListingDeletionReceipt {
 export interface VintedListingSubmitReports {
   /** Speichert die bestätigte Löschung; `true` erlaubt die Veröffentlichung im selben Versuch. */
   recordSourceDeletion(receipt: VintedListingDeletionReceipt): Promise<boolean>;
-  onSaveUnconfirmed?(diagnostic: VintedListingSaveDiagnostic): void;
+  onSaveDiagnostic?(diagnostic: VintedListingSaveDiagnostic): void;
 }
 
 export interface BrowserInfo extends Pick<Browser, 'version'> {

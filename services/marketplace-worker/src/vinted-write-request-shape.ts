@@ -47,6 +47,49 @@ export function vintedRequestPathTemplate(url: string): string | null {
   return pathPattern.test(path) ? path : null;
 }
 
+const vintedServices: Readonly<Record<string, string>> = {
+  'https://www.vinted.de': 'www',
+  'https://api.vinted.de': 'api',
+};
+const measuredRequestPattern =
+  /^(?:POST|PUT|PATCH|DELETE) (?:www|api)(?:\/(?::id|:x|[a-z]+[0-9]{0,2}(?:[_-][a-z]+)*)){0,12}(?: [1-5][0-9]{2})?$/;
+// Vinteds Nutzungsmessung sagt nichts über das Speichern aus und würde die Messung füllen.
+const usageTrackingPath =
+  /(?:^|[/_-])(?:track(?:ing)?|events?|analytics|metrics|relay|consent)(?:[/_-]|$)/;
+export const maxMeasuredVintedWrites = 8;
+
+/**
+ * Methode, Dienst und Pfadmuster einer Schreibanfrage, etwa `POST www/api/v2/item_upload/items`.
+ * Zeigt nach einem Klick, wohin Vinteds Seite wirklich speichert, ohne Kennungen oder Inhalte.
+ */
+export function measuredVintedWriteRequest(method: string, address: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return null;
+  }
+  const service = vintedServices[url.origin];
+  if (!service || !writeMethods.has(method) || usageTrackingPath.test(url.pathname)) return null;
+  const path = url.pathname
+    .split('/')
+    .filter(Boolean)
+    .map((part) =>
+      /^[0-9]+$/.test(part)
+        ? ':id'
+        : part.length <= 40 && /^[a-z]+[0-9]{0,2}(?:[_-][a-z]+)*$/.test(part)
+          ? part
+          : ':x',
+    );
+  const measured = `${method} ${[service, ...path].join('/')}`;
+  return measuredRequestPattern.test(measured) ? measured : null;
+}
+
+/** Lässt nur gemessene Muster mit optionalem HTTP-Status aus dem isolierten Browser zu. */
+export function isMeasuredVintedWriteRequest(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 400 && measuredRequestPattern.test(value);
+}
+
 const fieldName = (key: string) =>
   /^[0-9]+$/.test(key) ? '#' : /^[a-z][a-z0-9_]{0,40}$/.test(key) ? key : '?';
 

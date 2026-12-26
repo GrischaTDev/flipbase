@@ -580,7 +580,26 @@ test('stores collected category choices after the account import without changin
     },
   });
   assert.deepEqual(
-    await writer.write(scope, sessionId, { ...snapshot, categoryFields: [schema] }),
+    await writer.write(scope, sessionId, {
+      ...snapshot,
+      listingReadFailures: ['accessory_department_parse'],
+      categoryFields: [
+        {
+          ...schema,
+          fields: [
+            ...schema.fields,
+            {
+              field: 'accessory_department' as const,
+              sizeGroupId: null,
+              choices: [
+                { id: 576, label: 'Damen', selected: true, disabled: false, sizeGroupId: null },
+              ],
+            },
+          ],
+        },
+        schema,
+      ],
+    }),
     counts,
     'a failed choice cache keeps the confirmed import',
   );

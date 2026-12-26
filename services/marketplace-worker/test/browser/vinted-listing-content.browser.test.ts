@@ -9,6 +9,10 @@ async function fixture(
   page: Page,
   options: {
     accessory?: boolean;
+    /** Menü der Zielgruppe mit widersprüchlichem Eintrag oder ohne markierte Auswahl. */
+    accessoryMenu?: 'unreadable' | 'unmarked';
+    accessoryLabel?: string;
+    accessoryDepartmentIds?: readonly number[];
     foreign?: boolean;
     unknown?: boolean;
     changed?: boolean;
@@ -48,6 +52,9 @@ async function fixture(
                 brand_id: 254956,
                 brand_dto: { id: 254956, title: 'Jako' },
                 title: 'Nicht verwendeter Titel',
+                item_attributes: options.accessoryDepartmentIds
+                  ? [{ code: 'accessory_department', ids: options.accessoryDepartmentIds }]
+                  : [],
               },
               code: 0,
             },
@@ -80,7 +87,7 @@ async function fixture(
       </main><script>
       const names=['category','brand','size','condition','color','material'];
       if (${!!options.accessory}) {
-        document.querySelector('main').insertAdjacentHTML('beforeend', '<input id="accessory_department" name="accessory_department" readonly value="Herren" data-testid="category-accessory_department-single-list-input"><div id="accessory_department-options" hidden><div role="radio" id="accessory_department-575" aria-checked="true"><div class="web_ui__Cell__title">Herren</div></div><div role="radio" id="accessory_department-576" aria-checked="false">Damen</div></div>');
+        document.querySelector('main').insertAdjacentHTML('beforeend', '<input id="accessory_department" name="accessory_department" readonly value="${options.accessoryLabel ?? 'Herren'}" data-testid="category-accessory_department-single-list-input"><div id="accessory_department-options" hidden><div role="radio" id="accessory_department-575" aria-checked="${!options.accessoryMenu}"><div class="web_ui__Cell__title">Herren</div></div>${options.accessoryMenu === 'unreadable' ? '<div role="radio" id="accessory_department-575" aria-checked="true">Vorgeschlagen: Herren</div>' : ''}<div role="radio" id="accessory_department-576" aria-checked="false">Damen</div></div>');
         names.push('accessory_department');
       }
       ${options.categoryTestId ? 'document.querySelector("#category").setAttribute("data-testid", "catalog-select-dropdown-input");' : ''}
@@ -371,6 +378,65 @@ test('retains the selected native accessory department when reading relisting so
     });
     assert.equal(result.schema.unknownFields.length, 0);
     assert.equal(writes(), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('reads the department of a saved scarf even when its menu is unreadable or unmarked', async () => {
+  const browser = await firefox.launch();
+  try {
+    for (const accessoryMenu of ['unreadable', 'unmarked'] as const) {
+      const page = await browser.newPage();
+      const writes = await fixture(page, {
+        accessory: true,
+        accessoryMenu,
+        accessoryDepartmentIds: [575],
+      });
+      const result = await readVintedListingCurrentContent(
+        page,
+        '123',
+        '98765',
+        async () => undefined,
+      );
+      assert.deepEqual(
+        result.content.attributes,
+        { accessory_department: '575', accessory_department_label: 'Herren' },
+        accessoryMenu,
+      );
+      const department = result.schema.fields.find(
+        (field) => field.field === 'accessory_department',
+      );
+      // Nur ein lesbares Menü liefert die vollständige Auswahl der Kategorie.
+      assert.equal(department?.choices.length, accessoryMenu === 'unreadable' ? 1 : 2);
+      assert.equal(writes(), 0);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('never guesses the department without a matching saved item value', async () => {
+  const browser = await firefox.launch();
+  try {
+    for (const [options, step] of [
+      [{ accessoryMenu: 'unreadable' }, 'accessory_department_parse'],
+      [
+        { accessoryMenu: 'unreadable', accessoryDepartmentIds: [575, 576] },
+        'accessory_department_parse',
+      ],
+      [
+        { accessoryMenu: 'unmarked', accessoryDepartmentIds: [575], accessoryLabel: 'Damen' },
+        'accessory_department',
+      ],
+    ] as const) {
+      const page = await browser.newPage();
+      await fixture(page, { accessory: true, ...options });
+      await assert.rejects(
+        readVintedListingCurrentContent(page, '123', '98765', async () => undefined),
+        (error: unknown) => error instanceof VintedListingReadError && error.step === step,
+      );
+    }
   } finally {
     await browser.close();
   }

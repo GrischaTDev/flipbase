@@ -1,6 +1,7 @@
 import type { VintedAccountImport } from './vinted-account-import.ts';
 import type { VintedPublicationVersion } from './vinted-publication-age.ts';
 import { parseVintedListingCurrentContent } from './vinted-listing-contracts.ts';
+import { VintedListingReadError } from './vinted-listing-read-error.ts';
 import type {
   VintedListingContent,
   VintedListingCurrentContent,
@@ -90,9 +91,12 @@ export async function syncVintedListingDetails(
         !categoryFields.some((fields) => fields.categoryId === listing.schema.categoryId)
       )
         categoryFields.push(listing.schema);
-    } catch {
+    } catch (error) {
       // Rechteverlust bricht ab; Lesefehler erhalten die letzte bestätigte Aufnahme.
       await authorize();
+      (snapshot.listingReadFailures ??= []).push(
+        error instanceof VintedListingReadError ? error.step : 'result',
+      );
     }
   }
 }

@@ -406,7 +406,7 @@ async function submitReservedVintedListing(
       timeoutMs: timeout,
       beginWrite,
       authorize,
-      onSaveUnconfirmed: options.onSaveUnconfirmed,
+      onSaveDiagnostic: options.onSaveDiagnostic,
     });
   } catch (error) {
     if (

@@ -39,7 +39,7 @@ interface PreparedVintedListing {
   timeoutMs: number;
   beginWrite: () => Promise<void>;
   authorize: () => Promise<void>;
-  onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
+  onSaveDiagnostic?: (diagnostic: VintedListingSaveDiagnostic) => void;
 }
 
 /**
@@ -56,7 +56,7 @@ export async function publishAndConfirmVintedListing({
   timeoutMs: timeout,
   beginWrite,
   authorize,
-  onSaveUnconfirmed,
+  onSaveDiagnostic,
 }: PreparedVintedListing): Promise<MarketplaceListingResult> {
   // Nur feste Prüfschritte speichern; Anbieterantworten und Artikeldaten bleiben im Browser.
   let confirmationStep = 'save_response';
@@ -79,13 +79,42 @@ export async function publishAndConfirmVintedListing({
       ? folders
       : null;
   let observer: Awaited<ReturnType<typeof observeVintedListingCreation>> | undefined;
+  const landingKind = (): VintedListingSaveDiagnostic['destination'] => {
+    try {
+      const landing = vintedListingSaveDestination(new URL(page.url()), accountId);
+      return landing === 'profile' ? 'profile' : landing ? 'item' : 'other';
+    } catch {
+      return 'other';
+    }
+  };
+  // Nur feste Kategorien, Zahlen und Anfragemuster protokollieren, keine Texte oder Kennungen.
+  const reportSave = (
+    finding: Pick<
+      VintedListingSaveDiagnostic,
+      'confirmed' | 'step' | 'destination' | 'invalidFields'
+    >,
+  ) => {
+    try {
+      onSaveDiagnostic?.({
+        ...finding,
+        relist: !!snapshot.relistExternalId,
+        clicked: saveClicked,
+        requested: observer?.requested ?? false,
+        ...(lookup && { lookup }),
+        response: observer?.response ?? 'none',
+        status: observer?.responseStatus ?? null,
+        ...(observer?.writes.length && { writes: observer.writes }),
+      });
+    } catch {
+      // Die Diagnose darf das Ergebnis nie verändern.
+    }
+  };
   const unconfirmed = async (): Promise<MarketplaceListingResult> => {
     const response = observer?.response ?? 'none';
     // Eine eindeutige Ablehnung hat nichts angelegt; der Entwurf darf danach erneut gesendet werden.
     // Leitet Vinted trotzdem weiter, widersprechen sich die Belege und das Ergebnis bleibt offen.
     const isRejected =
       !!observer?.rejected &&
-      observer.responseStatus !== 408 &&
       lookup !== 'mismatch' &&
       !createdExternalId &&
       !observer.formItemId &&
@@ -115,17 +144,9 @@ export async function publishAndConfirmVintedListing({
               ? { uploadedPhotoFolders: photoReceipt, externalAccountId: accountId }
               : {}),
         };
-    if (!onSaveUnconfirmed) return result;
-    // Nur feste Kategorien und Zahlen protokollieren, keine Adresse, Texte oder Kennungen.
+    if (!onSaveDiagnostic) return result;
     let step = diagnosticStep ?? confirmationStep;
-    const status = observer?.responseStatus ?? null;
-    let destination: VintedListingSaveDiagnostic['destination'] = 'other';
-    try {
-      const landing = vintedListingSaveDestination(new URL(page.url()), accountId);
-      destination = landing === 'profile' ? 'profile' : landing ? 'item' : 'other';
-    } catch {
-      // Eine unlesbare Adresse bleibt "other".
-    }
+    const destination = landingKind();
     let invalidFields: number | null = null;
     try {
       if (!page.isClosed()) {
@@ -139,21 +160,7 @@ export async function publishAndConfirmVintedListing({
     } catch {
       // Ein bereits gewechseltes Dokument liefert keine Formularfehler.
     }
-    try {
-      onSaveUnconfirmed({
-        step,
-        relist: !!snapshot.relistExternalId,
-        clicked: saveClicked,
-        requested: observer?.requested ?? false,
-        ...(lookup && { lookup }),
-        response,
-        status,
-        destination,
-        invalidFields,
-      });
-    } catch {
-      // Die Diagnose darf das Ergebnis nie verändern.
-    }
+    reportSave({ step, destination, invalidFields });
     return result;
   };
   // Nach einem Widerspruch darf ein schwächerer Statusbeleg den Auftrag nicht bestätigen.
@@ -181,8 +188,16 @@ export async function publishAndConfirmVintedListing({
     observer = saveObserver;
     let externalId: string | null;
     let contentVerified = false;
-    const confirmed = (id: string, providerState: 'active' | 'processing') =>
-      withConfirmedListingImage(
+    const confirmed = (id: string, providerState: 'active' | 'processing') => {
+      // Ohne erkannte Antwort belegt erst die Messung, wohin Vinteds Seite tatsächlich speichert.
+      if (saveObserver.response !== 'item_id')
+        reportSave({
+          confirmed: true,
+          step: 'save_response_unrecognized',
+          destination: landingKind(),
+          invalidFields: null,
+        });
+      return withConfirmedListingImage(
         {
           outcome: 'confirmed',
           action: 'publish',
@@ -194,6 +209,7 @@ export async function publishAndConfirmVintedListing({
         uploaded,
         accountId,
       );
+    };
     try {
       // Ein Klickfehler kann nach dem Versand eintreten. Ausschließlich lesen, nie erneut klicken.
       try {

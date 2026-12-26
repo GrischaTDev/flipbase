@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { parseVintedListingSaveDiagnostic } from '../src/vinted-browser-listing-save.ts';
 import {
   describeVintedWriteRequest,
+  isMeasuredVintedWriteRequest,
+  measuredVintedWriteRequest,
   parseVintedWriteRequestShapes,
   vintedRequestPathTemplate,
 } from '../src/vinted-write-request-shape.ts';
@@ -117,4 +120,57 @@ test('lässt nur vollständig gültige Messungen durch', () => {
   ])
     assert.throws(() => parseVintedWriteRequestShapes([broken]));
   assert.throws(() => parseVintedWriteRequestShapes(Array(7).fill(valid)));
+});
+
+test('misst Dienst und Pfadmuster einer Schreibanfrage ohne Kennungen und Nutzungsmessung', () => {
+  for (const [method, url, measured] of [
+    [
+      'POST',
+      'https://www.vinted.de/api/v2/item_upload/items?x=1',
+      'POST www/api/v2/item_upload/items',
+    ],
+    [
+      'POST',
+      'https://api.vinted.de/item-upload/public/api/v2/items',
+      'POST api/item-upload/public/api/v2/items',
+    ],
+    [
+      'POST',
+      'https://www.vinted.de/api/v2/item_upload/drafts/10789520736/completion',
+      'POST www/api/v2/item_upload/drafts/:id/completion',
+    ],
+    ['PUT', 'https://www.vinted.de/uploads/a1b2c3d4-0000-4000-8000-1', 'PUT www/uploads/:x'],
+    ['POST', 'https://www.vinted.de/items/10789520736-burberry-schal', 'POST www/items/:x'],
+    ['GET', 'https://www.vinted.de/api/v2/item_upload/items', null],
+    ['POST', 'https://api.vinted.de/tracking-events', null],
+    ['POST', 'https://example.com/api/v2/item_upload/items', null],
+  ] as const) {
+    assert.equal(measuredVintedWriteRequest(method, url), measured, url);
+    if (measured) assert.equal(isMeasuredVintedWriteRequest(measured + ' 200'), true, url);
+  }
+  for (const value of ['POST www/items/10789520736', 'POST www/Schal', 'GET www/items', 5])
+    assert.equal(isMeasuredVintedWriteRequest(value), false, String(value));
+});
+
+test('die Speicherdiagnose übernimmt nur feste Muster aus dem Browser', () => {
+  const diagnostic = {
+    confirmed: true,
+    step: 'save_response_unrecognized',
+    relist: true,
+    clicked: true,
+    response: 'none',
+    status: null,
+    destination: 'profile',
+    invalidFields: null,
+    writes: ['POST www/api/v2/item_upload/items 200'],
+  };
+  assert.deepEqual(parseVintedListingSaveDiagnostic(diagnostic), diagnostic);
+  for (const change of [
+    { confirmed: false },
+    { writes: ['POST www/items/123'] },
+    { writes: Array.from({ length: 9 }, () => 'POST www/items') },
+    { writes: 'POST www/items' },
+    { title: 'Schal' },
+  ])
+    assert.equal(parseVintedListingSaveDiagnostic({ ...diagnostic, ...change }), null);
 });

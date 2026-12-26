@@ -8,6 +8,7 @@ import {
   type VintedRequestFailure,
   type VintedBrowserReadFailure,
 } from './vinted-account-import.ts';
+import { vintedListingReadSteps, type VintedListingReadStep } from './vinted-listing-read-error.ts';
 
 export interface MarketplaceOperationEvent {
   operationId: string;
@@ -19,6 +20,7 @@ export interface MarketplaceOperationEvent {
   sourceRequestCount?: number;
   browserReadFailures?: VintedBrowserReadFailure[];
   sourceReadFailures?: VintedSourceReadFailure[];
+  listingReadFailures?: VintedListingReadStep[];
 }
 
 /** Ausschließlich feste Metadaten, niemals Anbieterantworten oder Anmeldedaten. */
@@ -38,6 +40,9 @@ export class MarketplaceOperationEvents {
         ].includes(failure),
       )
       .slice(0, 8);
+    const listingReadFailures = event.listingReadFailures
+      ?.filter((step) => vintedListingReadSteps.includes(step))
+      .slice(0, 10);
     const line = `${JSON.stringify({
       event: 'marketplace_sync_stage',
       operationId: event.operationId,
@@ -54,6 +59,7 @@ export class MarketplaceOperationEvents {
               .slice(0, 8),
           }
         : {}),
+      ...(listingReadFailures?.length ? { listingReadFailures } : {}),
       ...(typeof event.sourceRequestCount === 'number' &&
       Number.isSafeInteger(event.sourceRequestCount) &&
       event.sourceRequestCount >= 0
