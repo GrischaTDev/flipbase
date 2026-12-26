@@ -6,6 +6,7 @@
 - Unbekannte Adressen lieferten eine leere Antwort. Sie zeigen jetzt `landing/404.html`, weiterhin mit Status 404. Die Regel steht im Caddyfile ohne `handle_errors`, weil dort die Sicherheits-Header der Seite fehlen würden.
 - Die Auslieferungsprüfung verlangt die Preisseite in der Sitemap und die Fehlerseite bei einer unbekannten Adresse.
 - SSR der Übersicht ist im Plan als zurückgestellt eingetragen.
+- Ladezeiten von Kleiderschrank, Entwürfen, Mediathek, Einkäufen und Verkäufen in der veröffentlichten App gemessen; Ursachen und Reihenfolge stehen als Etappe 6 im Plan. Dafür wurde noch nichts geändert.
 
 ## 2026-12-26 - Juna - Reselling-Ratgeber-Hub und vier SEO-Ratgeber ergänzen
 
