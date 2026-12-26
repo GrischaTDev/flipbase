@@ -1,0 +1,48 @@
+<main
+  class="flex min-h-dvh flex-col items-center gap-6 bg-fb-well px-4 py-5 text-fb-text-primary sm:px-8"
+>
+  <header class="flex w-full items-center justify-between gap-3">
+    <div class="flex items-center gap-2 text-xl font-bold tracking-tight">
+      <img
+        ngSrc="images/logo-mark.png"
+        width="32"
+        height="32"
+        alt=""
+        class="fb-logo-mark size-8"
+        priority
+      />
+      Flipbase
+    </div>
+    <div class="flex items-center gap-2">
+      <app-button
+        size="search"
+        [icon]="themeService.isDark() ? sunIcon : moonIcon"
+        [iconOnly]="true"
+        [ariaLabel]="
+          (themeService.isDark() ? 'COMMON.SWITCH_TO_LIGHT' : 'COMMON.SWITCH_TO_DARK') | translate
+        "
+        [title]="(themeService.isDark() ? 'COMMON.THEME_LIGHT' : 'COMMON.THEME_DARK') | translate"
+        (clicked)="themeService.toggleTheme()"
+      />
+      <app-segmented-choice
+        [label]="'COMMON.LANGUAGE' | translate"
+        [options]="languageOptions"
+        [value]="currentLanguage()"
+        (valueChange)="$event && switchLanguage($event)"
+      />
+    </div>
+  </header>
+
+  <section
+    aria-labelledby="auth-page-title"
+    class="my-auto w-full max-w-md rounded-2xl border border-fb-line bg-fb-surface px-5 pt-8 pb-4 shadow-xs sm:px-8"
+  >
+    <ng-content />
+  </section>
+
+  <footer>
+    <app-button variant="plain" [href]="landingUrl" target="_blank" [icon]="arrowLeftIcon">
+      {{ 'AUTH.BACK_TO_HOME' | translate }}
+    </app-button>
+  </footer>
+</main>

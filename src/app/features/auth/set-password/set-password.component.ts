@@ -15,17 +15,12 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
-  LucideDynamicIcon,
-  LucideSparkles as Sparkles,
-  LucideLock as Lock,
   LucideCheckCircle2 as CheckCircle2,
-  LucideAlertCircle as AlertCircle,
-  LucideArrowLeft as ArrowLeft,
-  LucideSun as Sun,
-  LucideMoon as Moon,
+  LucideDynamicIcon,
+  LucideLock as Lock,
 } from '@lucide/angular';
 import { BetaRegistrationService } from '../services/beta-registration.service';
 import {
@@ -34,21 +29,15 @@ import {
 } from '../services/team-invitation.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
-import { ThemeService } from '../../../core/services/theme.service';
 import { CustomCheckboxComponent } from '../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { TextFieldComponent } from '../../../shared/components/text-field/text-field.component';
-import { NgOptimizedImage } from '@angular/common';
-import { environment } from '../../../../environments/environment';
 import { legalVersion } from '../../../core/models/flipbase-legal-documents';
 import { TermsModalComponent } from '../components/terms-modal/terms-modal.component';
 import { PrivacyModalComponent } from '../components/privacy-modal/privacy-modal.component';
 import { BetaRegistrationProgressComponent } from '../../onboarding/components/beta-registration-progress/beta-registration-progress.component';
+import { AuthPageLayoutComponent } from '../components/auth-page-layout/auth-page-layout.component';
 
-import {
-  SegmentedChoiceComponent,
-  type SegmentedChoiceOption,
-} from '../../../shared/components/segmented-choice/segmented-choice.component';
 /** Validator to ensure password and confirmPassword match */
 const passwordMatchValidator: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
   const password = control.get('password')?.value;
@@ -100,21 +89,19 @@ function removeHashParameter(name: string): void {
 @Component({
   selector: 'app-set-password',
   imports: [
-    SegmentedChoiceComponent,
+    AuthPageLayoutComponent,
     ReactiveFormsModule,
-    RouterLink,
     TranslatePipe,
     LucideDynamicIcon,
     CustomCheckboxComponent,
     ButtonComponent,
     TextFieldComponent,
-    NgOptimizedImage,
     TermsModalComponent,
     PrivacyModalComponent,
     BetaRegistrationProgressComponent,
   ],
   templateUrl: './set-password.component.html',
-  host: { class: 'block fb-admin' },
+  host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SetPasswordComponent implements OnInit {
@@ -127,23 +114,10 @@ export class SetPasswordComponent implements OnInit {
   private readonly supabase = inject(SupabaseService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  readonly themeService = inject(ThemeService);
   private readonly translate = inject(TranslateService);
 
-  readonly logoIcon = Sparkles;
   readonly lockIcon = Lock;
   readonly checkIcon = CheckCircle2;
-  readonly alertIcon = AlertCircle;
-  readonly arrowLeftIcon = ArrowLeft;
-  readonly sunIcon = Sun;
-  readonly moonIcon = Moon;
-
-  readonly landingUrl = environment.landingUrl;
-  readonly languageOptions: readonly SegmentedChoiceOption<string>[] = [
-    { value: 'de', label: 'DE' },
-    { value: 'en', label: 'EN' },
-  ];
-  readonly currentLanguage = signal<string>(this.translate.currentLang() || 'de');
 
   readonly showTermsModal = signal<boolean>(false);
   readonly showPrivacyModal = signal<boolean>(false);
@@ -338,11 +312,6 @@ export class SetPasswordComponent implements OnInit {
         this.isTokenInvalid.set(true);
       }
     }
-  }
-
-  switchLanguage(lang: string): void {
-    this.currentLanguage.set(lang);
-    this.translate.use(lang);
   }
 
   get isPasswordMismatch(): boolean {

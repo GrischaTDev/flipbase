@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - „Passwort festlegen“ an die Anmeldeseite angeglichen
+
+- Einladung, Team-Beitritt, neues Passwort und ungültiger Link verwenden denselben Aufbau wie die Anmeldung. Der gemeinsame Rahmen mit Logo, Umschaltern, Karte und Fuß liegt jetzt in `auth-page-layout`.
+- Meldungen stehen unter dem Knopf. Weder sie noch der Hinweis auf ungleiche Passwörter verschieben die Felder.
+- Die Zustimmung zu den AGB bleibt bei Einladungen, weil sie dort für den Zugang nötig ist. Abläufe und Prüfungen sind unverändert.
+
 ## 2026-12-26 - Juna - Landingpage modern neu gestalten, zweisprachig ausliefern und für Suche & KI optimieren
 
 - Die gesamte Startseite, Themenseiten und Rechtsseiten nutzen jetzt 1:1 die Farben und Formensprache des aktuellen Flipbase-Designs (`src/styles/flipbase-shell.css`): Schiefer-Dunkelmodus (`#14161b` / `#1e2129` / `#171a22` / `#343842`, Text `#f6f7fb` / `#b4bdce`), heller Modus (`#f6f7fa` / `#ffffff` / `#e6e8ed`, Text `#191c25` / `#586170`), vollflächiger Sticky-Header wie in der App, die vier ruhigen Bereichsfarben (`#89acff` Blau, `#61d6c3` Mint, `#be9aff` Violett, `#f08db6` Rose) sowie segmentierte Umschalter wie `.fb-page-tabs`. Gelb (`#fcc601`) bleibt gezielt den Hauptaktionen vorbehalten. Standard ist **Dunkel**; Darstellung (**Dunkel / Hell / System**) und Sprache (**DE / EN**) lassen sich über kompakte Header-Popovers umschalten.

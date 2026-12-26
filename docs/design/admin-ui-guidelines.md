@@ -140,7 +140,7 @@ Beschriftungen erscheinen genau einmal und sind mit der tatsächlichen Eingabe v
 
 Eine Listbox enthält Auswahloptionen. Ergänzende Aktionen wie „Verkäufer erstellen“ stehen semantisch außerhalb der Liste, innerhalb desselben Popovers. Dessen Positionierung, Tastatursteuerung und Rückfokus bleiben erhalten. Fensterregeln dürfen die gemeinsame Labelrolle nicht überschreiben.
 
-**Anmeldeseite:** Kündigung, Widerruf, AGB, Datenschutz, Impressum und Cookie-Einstellungen gehören nicht auf die Anmeldeseite. Sie stehen im Fuß der Startseite, die von dort verlinkt ist und ohne Anmeldung erreichbar bleibt. Diese Nutzerentscheidung vom 25.12.2026 ist verbindlich.
+**Anmeldeseite:** Kündigung, Widerruf, AGB, Datenschutz, Impressum und Cookie-Einstellungen gehören nicht auf die Anmeldeseite. Sie stehen im Fuß der Startseite, die von dort verlinkt ist und ohne Anmeldung erreichbar bleibt. Diese Nutzerentscheidung vom 25.12.2026 ist verbindlich. Anmeldung und „Passwort festlegen“ nutzen den gemeinsamen Rahmen `app-auth-page-layout`.
 
 ## Farben und Zustände
 
