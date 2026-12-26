@@ -151,6 +151,10 @@ for (let m = 0; m < 12; m += 1) {
     const fee = platform === 'ebay' ? Math.round(price * 0.08 * 100) / 100 : 0;
     const shipping = platform === 'kleinanzeigen' ? 0 : 2.5;
     const profit = Math.round((price - cost - fee - shipping) * 100) / 100;
+    const holdingDays = 3 + (saleSeq % 12);
+    const purchaseDateObj = new Date(saleDate + 'T10:00:00Z');
+    purchaseDateObj.setUTCDate(purchaseDateObj.getUTCDate() - holdingDays);
+    const itemPurchaseDate = purchaseDateObj.toISOString().slice(0, 10);
     const purchaseRef = purchases[(m * 3 + (i % 3)) % purchases.length];
     sales.push({
       id: `45000000-0000-4000-8000-${String(saleSeq).padStart(12, '0')}`,
@@ -165,7 +169,7 @@ for (let m = 0; m < 12; m += 1) {
       other_costs: 0,
       net_profit: profit,
       roi: Math.round((profit / cost) * 100),
-      holding_duration_days: 3 + (saleSeq % 14),
+      holding_duration_days: holdingDays,
       cost_basis_status: 'known',
       cost_basis_amount: cost,
       inventory_item: {
@@ -183,6 +187,7 @@ for (let m = 0; m < 12; m += 1) {
           workspace_id: workspaceId,
           entry_status: 'finalized',
           purchase_price: purchaseRef.purchase_price,
+          purchase_date: itemPurchaseDate,
         },
         media: [],
         costs: [],
@@ -195,6 +200,36 @@ for (let m = 0; m < 12; m += 1) {
   }
 }
 sales.reverse();
+// Sorge dafür, dass die Top-5-Gewinnliste in Auswertungen fünf verschiedene Artikel zeigt.
+const distinctTopShowcase = [
+  ['Carhartt Work Jacket', 109, 28, 5, 'vinted'],
+  ['Patagonia Synchilla Fleece', 96, 24, 6, 'vinted'],
+  ['Ralph Lauren Half-Zip Knit', 85, 18, 4, 'ebay'],
+  ['Nike Vintage Windbreaker', 79, 16, 3, 'vinted'],
+  ['Adidas Retro Track Jacket', 72, 15, 7, 'kleinanzeigen'],
+];
+distinctTopShowcase.forEach(([title, price, cost, holdingDays, platform], idx) => {
+  const target = sales.find(
+    (s) => s.inventory_item.title === title && s.sale_date.startsWith('2026-12'),
+  );
+  if (!target) return;
+  const fee = platform === 'ebay' ? Math.round(price * 0.08 * 100) / 100 : 0;
+  const shipping = platform === 'kleinanzeigen' ? 0 : 2.5;
+  const profit = Math.round((price - cost - fee - shipping) * 100) / 100;
+  const purchaseDateObj = new Date(target.sale_date + 'T10:00:00Z');
+  purchaseDateObj.setUTCDate(purchaseDateObj.getUTCDate() - holdingDays);
+  target.platform = platform;
+  target.sale_price = price;
+  target.platform_fee = fee;
+  target.shipping_cost = shipping;
+  target.net_profit = profit;
+  target.roi = Math.round((profit / cost) * 100);
+  target.holding_duration_days = holdingDays;
+  target.cost_basis_amount = cost;
+  target.inventory_item.allocated_purchase_cost = cost;
+  target.inventory_item.tax_purchase_cost = cost;
+  target.inventory_item.purchase.purchase_date = purchaseDateObj.toISOString().slice(0, 10);
+});
 purchases.reverse();
 const expenses = [];
 for (let m = 0; m < 12; m += 1) {
@@ -242,6 +277,8 @@ const bankTransactions = [39, -31].map((amount, index) => ({
   match_json: null,
   booked_at: null,
 }));
+let vintedConn1Id = null;
+let vintedConn2Id = null;
 function prepareResponse(route, options) {
   const url = new URL(route.request().url());
   const name = url.pathname.split('/').at(-1);
@@ -368,7 +405,13 @@ function prepareResponse(route, options) {
       retryAfter: null,
       authorizationVersion: 1,
     };
-  if (['marketplace_read_listing_jobs', 'marketplace_read_relisting_plans'].includes(name))
+  if (
+    [
+      'marketplace_read_listing_jobs',
+      'marketplace_read_relisting_plans',
+      'marketplace_read_vinted_relisting_plans',
+    ].includes(name)
+  )
     json = { items: [] };
   if (name === 'marketplace_read_action_overview')
     json = {
@@ -377,32 +420,64 @@ function prepareResponse(route, options) {
       connectionId: route.request().postDataJSON().p_connection_id,
       actions: [],
     };
-  if (name === 'marketplace_list_connections')
-    json.connections = json.connections.slice(0, 1).map((a) => ({
-      ...a,
-      displayName: 'vintage.studio',
-      status: 'connected',
-      lastSyncedAt: date + 'T10:00:00Z',
-    }));
+  if (name === 'marketplace_list_connections') {
+    const base = json.connections[0];
+    if (base) {
+      vintedConn1Id = base.connectionId;
+      vintedConn2Id =
+        base.connectionId.slice(0, -1) + (base.connectionId.endsWith('2') ? '3' : '2');
+      json.connections = [
+        {
+          ...base,
+          connectionId: vintedConn1Id,
+          displayName: 'vintage.studio',
+          accountKey: 'vintage.studio',
+          status: 'connected',
+          lastSyncedAt: date + 'T10:00:00Z',
+        },
+        {
+          ...base,
+          connectionId: vintedConn2Id,
+          displayName: 'streetwear.de',
+          accountKey: 'streetwear.de',
+          status: 'connected',
+          lastSyncedAt: date + 'T10:00:00Z',
+        },
+      ];
+    }
+  }
   if (name === 'marketplace_read_snapshot') {
+    const requestedConnId = route.request().postDataJSON()?.p_connection_id;
+    const isSecond = vintedConn2Id && requestedConnId === vintedConn2Id;
     json.profile = {
       ...json.profile,
-      displayName: 'Vintage Studio',
-      username: 'vintage.studio',
+      displayName: isSecond ? 'streetwear.de' : 'Vintage Studio',
+      username: isSecond ? 'streetwear.de' : 'vintage.studio',
       bio: 'Vintage & Secondhand',
       location: 'Deutschland',
     };
-    json.publications.items = saleTitles.slice(0, 6).map((title, i) => ({
-      ...json.publications.items[0],
-      id: 'publication-' + i,
-      title,
-      price: [48, 44, 79, 42, 52, 36][i],
-      imageUrl: demoPhotoUrl(i),
-      imageUrls: [demoPhotoUrl(i)],
-      publicationAge: { value: 1 + i, unit: 'day', observedAt: date + 'T10:00:00Z' },
-      metrics: { views: 42 + i * 17, favorites: 6 + i * 3, observedAt: date + 'T10:00:00Z' },
-    }));
-    json.publications.total = 6;
+    const templateItem = json.publications.items[0];
+    const indices = isSecond ? [1, 3, 5] : [0, 2, 4];
+    json.publications.items = indices.map((i) => {
+      const [title, brand, size] = saleCatalog[i];
+      return {
+        ...templateItem,
+        connectionId: requestedConnId ?? templateItem.connectionId,
+        id: 'publication-' + i,
+        externalId: String(4800000000 + i),
+        title,
+        brand,
+        size,
+        price: [48, 44, 79, 42, 52, 36][i],
+        currency: 'EUR',
+        publicationState: 'active',
+        imageUrl: demoPhotoUrl(i),
+        imageUrls: [demoPhotoUrl(i)],
+        publicationAge: { value: 1 + i, unit: 'day', observedAt: date + 'T10:00:00Z' },
+        metrics: { views: 42 + i * 17, favorites: 6 + i * 3, observedAt: date + 'T10:00:00Z' },
+      };
+    });
+    json.publications.total = 3;
   }
   if (name === 'marketplace_account_entries' && Array.isArray(json))
     json = json.slice(0, 6).map((item, i) => ({
@@ -467,7 +542,7 @@ function prepareResponse(route, options) {
           size: 'M',
           condition: 'Gut',
           is_hidden: false,
-          first_seen_at: date + 'T10:00:16Z',
+          first_seen_at: date + 'T10:00:19Z',
           catalog_id: 1049,
           category_path: 'Jacken',
         },
@@ -483,7 +558,87 @@ function prepareResponse(route, options) {
           size: 'L',
           condition: 'Sehr gut',
           is_hidden: false,
-          first_seen_at: date + 'T10:00:01Z',
+          first_seen_at: date + 'T10:00:11Z',
+          catalog_id: 1049,
+          category_path: 'Sweatshirts',
+        },
+        {
+          id: '65000000-0000-4000-8000-000000000004',
+          title: 'Levi’s 501 Straight Vintage Jeans',
+          url: 'https://www.vinted.de/items/4',
+          image_urls: [demoPhotoUrl(3)],
+          item_price: 24,
+          total_price: 27,
+          currency: 'EUR',
+          brand: 'Levi’s',
+          size: '32/32',
+          condition: 'Sehr gut',
+          is_hidden: false,
+          first_seen_at: date + 'T10:00:02Z',
+          catalog_id: 1049,
+          category_path: 'Jeans',
+        },
+        {
+          id: '65000000-0000-4000-8000-000000000005',
+          title: 'Vintage Crewneck Sweatshirt Forest',
+          url: 'https://www.vinted.de/items/5',
+          image_urls: [demoPhotoUrl(4)],
+          item_price: 16,
+          total_price: 19,
+          currency: 'EUR',
+          brand: 'Champion',
+          size: 'M',
+          condition: 'Sehr gut',
+          is_hidden: false,
+          first_seen_at: date + 'T09:59:51Z',
+          catalog_id: 1049,
+          category_path: 'Sweatshirts',
+        },
+        {
+          id: '65000000-0000-4000-8000-000000000006',
+          title: 'Nike Nylon Anorak Track Jacket',
+          url: 'https://www.vinted.de/items/6',
+          image_urls: [demoPhotoUrl(0)],
+          item_price: 29,
+          total_price: 32,
+          currency: 'EUR',
+          brand: 'Nike',
+          size: 'XL',
+          condition: 'Neu mit Etikett',
+          is_hidden: false,
+          first_seen_at: date + 'T09:59:38Z',
+          catalog_id: 1049,
+          category_path: 'Jacken',
+        },
+        {
+          id: '65000000-0000-4000-8000-000000000007',
+          title: 'Patagonia Retro Fleece Zip-Up',
+          url: 'https://www.vinted.de/items/7',
+          image_urls: [demoPhotoUrl(1)],
+          item_price: 34,
+          total_price: 37,
+          currency: 'EUR',
+          brand: 'Patagonia',
+          size: 'M',
+          condition: 'Sehr gut',
+          is_hidden: false,
+          first_seen_at: date + 'T09:59:24Z',
+          catalog_id: 1049,
+          category_path: 'Jacken',
+        },
+        {
+          id: '65000000-0000-4000-8000-000000000008',
+          title: 'Carhartt Heavyweight Logo Hoodie',
+          url: 'https://www.vinted.de/items/8',
+          image_urls: [demoPhotoUrl(2)],
+          item_price: 25,
+          total_price: 28,
+          currency: 'EUR',
+          brand: 'Carhartt',
+          size: 'L',
+          condition: 'Gut',
+          is_hidden: false,
+          first_seen_at: date + 'T09:59:11Z',
           catalog_id: 1049,
           category_path: 'Sweatshirts',
         },
@@ -692,8 +847,69 @@ try {
           body: '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240"><rect width="360" height="240" fill="#e5e5e0"/><rect x="50" y="45" width="260" height="150" rx="4" fill="#f8f8f0" stroke="#555"/><text x="180" y="109" text-anchor="middle" fill="#333" font-family="serif" font-size="23">BEISPIELMARKE</text><text x="180" y="147" text-anchor="middle" fill="#555" font-family="sans-serif" font-size="17">M \u00b7 COTTON</text></svg>',
         }),
       );
-      await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (route) =>
+      await page.route('**/rest/v1/rpc/marketplace_read_vinted_automation', (route) =>
         route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          json: {
+            workspaceId,
+            legacy: false,
+            legacyEnabledConnectionIds: [],
+            enabled: true,
+            active: true,
+            version: 1,
+            lastCheckedAt: date + 'T10:00:00Z',
+            config: null,
+            events: [],
+          },
+        }),
+      );
+      await page.route('**/rest/v1/rpc/marketplace_read_vinted_relisting_plans', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          json: { items: [] },
+        }),
+      );
+      await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (route) => {
+        const body = route.request().postDataJSON() ?? {};
+        if (body.p_kind === 'publication' && vintedConn1Id && vintedConn2Id) {
+          const items = saleCatalog.slice(0, 6).map(([title, brand, size], i) => {
+            const connectionId = i % 2 === 0 ? vintedConn1Id : vintedConn2Id;
+            return {
+              workspaceId,
+              connectionId,
+              id: 'publication-' + i,
+              externalId: String(4800000000 + i),
+              title,
+              brand,
+              size,
+              price: [48, 44, 79, 42, 52, 36][i],
+              currency: 'EUR',
+              publicationState: 'active',
+              status: 'Aktiv',
+              imageUrl: demoPhotoUrl(i),
+              imageUrls: [demoPhotoUrl(i)],
+              publicationAge: { value: 1 + i, unit: 'day', observedAt: date + 'T10:00:00Z' },
+              metrics: {
+                views: 42 + i * 17,
+                favorites: 6 + i * 3,
+                observedAt: date + 'T10:00:00Z',
+              },
+            };
+          });
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            json: {
+              items,
+              total: 6,
+              nextCursor: null,
+              filterCounts: { all: 6, unread: 0, negotiating: 0 },
+            },
+          });
+        }
+        return route.fulfill({
           status: 200,
           contentType: 'application/json',
           json: {
@@ -702,8 +918,8 @@ try {
             nextCursor: null,
             filterCounts: { all: 12, unread: 4, negotiating: 2 },
           },
-        }),
-      );
+        });
+      });
       await page.route('**/rest/v1/rpc/marketplace_list_listing_drafts*', (route) =>
         route.fulfill({
           status: 200,
@@ -732,18 +948,57 @@ try {
               search_text: 'Windbreaker Fleece Hoodie',
               price_from: 8,
               price_to: 40,
-              condition: null,
+              condition: 'Sehr gut',
               audience: null,
-              sizes: ['M', 'L'],
+              sizes: ['m', 'l'],
               is_active: true,
               started_at: date + 'T09:50:00Z',
+            },
+            {
+              id: '85000000-0000-4000-8000-000000000002',
+              workspace_id: workspaceId,
+              title: 'Carhartt & Workwear',
+              catalog_id: 1049,
+              brand: 'Carhartt',
+              brand_id: null,
+              search_text: 'Work Jacket Detroit',
+              price_from: 20,
+              price_to: 75,
+              condition: null,
+              audience: null,
+              sizes: ['l', 'xl'],
+              is_active: true,
+              started_at: date + 'T09:52:00Z',
+            },
+            {
+              id: '85000000-0000-4000-8000-000000000003',
+              workspace_id: workspaceId,
+              title: 'Ralph Lauren & Knit',
+              catalog_id: 1049,
+              brand: 'Ralph Lauren',
+              brand_id: null,
+              search_text: 'Half-Zip Knit',
+              price_from: 12,
+              price_to: 45,
+              condition: null,
+              audience: null,
+              sizes: ['m', 'l'],
+              is_active: true,
+              started_at: date + 'T09:54:00Z',
             },
           ],
         }),
       );
-      await page.addInitScript((design) => {
-        localStorage.setItem('flipbase_theme', design);
-      }, theme);
+      await page.addInitScript(
+        ({ design, wsId }) => {
+          localStorage.setItem('flipbase_theme', design);
+          localStorage.setItem(
+            'flipbase:vinted-feed:visible:' + wsId,
+            JSON.stringify(['85000000-0000-4000-8000-000000000001']),
+          );
+        },
+        { design: theme, wsId: workspaceId },
+      );
       for (const [key, path, component] of pages) {
         if (selected.length && !selected.includes(key)) continue;
         const viewport = demoCaptureViewport(key, mode);
@@ -751,6 +1006,20 @@ try {
         await page.goto(origin + path);
         await expect(page.locator('[data-page-content] h1').first()).toBeVisible();
         if (key === 'overview') await expect(page.locator('app-dashboard-trend')).toBeVisible();
+        if (key === 'vinted') {
+          const accountChip = page.locator('[data-account-chip] button').first();
+          await expect(accountChip).toBeVisible();
+          if (!(await accountChip.innerText()).includes('Alle Konten')) {
+            await accountChip.click();
+            await page.getByRole('option', { name: /Alle Konten/u }).click();
+          }
+          await expect(page.locator('[data-wardrobe-summary]')).toContainText('6 Artikel');
+          await expect(page.getByText('streetwear.de').first()).toBeVisible();
+        }
+        if (key === 'reports') {
+          await page.getByRole('button', { name: '1 Jahr', exact: true }).click();
+          await page.waitForTimeout(250);
+        }
         if (key === 'accounting')
           await page.getByRole('button', { name: 'Bankabgleich', exact: true }).click();
         if (key === 'photos') {
@@ -780,16 +1049,21 @@ try {
             : [];
         const audit = inspectDemoCapture(key, mode, text, cardPositions);
         await page.mouse.move(0, 0);
+        await page.evaluate(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        });
         const maxCaptureHeight =
           mode === 'desktop'
             ? key === 'sales' || key === 'purchases' || key === 'expenses'
               ? 880
-              : key === 'vinted'
+              : key === 'vinted' || key === 'feed'
                 ? 960
                 : 1600
             : key === 'sales' || key === 'purchases' || key === 'expenses'
               ? 820
-              : 1600;
+              : key === 'vinted' || key === 'feed'
+                ? 1020
+                : 1600;
         const box = await panel.boundingBox();
         const clip =
           box && box.height > maxCaptureHeight

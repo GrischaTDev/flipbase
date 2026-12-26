@@ -266,7 +266,11 @@ test('bestätigt die echte Landingpage, lokale Demo-/Formularlogik und passende 
         response.end("var ENDPOINT = 'https://api.flipbase.de/functions/v1/beta-application';");
         return;
       }
-      if (['/landing.js', '/product-demo.js', '/analytics-consent.js'].includes(request.url)) {
+      if (
+        ['/landing.js', '/product-demo.js', '/analytics-consent.js', '/calculators.js'].includes(
+          request.url,
+        )
+      ) {
         response.writeHead(200, { 'content-type': 'text/javascript' });
         response.end('');
         return;
@@ -279,7 +283,7 @@ test('bestätigt die echte Landingpage, lokale Demo-/Formularlogik und passende 
       if (request.url === '/sitemap.xml') {
         response.writeHead(200, { 'content-type': 'application/xml' });
         response.end(
-          '<loc>https://flipbase.de/</loc><loc>https://flipbase.de/en/</loc><loc>https://flipbase.de/vinted-feed/</loc><loc>https://flipbase.de/ki-fotostudio/</loc><loc>https://flipbase.de/reselling-software/</loc>',
+          '<loc>https://flipbase.de/</loc><loc>https://flipbase.de/en/</loc><loc>https://flipbase.de/vinted-feed/</loc><loc>https://flipbase.de/vinted-automatisierung/</loc><loc>https://flipbase.de/ki-fotostudio/</loc><loc>https://flipbase.de/reselling-software/</loc><loc>https://flipbase.de/reselling-buchhaltung/</loc><loc>https://flipbase.de/gebuehren-vergleich/</loc><loc>https://flipbase.de/ebay-gebuehrenrechner/</loc>',
         );
         return;
       }

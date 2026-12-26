@@ -177,7 +177,7 @@ flipbase.de {
 	# Besucher fordern "/" an, nicht "/index.html" - die Aufloesung auf die
 	# Datei passiert erst im file_server, nach den Matchern. Ein Matcher auf
 	# den exakten Pfad "/index.html" traf deshalb nie zu.
-	@seite path / /index.html /en /en/ /en/index.html /vinted-feed /vinted-feed/ /vinted-feed/index.html /ki-fotostudio /ki-fotostudio/ /ki-fotostudio/index.html /reselling-software /reselling-software/ /reselling-software/index.html /llms.txt /sitemap.xml /robots.txt
+	@seite path / /index.html /en /en/ /en/index.html /vinted-feed /vinted-feed/ /vinted-feed/index.html /vinted-automatisierung /vinted-automatisierung/ /vinted-automatisierung/index.html /ki-fotostudio /ki-fotostudio/ /ki-fotostudio/index.html /reselling-software /reselling-software/ /reselling-software/index.html /reselling-buchhaltung /reselling-buchhaltung/ /reselling-buchhaltung/index.html /gebuehren-vergleich /gebuehren-vergleich/ /gebuehren-vergleich/index.html /ebay-gebuehrenrechner /ebay-gebuehrenrechner/ /ebay-gebuehrenrechner/index.html /llms.txt /sitemap.xml /robots.txt
 	@rechtliches path /impressum /impressum/* /datenschutz /datenschutz/* /agb /agb/* /widerrufsbelehrung /widerrufsbelehrung/*
 	file_server
 	encode zstd gzip
@@ -203,6 +203,7 @@ flipbase.de {
 	}
 
 	header @rechtliches {
+		Cache-Control "no-cache"
 		X-Robots-Tag "noindex, nofollow"
 	}
 

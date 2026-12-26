@@ -16,6 +16,7 @@ const landingJs = await readFile(path.join(landingDirectory, 'landing.js'), 'utf
 const productDemoJs = await readFile(path.join(landingDirectory, 'product-demo.js'), 'utf8');
 const betaJs = await readFile(path.join(landingDirectory, 'beta-application.js'), 'utf8');
 const analyticsJs = await readFile(path.join(landingDirectory, 'analytics-consent.js'), 'utf8');
+const calculatorsJs = await readFile(path.join(landingDirectory, 'calculators.js'), 'utf8');
 const sitemapXml = await readFile(path.join(landingDirectory, 'sitemap.xml'), 'utf8');
 const llmsTxt = await readFile(path.join(landingDirectory, 'llms.txt'), 'utf8');
 const packageJson = JSON.parse(await readFile(path.join(repositoryRoot, 'package.json'), 'utf8'));
@@ -114,8 +115,16 @@ test('serves separate canonical German and English URLs with hreflang and valid 
     sitemapXml,
     /<xhtml:link rel="alternate" hreflang="x-default" href="https:\/\/flipbase\.de\/" \/>/u,
   );
-  assert.equal((sitemapXml.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/gu) ?? []).length, 5);
-  for (const slug of ['vinted-feed', 'ki-fotostudio', 'reselling-software']) {
+  assert.equal((sitemapXml.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/gu) ?? []).length, 9);
+  for (const slug of [
+    'vinted-feed',
+    'vinted-automatisierung',
+    'ki-fotostudio',
+    'reselling-software',
+    'reselling-buchhaltung',
+    'gebuehren-vergleich',
+    'ebay-gebuehrenrechner',
+  ]) {
     assert.match(sitemapXml, new RegExp(`<loc>https://flipbase\\.de/${slug}/</loc>`, 'u'));
   }
   for (const legalSlug of ['impressum', 'datenschutz', 'agb', 'widerrufsbelehrung']) {
@@ -134,8 +143,12 @@ test('keeps llms.txt accurate and in sync with subscription-plans.ts and public 
     'https://flipbase.de/',
     'https://flipbase.de/en/',
     'https://flipbase.de/vinted-feed/',
+    'https://flipbase.de/vinted-automatisierung/',
     'https://flipbase.de/ki-fotostudio/',
     'https://flipbase.de/reselling-software/',
+    'https://flipbase.de/reselling-buchhaltung/',
+    'https://flipbase.de/gebuehren-vergleich/',
+    'https://flipbase.de/ebay-gebuehrenrechner/',
   ]) {
     assert.ok(llmsTxt.includes(url), `llms.txt must include ${url}`);
   }
@@ -161,8 +174,16 @@ test('keeps llms.txt accurate and in sync with subscription-plans.ts and public 
   }
 });
 
-test('serves dedicated SEO topic pages with metadata, structured data, and local assets only', async () => {
-  for (const slug of ['vinted-feed', 'ki-fotostudio', 'reselling-software']) {
+test('serves dedicated SEO topic and calculator pages with metadata, structured data, and local assets only', async () => {
+  for (const slug of [
+    'vinted-feed',
+    'vinted-automatisierung',
+    'ki-fotostudio',
+    'reselling-software',
+    'reselling-buchhaltung',
+    'gebuehren-vergleich',
+    'ebay-gebuehrenrechner',
+  ]) {
     const html = await readFile(path.join(landingDirectory, slug, 'index.html'), 'utf8');
     const doc = new JSDOM(html, { url: `https://flipbase.de/${slug}/` }).window.document;
     assert.equal(doc.documentElement.lang, 'de', `${slug}: lang=de`);
@@ -435,6 +456,16 @@ test('gives all four legal pages the editorial hero, sticky sidebar, valid ancho
     assert.ok(doc.querySelector('.legal-hero'), `${slug}: editorial top hero`);
     assert.ok(doc.querySelector('.legal-shell .legal-sidebar'), `${slug}: sticky sidebar`);
     assert.equal(doc.querySelectorAll('main h1').length, 1, `${slug}: single h1 inside main`);
+    assert.equal(
+      doc.querySelectorAll('a[href^="tel:"], a[href^="mailto:"]').length,
+      0,
+      `${slug}: no clickable tel or mailto links`,
+    );
+    assert.equal(
+      doc.querySelector('meta[name="format-detection"]')?.content,
+      'telephone=no, email=no, address=no',
+      `${slug}: disables browser auto-linking for phone/email/address`,
+    );
 
     if (slug === 'impressum') {
       assert.ok(
@@ -442,11 +473,6 @@ test('gives all four legal pages the editorial hero, sticky sidebar, valid ancho
         'impressum: contact box in sidebar',
       );
       assert.equal(doc.querySelector('.legal-toc'), null, 'impressum: no TOC list in sidebar');
-      assert.equal(
-        doc.querySelectorAll('a[href^="tel:"], a[href^="mailto:"]').length,
-        0,
-        'impressum: no clickable tel or mailto links',
-      );
     } else {
       const tocLinks = [...doc.querySelectorAll('.legal-toc a[href^="#"]')];
       assert.ok(tocLinks.length >= 3, `${slug}: at least 3 TOC links`);
@@ -458,11 +484,6 @@ test('gives all four legal pages the editorial hero, sticky sidebar, valid ancho
     }
 
     if (slug === 'datenschutz') {
-      assert.equal(
-        doc.querySelectorAll('a[href^="tel:"], a[href^="mailto:"]').length,
-        0,
-        'datenschutz: no clickable tel or mailto links',
-      );
       assert.ok(doc.querySelector('.legal-callout'), 'datenschutz: objection callout');
       assert.ok(
         doc.querySelector('[data-open-cookie-settings]'),
@@ -562,39 +583,103 @@ test('supports mobile navigation, feed filters, automation tabs, beta stepper, M
   }
 });
 
-test('switches dashboard showcase theme and viewport variants without backend calls', async () => {
-  const dom = createDom(deHtml);
-  try {
-    let fetched = false;
-    dom.window.fetch = () => {
-      fetched = true;
-      throw new Error('No fetch expected');
-    };
-    let mobile = false;
-    let onMediaChange;
-    dom.window.matchMedia = () => ({
-      get matches() {
-        return mobile;
-      },
-      addEventListener(type, cb) {
-        if (type === 'change') onMediaChange = cb;
-      },
-    });
-    dom.window.eval(productDemoJs);
-    const doc = dom.window.document;
-    const img = doc.getElementById('app-showcase-img');
+test('switches dashboard showcase slides, theme, and viewport variants without backend calls', async () => {
+  for (const [label, html] of [
+    ['DE', deHtml],
+    ['EN', enHtml],
+  ]) {
+    const dom = createDom(html);
+    try {
+      let fetched = false;
+      dom.window.fetch = () => {
+        fetched = true;
+        throw new Error('No fetch expected');
+      };
+      let mobile = false;
+      let onMediaChange;
+      Object.defineProperty(dom.window.document, 'hidden', { value: false, configurable: true });
+      dom.window.matchMedia = (q) => ({
+        get matches() {
+          return q.includes('max-width: 640px') ? mobile : false;
+        },
+        addEventListener(type, cb) {
+          if (type === 'change' && q.includes('max-width: 640px')) onMediaChange = cb;
+        },
+      });
+      dom.window.eval(productDemoJs);
+      const doc = dom.window.document;
+      const img = doc.getElementById('app-showcase-img');
+      const vintedSlide = doc.querySelector('[data-showcase-slide="vinted"]');
+      const feedSlide = doc.querySelector('[data-showcase-slide="feed"]');
+      const reportsSlide = doc.querySelector('[data-showcase-slide="reports"]');
+      const urlText = doc.querySelector('[data-showcase-url]');
+      const stepText = doc.querySelector('[data-showcase-step]');
 
-    assert.match(img.src, /overview-desktop-dark\.webp/u);
-    doc.documentElement.dataset.theme = 'light';
-    await new Promise((r) => setImmediate(r));
-    assert.match(img.src, /overview-desktop-light\.webp/u);
+      assert.match(img.src, /overview-desktop-dark\.webp/u, `${label}: initial overview dark`);
+      assert.match(vintedSlide.src, /vinted-desktop-dark\.webp/u, `${label}: vinted slide dark`);
+      assert.equal(
+        feedSlide.querySelectorAll('.hero-sniper-card').length,
+        6,
+        `${label}: live feed slide has 6 cards`,
+      );
+      assert.equal(
+        feedSlide.querySelectorAll('[data-sniper-age]').length,
+        6,
+        `${label}: live feed cards have age badges`,
+      );
+      assert.match(reportsSlide.src, /reports-desktop-dark\.webp/u, `${label}: reports slide dark`);
 
-    mobile = true;
-    if (onMediaChange) onMediaChange();
-    assert.match(img.src, /overview-mobile-light\.webp/u);
-    assert.equal(fetched, false);
-  } finally {
-    dom.window.close();
+      // Theme & viewport switching updates all slides
+      doc.documentElement.dataset.theme = 'light';
+      await new Promise((r) => setImmediate(r));
+      assert.match(img.src, /overview-desktop-light\.webp/u, `${label}: overview light`);
+      assert.match(vintedSlide.src, /vinted-desktop-light\.webp/u, `${label}: vinted light`);
+
+      mobile = true;
+      if (onMediaChange) onMediaChange();
+      assert.match(img.src, /overview-mobile-light\.webp/u, `${label}: overview mobile light`);
+      assert.match(
+        reportsSlide.src,
+        /reports-mobile-light\.webp/u,
+        `${label}: reports mobile light`,
+      );
+
+      // Tab clicks update slide, address bar URL, and step counter — and keep autoplay runnable
+      const showcase = doc.querySelector('[data-hero-showcase]');
+      const vintedTab = doc.querySelector('[data-showcase-tab="vinted"]');
+      vintedTab.click();
+      showcase.dispatchEvent(new dom.window.Event('mouseleave'));
+      assert.equal(vintedTab.getAttribute('aria-selected'), 'true');
+      assert.equal(vintedSlide.classList.contains('is-active'), true);
+      assert.equal(img.classList.contains('is-active'), false);
+      assert.equal(urlText.textContent, 'app.flipbase.de/marketplaces/vinted/listings');
+      assert.equal(stepText.textContent, '2 / 4');
+      assert.equal(
+        showcase.dataset.autoplay,
+        'running',
+        `${label}: clicking a tab does not freeze autoplay`,
+      );
+
+      // Keyboard ArrowRight advances to Vinted Sniper, then Auswertungen
+      const tablist = doc.querySelector('[data-hero-showcase] [role="tablist"]');
+      tablist.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
+      assert.equal(feedSlide.classList.contains('is-active'), true);
+      assert.equal(doc.getElementById('app-showcase-stage').dataset.activeSlide, 'feed');
+      assert.equal(urlText.textContent, 'app.flipbase.de/vinted-bot');
+      assert.equal(stepText.textContent, '3 / 4');
+
+      tablist.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
+      assert.equal(reportsSlide.classList.contains('is-active'), true);
+      assert.equal(urlText.textContent, 'app.flipbase.de/analytics');
+      assert.equal(stepText.textContent, '4 / 4');
+      assert.equal(fetched, false);
+    } finally {
+      dom.window.close();
+    }
   }
 });
 
@@ -710,6 +795,125 @@ test('loads analytics only after explicit consent on flipbase.de and tracks CTA,
       topicEvent && topicEvent[2].topic_slug === 'vinted-feed',
       'topic_page_click with topic_slug=vinted-feed',
     );
+
+    // calculator_used feuert nach Einwilligung über das Custom Event
+    doc.dispatchEvent(
+      new dom.window.CustomEvent('flipbase:calculator-used', {
+        detail: { calculator_type: 'platform_compare' },
+      }),
+    );
+    const calcEvent = events().find(([, name]) => name === 'calculator_used');
+    assert.ok(
+      calcEvent && calcEvent[2].calculator_type === 'platform_compare',
+      'calculator_used with calculator_type=platform_compare',
+    );
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('computes Vinted, eBay, and Kleinanzeigen fees and § 25a / § 19 / regular tax comparison accurately', async () => {
+  const compareHtml = await readFile(
+    path.join(landingDirectory, 'gebuehren-vergleich/index.html'),
+    'utf8',
+  );
+  const dom = createDom(compareHtml, 'https://flipbase.de/gebuehren-vergleich/');
+  try {
+    const events = [];
+    dom.window.document.addEventListener('flipbase:calculator-used', (e) =>
+      events.push(e.detail?.calculator_type),
+    );
+    dom.window.eval(calculatorsJs);
+    const doc = dom.window.document;
+    const text = (sel) => doc.querySelector(sel).textContent.replace(/\s+/gu, ' ').trim();
+
+    // Default: VK 45 €, EK 15 €, Zusatz 0,80 €, § 25a Differenz, eBay gewerblich Kleidung
+    assert.equal(text('[data-out="vinted-fee"]'), '0,00 €');
+    assert.equal(text('[data-out="vinted-buyer-price"]'), '47,95 €');
+    assert.equal(text('[data-out="vinted-vat"]'), '4,79 €');
+    assert.equal(text('[data-out="vinted-profit"]'), '+24,41 €');
+    assert.equal(text('[data-out="ebay-fee"]'), '6,96 €');
+    assert.equal(text('[data-out="ebay-profit"]'), '+17,45 €');
+    assert.equal(text('[data-out="kleinanzeigen-fee"]'), '0,00 €');
+    assert.equal(text('[data-out="kleinanzeigen-profit"]'), '+24,41 €');
+
+    // eBay Privat innerhalb Deutschlands -> 0,00 € Gebühren
+    doc.querySelector('[data-cmp-ebay-seller="private"]').click();
+    assert.equal(text('[data-out="ebay-fee"]'), '0,00 €');
+    assert.equal(text('[data-out="ebay-profit"]'), '+24,41 €');
+    assert.equal(events.length, 1);
+    assert.equal(events[0], 'platform_compare');
+
+    // § 19 Kleinunternehmer
+    doc.querySelector('[data-tax-mode="kleinunternehmer_19"]').click();
+    assert.equal(text('[data-out="vinted-vat"]'), '0,00 €');
+    assert.equal(text('[data-out="vinted-profit"]'), '+29,20 €');
+
+    // Regelbesteuerung 19 %
+    doc.querySelector('[data-tax-mode="regular_19"]').click();
+    assert.equal(text('[data-out="vinted-vat"]'), '7,18 €');
+    assert.equal(text('[data-out="vinted-profit"]'), '+22,02 €');
+
+    // Negativer Rohgewinn unter § 25a -> 0,00 € USt
+    doc.querySelector('[data-tax-mode="diff_25a"]').click();
+    const sale = doc.getElementById('cmp-sale-price');
+    const purchase = doc.getElementById('cmp-purchase-price');
+    sale.value = '40';
+    purchase.value = '50';
+    sale.dispatchEvent(new dom.window.Event('input'));
+    assert.equal(text('[data-out="vinted-vat"]'), '0,00 €');
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('computes eBay.de 2026 fees accurately for business, sneaker, re-commerce, and private sales', async () => {
+  const ebayHtml = await readFile(
+    path.join(landingDirectory, 'ebay-gebuehrenrechner/index.html'),
+    'utf8',
+  );
+  const dom = createDom(ebayHtml, 'https://flipbase.de/ebay-gebuehrenrechner/');
+  try {
+    const events = [];
+    dom.window.document.addEventListener('flipbase:calculator-used', (e) =>
+      events.push(e.detail?.calculator_type),
+    );
+    dom.window.eval(calculatorsJs);
+    const doc = dom.window.document;
+    const text = (sel) => doc.querySelector(sel).textContent.replace(/\s+/gu, ' ').trim();
+    const setVal = (id, value) => {
+      const el = doc.getElementById(id);
+      el.value = value;
+      el.dispatchEvent(new dom.window.Event('change'));
+    };
+
+    // Default: Gewerblich Kleidung 49,99 € + 5,49 € = 55,48 € -> 12 % (6,66 €) + 0,45 € = 7,11 € + 19 % (1,35 €) = 8,46 €
+    assert.equal(text('[data-out="transaction-amount"]'), '55,48 €');
+    assert.equal(text('[data-out="variable-fee"]'), '6,66 €');
+    assert.equal(text('[data-out="order-fee"]'), '0,45 €');
+    assert.equal(text('[data-out="fee-vat"]'), '1,35 €');
+    assert.equal(text('[data-out="fees-total"]'), '8,46 €');
+
+    // Sneaker-Hinweis ab 100 € in Kleidung & Accessoires
+    assert.equal(doc.getElementById('ebay-sneaker-hint').hidden, true);
+    setVal('ebay-sale-price', '120');
+    assert.equal(doc.getElementById('ebay-sneaker-hint').hidden, false);
+    assert.equal(events[0], 'ebay_fees');
+
+    // Sneaker-Kategorie ab 100 € -> 7 %
+    setVal('ebay-category', 'sneakers');
+    assert.equal(doc.getElementById('ebay-sneaker-hint').hidden, true);
+    assert.match(text('[data-out="rule-label"]'), /7 % bis 990 €/u);
+
+    // Technik gebraucht -> 5 % Re-Commerce
+    setVal('ebay-category', 'electronics-devices');
+    setVal('ebay-condition', 'used');
+    assert.match(text('[data-out="rule-label"]'), /5 % Re-Commerce/u);
+
+    // Privat innerhalb Deutschlands -> 0,00 € Gebühren
+    doc.querySelector('[data-ebay-seller="private"]').click();
+    assert.equal(text('[data-out="fees-total"]'), '0,00 €');
+    assert.match(text('[data-out="rule-label"]'), /keine Verkaufsprovision/u);
   } finally {
     dom.window.close();
   }
