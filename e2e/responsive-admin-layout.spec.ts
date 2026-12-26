@@ -1,4 +1,5 @@
-import { listTableResponse } from './support/list-table-response';
+import type { Sale } from '../src/app/core/models/flipbase.models';
+import { mockDashboardOverview } from './support/dashboard-overview-fixture';
 import { mockBankAssignment } from './support/bank-assignment-fixture';
 import { mockFinanceArea } from './support/finance-design-fixture';
 import { expect, test, type Page } from '@playwright/test';
@@ -301,34 +302,32 @@ test('große Bestandswerte bleiben im Dashboard vollständig lesbar @core-smoke'
   const articleTitle = `Vintage Jacke mit sehr langem Artikelnamen ${'Artikelnummer'.repeat(24)}`;
   await mockResponsiveWorkspace(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.route('**/rest/v1/sales?**', (route) =>
-    route.fulfill(
-      listTableResponse([
-        {
-          id: '25000000-0000-4000-8000-000000000051',
+  await mockDashboardOverview(page, {
+    sales: [
+      {
+        id: '25000000-0000-4000-8000-000000000051',
+        workspace_id: workspaceId,
+        platform: 'ebay',
+        sale_date: new Date().toISOString().slice(0, 10),
+        sale_price: 1234567.89,
+        platform_fee: 0,
+        shipping_cost: 0,
+        packaging_cost: 0,
+        other_costs: 0,
+        lines: [],
+        has_persisted_lines: false,
+        inventory_item_id: '25000000-0000-4000-8000-000000000052',
+        inventory_item: {
+          id: '25000000-0000-4000-8000-000000000052',
           workspace_id: workspaceId,
-          platform: 'ebay',
-          sale_date: new Date().toISOString().slice(0, 10),
-          sale_price: 1234567.89,
-          platform_fee: 0,
-          shipping_cost: 0,
-          packaging_cost: 0,
-          other_costs: 0,
-          lines: [],
-          has_persisted_lines: false,
-          inventory_item_id: '25000000-0000-4000-8000-000000000052',
-          inventory_item: {
-            id: '25000000-0000-4000-8000-000000000052',
-            workspace_id: workspaceId,
-            title: articleTitle,
-            status: 'sold',
-            allocated_purchase_cost: 1,
-            costs: [],
-          },
+          title: articleTitle,
+          status: 'sold',
+          allocated_purchase_cost: 1,
+          costs: [],
         },
-      ]),
-    ),
-  );
+      },
+    ] as unknown as Sale[],
+  });
   await page.goto('/dashboard');
   const value = page.locator('[data-kpi="revenue"] strong');
   await expect(value).toHaveText(/1\.234\.567,89\s*€/);

@@ -30,6 +30,7 @@ export class ExpenseRecurringService {
   private context: ReturnType<typeof readContext> = null;
   private readonly pending = new PendingRead<boolean>();
   private loadRequestSequence = 0;
+  private readonly bookedThrough = workspaceValue<string | null>(this.workspace, null);
 
   private readonly rulesRaw = workspaceValue<readonly ExpenseRecurringRule[]>(this.workspace, []);
   readonly rules = computed(() =>
@@ -145,6 +146,21 @@ export class ExpenseRecurringService {
   async setActive(id: string, isActive: boolean): Promise<{ readonly error: Error | null }> {
     const result = await this.update(id, { is_active: isActive });
     return { error: result.error };
+  }
+
+  /**
+   * Bucht fällige Ausgaben einmal je Tag und Konto, ohne die Ausgabenliste zu laden. Der
+   * eindeutige Schlüssel in der Datenbank verhindert doppelte Buchungen auch über Geräte hinweg.
+   */
+  async bookDueOnce(throughDate: string): Promise<void> {
+    const context = readContext(this.workspace);
+    if (!context || this.bookedThrough() === throughDate) return;
+    this.bookedThrough.set(throughDate);
+    const failed =
+      !(await this.load()) ||
+      (context === readContext(this.workspace) &&
+        (await this.materializeDue(throughDate)).error !== null);
+    if (failed && context === readContext(this.workspace)) this.bookedThrough.set(null);
   }
 
   async materializeDue(
