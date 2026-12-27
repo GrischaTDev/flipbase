@@ -241,7 +241,9 @@ export const routes: Routes = [
       },
       {
         path: 'purchases',
-        resolve: preparedPage('purchases'),
+        resolve: preparedPage(() =>
+          import('./features/purchases/preload-purchases-page').then((m) => m.preloadPurchasesPage),
+        ),
         loadComponent: () =>
           import('./features/purchases/purchases.component').then((m) => m.PurchasesComponent),
       },
@@ -401,7 +403,9 @@ export const routes: Routes = [
       },
       {
         path: 'sales',
-        resolve: preparedPage('sales'),
+        resolve: preparedPage(() =>
+          import('./features/sales/preload-sales-page').then((m) => m.preloadSalesPage),
+        ),
         loadComponent: () =>
           import('./features/sales/sales.component').then((m) => m.SalesComponent),
       },
@@ -422,13 +426,19 @@ export const routes: Routes = [
       },
       {
         path: 'accounting',
-        resolve: preparedPage('accounting'),
+        resolve: preparedPage(() =>
+          import('./features/accounting/preload-accounting-page').then(
+            (m) => m.preloadAccountingPage,
+          ),
+        ),
         loadComponent: () =>
           import('./features/accounting/accounting.component').then((m) => m.AccountingComponent),
       },
       {
         path: 'fulfillment',
-        resolve: preparedPage('shipping'),
+        resolve: preparedPage(() =>
+          import('./features/fulfillment/preload-shipping-page').then((m) => m.preloadShippingPage),
+        ),
         loadComponent: () =>
           import('./features/fulfillment/shipping.component').then((m) => m.ShippingComponent),
       },

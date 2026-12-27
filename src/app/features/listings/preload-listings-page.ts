@@ -1,11 +1,15 @@
 import type { Injector } from '@angular/core';
+import type { PagePreparation } from '../../layout/page-preload.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { preloadImage } from '../../core/utils/preload-image';
 import { ListingService } from './services/listing.service';
 
 const VISIBLE_ROWS = 15;
 
-export async function preloadListingsPage(injector: Injector, withImages: boolean): Promise<void> {
+export async function preloadListingsPage(
+  injector: Injector,
+  { withImages }: PagePreparation,
+): Promise<void> {
   const workspaceId = injector.get(WorkspaceService).currentWorkspace()?.id;
   if (!workspaceId) return;
   const listings = injector.get(ListingService);

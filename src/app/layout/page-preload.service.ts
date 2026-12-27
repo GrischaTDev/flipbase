@@ -4,21 +4,37 @@ import { LastOverviewStartService } from '../core/services/last-overview-start.s
 import { LoggerService } from '../core/services/logger.service';
 import { PlatformFeatureSwitchService } from '../core/services/platform-feature-switch.service';
 import { WorkspaceService } from '../core/services/workspace.service';
-import type { VintedPage } from '../features/marketplaces/preload-vinted-pages';
 
-export type PreparedPage =
-  'purchases' | 'sales' | 'listings' | 'shipping' | 'accounting' | 'notifications' | VintedPage;
+export interface PagePreparation {
+  /** Bei eingeschaltetem Datensparmodus `false`. */
+  readonly withImages: boolean;
+  /** `false`, sobald Konto, Rolle oder Rechte gewechselt haben; Ergebnisse dann verwerfen. */
+  readonly isCurrent: () => boolean;
+  /** Platzhalter der Route, etwa die Nummer eines Einkaufs. */
+  readonly params: Readonly<Record<string, string>>;
+}
+
+/** Lädt, was eine Seite beim Öffnen zeigt, dorthin, wo sie es sofort findet. */
+export type PreparePage = (injector: Injector, preparation: PagePreparation) => Promise<void>;
+
+interface PageToPrepare {
+  /** Die Adresse ohne Parameter; sie ist je Seite eindeutig. */
+  readonly path: string;
+  readonly params?: Readonly<Record<string, string>>;
+  readonly load: () => Promise<PreparePage>;
+  readonly everyTime?: boolean;
+}
 
 /** Die geöffnete Seite lädt zuerst; das Vorladen nutzt die Ruhe danach. */
 const START_DELAY_MS = 1_200;
 const IDLE_TIMEOUT_MS = 2_000;
-const BACKGROUND_VINTED_PAGES: readonly VintedPage[] = [
-  'vinted-overview',
-  'vinted-profile',
-  'vinted-listings',
-  'vinted-listing-drafts',
-  'vinted-media',
-  'vinted-sales',
+const BACKGROUND_VINTED_PAGES = [
+  '/marketplaces/vinted/overview',
+  '/marketplaces/vinted/profile',
+  '/marketplaces/vinted/listings',
+  '/marketplaces/vinted/listing-drafts',
+  '/marketplaces/vinted/media',
+  '/marketplaces/vinted/sales',
 ];
 
 /**
@@ -33,8 +49,7 @@ export class PagePreloadService {
   private readonly features = inject(PlatformFeatureSwitchService);
   private readonly logger = inject(LoggerService);
   private readonly preloadedContexts = new WeakSet<object>();
-  private preparations: { context: object; pages: Map<PreparedPage, Promise<unknown>> } | null =
-    null;
+  private preparations: { context: object; pages: Map<string, Promise<unknown>> } | null = null;
   private destroyed = false;
 
   constructor() {
@@ -59,7 +74,7 @@ export class PagePreloadService {
    * Lädt, was die Seite beim Öffnen zeigt. Endet spätestens nach der Frist; dann erscheint die
    * Seite mit ihrem eigenen Ladezustand. Später geöffnete Seiten warten nicht noch einmal.
    */
-  async prepare(page: PreparedPage, limit: number): Promise<void> {
+  async prepare(page: PageToPrepare, limit: number): Promise<void> {
     const context = untracked(this.workspace.readContext);
     if (!context) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -73,55 +88,25 @@ export class PagePreloadService {
   /** Hintergrund und Klick teilen sich je Konto und Seite dieselbe Vorbereitung. */
   private preparation(
     context: object,
-    page: PreparedPage,
-    load = () => this.load(page, () => this.isCurrent(context)),
+    { path, params = {}, load, everyTime = false }: PageToPrepare,
   ): Promise<unknown> {
     if (this.preparations?.context !== context)
-      this.preparations = { context, pages: new Map<PreparedPage, Promise<unknown>>() };
+      this.preparations = { context, pages: new Map<string, Promise<unknown>>() };
     const { pages } = this.preparations;
-    const known = pages.get(page);
+    const known = pages.get(path);
     if (known) return known;
-    const preparation = load();
-    pages.set(page, preparation);
+    const preparation = load().then((prepare) =>
+      prepare(this.injector, {
+        withImages: !savesData(),
+        isCurrent: () => this.isCurrent(context),
+        params,
+      }),
+    );
+    pages.set(path, preparation);
+    const forget = () => pages.delete(path);
     // Nach einem Fehler versucht es das nächste Öffnen erneut.
-    preparation.catch(() => pages.delete(page));
+    preparation.then(everyTime ? forget : undefined, forget);
     return preparation;
-  }
-
-  private async load(page: PreparedPage, isCurrent: () => boolean): Promise<void> {
-    const { injector } = this;
-    const withImages = !savesData();
-    switch (page) {
-      case 'purchases': {
-        const module = await import('../features/purchases/preload-purchases-page');
-        return module.preloadPurchasesPage(injector, withImages);
-      }
-      case 'sales': {
-        const module = await import('../features/sales/preload-sales-page');
-        return module.preloadSalesPage(injector, withImages);
-      }
-      case 'listings': {
-        const module = await import('../features/listings/preload-listings-page');
-        return module.preloadListingsPage(injector, withImages);
-      }
-      case 'shipping': {
-        const module = await import('../features/fulfillment/preload-shipping-page');
-        return module.preloadShippingPage(injector, withImages);
-      }
-      case 'accounting': {
-        const module = await import('../features/accounting/preload-accounting-page');
-        return module.preloadAccountingPage(injector);
-      }
-      case 'notifications': {
-        const module =
-          await import('../features/settings/pages/notification-settings/preload-notification-settings');
-        return module.preloadNotificationSettings(injector);
-      }
-      default: {
-        const module = await import('../features/marketplaces/preload-vinted-pages');
-        return module.preloadVintedPage(page, injector, withImages, isCurrent);
-      }
-    }
   }
 
   private async preload(context: object): Promise<void> {
@@ -129,10 +114,25 @@ export class PagePreloadService {
     if (this.permitted('/purchases'))
       tasks.push(
         import('../features/purchases/purchases.component'),
-        this.preparation(context, 'purchases'),
+        this.preparation(context, {
+          path: '/purchases',
+          load: () =>
+            import('../features/purchases/preload-purchases-page').then(
+              (module) => module.preloadPurchasesPage,
+            ),
+        }),
       );
     if (this.permitted('/sales'))
-      tasks.push(import('../features/sales/sales.component'), this.preparation(context, 'sales'));
+      tasks.push(
+        import('../features/sales/sales.component'),
+        this.preparation(context, {
+          path: '/sales',
+          load: () =>
+            import('../features/sales/preload-sales-page').then(
+              (module) => module.preloadSalesPage,
+            ),
+        }),
+      );
     // Beide lesen den ganzen Bestand; ihre Daten kommen deshalb erst beim Öffnen.
     if (this.permitted('/listings'))
       tasks.push(import('../features/listings/pages/listing-overview/listing-overview.component'));
@@ -160,10 +160,12 @@ export class PagePreloadService {
 
   /** Ein gemeinsamer Lauf liest Konten und Kontodaten nur einmal für alle Seiten. */
   private preloadVinted(context: object): readonly Promise<unknown>[] {
-    const shared = import('../features/marketplaces/preload-vinted-pages').then((module) =>
-      module.preloadVintedPages(this.injector, !savesData(), () => this.isCurrent(context)),
-    );
-    return BACKGROUND_VINTED_PAGES.map((page) => this.preparation(context, page, () => shared));
+    let shared: Promise<void> | undefined;
+    const load = async (): Promise<PreparePage> => {
+      const { preloadVintedPages } = await import('../features/marketplaces/preload-vinted-pages');
+      return (injector, preparation) => (shared ??= preloadVintedPages(injector, preparation));
+    };
+    return BACKGROUND_VINTED_PAGES.map((path) => this.preparation(context, { path, load }));
   }
 
   private permitted(path: string): boolean {

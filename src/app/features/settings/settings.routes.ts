@@ -70,7 +70,11 @@ export const SETTINGS_ROUTES: Routes = [
       },
       {
         path: 'notifications',
-        resolve: preparedPage('notifications'),
+        resolve: preparedPage(() =>
+          import('./pages/notification-settings/preload-notification-settings').then(
+            (m) => m.preloadNotificationSettings,
+          ),
+        ),
         loadComponent: () =>
           import('./pages/notification-settings/notification-settings.component').then(
             (m) => m.NotificationSettingsComponent,

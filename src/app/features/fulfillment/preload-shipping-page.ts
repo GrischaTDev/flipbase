@@ -1,4 +1,5 @@
 import type { Injector } from '@angular/core';
+import type { PagePreparation } from '../../layout/page-preload.service';
 import { FulfillmentService } from '../../core/services/fulfillment.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { preloadImage } from '../../core/utils/preload-image';
@@ -7,7 +8,10 @@ import { VintedShippingService } from './vinted-shipping.service';
 
 const VISIBLE_SHIPMENTS = 15;
 
-export async function preloadShippingPage(injector: Injector, withImages: boolean): Promise<void> {
+export async function preloadShippingPage(
+  injector: Injector,
+  { withImages }: PagePreparation,
+): Promise<void> {
   const workspaceId = injector.get(WorkspaceService).currentWorkspace()?.id;
   if (!workspaceId) return;
   // Lädt die eigenen Aufträge bereits beim Erzeugen selbst.

@@ -1,4 +1,5 @@
 import { Injector } from '@angular/core';
+import type { PagePreparation } from '../../layout/page-preload.service';
 import type { SalesSortField } from '../../core/config/sales-table.config';
 import { MediaService } from '../../core/services/media.service';
 import { TablePreferencesService } from '../../core/services/table-preferences.service';
@@ -10,7 +11,10 @@ import { SaleDraftService } from './services/sale-draft.service';
 import { SalesListStore } from './services/sales-list.store';
 
 /** Liest offene Entwürfe und die erste Seite so, wie die Ansicht sie ohne Filter öffnet. */
-export async function preloadSalesPage(parent: Injector, withImages: boolean): Promise<void> {
+export async function preloadSalesPage(
+  parent: Injector,
+  { withImages }: PagePreparation,
+): Promise<void> {
   const workspaceId = parent.get(WorkspaceService).currentWorkspace()?.id;
   if (!workspaceId) return;
   const ebay = parent.get(EbaySaleActivityStore);

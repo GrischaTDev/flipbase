@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearDeviceViews } from '../utils/clear-device-views';
 import { AuthService } from './auth.service';
 import { LastKnownValuesService } from './last-known-values.service';
@@ -38,6 +38,21 @@ describe('Zuletzt bekannte Werte', () => {
     expect(values.read('wallet')).toBeNull();
     values.store('wallet', 12, before);
     expect(values.read('wallet')).toBeNull();
+  });
+
+  it('übergibt einen vorbereiteten Wert nur einmal und nur frisch', () => {
+    vi.useFakeTimers();
+    try {
+      const values = restart();
+      values.store('company', 'A');
+      expect(values.takeFresh('company')).toBe('A');
+      expect(values.takeFresh('company')).toBeNull();
+      values.store('company', 'B');
+      vi.advanceTimersByTime(10_001);
+      expect(values.takeFresh('company')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('behält nur ausdrücklich gespeicherte Werte über das Neuladen', () => {

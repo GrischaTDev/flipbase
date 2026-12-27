@@ -1,3 +1,4 @@
+import type { PagePreparation } from '../../layout/page-preload.service';
 import type { Injector } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
 import { LastKnownValuesService } from '../../core/services/last-known-values.service';
@@ -54,15 +55,15 @@ const VISIBLE_SALES = 12;
 
 /** Vinted-Seiten, die vor dem Anzeigen vorbereitet werden. */
 export type VintedPage =
-  | 'vinted-overview'
-  | 'vinted-profile'
-  | 'vinted-accounts'
-  | 'vinted-listings'
-  | 'vinted-listing-drafts'
-  | 'vinted-media'
-  | 'vinted-sales'
-  | 'vinted-shipping-labels'
-  | 'vinted-statistics';
+  | 'overview'
+  | 'profile'
+  | 'accounts'
+  | 'listings'
+  | 'listing-drafts'
+  | 'media'
+  | 'sales'
+  | 'shipping-labels'
+  | 'statistics';
 
 interface VintedPreload {
   readonly injector: Injector;
@@ -79,8 +80,7 @@ interface VintedPreload {
 /** Lädt den Einstieg in häufig geöffnete Vinted-Seiten in deren vorhandene Zwischenspeicher. */
 export async function preloadVintedPages(
   injector: Injector,
-  withImages: boolean,
-  isCurrent: () => boolean,
+  { withImages, isCurrent }: PagePreparation,
 ): Promise<void> {
   const context = await vintedPreload(injector, withImages, isCurrent);
   if (!context) return;
@@ -102,21 +102,20 @@ export async function preloadVintedPages(
 export async function preloadVintedPage(
   page: VintedPage,
   injector: Injector,
-  withImages: boolean,
-  isCurrent: () => boolean,
+  { withImages, isCurrent }: PagePreparation,
 ): Promise<void> {
   const context = await vintedPreload(injector, withImages, isCurrent);
   if (!context) return;
   const tasks: Record<VintedPage, readonly ((context: VintedPreload) => Promise<void>)[]> = {
-    'vinted-overview': [preloadWardrobe],
-    'vinted-profile': [preloadWardrobe],
-    'vinted-accounts': [preloadAccountCards],
-    'vinted-listings': [preloadWardrobe],
-    'vinted-listing-drafts': [preloadDrafts, preloadProviderDrafts],
-    'vinted-media': [preloadMediaLibrary],
-    'vinted-sales': [preloadSales],
-    'vinted-shipping-labels': [preloadShippingLabels],
-    'vinted-statistics': [preloadStatistics],
+    overview: [preloadWardrobe],
+    profile: [preloadWardrobe],
+    accounts: [preloadAccountCards],
+    listings: [preloadWardrobe],
+    'listing-drafts': [preloadDrafts, preloadProviderDrafts],
+    media: [preloadMediaLibrary],
+    sales: [preloadSales],
+    'shipping-labels': [preloadShippingLabels],
+    statistics: [preloadStatistics],
   };
   await Promise.allSettled(
     [...tasks[page], ...(context.connections.length ? [preloadAccountHeader] : [])].map((task) =>

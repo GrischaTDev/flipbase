@@ -49,6 +49,12 @@ const draft: VintedListingDraft = {
 };
 const emptyPage = { items: [], total: 0, nextCursor: null };
 
+const preparation = (withImages: boolean, isCurrent: () => boolean) => ({
+  withImages,
+  isCurrent,
+  params: {},
+});
+
 describe('Vinted-Seiten vorladen', () => {
   const canManage = signal(true);
   const listDrafts = vi.fn();
@@ -145,7 +151,10 @@ describe('Vinted-Seiten vorladen', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   const preload = (withImages = true) =>
-    preloadVintedPages(TestBed.inject(Injector), withImages, () => current);
+    preloadVintedPages(
+      TestBed.inject(Injector),
+      preparation(withImages, () => current),
+    );
 
   it('füllt Entwürfe, Kleiderschrank und Mediathek vor dem ersten Öffnen', async () => {
     await preload();
@@ -169,7 +178,11 @@ describe('Vinted-Seiten vorladen', () => {
   });
 
   it('bereitet für die Kontoseite Karten, Plätze und Cloud-Freigabe vor', async () => {
-    await preloadVintedPage('vinted-accounts', TestBed.inject(Injector), true, () => current);
+    await preloadVintedPage(
+      'accounts',
+      TestBed.inject(Injector),
+      preparation(true, () => current),
+    );
     const cache = TestBed.inject(VintedWorkspaceCacheService);
     expect(cache.getAccountPreview('user-1', workspaceId, connectionId)).toBeTruthy();
     expect(cache.getCloudCapacity('user-1', workspaceId)).toEqual({ used: 1, free: 2 });
@@ -179,7 +192,11 @@ describe('Vinted-Seiten vorladen', () => {
   });
 
   it('teilt die Kontodaten einer Seite in einem Abruf', async () => {
-    await preloadVintedPage('vinted-sales', TestBed.inject(Injector), true, () => current);
+    await preloadVintedPage(
+      'sales',
+      TestBed.inject(Injector),
+      preparation(true, () => current),
+    );
     expect(readSnapshot).toHaveBeenCalledOnce();
     expect(preloadLabels).toHaveBeenCalledWith({ workspaceId, connectionId });
   });

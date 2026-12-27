@@ -5,7 +5,9 @@ import { preparedPage } from '../../layout/prepared-page.resolver';
 export const LISTINGS_ROUTES: Routes = [
   {
     path: '',
-    resolve: preparedPage('listings'),
+    resolve: preparedPage(() =>
+      import('./preload-listings-page').then((m) => m.preloadListingsPage),
+    ),
     loadComponent: () =>
       import('./pages/listing-overview/listing-overview.component').then(
         (component) => component.ListingOverviewComponent,
