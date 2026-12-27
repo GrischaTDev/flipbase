@@ -165,9 +165,13 @@
             "
             [attr.aria-disabled]="row.plan || row.running || row.accountBanned ? 'true' : null"
             [attr.tabindex]="row.plan || row.running || row.accountBanned ? -1 : null"
-            class="block min-w-0 flex-1 rounded-t-xl focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-fb-primary"
+            class="flex min-w-0 flex-1 flex-col rounded-t-xl focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-fb-primary"
             [class.cursor-default]="row.accountBanned"
           >
+            @let stateBadge =
+              row.accountBanned || (entry.publicationState === 'processing' && row.running)
+                ? null
+                : publicationBadge(entry.publicationState);
             <div class="relative overflow-hidden">
               <!-- Nur Inhalt abblenden; der Statusbalken bleibt kräftig lesbar. -->
               <app-product-thumbnail
@@ -180,9 +184,47 @@
                 [priority]="index < 8"
                 [flush]="true"
               />
-              @if (entry.promoted) {
-                <app-badge class="absolute bottom-2 left-2" tone="info">Gepusht</app-badge>
-              }
+              <app-vinted-card-photo-overlays
+                [accountLabel]="row.accountLabel"
+                [accountColorIndex]="accountColorIndex(entry.connectionId)"
+                [accountBanned]="!!row.accountBanned"
+                [hidePrimaryOverlay]="!!row.plan && row.plan.job.state !== 'confirmed'"
+              >
+                @if (row.accountBanned) {
+                  <app-badge
+                    card-primary-overlay
+                    tone="critical"
+                    size="md"
+                    shape="pill"
+                    class="shadow-xs"
+                    >{{ row.accountBanLabel ?? 'Konto gesperrt' }}</app-badge
+                  >
+                } @else {
+                  <app-vinted-listing-age
+                    card-primary-overlay
+                    appearance="overlay"
+                    [publishedAt]="entry.publishedAt"
+                    [publicationAge]="entry.publicationAge"
+                    [createdAt]="entry.createdAt"
+                    [publicationState]="entry.publicationState ?? 'unknown'"
+                    [compact]="true"
+                  />
+                }
+                @if (entry.promoted) {
+                  <app-badge card-secondary-overlay tone="info" size="compact" class="shadow-xs"
+                    >Gepusht</app-badge
+                  >
+                }
+                @if (stateBadge; as badge) {
+                  <app-badge
+                    card-secondary-overlay
+                    [tone]="badge.tone"
+                    size="compact"
+                    class="shadow-xs"
+                    >{{ badge.label }}</app-badge
+                  >
+                }
+              </app-vinted-card-photo-overlays>
               @if (row.running || row.plan) {
                 @let relistStatus = row.plan ? relistingCardStatus(row.plan.job) : undefined;
                 <app-vinted-photo-status
@@ -193,14 +235,14 @@
               }
             </div>
             <div
-              class="p-3"
+              class="flex flex-1 flex-col p-3"
               [class.opacity-60]="
                 row.accountBanned || (!row.accountLabel && (row.running || !!row.plan))
               "
             >
               <span class="sr-only">Inserat </span>
               <h2
-                class="truncate text-sm font-semibold text-fb-text-primary"
+                class="truncate text-sm font-semibold leading-snug text-fb-text-primary"
                 [attr.title]="entry.title"
               >
                 {{ entry.title }}
@@ -208,86 +250,65 @@
               @if (!row.accountBanned) {
                 <span class="sr-only"> öffnen</span>
               }
-              @let stateBadge =
-                row.accountBanned || (entry.publicationState === 'processing' && row.running)
-                  ? null
-                  : publicationBadge(entry.publicationState);
-              @if (row.accountLabel || row.accountBanned || stateBadge) {
-                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  @if (row.accountLabel) {
-                    <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
-                      {{ row.accountLabel }}
-                    </app-badge>
+              @if (cardMeta(entry); as meta) {
+                <p class="mt-0.5 truncate text-xs text-fb-text-muted" [attr.title]="meta">
+                  @if (entry.status) {
+                    <span class="sr-only">Zustand: {{ entry.status }} · </span>
                   }
-                  @if (row.accountBanned) {
-                    <app-badge
-                      [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
-                      tone="critical"
-                      >{{ row.accountBanLabel ?? 'Konto gesperrt' }}</app-badge
-                    >
-                  } @else if (stateBadge; as badge) {
-                    <app-badge
-                      [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
-                      [tone]="badge.tone"
-                      >{{ badge.label }}</app-badge
-                    >
-                  }
-                </div>
-              }
-              @if (row.accountBanned) {
-                <p class="mt-1.5 text-xs text-fb-text-secondary">
-                  Gehört zu einem gesperrten Konto
+                  {{ meta }}
                 </p>
               }
-              <div class="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
-                @if (entry.brand || entry.size) {
+              @if (row.accountBanned) {
+                <p class="mt-1 text-xs text-fb-text-secondary">Gehört zu einem gesperrten Konto</p>
+              }
+              @if (row.pendingPrice !== null && row.pendingPrice !== undefined) {
+                <div class="mt-auto pt-2.5 sm:pt-3">
+                  <div class="flex min-w-0 items-baseline justify-between gap-2">
+                    <p
+                      class="text-title leading-tight font-semibold whitespace-nowrap text-fb-text-primary tabular-nums sm:text-base"
+                    >
+                      {{ row.pendingPrice | currency: entry.currency }}
+                    </p>
+                    <span class="shrink-0 text-caption whitespace-nowrap text-fb-text-muted"
+                      >wird übertragen</span
+                    >
+                  </div>
+                  <div class="mt-1.5 border-t border-fb-border-subtle pt-1.5">
+                    <app-vinted-listing-metrics
+                      layout="spread"
+                      [metrics]="entry.metrics"
+                      [change]="statistics.change(entry)"
+                      [periodLabel]="statistics.periodLabel()"
+                      [attr.title]="statistics.comparisonLabel(entry)"
+                      [highlighted]="metricDisplay.highlighted().has(entry.id)"
+                    />
+                  </div>
+                </div>
+              } @else {
+                <div
+                  class="mt-auto flex flex-col gap-1.5 pt-2.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-2 sm:gap-y-1 sm:pt-3"
+                >
                   <p
-                    class="min-w-0 truncate text-xs text-fb-text-secondary"
-                    [attr.title]="(entry.brand ?? '') + ' ' + (entry.size ?? '')"
+                    class="text-title leading-tight font-semibold whitespace-nowrap text-fb-text-primary tabular-nums sm:text-base"
                   >
-                    {{ entry.brand ?? '' }} {{ entry.size ?? '' }}
+                    {{
+                      entry.price === null
+                        ? 'Preis unbekannt'
+                        : (entry.price | currency: entry.currency)
+                    }}
                   </p>
-                }
-                <app-vinted-listing-age
-                  class="ml-auto shrink-0"
-                  [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
-                  [publishedAt]="entry.publishedAt"
-                  [publicationAge]="entry.publicationAge"
-                  [createdAt]="entry.createdAt"
-                  [publicationState]="entry.publicationState ?? 'unknown'"
-                  [compact]="true"
-                />
-              </div>
-              <p class="mt-3 text-base font-semibold text-fb-text-primary">
-                @if (row.pendingPrice !== null && row.pendingPrice !== undefined) {
-                  {{ row.pendingPrice | currency: entry.currency }}
-                  <span class="text-xs font-normal text-fb-text-secondary">wird übertragen</span>
-                } @else {
-                  {{
-                    entry.price === null
-                      ? 'Preis unbekannt'
-                      : (entry.price | currency: entry.currency)
-                  }}
-                }
-              </p>
-              <div class="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
-                @if (entry.status) {
-                  <p
-                    class="min-w-0 flex-1 truncate text-xs text-fb-text-secondary"
-                    [attr.title]="'Zustand: ' + entry.status"
-                  >
-                    <span class="sr-only">Zustand: </span>{{ entry.status }}
-                  </p>
-                }
-                <app-vinted-listing-metrics
-                  class="ml-auto max-w-full"
-                  [metrics]="entry.metrics"
-                  [change]="statistics.change(entry)"
-                  [periodLabel]="statistics.periodLabel()"
-                  [attr.title]="statistics.comparisonLabel(entry)"
-                  [highlighted]="metricDisplay.highlighted().has(entry.id)"
-                />
-              </div>
+                  <div class="border-t border-fb-border-subtle pt-1.5 sm:border-t-0 sm:pt-0">
+                    <app-vinted-listing-metrics
+                      layout="card"
+                      [metrics]="entry.metrics"
+                      [change]="statistics.change(entry)"
+                      [periodLabel]="statistics.periodLabel()"
+                      [attr.title]="statistics.comparisonLabel(entry)"
+                      [highlighted]="metricDisplay.highlighted().has(entry.id)"
+                    />
+                  </div>
+                </div>
+              }
             </div>
           </a>
           @if (hasListingActions(entry, row.plan)) {
@@ -296,7 +317,7 @@
               [class.opacity-60]="row.running || !!row.plan"
               data-listing-actions
             >
-              <div class="hidden flex-wrap items-center gap-2 sm:flex">
+              <div class="hidden items-center gap-1 sm:flex">
                 <ng-container
                   [ngTemplateOutlet]="listingActions"
                   [ngTemplateOutletContext]="{ $implicit: entry, plan: row.plan }"
@@ -385,10 +406,9 @@
         >Preis ändern</app-button
       >
     }
-    @if (favoriteDiscountSlot(entry)) {
+    @if (favoriteDiscountActionVisible(entry)) {
       <app-button
-        [class.invisible]="!favoriteDiscountActionVisible(entry)"
-        [disabled]="!discountConfirmed() || !favoriteDiscountActionVisible(entry)"
+        [disabled]="!discountConfirmed()"
         [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
         [size]="sheet ? 'md' : 'slim'"
@@ -459,6 +479,7 @@
     @if (actionsVisible(entry)) {
       @if (plan && canDiscardFailedRelisting(plan.job)) {
         <app-button
+          [class.ml-auto]="!sheet"
           [variant]="sheet ? 'list-row' : 'table-action'"
           [tone]="sheet ? 'critical' : 'neutral'"
           [size]="sheet ? 'md' : 'slim'"
@@ -477,6 +498,7 @@
         >
       } @else {
         <app-button
+          [class.ml-auto]="!sheet"
           [variant]="sheet ? 'list-row' : 'table-action'"
           [tone]="sheet ? 'critical' : 'neutral'"
           [size]="sheet ? 'md' : 'slim'"

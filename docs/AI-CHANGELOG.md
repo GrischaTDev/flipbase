@@ -9,6 +9,14 @@
 - Im Kategorie-Picker (`CategoryPickerComponent`) nutzen Hover und aktive Option jetzt `bg-fb-surface-hover` statt `bg-fb-surface-alt`, sodass der Hover-Kontrast im hellen und dunklen Design klar sichtbar ist.
 - Im Feed-Editor erscheint bei Kategorien mit `accessory_department` (z. B. `Modeaccessoires > Tücher & Schals`) automatisch eine schlichte Select-Box **Zielgruppe** mit den gültigen Katalogoptionen; Migration `20261227060000_sniper_feed_accessory_audiences.sql` erweitert `sniper_watchlists.audience` und `save_sniper_watchlist` um `girls` und `boys`.
 
+## 2026-12-27 - Juna - Vinted-Artikelkarten im Foto-Overlay-Design vereinheitlicht
+
+- Neues gemeinsames Foto-Overlay (`app-vinted-card-photo-overlays`) nach dem Hybrid-Konzept umgesetzt: Auf Desktop stehen Kontoname oben links und Zeit/Status oben rechts in einer gemeinsamen Rasterzeile ohne Überlappung; auf Mobil nutzt der Kontoname oben die volle Breite und Zeit/Status sitzt unten rechts neben Zusatzhinweisen (`Gepusht`, `Reserviert`, `Konto gesperrt`).
+- Einheitlich für die Rasterkarten im **Kleiderschrank**, in **Flipbase- und Vinted-Entwürfen** sowie in den **Verkäufen** eingesetzt; Listen- und Tabellenansichten sowie das deutsche Zeitformat (`Std.`, `Min.`, `Sek.`, `T`) bleiben unverändert.
+- Preise nutzen durchgängig `whitespace-nowrap`, damit das `€`-Zeichen nicht allein umbricht. Auf Mobil (und bei laufender Preisübertragung) verteilen sich Aufrufe und Favoriten bzw. `Erstellt` und Datum unter dem Preis links-rechts über die volle Kartenbreite.
+- Einheitliche Fußzeilen mit rechts abgesetzter Lösch- bzw. Verwerfen-Aktion (`ml-auto`). Im Kleiderschrank wird der Button „Rabatt anpassen“ nur noch gerendert, wenn Favoritenrabatte aktiv sind — dadurch entsteht keine leere Lücke mehr zwischen den Aktions-Icons.
+- Bestehende Unit-Tests für Kleiderschrank, Verkäufe, Vinted-Entwürfe und Altersanzeige angepasst sowie Tests für `VintedCardPhotoOverlaysComponent` ergänzt.
+
 ## 2026-12-27 - Juna - Proportionen, KI-Buttons und Beschriftungen im KI-Fotostudio angepasst
 
 - Die rechte Werkzeugspalte im KI-Fotostudio hat auf Desktop jetzt mehr Breite (`minmax(28rem, 33rem)`), während die Vorschau links etwas kompakter bleibt, damit Einstellungen und Vorlagen nicht mehr gequetscht wirken.

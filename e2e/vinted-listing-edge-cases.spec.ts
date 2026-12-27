@@ -1299,7 +1299,7 @@ for (const width of [320, 390, 834, 1440]) {
         ])
           await expect(original.getByText(label, { exact: true })).toHaveCount(0);
         await expect(original.locator('app-vinted-listing-age')).toHaveText('3 T 12 Std.');
-        const publicationTooltip = original.locator('app-vinted-listing-age app-badge');
+        const publicationTooltip = original.locator('app-vinted-listing-age [title]');
         await expect(publicationTooltip).toHaveAttribute('title', /Veröffentlicht:/);
         await expect(publicationTooltip).toHaveAttribute('title', /Erstellt:/);
         await expect(page.getByRole('link', { name: 'Inserat Vinted-Entwurf öffnen' })).toHaveCount(
@@ -1331,10 +1331,7 @@ for (const width of [320, 390, 834, 1440]) {
         theme === 'dark' ? 'rgb(134, 223, 187)' : 'rgb(8, 103, 77)',
       );
       const listBounds = (await cards.first().boundingBox())!;
-      const statusBounds = (await cards
-        .first()
-        .locator('[title="Zustand: Sehr gut"]')
-        .boundingBox())!;
+      const statusBounds = (await cards.first().locator('[title*="Sehr gut"]').boundingBox())!;
       expect(statusBounds.width).toBeGreaterThan(1);
       const metricBounds = await cards
         .first()
