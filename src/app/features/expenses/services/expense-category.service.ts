@@ -67,7 +67,7 @@ export class ExpenseCategoryService {
       return true;
     } catch (cause: unknown) {
       if (!this.isLatestRequest(workspaceId, requestId)) return false;
-      const error = this.syncStatus.melde('Laden der Ausgabenkategorien', cause);
+      const error = this.syncStatus.report('Laden der Ausgabenkategorien', cause);
       this.loadError.set(error);
       return false;
     } finally {
@@ -111,7 +111,7 @@ export class ExpenseCategoryService {
     } catch (cause: unknown) {
       return {
         data: null,
-        error: this.syncStatus.melde('Speichern der Ausgabenkategorie', cause),
+        error: this.syncStatus.report('Speichern der Ausgabenkategorie', cause),
       };
     }
   }
@@ -163,7 +163,7 @@ export class ExpenseCategoryService {
     } catch (cause: unknown) {
       return {
         data: null,
-        error: this.syncStatus.melde('Ändern der Ausgabenkategorie', cause),
+        error: this.syncStatus.report('Ändern der Ausgabenkategorie', cause),
       };
     }
   }

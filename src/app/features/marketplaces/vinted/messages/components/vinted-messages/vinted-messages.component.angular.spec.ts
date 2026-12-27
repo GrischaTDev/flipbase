@@ -159,7 +159,7 @@ let messaging: {
   sendRemaining: ReturnType<typeof vi.fn>;
   retry: ReturnType<typeof vi.fn>;
 };
-let dialog: { frage: ReturnType<typeof vi.fn>; zeigeHinweis: ReturnType<typeof vi.fn> };
+let dialog: { ask: ReturnType<typeof vi.fn>; showNotice: ReturnType<typeof vi.fn> };
 beforeAll(async () => {
   registerLocaleData(localeDe, 'de');
   restore = await prepareMarketplaceRendering([
@@ -253,8 +253,8 @@ beforeEach(() => {
     retry: vi.fn().mockResolvedValue(true),
   };
   dialog = {
-    frage: vi.fn().mockResolvedValue(false),
-    zeigeHinweis: vi.fn().mockResolvedValue(true),
+    ask: vi.fn().mockResolvedValue(false),
+    showNotice: vi.fn().mockResolvedValue(true),
   };
   browserApi = { readConversation: vi.fn().mockResolvedValue(detailResult.observedAt) };
   TestBed.configureTestingModule({
@@ -1398,9 +1398,9 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     );
     button(fixture, 'Versand prüfen und wiederholen').click();
     await settle(fixture);
-    expect(dialog.frage).toHaveBeenCalledOnce();
+    expect(dialog.ask).toHaveBeenCalledOnce();
     expect(messaging.retry).not.toHaveBeenCalled();
-    dialog.frage.mockResolvedValue(true);
+    dialog.ask.mockResolvedValue(true);
     button(fixture, 'Versand prüfen und wiederholen').click();
     await settle(fixture);
     expect(messaging.retry).toHaveBeenCalledWith(
@@ -1593,8 +1593,8 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     messaging.messages.set([queued]);
     await fixture.componentInstance.outbox.retryMessage(queued);
     expect(local.openInboxConversation).toHaveBeenCalledTimes(2);
-    expect(dialog.zeigeHinweis).toHaveBeenCalledOnce();
-    expect(dialog.frage).not.toHaveBeenCalled();
+    expect(dialog.showNotice).toHaveBeenCalledOnce();
+    expect(dialog.ask).not.toHaveBeenCalled();
     expect(messaging.retry).not.toHaveBeenCalled();
   });
   it('begrenzt den Dateinamen und zeigt die Bildvorschau vor dem Senden', async () => {
@@ -1765,11 +1765,11 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     const fixture = await render();
     button(fixture, 'Nachrichtenzugriff erlauben').click();
     await settle(fixture);
-    expect(dialog.frage).toHaveBeenCalledWith(
-      expect.objectContaining({ bestaetigenText: 'Nachrichtenzugriff erlauben' }),
+    expect(dialog.ask).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: 'Nachrichtenzugriff erlauben' }),
     );
     expect(local.approveInbox).not.toHaveBeenCalled();
-    dialog.frage.mockResolvedValue(true);
+    dialog.ask.mockResolvedValue(true);
     button(fixture, 'Nachrichtenzugriff erlauben').click();
     await settle(fixture);
     expect(local.approveInbox).toHaveBeenCalledOnce();
@@ -1783,7 +1783,7 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     const fixture = await render();
     expect(fixture.nativeElement.textContent).not.toContain('Lokales Postfach');
     expect(fixture.nativeElement.textContent).not.toContain('Nachrichtenzugriff erlauben');
-    expect(dialog.frage).not.toHaveBeenCalled();
+    expect(dialog.ask).not.toHaveBeenCalled();
   });
   it('erteilt nach Workspacewechsel während des Dialogs keine Nachrichtenfreigabe', async () => {
     api.listConnections.mockResolvedValue({
@@ -1791,7 +1791,7 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
       connections: [{ ...accounts[0], executionMode: 'local' }],
     });
     let finish: ((accepted: boolean) => void) | undefined;
-    dialog.frage.mockReturnValue(
+    dialog.ask.mockReturnValue(
       new Promise<boolean>((resolve) => {
         finish = resolve;
       }),

@@ -174,12 +174,12 @@ export class PlatformSystemComponent implements OnInit {
     const enable = !previous.enabled;
     if (
       !enable &&
-      !(await this.confirmDialog.frage({
-        titel: `${area.label} für alle abschalten?`,
+      !(await this.confirmDialog.ask({
+        title: `${area.label} für alle abschalten?`,
         text: `Alle Nutzer sehen statt ${area.label} eine Wartungsseite. Die Server-Dienste nehmen für diesen Bereich keine neuen Aufträge an, bis du ihn wieder einschaltest.`,
-        bestaetigenText: 'Abschalten',
-        abbrechenText: 'Abbrechen',
-        gefahr: true,
+        confirmLabel: 'Abschalten',
+        cancelLabel: 'Abbrechen',
+        destructive: true,
       }))
     )
       return;

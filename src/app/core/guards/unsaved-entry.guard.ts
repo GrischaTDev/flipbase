@@ -50,11 +50,11 @@ export const unsavedEntryGuard: CanDeactivateFn<UnsavedEntryPage> = (
   return canLeaveUnsavedEntry(
     component,
     () =>
-      dialog.frage({
-        titel: 'Seite verlassen?',
+      dialog.ask({
+        title: 'Seite verlassen?',
         text: 'Deine nicht gespeicherten Eingaben gehen verloren.',
-        bestaetigenText: 'Seite verlassen',
-        abbrechenText: 'Weiter bearbeiten',
+        confirmLabel: 'Seite verlassen',
+        cancelLabel: 'Weiter bearbeiten',
         keepEditingPrimary: true,
       }),
     nextState?.url,

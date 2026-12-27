@@ -78,7 +78,7 @@
         <app-custom-select
           variant="toolbar"
           ariaLabel="Steuerjahr"
-          [options]="jahresOptionen()"
+          [options]="yearOptions()"
           [value]="selectedYear()"
           (valueChange)="selectedYear.set($event ?? selectedYear()); reviewOnly.set(false)"
           widthClass="w-28 max-w-full"
@@ -87,7 +87,7 @@
           <app-custom-select
             variant="toolbar"
             ariaLabel="Besteuerungszeitraum"
-            [options]="zeitraumOptionen"
+            [options]="periodOptions"
             [value]="selectedPeriod()"
             (valueChange)="selectedPeriod.set($event ?? 'all'); reviewOnly.set(false)"
             widthClass="w-40 max-w-full"
@@ -688,7 +688,7 @@
               label="Kontenrahmen"
               triggerId="finance-report-accounts"
               ariaLabel="Kontenrahmen"
-              [options]="kontenrahmenOptionen"
+              [options]="accountChartOptions"
               formControlName="skrStandard"
               size="sm"
             />

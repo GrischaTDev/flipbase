@@ -49,7 +49,7 @@ export abstract class SaleEntryForm {
     () =>
       !!this.vintedSource() &&
       this.shopActive() &&
-      !this.istBearbeitung() &&
+      !this.isEditing() &&
       !this.legacyReconciliation(),
   );
 
@@ -91,13 +91,13 @@ export abstract class SaleEntryForm {
   readonly inventoryService = inject(InventoryService);
   readonly stockService = inject(StockService);
   readonly isSubmitting = signal(false);
-  readonly istBearbeitung = computed(() => this.sale() !== null);
-  readonly versandOptionen: SelectOption<ShippingMode>[] = [
+  readonly isEditing = computed(() => this.sale() !== null);
+  readonly shippingOptions: SelectOption<ShippingMode>[] = [
     { value: 'seller_arranged', label: 'Eigener Versand' },
     { value: 'platform_prepaid', label: 'Versandschein der Plattform' },
     { value: 'pickup', label: 'Abholung' },
   ];
-  readonly kostenKategorieOptionen: SelectOption<SaleCostCategory>[] = [
+  readonly costCategoryOptions: SelectOption<SaleCostCategory>[] = [
     { value: 'packaging', label: 'Verpackung' },
     { value: 'payment_fee', label: 'Zahlungsgebühr' },
     { value: 'promotion', label: 'Verkaufsförderung' },
@@ -125,13 +125,13 @@ export abstract class SaleEntryForm {
   });
   readonly showShippingSection = computed(() => {
     this.formValue();
-    return !!this.form.controls.platform.value || this.istBearbeitung() || !!this.externalDraft();
+    return !!this.form.controls.platform.value || this.isEditing() || !!this.externalDraft();
   });
   readonly isVintedShipping = computed(() => {
     this.formValue();
     return (
       this.form.controls.platform.value === 'vinted' &&
-      !this.istBearbeitung() &&
+      !this.isEditing() &&
       !this.externalDraft() &&
       (!this.vintedSource() || this.form.controls.shippingMode.value === 'platform_prepaid')
     );
@@ -139,7 +139,7 @@ export abstract class SaleEntryForm {
   readonly showPlatformFee = computed(() => {
     this.formValue();
     return (
-      this.istBearbeitung() ||
+      this.isEditing() ||
       (!!this.externalDraft() && this.lines.controls.some((line) => !this.isFreeLine(line))) ||
       ['ebay', 'stockx'].includes(this.form.controls.platform.value)
     );
@@ -147,7 +147,7 @@ export abstract class SaleEntryForm {
   readonly showShippingAmounts = computed(() => {
     this.formValue();
     return (
-      this.istBearbeitung() ||
+      this.isEditing() ||
       !!this.externalDraft() ||
       (!this.isVintedShipping() &&
         ['seller_arranged', 'unknown'].includes(this.form.controls.shippingMode.value))
@@ -183,9 +183,9 @@ export abstract class SaleEntryForm {
       this.lines.controls.some((line) => !line.controls.target.value);
     return hasLinkedPurchase && !hasUnlinkedVintedLine ? 'linked' : 'unlinked';
   });
-  readonly versandAuswahl = computed<SelectOption<ShippingFormMode>[]>(() => {
+  readonly shippingSelection = computed<SelectOption<ShippingFormMode>[]>(() => {
     this.formValue();
-    const options: SelectOption<ShippingFormMode>[] = [...this.versandOptionen];
+    const options: SelectOption<ShippingFormMode>[] = [...this.shippingOptions];
     if (this.form.controls.shippingMode.value === 'unknown') {
       options.push({
         value: 'unknown',
@@ -284,7 +284,7 @@ export abstract class SaleEntryForm {
   removeLine(index: number): void {
     if (
       this.externalDraft() ||
-      this.istBearbeitung() ||
+      this.isEditing() ||
       this.legacyReconciliation() ||
       this.isSubmitting()
     )
@@ -301,7 +301,7 @@ export abstract class SaleEntryForm {
     this.form.markAsDirty();
   }
   onTargetChange(index: number, value: string): void {
-    if (this.istBearbeitung() || this.legacyReconciliation()) return;
+    if (this.isEditing() || this.legacyReconciliation()) return;
     const line = this.lines.at(index);
     const draft = this.externalDraft();
     if (draft) {
@@ -323,7 +323,7 @@ export abstract class SaleEntryForm {
   }
   availableQuantity(line: SaleLineForm): number | null {
     if (this.isFreeLine(line)) return null;
-    if (this.istBearbeitung()) return line.controls.quantity.value;
+    if (this.isEditing()) return line.controls.quantity.value;
     if (this.legacyReconciliation()) return 1;
     const target = this.targetForLine(line);
     if (!target) return null;
@@ -571,7 +571,7 @@ export abstract class SaleEntryForm {
     );
   }
   private applyShippingDefault(platform: string): void {
-    const isNewManualSale = !this.istBearbeitung() && !this.externalDraft() && !this.vintedSource();
+    const isNewManualSale = !this.isEditing() && !this.externalDraft() && !this.vintedSource();
     if (isNewManualSale) {
       if (['ebay', 'stockx'].includes(platform)) {
         this.form.controls.platformFee.enable({ emitEvent: false });

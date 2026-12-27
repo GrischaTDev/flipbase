@@ -86,7 +86,7 @@ function saleSourceProviders(shopEnabled?: boolean) {
 
 describe('SaleCreateModalComponent', () => {
   describe('Aktionsmeldungen', () => {
-    const artikel: InventoryItem = {
+    const item: InventoryItem = {
       id: 'item-1',
       workspace_id: 'workspace-1',
       title: 'Testartikel',
@@ -104,10 +104,10 @@ describe('SaleCreateModalComponent', () => {
       oldest_available_unit_cost: 4,
       is_public_store: false,
     };
-    const verkauf: Sale = {
+    const sale: Sale = {
       id: 'sale-1',
       workspace_id: 'workspace-1',
-      inventory_item_id: artikel.id,
+      inventory_item_id: item.id,
       platform: 'kleinanzeigen',
       sale_price: 50,
       sale_date: '2026-08-24',
@@ -117,7 +117,7 @@ describe('SaleCreateModalComponent', () => {
       other_costs: 0,
     };
 
-    function erstelleKomponente(bestehenderVerkauf: Sale | null = null) {
+    function createComponent(existingSale: Sale | null = null) {
       const toast = new ToastService();
       const syncStatus = new SyncStatusService();
       const created = { emit: vi.fn() };
@@ -125,19 +125,19 @@ describe('SaleCreateModalComponent', () => {
       const salesService = {
         recordSale: vi.fn(
           async (_payload: unknown): Promise<{ data: unknown; error: Error | null }> => ({
-            data: { sale: verkauf },
+            data: { sale: sale },
             error: null,
           }),
         ),
-        recordLegacySale: vi.fn(async () => ({ data: { sale: verkauf }, error: null })),
-        updateSale: vi.fn(async () => ({ data: verkauf, error: null })),
+        recordLegacySale: vi.fn(async () => ({ data: { sale: sale }, error: null })),
+        updateSale: vi.fn(async () => ({ data: sale, error: null })),
       };
-      const komponente = Object.create(
+      const component = Object.create(
         SaleCreateModalComponent.prototype,
       ) as SaleCreateModalComponent;
-      Object.assign(komponente, {
+      Object.assign(component, {
         salesService,
-        inventoryService: { items: signal([artikel]) },
+        inventoryService: { items: signal([item]) },
         saleArticleEntries: signal([]),
         saleTarget: signal(null),
         stockService: { positions: signal([position]) },
@@ -148,7 +148,7 @@ describe('SaleCreateModalComponent', () => {
         },
         toast,
         syncStatus,
-        sale: signal(bestehenderVerkauf),
+        sale: signal(existingSale),
         legacyReconciliation: signal(null),
         externalDraft: signal(null),
         externalSubmit: signal(null),
@@ -156,7 +156,7 @@ describe('SaleCreateModalComponent', () => {
         isPersisted: signal(false),
         errorMessage: signal<string | null>(null),
         validationAttempted: signal(false),
-        istBearbeitung: () => bestehenderVerkauf !== null,
+        isEditing: () => existingSale !== null,
         totalPrice: () => 19.98,
         created,
         closed,
@@ -196,26 +196,25 @@ describe('SaleCreateModalComponent', () => {
           buyerNotes: new FormControl('', { nonNullable: true }),
         }),
       });
-      Object.assign(komponente, {
-        lines: komponente.form.controls.lines,
-        additionalCosts: komponente.form.controls.additionalCosts,
-        grossRevenue: () =>
-          komponente.totalPrice() + komponente.form.controls.shippingRevenue.value,
+      Object.assign(component, {
+        lines: component.form.controls.lines,
+        additionalCosts: component.form.controls.additionalCosts,
+        grossRevenue: () => component.totalPrice() + component.form.controls.shippingRevenue.value,
       });
-      if (bestehenderVerkauf) {
-        komponente.lines.at(0).controls.target.setValue(`inventory:${artikel.id}`);
-        komponente.lines.at(0).controls.quantity.setValue(1);
-        komponente.lines.at(0).controls.unitSalePrice.setValue(50);
+      if (existingSale) {
+        component.lines.at(0).controls.target.setValue(`inventory:${item.id}`);
+        component.lines.at(0).controls.quantity.setValue(1);
+        component.lines.at(0).controls.unitSalePrice.setValue(50);
       }
-      return { komponente, created, closed, salesService, syncStatus, toast };
+      return { component, created, closed, salesService, syncStatus, toast };
     }
 
     describe('SaleCreateModalComponent – Aktionsmeldungen', () => {
       it('bucht eine freie Position ohne Bestandsziel und lässt Kosten unbekannt', async () => {
-        const { komponente, salesService } = erstelleKomponente();
-        komponente.setFreeTitle(komponente.lines.at(0), 'Pullover');
-        expect(komponente.availableQuantity(komponente.lines.at(0))).toBeNull();
-        await komponente.onSubmit();
+        const { component, salesService } = createComponent();
+        component.setFreeTitle(component.lines.at(0), 'Pullover');
+        expect(component.availableQuantity(component.lines.at(0))).toBeNull();
+        await component.onSubmit();
         expect(salesService.recordSale).toHaveBeenCalledWith(
           expect.objectContaining({
             lines: [
@@ -230,26 +229,26 @@ describe('SaleCreateModalComponent', () => {
         );
       });
       it('verwirft eine freie Beschreibung aus Leerzeichen', async () => {
-        const { komponente, salesService } = erstelleKomponente();
-        Object.assign(komponente, { focusFirstInvalidField: vi.fn() });
-        komponente.setFreeTitle(komponente.lines.at(0), '   ');
-        await komponente.onSubmit();
+        const { component, salesService } = createComponent();
+        Object.assign(component, { focusFirstInvalidField: vi.fn() });
+        component.setFreeTitle(component.lines.at(0), '   ');
+        await component.onSubmit();
         expect(salesService.recordSale).not.toHaveBeenCalled();
       });
 
       it('entfernt auch die letzte ausgewählte Verkaufsposition in den leeren Zustand', () => {
-        const { komponente } = erstelleKomponente();
+        const { component } = createComponent();
 
-        expect(komponente.lines.at(0).controls.target.value).toBe('catalog:led-lamp-1');
-        komponente.removeLine(0);
+        expect(component.lines.at(0).controls.target.value).toBe('catalog:led-lamp-1');
+        component.removeLine(0);
 
-        expect(komponente.lines.length).toBe(1);
-        expect(komponente.lines.at(0).getRawValue()).toEqual({
+        expect(component.lines.length).toBe(1);
+        expect(component.lines.at(0).getRawValue()).toEqual({
           target: '',
           quantity: 1,
           unitSalePrice: 0,
         });
-        expect(komponente.form.dirty).toBe(true);
+        expect(component.form.dirty).toBe(true);
       });
 
       it('bietet exakt ready oder listed ohne aktiven Verkauf an und behandelt fehlenden Zustand fail-closed', () => {
@@ -277,7 +276,7 @@ describe('SaleCreateModalComponent', () => {
         ];
         const items = statuses.flatMap((status) =>
           saleStates.map((saleState) => ({
-            ...artikel,
+            ...item,
             id: `${status}-${saleState ?? 'missing'}`,
             status,
             sale_state: saleState,
@@ -319,7 +318,7 @@ describe('SaleCreateModalComponent', () => {
       it('bietet kein Einzelstück eines archivierten Stammartikels zum Verkauf an', () => {
         TestBed.resetTestingModule();
         const linkedItem = {
-          ...artikel,
+          ...item,
           id: 'linked-item',
           purchase_line_id: 'line-1',
           sale_state: 'no_active_sale' as const,
@@ -385,7 +384,7 @@ describe('SaleCreateModalComponent', () => {
             { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
             {
               provide: InventoryService,
-              useValue: { keepAllLoaded: vi.fn(), items: signal([artikel]) },
+              useValue: { keepAllLoaded: vi.fn(), items: signal([item]) },
             },
             { provide: StockService, useValue: { positions: signal([position]) } },
             {
@@ -403,22 +402,22 @@ describe('SaleCreateModalComponent', () => {
             { provide: SyncStatusService, useValue: new SyncStatusService() },
           ],
         });
-        const komponente = TestBed.runInInjectionContext(() => new SaleCreateModalComponent());
-        const line = komponente.lines.at(0);
-        line.controls.target.setValue(`inventory:${artikel.id}`);
+        const component = TestBed.runInInjectionContext(() => new SaleCreateModalComponent());
+        const line = component.lines.at(0);
+        line.controls.target.setValue(`inventory:${item.id}`);
         line.controls.unitSalePrice.setValue(50);
 
-        expect(komponente.totalPrice()).toBe(50);
-        expect(komponente.liveMetrics()).toMatchObject({ totalCosts: 20, profit: 30 });
+        expect(component.totalPrice()).toBe(50);
+        expect(component.liveMetrics()).toMatchObject({ totalCosts: 20, profit: 30 });
 
         line.controls.unitSalePrice.setValue(65);
-        komponente.form.controls.platformFee.setValue(5);
+        component.form.controls.platformFee.setValue(5);
 
-        expect(komponente.totalPrice()).toBe(65);
-        expect(komponente.liveMetrics()).toMatchObject({ totalCosts: 25, profit: 40 });
+        expect(component.totalPrice()).toBe(65);
+        expect(component.liveMetrics()).toMatchObject({ totalCosts: 25, profit: 40 });
         expect(
           (
-            komponente as unknown as {
+            component as unknown as {
               legacyUpdatePayload: () => { sale_price: number };
             }
           ).legacyUpdatePayload().sale_price,
@@ -433,7 +432,7 @@ describe('SaleCreateModalComponent', () => {
             { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
             {
               provide: InventoryService,
-              useValue: { keepAllLoaded: vi.fn(), items: signal([artikel]) },
+              useValue: { keepAllLoaded: vi.fn(), items: signal([item]) },
             },
             { provide: StockService, useValue: { positions: signal([position]) } },
             {
@@ -512,7 +511,7 @@ describe('SaleCreateModalComponent', () => {
             { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
             {
               provide: InventoryService,
-              useValue: { keepAllLoaded: vi.fn(), items: signal([artikel]) },
+              useValue: { keepAllLoaded: vi.fn(), items: signal([item]) },
             },
             { provide: StockService, useValue: { positions: signal([position]) } },
             {
@@ -532,7 +531,7 @@ describe('SaleCreateModalComponent', () => {
           const fillExistingSale = component as unknown as { fillExistingSale(sale: Sale): void };
           for (const platform of ['vinted', 'kleinanzeigen'] as const) {
             fillExistingSale.fillExistingSale({
-              ...verkauf,
+              ...sale,
               platform,
               shipping_cost: 5.19,
               shipping_revenue: 2.99,
@@ -560,7 +559,7 @@ describe('SaleCreateModalComponent', () => {
             { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
             {
               provide: InventoryService,
-              useValue: { keepAllLoaded: vi.fn(), items: signal([artikel]) },
+              useValue: { keepAllLoaded: vi.fn(), items: signal([item]) },
             },
             { provide: StockService, useValue: { positions: signal([position]) } },
             {
@@ -578,12 +577,12 @@ describe('SaleCreateModalComponent', () => {
         try {
           const component = TestBed.runInInjectionContext(() => new SaleCreateModalComponent());
           (component as unknown as { fillExistingSale(sale: Sale): void }).fillExistingSale({
-            ...verkauf,
+            ...sale,
             cost_entries: [
               {
                 id: 'cost-1',
                 workspace_id: 'workspace-1',
-                sale_id: verkauf.id,
+                sale_id: sale.id,
                 category: 'packaging',
                 description: 'Karton',
                 amount: 2.5,
@@ -591,7 +590,7 @@ describe('SaleCreateModalComponent', () => {
               {
                 id: 'cost-2',
                 workspace_id: 'workspace-1',
-                sale_id: verkauf.id,
+                sale_id: sale.id,
                 category: 'promotion',
                 description: 'Anzeige',
                 amount: 1.2,
@@ -623,7 +622,7 @@ describe('SaleCreateModalComponent', () => {
             { provide: SalesService, useValue: { recordSale: vi.fn(), updateSale: vi.fn() } },
             {
               provide: InventoryService,
-              useValue: { keepAllLoaded: vi.fn(), items: signal([artikel]) },
+              useValue: { keepAllLoaded: vi.fn(), items: signal([item]) },
             },
             { provide: StockService, useValue: { positions: signal([position]) } },
             {
@@ -641,7 +640,7 @@ describe('SaleCreateModalComponent', () => {
         try {
           const component = TestBed.runInInjectionContext(() => new SaleCreateModalComponent());
           (component as unknown as { fillExistingSale(sale: Sale): void }).fillExistingSale({
-            ...verkauf,
+            ...sale,
             packaging_cost: 3,
             other_costs: 4,
           });
@@ -664,8 +663,8 @@ describe('SaleCreateModalComponent', () => {
       });
 
       it('übergibt einen Mengenverkauf mit Plattform und Datum an den atomaren Adapter', async () => {
-        const { komponente, salesService, created, closed } = erstelleKomponente();
-        await komponente.onSubmit();
+        const { component, salesService, created, closed } = createComponent();
+        await component.onSubmit();
         const payload = salesService.recordSale.mock.calls[0]?.[0] as {
           lines: unknown[];
           platform: string;
@@ -686,69 +685,69 @@ describe('SaleCreateModalComponent', () => {
       });
 
       it('verwendet für ungeklärten Altbestand ausschließlich den protokollierten Verkaufsadapter', async () => {
-        const { komponente, salesService } = erstelleKomponente();
-        Object.assign(komponente, {
+        const { component, salesService } = createComponent();
+        Object.assign(component, {
           legacyReconciliation: signal({
             kind: 'legacy_sold_unverified',
-            inventoryItemId: artikel.id,
+            inventoryItemId: item.id,
           }),
         });
-        komponente.lines.at(0).controls.target.setValue(`inventory:${artikel.id}`);
-        komponente.lines.at(0).controls.quantity.setValue(1);
-        komponente.lines.at(0).controls.unitSalePrice.setValue(50);
+        component.lines.at(0).controls.target.setValue(`inventory:${item.id}`);
+        component.lines.at(0).controls.quantity.setValue(1);
+        component.lines.at(0).controls.unitSalePrice.setValue(50);
 
-        await komponente.onSubmit();
+        await component.onSubmit();
 
         expect(salesService.recordLegacySale).toHaveBeenCalledWith(
-          artikel.id,
+          item.id,
           expect.objectContaining({
-            lines: [expect.objectContaining({ inventoryItemId: artikel.id, quantity: 1 })],
+            lines: [expect.objectContaining({ inventoryItemId: item.id, quantity: 1 })],
           }),
         );
         expect(salesService.recordSale).not.toHaveBeenCalled();
       });
 
       it('lehnt einen historischen Verkaufsnachtrag mit mehreren Positionen ab', () => {
-        const { komponente } = erstelleKomponente();
+        const { component } = createComponent();
 
         expect(() =>
-          validiereHistorischenVerkauf(komponente, artikel.id, {
-            ...gueltigerHistorischerInput(),
-            lines: [gueltigerHistorischerInput().lines[0], gueltigerHistorischerInput().lines[0]],
+          validateHistoricalSale(component, item.id, {
+            ...validHistoricalInput(),
+            lines: [validHistoricalInput().lines[0], validHistoricalInput().lines[0]],
           }),
         ).toThrow('Der historische Verkaufsnachtrag ist unvollständig oder wurde verändert.');
       });
 
       it('lehnt einen historischen Verkaufsnachtrag für einen anderen Artikel ab', () => {
-        const { komponente } = erstelleKomponente();
+        const { component } = createComponent();
 
         expect(() =>
-          validiereHistorischenVerkauf(komponente, artikel.id, {
-            ...gueltigerHistorischerInput(),
-            lines: [{ ...gueltigerHistorischerInput().lines[0], inventoryItemId: 'item-2' }],
+          validateHistoricalSale(component, item.id, {
+            ...validHistoricalInput(),
+            lines: [{ ...validHistoricalInput().lines[0], inventoryItemId: 'item-2' }],
           }),
         ).toThrow('Der historische Verkaufsnachtrag ist unvollständig oder wurde verändert.');
       });
 
       it('lehnt einen historischen Verkaufsnachtrag mit einer Menge ungleich eins ab', () => {
-        const { komponente } = erstelleKomponente();
+        const { component } = createComponent();
 
         expect(() =>
-          validiereHistorischenVerkauf(komponente, artikel.id, {
-            ...gueltigerHistorischerInput(),
-            lines: [{ ...gueltigerHistorischerInput().lines[0], quantity: 2 }],
+          validateHistoricalSale(component, item.id, {
+            ...validHistoricalInput(),
+            lines: [{ ...validHistoricalInput().lines[0], quantity: 2 }],
           }),
         ).toThrow('Der historische Verkaufsnachtrag ist unvollständig oder wurde verändert.');
       });
 
       it('behält den Dialog bei einem lokalen Speicherfehler offen und meldet ihn persistent', async () => {
-        const { komponente, closed, salesService, toast } = erstelleKomponente();
+        const { component, closed, salesService, toast } = createComponent();
         salesService.recordSale.mockResolvedValue({
           data: null,
           error: new Error('Speichern fehlgeschlagen'),
         });
-        await komponente.onSubmit();
-        expect(komponente.errorMessage()).toBe('Speichern fehlgeschlagen');
+        await component.onSubmit();
+        expect(component.errorMessage()).toBe('Speichern fehlgeschlagen');
         expect(closed.emit).not.toHaveBeenCalled();
         expect(toast.toasts()[0]).toMatchObject({
           type: 'error',
@@ -759,28 +758,28 @@ describe('SaleCreateModalComponent', () => {
       });
 
       it('erzeugt für einen zentral gemeldeten Speicherfehler keinen zweiten Toast', async () => {
-        const { komponente, salesService, syncStatus, toast } = erstelleKomponente();
-        const fehler = syncStatus.melde('Speichern des Verkaufs', new Error('offline'));
-        salesService.recordSale.mockResolvedValue({ data: null, error: fehler });
-        await komponente.onSubmit();
+        const { component, salesService, syncStatus, toast } = createComponent();
+        const failure = syncStatus.report('Speichern des Verkaufs', new Error('offline'));
+        salesService.recordSale.mockResolvedValue({ data: null, error: failure });
+        await component.onSubmit();
         expect(toast.toasts()).toEqual([]);
       });
 
       it('bestätigt das Bearbeiten eines Verkaufs mit einem eigenen Erfolgstitel', async () => {
-        const { komponente, toast } = erstelleKomponente(verkauf);
-        await komponente.onSubmit();
+        const { component, toast } = createComponent(sale);
+        await component.onSubmit();
         expect(toast.toasts()[0].title).toBe('Verkauf wurde gespeichert.');
       });
     });
 
-    function gueltigerHistorischerInput(): RecordSaleInput {
+    function validHistoricalInput(): RecordSaleInput {
       return {
         platform: 'ebay',
         saleDate: '2026-08-26',
         lines: [
           {
-            inventoryItemId: artikel.id,
-            titleSnapshot: artikel.title,
+            inventoryItemId: item.id,
+            titleSnapshot: item.title,
             quantity: 1,
             unitSalePrice: 50,
           },
@@ -788,13 +787,13 @@ describe('SaleCreateModalComponent', () => {
       };
     }
 
-    function validiereHistorischenVerkauf(
-      komponente: SaleCreateModalComponent,
+    function validateHistoricalSale(
+      component: SaleCreateModalComponent,
       inventoryItemId: string,
       input: RecordSaleInput,
     ): RecordSaleInput {
       return (
-        komponente as unknown as {
+        component as unknown as {
           validatedLegacyInput(
             reconciliation: {
               readonly kind: 'legacy_sold_unverified';
@@ -950,7 +949,7 @@ describe('SaleCreateModalComponent', () => {
       ]);
       bridgeInputMetadata(
         (ModalDialogDirective as unknown as { ɵdir: AngularInputMetadata }).ɵdir,
-        ['dialogTitel'],
+        ['dialogTitle'],
       );
       bridgeInputMetadata((ButtonComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp, [
         'variant',
@@ -1055,7 +1054,7 @@ describe('SaleCreateModalComponent', () => {
       }
     });
 
-    async function erstelleGerendertenDialog(platform = 'ebay', shopEnabled?: boolean) {
+    async function createRenderedDialog(platform = 'ebay', shopEnabled?: boolean) {
       const items = signal<InventoryItem[]>([]);
       const positions = signal<StockPosition[]>([]);
       const salesService = {
@@ -1118,7 +1117,7 @@ describe('SaleCreateModalComponent', () => {
     ])(
       'behält die Dezimaleingabe $text und speichert den berechneten Verkauf',
       async ({ text, price, total }) => {
-        const { fixture, salesService } = await erstelleGerendertenDialog('direct');
+        const { fixture, salesService } = await createRenderedDialog('direct');
         const component = fixture.componentInstance;
         component.addFreeLine();
         const line = component.lines.at(0);
@@ -1145,7 +1144,7 @@ describe('SaleCreateModalComponent', () => {
     );
 
     it('startet ohne Plattform und blendet unpassende Versand- und Gebührenfelder aus', async () => {
-      const { fixture } = await erstelleGerendertenDialog('');
+      const { fixture } = await createRenderedDialog('');
       const component = fixture.componentInstance;
       const host = fixture.nativeElement as HTMLElement;
       expect(component.form.controls.platform.value).toBe('');
@@ -1211,7 +1210,7 @@ describe('SaleCreateModalComponent', () => {
     });
 
     it('erhält gespeicherte Vinted-Kosten beim Bearbeiten sichtbar und editierbar', async () => {
-      const { fixture } = await erstelleGerendertenDialog('');
+      const { fixture } = await createRenderedDialog('');
       fixture.componentRef.setInput('sale', {
         id: 'historical-sale',
         workspace_id: 'workspace-1',
@@ -1243,7 +1242,7 @@ describe('SaleCreateModalComponent', () => {
     });
 
     it('blendet archivierte Mengenartikel aus der neuen Verkaufsauswahl aus', async () => {
-      const { fixture, positions } = await erstelleGerendertenDialog();
+      const { fixture, positions } = await createRenderedDialog();
       positions.set([
         {
           catalog_product_id: 'active',
@@ -1331,7 +1330,7 @@ describe('SaleCreateModalComponent', () => {
       });
 
       it('zeigt fehlende Artikelkosten offen und berechnet echte Nullkosten nach dem Laden', async () => {
-        const { fixture, items } = await erstelleGerendertenDialog();
+        const { fixture, items } = await createRenderedDialog();
         const component = fixture.componentInstance;
         const line = component.lines.at(0);
         line.controls.target.setValue('inventory:missing');
@@ -1372,7 +1371,7 @@ describe('SaleCreateModalComponent', () => {
       });
 
       it('ignoriert veraltete Gesamtwerte bei ausdrücklich offenen Paketkosten', async () => {
-        const { fixture, items } = await erstelleGerendertenDialog();
+        const { fixture, items } = await createRenderedDialog();
         items.set([
           {
             id: 'package-content',
@@ -1400,7 +1399,7 @@ describe('SaleCreateModalComponent', () => {
       });
 
       it('lässt bei einer fehlenden Lagerkostenbasis auch gemischte Positionssummen offen', async () => {
-        const { fixture, items, positions } = await erstelleGerendertenDialog();
+        const { fixture, items, positions } = await createRenderedDialog();
         items.set([
           {
             id: 'known',
@@ -1548,7 +1547,7 @@ describe('SaleCreateModalComponent', () => {
       });
 
       it('kennzeichnet negative Geldbeträge sichtbar und mit den zugehörigen ARIA-Fehlern', async () => {
-        const { fixture } = await erstelleGerendertenDialog();
+        const { fixture } = await createRenderedDialog();
         const component = fixture.componentInstance;
         component.addAdditionalCost();
         component.form.controls.shippingRevenue.setValue(-1);
@@ -1581,7 +1580,7 @@ describe('SaleCreateModalComponent', () => {
       it.each([true, false])(
         'zeigt beim Vinted-Entwurf mit Shop $0 die passende Bestandszuordnung',
         async (shopEnabled) => {
-          const { fixture, items, salesService } = await erstelleGerendertenDialog(
+          const { fixture, items, salesService } = await createRenderedDialog(
             'vinted',
             shopEnabled,
           );
@@ -1698,7 +1697,7 @@ describe('SaleCreateModalComponent', () => {
       );
 
       it('zeigt den fehlenden Verkaufspreis erst nach dem Absenden beim Artikel statt unter dem Preisfeld', async () => {
-        const { fixture, items } = await erstelleGerendertenDialog();
+        const { fixture, items } = await createRenderedDialog();
         const component = fixture.componentInstance;
         items.set([
           {
@@ -1730,7 +1729,7 @@ describe('SaleCreateModalComponent', () => {
       });
 
       it('lässt invalides Absenden zu, markiert alle Felder und fokussiert das erste fehlerhafte Feld', async () => {
-        const { fixture, salesService, items } = await erstelleGerendertenDialog();
+        const { fixture, salesService, items } = await createRenderedDialog();
         const component = fixture.componentInstance;
         items.set([
           {

@@ -95,7 +95,7 @@ export class ExpenseDocumentService {
       return true;
     } catch (cause: unknown) {
       if (!this.isLatestSummaryRequest(workspaceId, requestId)) return false;
-      this.syncStatus.melde('Laden des Ausgabenbelegstatus', cause);
+      this.syncStatus.report('Laden des Ausgabenbelegstatus', cause);
       return false;
     }
   }
@@ -117,7 +117,7 @@ export class ExpenseDocumentService {
         .order('created_at', { ascending: true });
       if (!this.isLatestDocumentRequest(workspaceId, requestId)) return false;
       if (error) {
-        this.loadError.set(this.syncStatus.melde('Laden der Ausgabenbelege', error).message);
+        this.loadError.set(this.syncStatus.report('Laden der Ausgabenbelege', error).message);
         return false;
       }
       const documents = (data ?? []) as ExpenseDocument[];
@@ -130,7 +130,7 @@ export class ExpenseDocumentService {
       return true;
     } catch (cause: unknown) {
       if (!this.isLatestDocumentRequest(workspaceId, requestId)) return false;
-      this.loadError.set(this.syncStatus.melde('Laden der Ausgabenbelege', cause).message);
+      this.loadError.set(this.syncStatus.report('Laden der Ausgabenbelege', cause).message);
       return false;
     } finally {
       if (this.isLatestDocumentRequest(workspaceId, requestId)) {
@@ -193,7 +193,7 @@ export class ExpenseDocumentService {
       }
       return { data: document, error: null };
     } catch (cause: unknown) {
-      const failure = this.syncStatus.melde('Speichern des Ausgabenbelegs', cause);
+      const failure = this.syncStatus.report('Speichern des Ausgabenbelegs', cause);
       if (uploadedPath) {
         const cleanup = await this.supabase.client.storage
           .from(EXPENSE_DOCUMENT_BUCKET)
@@ -222,7 +222,7 @@ export class ExpenseDocumentService {
       if (error || !data) throw error ?? new Error('Die Datei wurde nicht zurückgegeben.');
       return { data, error: null };
     } catch (cause: unknown) {
-      return { data: null, error: this.syncStatus.melde('Öffnen des Ausgabenbelegs', cause) };
+      return { data: null, error: this.syncStatus.report('Öffnen des Ausgabenbelegs', cause) };
     }
   }
 
@@ -260,7 +260,7 @@ export class ExpenseDocumentService {
       }
       if (cleanup.error) {
         return {
-          error: this.syncStatus.melde(
+          error: this.syncStatus.report(
             'Entfernen der Ausgabenbelegdatei',
             new Error(`Der Eintrag ist entfernt, die Datei nicht: ${document.storage_path}.`),
           ),
@@ -268,7 +268,7 @@ export class ExpenseDocumentService {
       }
       return { error: null };
     } catch (cause: unknown) {
-      return { error: this.syncStatus.melde('Entfernen des Ausgabenbelegs', cause) };
+      return { error: this.syncStatus.report('Entfernen des Ausgabenbelegs', cause) };
     }
   }
 

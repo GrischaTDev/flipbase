@@ -10,7 +10,7 @@ export interface ToastMessage {
   readonly persistent: boolean;
 }
 
-const ANZEIGEDAUER: Record<ToastType, number> = {
+const DISPLAY_DURATION: Record<ToastType, number> = {
   success: 4000,
   info: 4000,
   warning: 6000,
@@ -19,7 +19,7 @@ const ANZEIGEDAUER: Record<ToastType, number> = {
 
 @Injectable({ providedIn: 'root' })
 export class ToastService {
-  private naechsteId = 1;
+  private nextId = 1;
   private readonly timer = new Map<number, ReturnType<typeof setTimeout>>();
 
   readonly toasts = signal<ToastMessage[]>([]);
@@ -41,8 +41,8 @@ export class ToastService {
   }
 
   dismiss(id: number): void {
-    this.loescheTimer(id);
-    this.toasts.update((liste) => liste.filter((toast) => toast.id !== id));
+    this.clearTimer(id);
+    this.toasts.update((list) => list.filter((toast) => toast.id !== id));
   }
 
   private show(
@@ -52,46 +52,46 @@ export class ToastService {
     persistent: boolean,
   ): number {
     const toast: ToastMessage = {
-      id: this.naechsteId++,
+      id: this.nextId++,
       type,
       title: title.trim(),
       description,
       persistent,
     };
 
-    let verworfeneIds: readonly number[] = [];
-    this.toasts.update((liste) => {
-      const erweitert = [...liste, toast];
-      const normaleIds = new Set(
-        erweitert
-          .filter((meldung) => !meldung.persistent)
+    let discardedIds: readonly number[] = [];
+    this.toasts.update((list) => {
+      const extended = [...list, toast];
+      const temporaryIds = new Set(
+        extended
+          .filter((message) => !message.persistent)
           .slice(-4)
-          .map((meldung) => meldung.id),
+          .map((message) => message.id),
       );
-      const begrenzt = erweitert.filter(
-        (meldung) => meldung.persistent || normaleIds.has(meldung.id),
+      const limited = extended.filter(
+        (message) => message.persistent || temporaryIds.has(message.id),
       );
-      const enthalteneIds = new Set(begrenzt.map((meldung) => meldung.id));
-      verworfeneIds = liste
-        .filter((meldung) => !enthalteneIds.has(meldung.id))
-        .map((meldung) => meldung.id);
-      return begrenzt;
+      const containedIds = new Set(limited.map((message) => message.id));
+      discardedIds = list
+        .filter((message) => !containedIds.has(message.id))
+        .map((message) => message.id);
+      return limited;
     });
-    verworfeneIds.forEach((id) => this.loescheTimer(id));
+    discardedIds.forEach((id) => this.clearTimer(id));
 
     if (!persistent) {
       this.timer.set(
         toast.id,
-        setTimeout(() => this.dismiss(toast.id), ANZEIGEDAUER[type]),
+        setTimeout(() => this.dismiss(toast.id), DISPLAY_DURATION[type]),
       );
     }
 
     return toast.id;
   }
 
-  private loescheTimer(id: number): void {
-    const laufenderTimer = this.timer.get(id);
-    if (laufenderTimer !== undefined) clearTimeout(laufenderTimer);
+  private clearTimer(id: number): void {
+    const runningTimer = this.timer.get(id);
+    if (runningTimer !== undefined) clearTimeout(runningTimer);
     this.timer.delete(id);
   }
 }

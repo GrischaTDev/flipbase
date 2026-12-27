@@ -498,10 +498,10 @@ export class VintedListingEditorComponent {
     if (this.session.saving()) return;
     if (
       this.checks.hasUnsavedChanges() &&
-      !(await this.dialog.frage({
-        titel: 'Aktuellen Entwurf laden?',
+      !(await this.dialog.ask({
+        title: 'Aktuellen Entwurf laden?',
         text: 'Deine noch nicht gespeicherten Eingaben werden durch den gespeicherten Stand ersetzt.',
-        bestaetigenText: 'Stand laden',
+        confirmLabel: 'Stand laden',
       }))
     )
       return;
@@ -515,11 +515,11 @@ export class VintedListingEditorComponent {
     if (this.session.activeSave) await this.session.activeSave;
     const confirmed =
       (!this.checks.hasUnsavedChanges() && !this.session.imageEditing()) ||
-      (await this.dialog.frage({
-        titel: 'Entwurf verwerfen?',
+      (await this.dialog.ask({
+        title: 'Entwurf verwerfen?',
         text: 'Deine letzten Änderungen sind noch nicht gespeichert. Wenn Du die Seite verlässt, gehen diese Eingaben verloren.',
-        bestaetigenText: 'Entwurf verwerfen',
-        abbrechenText: 'Weiter bearbeiten',
+        confirmLabel: 'Entwurf verwerfen',
+        cancelLabel: 'Weiter bearbeiten',
         keepEditingPrimary: true,
       }));
     if (!confirmed) return false;

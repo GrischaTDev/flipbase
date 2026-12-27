@@ -39,7 +39,7 @@ const line: PurchaseLine = {
   line_total: 24.95,
 };
 
-function erstelleDienst(purchaseOverrides: Partial<Purchase> = {}) {
+function createService(purchaseOverrides: Partial<Purchase> = {}) {
   const purchasesRaw = signal<Purchase[]>([]);
   const selectedPurchaseRaw = signal<Purchase | null>(null);
   const purchaseLinesRaw = signal<PurchaseLine[]>([]);
@@ -96,8 +96,8 @@ function erstelleDienst(purchaseOverrides: Partial<Purchase> = {}) {
     changeCount: signal(0),
     supabase: { client },
     workspaceService: { currentWorkspace: signal(workspace) },
-    syncStatus: { melde: vi.fn() },
-    inventory: { items: signal<InventoryItem[]>([]), istGeladen: signal(false) },
+    syncStatus: { report: vi.fn() },
+    inventory: { items: signal<InventoryItem[]>([]), isLoaded: signal(false) },
     purchasesRaw,
     selectedPurchaseRaw,
     purchaseItemsFallback: signal<InventoryItem[]>([]),
@@ -120,7 +120,7 @@ describe('PurchaseService – fachliche Positionsanzahl', () => {
   it.each(['list', 'detail'] as const)(
     'wählt für %s die eindeutige Workspace-Beziehung der Zusatzkosten',
     async (view) => {
-      const { service, purchaseSelects } = erstelleDienst();
+      const { service, purchaseSelects } = createService();
 
       if (view === 'list') await service.loadPurchases(workspace.id);
       else await service.getPurchaseById(purchase.id);
@@ -133,7 +133,7 @@ describe('PurchaseService – fachliche Positionsanzahl', () => {
   );
 
   it('zeigt eine vollständig eingebuchte Mengenposition in Übersicht und Detail weiterhin als fünf', async () => {
-    const { service, purchasesRaw, purchaseSelects } = erstelleDienst();
+    const { service, purchasesRaw, purchaseSelects } = createService();
 
     await service.loadPurchases(workspace.id);
     const detail = await service.getPurchaseById(purchase.id);
@@ -151,7 +151,7 @@ describe('PurchaseService – fachliche Positionsanzahl', () => {
   it.each(['list', 'detail'] as const)(
     'zieht beim Laden der %s den Rabatt von den Gesamtkosten ab',
     async (view) => {
-      const { service, purchasesRaw } = erstelleDienst({
+      const { service, purchasesRaw } = createService({
         purchase_price: 123.45,
         discount_amount: 23.46,
         costs: [

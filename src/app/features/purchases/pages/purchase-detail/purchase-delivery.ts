@@ -265,20 +265,20 @@ export class PurchaseDelivery {
       return;
     }
 
-    let bildFehlgeschlagen = false;
+    let imageFailed = false;
     if (res.data && this.selectedImageFile()) {
       try {
         await this.mediaService.uploadItemMedia(res.data.id, this.selectedImageFile()!, true);
       } catch (err) {
         this.logger.warn('Image upload error on item create in purchase detail:', err);
-        bildFehlgeschlagen = true;
+        imageFailed = true;
       }
     }
 
     this.removeSelectedImage();
     this.itemForm.reset({ title: '', condition: 'used', expected_value: null });
     this.isAddingItem.set(false);
-    if (bildFehlgeschlagen) {
+    if (imageFailed) {
       this.toast.warning('Artikel wurde angelegt.', 'Das Bild konnte nicht hochgeladen werden.');
     } else {
       this.toast.success('Artikel wurde angelegt.');
@@ -297,10 +297,10 @@ export class PurchaseDelivery {
     const p = this.purchaseService.selectedPurchase();
     if (!p || this.editsPending()) return;
     const num = this.trackingNumberDraft().trim();
-    let ergebnis: { error: Error | null };
+    let result: { error: Error | null };
     try {
       const carrier = this.trackingCarrierDraft();
-      ergebnis =
+      result =
         num && !carrier
           ? { error: new Error('Zur Sendungsnummer wird ein Dienstleister benötigt.') }
           : await this.purchaseService.updatePurchaseTracking(
@@ -310,9 +310,9 @@ export class PurchaseDelivery {
               'pending',
             );
     } catch (cause: unknown) {
-      ergebnis = { error: this.asError(cause) };
+      result = { error: this.asError(cause) };
     }
-    const { error } = ergebnis;
+    const { error } = result;
     if (error) {
       this.reportLocalError('Sendungsverfolgung konnte nicht gespeichert werden.', error);
       return;
@@ -325,7 +325,7 @@ export class PurchaseDelivery {
   }
 
   toggleTrackingDetails(): void {
-    this.isTrackingExpanded.update((offen) => !offen);
+    this.isTrackingExpanded.update((expanded) => !expanded);
   }
 
   cancelEditTracking(): void {
@@ -350,14 +350,14 @@ export class PurchaseDelivery {
     const p = this.purchaseService.selectedPurchase();
     if (!p || this.hasOpenPricesForStock() || this.editsPending()) return;
     this.isMarkingDelivered.set(true);
-    let ergebnis: { error: Error | null };
+    let result: { error: Error | null };
     try {
-      ergebnis = await this.purchaseService.markPurchaseDeliveredAndSyncItems(p.id);
+      result = await this.purchaseService.markPurchaseDeliveredAndSyncItems(p.id);
     } catch (cause: unknown) {
-      ergebnis = { error: this.asError(cause) };
+      result = { error: this.asError(cause) };
     }
     this.isMarkingDelivered.set(false);
-    const { error } = ergebnis;
+    const { error } = result;
     if (error) {
       this.reportLocalError('Einkauf konnte nicht als zugestellt markiert werden.', error);
       return;
@@ -367,7 +367,7 @@ export class PurchaseDelivery {
   }
 
   private reportLocalError(title: string, error: Error): void {
-    if (!this.syncStatus.istZentralGemeldet(error)) this.toast.error(title, error.message);
+    if (!this.syncStatus.isCentrallyReported(error)) this.toast.error(title, error.message);
   }
 
   private asError(cause: unknown): Error {

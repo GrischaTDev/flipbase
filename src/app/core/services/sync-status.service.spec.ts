@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SyncFehlerAktion, SyncStatusService } from './sync-status.service';
+import { SyncFailureAction, SyncStatusService } from './sync-status.service';
 
 describe('SyncStatusService – sichtbare Meldung fehlgeschlagener Speichervorgänge', () => {
   let service: SyncStatusService;
@@ -9,34 +9,34 @@ describe('SyncStatusService – sichtbare Meldung fehlgeschlagener Speichervorg�
   });
 
   it('startet ohne Fehler', () => {
-    expect(service.hatFehler()).toBe(false);
-    expect(service.anzahl()).toBe(0);
-    expect(service.neuesterFehler()).toBeNull();
+    expect(service.hasFailures()).toBe(false);
+    expect(service.count()).toBe(0);
+    expect(service.latestFailure()).toBeNull();
   });
 
   it('nimmt einen Fehler auf und meldet ihn nach aussen', () => {
-    const fehler = service.melde('Einkauf speichern', { code: '42501', message: 'denied' });
+    const failure = service.report('Einkauf speichern', { code: '42501', message: 'denied' });
 
-    expect(service.hatFehler()).toBe(true);
-    expect(service.anzahl()).toBe(1);
-    expect(fehler).toBeInstanceOf(Error);
-    expect(fehler.message).toContain('Einkauf speichern');
+    expect(service.hasFailures()).toBe(true);
+    expect(service.count()).toBe(1);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure.message).toContain('Einkauf speichern');
   });
 
   it('bewahrt die ursprüngliche technische Ursache für die Diagnose', () => {
-    const datenbankfehler = new Error('Legacy constraint failed');
-    const sichtbarerFehler = new Error('Der historische Verkauf konnte nicht gespeichert werden.', {
-      cause: datenbankfehler,
+    const databaseError = new Error('Legacy constraint failed');
+    const visibleError = new Error('Der historische Verkauf konnte nicht gespeichert werden.', {
+      cause: databaseError,
     });
 
-    const fehler = service.melde('Nachtragen des historischen Verkaufs', sichtbarerFehler);
+    const failure = service.report('Nachtragen des historischen Verkaufs', visibleError);
 
-    expect(fehler.cause).toBe(sichtbarerFehler);
-    expect((fehler.cause as Error).cause).toBe(datenbankfehler);
+    expect(failure.cause).toBe(visibleError);
+    expect((failure.cause as Error).cause).toBe(databaseError);
   });
 
   describe('Übersetzung technischer Fehler', () => {
-    const faelle: readonly [string, unknown, string][] = [
+    const cases: readonly [string, unknown, string][] = [
       ['fehlende Berechtigung', { code: '42501' }, 'Keine Berechtigung'],
       ['doppelter Eintrag', { code: '23505' }, 'existiert bereits'],
       ['fehlende Verknüpfung', { code: '23503' }, 'verknüpfter Datensatz'],
@@ -47,130 +47,130 @@ describe('SyncStatusService – sichtbare Meldung fehlgeschlagener Speichervorg�
       ['Strukturfehler', { code: 'PGRST204' }, 'Datenbankstruktur'],
     ];
 
-    for (const [name, ursache, erwartet] of faelle) {
+    for (const [name, cause, expected] of cases) {
       it(`übersetzt ${name}`, () => {
-        service.melde('Test', ursache);
-        expect(service.neuesterFehler()?.meldung).toContain(erwartet);
+        service.report('Test', cause);
+        expect(service.latestFailure()?.message).toContain(expected);
       });
     }
 
     it('erkennt einen Verbindungsabbruch', () => {
-      service.melde('Test', new Error('Failed to fetch'));
-      expect(service.neuesterFehler()?.meldung).toContain('Keine Verbindung');
+      service.report('Test', new Error('Failed to fetch'));
+      expect(service.latestFailure()?.message).toContain('Keine Verbindung');
     });
 
     it('reicht unbekannte Meldungen unverändert durch', () => {
-      service.melde('Test', { message: 'irgendwas Seltsames' });
-      expect(service.neuesterFehler()?.meldung).toBe('irgendwas Seltsames');
+      service.report('Test', { message: 'irgendwas Seltsames' });
+      expect(service.latestFailure()?.message).toBe('irgendwas Seltsames');
     });
 
     it('kommt mit null und undefined zurecht', () => {
-      expect(() => service.melde('Test', null)).not.toThrow();
-      expect(service.neuesterFehler()?.meldung).toBe('Unbekannter Fehler.');
+      expect(() => service.report('Test', null)).not.toThrow();
+      expect(service.latestFailure()?.message).toBe('Unbekannter Fehler.');
     });
   });
 
   it('führt den jüngsten Fehler zuerst', () => {
-    service.melde('Erster Vorgang', { message: 'a' });
-    service.melde('Zweiter Vorgang', { message: 'b' });
+    service.report('Erster Vorgang', { message: 'a' });
+    service.report('Zweiter Vorgang', { message: 'b' });
 
-    expect(service.neuesterFehler()?.vorgang).toBe('Zweiter Vorgang');
-    expect(service.anzahl()).toBe(2);
+    expect(service.latestFailure()?.operation).toBe('Zweiter Vorgang');
+    expect(service.count()).toBe(2);
   });
 
   it('behält alle Fehler, bis sie ausdrücklich geschlossen werden', () => {
     for (let i = 0; i < 30; i++) {
-      service.melde(`Vorgang ${i}`, { message: 'x' });
+      service.report(`Vorgang ${i}`, { message: 'x' });
     }
 
-    expect(service.anzahl()).toBe(30);
-    expect(service.neuesterFehler()?.vorgang).toBe('Vorgang 29');
-    expect(service.fehler().at(-1)?.vorgang).toBe('Vorgang 0');
+    expect(service.count()).toBe(30);
+    expect(service.latestFailure()?.operation).toBe('Vorgang 29');
+    expect(service.failures().at(-1)?.operation).toBe('Vorgang 0');
   });
 
   it('lässt einen einzelnen Fehler schliessen', () => {
-    service.melde('A', { message: 'a' });
-    service.melde('B', { message: 'b' });
-    const id = service.neuesterFehler()!.id;
+    service.report('A', { message: 'a' });
+    service.report('B', { message: 'b' });
+    const id = service.latestFailure()!.id;
 
-    service.verwerfen(id);
+    service.dismiss(id);
 
-    expect(service.anzahl()).toBe(1);
-    expect(service.neuesterFehler()?.vorgang).toBe('A');
+    expect(service.count()).toBe(1);
+    expect(service.latestFailure()?.operation).toBe('A');
   });
 
   it('lässt alle Fehler auf einmal schliessen', () => {
-    service.melde('A', { message: 'a' });
-    service.melde('B', { message: 'b' });
+    service.report('A', { message: 'a' });
+    service.report('B', { message: 'b' });
 
-    service.alleVerwerfen();
+    service.dismissAll();
 
-    expect(service.hatFehler()).toBe(false);
+    expect(service.hasFailures()).toBe(false);
   });
 
   it('vergibt für jeden Fehler eine eigene Kennung', () => {
-    service.melde('A', { message: 'a' });
-    service.melde('B', { message: 'b' });
-    const ids = service.fehler().map((f) => f.id);
+    service.report('A', { message: 'a' });
+    service.report('B', { message: 'b' });
+    const ids = service.failures().map((f) => f.id);
 
     expect(new Set(ids).size).toBe(2);
   });
 
   it('hält die technische Fehlerkennung fest', () => {
-    service.melde('Einkauf speichern', { code: '42501', message: 'denied' });
-    expect(service.neuesterFehler()?.code).toBe('42501');
+    service.report('Einkauf speichern', { code: '42501', message: 'denied' });
+    expect(service.latestFailure()?.code).toBe('42501');
   });
 
   it('dedupliziert über den Batch-Lebenszyklus und meldet in einer neuen Aktion erneut', () => {
-    const aktion = service.neueFehlerAktion();
-    const erster = service.melde('Speichern des Artikels', new Error('offline'), aktion);
-    service.verwerfen(erster.syncFehler.id);
+    const action = service.startFailureAction();
+    const first = service.report('Speichern des Artikels', new Error('offline'), action);
+    service.dismiss(first.syncFailure.id);
 
-    service.melde('Speichern des Artikels', new Error('offline'), aktion);
+    service.report('Speichern des Artikels', new Error('offline'), action);
 
-    expect(service.fehler()).toEqual([]);
+    expect(service.failures()).toEqual([]);
 
-    const mitLifecycle = service as SyncStatusService & {
-      beendeFehlerAktion(aktion: SyncFehlerAktion): void;
+    const withLifecycle = service as SyncStatusService & {
+      endFailureAction(action: SyncFailureAction): void;
     };
-    expect(mitLifecycle.beendeFehlerAktion).toBeTypeOf('function');
-    mitLifecycle.beendeFehlerAktion(aktion);
+    expect(withLifecycle.endFailureAction).toBeTypeOf('function');
+    withLifecycle.endFailureAction(action);
 
-    const spaetereAktion = service.neueFehlerAktion();
-    service.melde('Speichern des Artikels', new Error('offline'), spaetereAktion);
+    const laterAction = service.startFailureAction();
+    service.report('Speichern des Artikels', new Error('offline'), laterAction);
 
-    expect(service.fehler()).toHaveLength(1);
+    expect(service.failures()).toHaveLength(1);
   });
 
   it('behält verschiedene fachliche Ursachen mit gleichem Fehlercode getrennt', () => {
-    const aktion = service.neueFehlerAktion();
-    service.melde(
+    const action = service.startFailureAction();
+    service.report(
       'Speichern des Artikels',
       {
         code: '23514',
         message: 'Preis verletzt Check A',
       },
-      aktion,
+      action,
     );
-    service.melde(
+    service.report(
       'Speichern des Artikels',
       {
         code: '23514',
         message: 'Titel verletzt Check B',
       },
-      aktion,
+      action,
     );
-    service.melde(
+    service.report(
       'Speichern des Artikels',
       {
         code: '23514',
         message: 'Preis verletzt Check A',
       },
-      aktion,
+      action,
     );
 
-    expect(service.fehler()).toHaveLength(2);
-    expect(service.fehler().map((fehler) => fehler.meldung)).toEqual([
+    expect(service.failures()).toHaveLength(2);
+    expect(service.failures().map((failure) => failure.message)).toEqual([
       'Titel verletzt Check B',
       'Preis verletzt Check A',
     ]);

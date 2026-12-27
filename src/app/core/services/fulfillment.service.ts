@@ -239,9 +239,9 @@ export class FulfillmentService {
   async updateCarrierConfig(cfg: Partial<CarrierConfig>): Promise<CarrierConfigMutationResult> {
     const workspaceId = this.workspaceService?.currentWorkspace()?.id ?? null;
     const updated = { ...this.carrierConfig(), ...cfg };
-    const persistent = this.istPersistenterModus();
+    const persistent = this.isPersistentMode();
     if (persistent && !workspaceId)
-      return this.carrierConfigFehler(new Error('Kein aktives Konto.'));
+      return this.carrierConfigError(new Error('Kein aktives Konto.'));
     let confirmed = updated;
     if (persistent) {
       try {
@@ -272,7 +272,7 @@ export class FulfillmentService {
           .select('*')
           .single();
         if (error || !data) {
-          return this.carrierConfigFehler(
+          return this.carrierConfigError(
             error ?? new Error('Die Datenbank hat keine Carrier-Konfiguration zurückgegeben.'),
           );
         }
@@ -299,7 +299,7 @@ export class FulfillmentService {
           confirmed,
         );
       } catch (error: unknown) {
-        return this.carrierConfigFehler(error);
+        return this.carrierConfigError(error);
       }
       if (!this.isCurrentWorkspace(workspaceId!)) {
         return {
@@ -313,12 +313,12 @@ export class FulfillmentService {
     return { data: confirmed, error: null, reportedBySyncStatus: false };
   }
 
-  private carrierConfigFehler(ursache: unknown): CarrierConfigMutationResult {
-    const error = this.meldePersistenzfehler('Speichern der Carrier-Konfiguration', ursache);
+  private carrierConfigError(cause: unknown): CarrierConfigMutationResult {
+    const error = this.reportPersistenceError('Speichern der Carrier-Konfiguration', cause);
     return {
       data: null,
       error,
-      reportedBySyncStatus: this.syncStatus?.istZentralGemeldet(error) ?? false,
+      reportedBySyncStatus: this.syncStatus?.isCentrallyReported(error) ?? false,
     };
   }
 
@@ -351,17 +351,17 @@ export class FulfillmentService {
     if (!trk) {
       return {
         data: null,
-        error: this.meldePersistenzfehler(
+        error: this.reportPersistenceError(
           'Speichern der Sendungsverfolgung',
           new Error('Eine Sendungsnummer ist erforderlich.'),
         ),
       };
     }
-    const vorhandeneBestellung = this.orders().find((order) => order.id === orderId);
-    if (!vorhandeneBestellung) {
+    const existingOrder = this.orders().find((order) => order.id === orderId);
+    if (!existingOrder) {
       return {
         data: null,
-        error: this.meldePersistenzfehler(
+        error: this.reportPersistenceError(
           'Speichern der Sendungsverfolgung',
           new Error('Die Sendung wurde nicht gefunden.'),
         ),
@@ -371,11 +371,11 @@ export class FulfillmentService {
     const shippedAt = new Date().toISOString();
     const ws = this.workspaceService?.currentWorkspace();
 
-    if (this.istPersistenterModus()) {
-      if (!ws || vorhandeneBestellung.workspace_id !== ws.id) {
+    if (this.isPersistentMode()) {
+      if (!ws || existingOrder.workspace_id !== ws.id) {
         return {
           data: null,
-          error: this.meldePersistenzfehler(
+          error: this.reportPersistenceError(
             'Speichern der Sendungsverfolgung',
             new Error('Die Sendung gehört nicht zum aktiven Konto.'),
           ),
@@ -398,37 +398,37 @@ export class FulfillmentService {
         if (error)
           return {
             data: null,
-            error: this.meldePersistenzfehler('Speichern der Sendungsverfolgung', error),
+            error: this.reportPersistenceError('Speichern der Sendungsverfolgung', error),
           };
         if (count === 0)
           return {
             data: null,
-            error: this.meldePersistenzfehler('Speichern der Sendungsverfolgung', {
+            error: this.reportPersistenceError('Speichern der Sendungsverfolgung', {
               code: 'PGRST116',
               message: 'Die Sendung wurde nicht gefunden.',
             }),
           };
         if (!this.isCurrentWorkspace(ws.id)) {
-          return this.workspaceWechselFehler('Speichern der Sendungsverfolgung');
+          return this.workspaceChangedError('Speichern der Sendungsverfolgung');
         }
       } catch (error: unknown) {
         return {
           data: null,
-          error: this.meldePersistenzfehler('Speichern der Sendungsverfolgung', error),
+          error: this.reportPersistenceError('Speichern der Sendungsverfolgung', error),
         };
       }
     }
 
-    const aktualisierteBestellung: ShippingOrder = {
-      ...vorhandeneBestellung,
+    const updatedOrder: ShippingOrder = {
+      ...existingOrder,
       carrier,
       tracking_number: trk,
       tracking_url: url,
       status: 'shipped',
       shipped_at: shippedAt,
     };
-    this.orders.update((prev) => prev.map((o) => (o.id === orderId ? aktualisierteBestellung : o)));
-    return { data: aktualisierteBestellung, error: null };
+    this.orders.update((prev) => prev.map((o) => (o.id === orderId ? updatedOrder : o)));
+    return { data: updatedOrder, error: null };
   }
 
   /**
@@ -441,7 +441,7 @@ export class FulfillmentService {
     if (candidate.orders.length === 0) {
       return {
         data: null,
-        error: this.meldePersistenzfehler(
+        error: this.reportPersistenceError(
           'Bündeln der Sendungen',
           new Error('Es wurden keine Sendungen zum Bündeln gefunden.'),
         ),
@@ -478,11 +478,11 @@ export class FulfillmentService {
     };
 
     const ws = this.workspaceService?.currentWorkspace();
-    if (this.istPersistenterModus()) {
+    if (this.isPersistentMode()) {
       if (!ws || firstOrder.workspace_id !== ws.id) {
         return {
           data: null,
-          error: this.meldePersistenzfehler(
+          error: this.reportPersistenceError(
             'Bündeln der Sendungen',
             new Error('Die Sendungen gehören nicht zum aktiven Konto.'),
           ),
@@ -506,29 +506,29 @@ export class FulfillmentService {
           p_notes: bundledOrder.notes ?? null,
         });
         if (error) {
-          return { data: null, error: this.meldePersistenzfehler('Bündeln der Sendungen', error) };
+          return { data: null, error: this.reportPersistenceError('Bündeln der Sendungen', error) };
         }
-        const gespeichertesBündel = this.alsShippingOrder(data);
-        if (!gespeichertesBündel) {
+        const savedBundle = this.toShippingOrder(data);
+        if (!savedBundle) {
           return {
             data: null,
-            error: this.meldePersistenzfehler(
+            error: this.reportPersistenceError(
               'Bündeln der Sendungen',
               new Error('Die Datenbank hat kein gültiges Sammelpaket zurückgegeben.'),
             ),
           };
         }
         if (!this.isCurrentWorkspace(ws.id)) {
-          return this.workspaceWechselFehler('Bündeln der Sendungen');
+          return this.workspaceChangedError('Bündeln der Sendungen');
         }
         this.orders.update((prev) => [
-          gespeichertesBündel,
+          savedBundle,
           ...prev.filter((order) => !orderIds.includes(order.id)),
         ]);
-        this.meldeBündelung(candidate, gespeichertesBündel);
-        return { data: gespeichertesBündel, error: null };
+        this.notifyBundling(candidate, savedBundle);
+        return { data: savedBundle, error: null };
       } catch (error: unknown) {
-        return { data: null, error: this.meldePersistenzfehler('Bündeln der Sendungen', error) };
+        return { data: null, error: this.reportPersistenceError('Bündeln der Sendungen', error) };
       }
     }
 
@@ -552,7 +552,7 @@ export class FulfillmentService {
     if (!bundled || !bundled.is_bundled || !bundled.bundled_item_titles) {
       return {
         data: null,
-        error: this.meldePersistenzfehler(
+        error: this.reportPersistenceError(
           'Auflösen des Sammelpakets',
           new Error('Das Sammelpaket wurde nicht gefunden.'),
         ),
@@ -576,11 +576,11 @@ export class FulfillmentService {
     }));
 
     const ws = this.workspaceService?.currentWorkspace();
-    if (this.istPersistenterModus()) {
+    if (this.isPersistentMode()) {
       if (!ws || bundled.workspace_id !== ws.id) {
         return {
           data: null,
-          error: this.meldePersistenzfehler(
+          error: this.reportPersistenceError(
             'Auflösen des Sammelpakets',
             new Error('Das Sammelpaket gehört nicht zum aktiven Konto.'),
           ),
@@ -594,31 +594,31 @@ export class FulfillmentService {
         if (error) {
           return {
             data: null,
-            error: this.meldePersistenzfehler('Auflösen des Sammelpakets', error),
+            error: this.reportPersistenceError('Auflösen des Sammelpakets', error),
           };
         }
-        const wiederhergestellteAufträge = this.alsShippingOrders(data);
-        if (!wiederhergestellteAufträge || wiederhergestellteAufträge.length === 0) {
+        const restoredOrders = this.toShippingOrders(data);
+        if (!restoredOrders || restoredOrders.length === 0) {
           return {
             data: null,
-            error: this.meldePersistenzfehler('Auflösen des Sammelpakets', {
+            error: this.reportPersistenceError('Auflösen des Sammelpakets', {
               code: 'PGRST116',
               message: 'Die Datenbank hat keine wiederhergestellten Sendungen zurückgegeben.',
             }),
           };
         }
         if (!this.isCurrentWorkspace(ws.id)) {
-          return this.workspaceWechselFehler('Auflösen des Sammelpakets');
+          return this.workspaceChangedError('Auflösen des Sammelpakets');
         }
         this.orders.update((prev) => [
-          ...wiederhergestellteAufträge,
+          ...restoredOrders,
           ...prev.filter((order) => order.id !== bundledOrderId),
         ]);
-        return { data: wiederhergestellteAufträge, error: null };
+        return { data: restoredOrders, error: null };
       } catch (error: unknown) {
         return {
           data: null,
-          error: this.meldePersistenzfehler('Auflösen des Sammelpakets', error),
+          error: this.reportPersistenceError('Auflösen des Sammelpakets', error),
         };
       }
     }
@@ -641,7 +641,7 @@ export class FulfillmentService {
    * Der ehrliche Weg steht daneben und funktioniert: Marke beim Zusteller
    * kaufen und die echte Nummer ueber "Sendungsnummer erfassen" eintragen.
    */
-  readonly zustellerAngebunden = false;
+  readonly carrierConnected = false;
 
   /**
    * Kauft eine Versandmarke beim Zusteller.
@@ -655,22 +655,22 @@ export class FulfillmentService {
     labelPrice: number;
   }> {
     throw (
-      this.syncStatus?.melde(
+      this.syncStatus?.report(
         'Kauf der Versandmarke',
         new Error('Keine Zusteller-Schnittstelle angebunden'),
       ) ?? new Error('Keine Zusteller-Schnittstelle angebunden')
     );
   }
 
-  private meldePersistenzfehler(vorgang: string, ursache: unknown): Error {
-    if (this.syncStatus) return this.syncStatus.melde(vorgang, ursache);
-    return ursache instanceof Error ? ursache : new Error(String(ursache));
+  private reportPersistenceError(operation: string, cause: unknown): Error {
+    if (this.syncStatus) return this.syncStatus.report(operation, cause);
+    return cause instanceof Error ? cause : new Error(String(cause));
   }
 
-  private workspaceWechselFehler<T>(vorgang: string): FulfillmentMutationResult<T> {
+  private workspaceChangedError<T>(operation: string): FulfillmentMutationResult<T> {
     return {
       data: null,
-      error: new Error(`Das Konto wurde während „${vorgang}“ gewechselt.`),
+      error: new Error(`Das Konto wurde während „${operation}“ gewechselt.`),
     };
   }
 
@@ -687,7 +687,7 @@ export class FulfillmentService {
     return new Error('Die Versanddaten konnten nicht geladen werden.');
   }
 
-  private istPersistenterModus(): boolean {
+  private isPersistentMode(): boolean {
     return this.supabase !== null && this.supabase !== undefined;
   }
 
@@ -695,84 +695,82 @@ export class FulfillmentService {
     return this.supabase!.client as unknown as FulfillmentRpcClient;
   }
 
-  private alsShippingOrder(daten: unknown): ShippingOrder | null {
+  private toShippingOrder(row: unknown): ShippingOrder | null {
     if (
-      typeof daten !== 'object' ||
-      daten === null ||
-      !('id' in daten) ||
-      typeof daten.id !== 'string' ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(daten.id)
+      typeof row !== 'object' ||
+      row === null ||
+      !('id' in row) ||
+      typeof row.id !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.id)
     ) {
       return null;
     }
-    return daten as ShippingOrder;
+    return row as ShippingOrder;
   }
 
-  private alsShippingOrders(daten: unknown): ShippingOrder[] | null {
-    if (!Array.isArray(daten)) return null;
-    const aufträge = daten.map((eintrag) => this.alsShippingOrder(eintrag));
-    return aufträge.every((eintrag): eintrag is ShippingOrder => eintrag !== null)
-      ? aufträge
-      : null;
+  private toShippingOrders(rows: unknown): ShippingOrder[] | null {
+    if (!Array.isArray(rows)) return null;
+    const orders = rows.map((entry) => this.toShippingOrder(entry));
+    return orders.every((entry): entry is ShippingOrder => entry !== null) ? orders : null;
   }
 
-  private meldeBündelung(candidate: BundleCandidate, bündel: ShippingOrder): void {
+  private notifyBundling(candidate: BundleCandidate, bundle: ShippingOrder): void {
     this.webPushService?.sendNotification(`Sammelpaket gebündelt: ${candidate.customerName}`, {
       body: `${candidate.orders.length} Artikel zu 1 Paket zusammengefasst. Ersparnis: ${candidate.potentialSavings.toFixed(2)} €.`,
-      tag: `bundle-${bündel.id}`,
+      tag: `bundle-${bundle.id}`,
     });
   }
 
   async markAsDelivered(orderId: string): Promise<FulfillmentStatusMutationResult> {
-    const vorhandeneBestellung = this.orders().find((order) => order.id === orderId);
-    if (!vorhandeneBestellung) {
-      return this.zustellfehler(new Error('Die Sendung wurde nicht gefunden.'));
+    const existingOrder = this.orders().find((order) => order.id === orderId);
+    if (!existingOrder) {
+      return this.deliveryError(new Error('Die Sendung wurde nicht gefunden.'));
     }
 
     const ws = this.workspaceService?.currentWorkspace();
-    if (this.istPersistenterModus()) {
-      if (!ws || vorhandeneBestellung.workspace_id !== ws.id) {
-        return this.zustellfehler(new Error('Die Sendung gehört nicht zum aktiven Konto.'));
+    if (this.isPersistentMode()) {
+      if (!ws || existingOrder.workspace_id !== ws.id) {
+        return this.deliveryError(new Error('Die Sendung gehört nicht zum aktiven Konto.'));
       }
       try {
         const { error, count } = await this.supabase!.client.from('shipping_orders')
           .update({ status: 'delivered' }, { count: 'exact' })
           .eq('id', orderId)
           .eq('workspace_id', ws.id);
-        if (error) return this.zustellfehler(error);
+        if (error) return this.deliveryError(error);
         if (count === 0) {
-          return this.zustellfehler({
+          return this.deliveryError({
             code: 'PGRST116',
             message: 'Die Sendung wurde nicht gefunden.',
           });
         }
         if (!this.isCurrentWorkspace(ws.id)) {
-          const result = this.workspaceWechselFehler<ShippingOrder>(
+          const result = this.workspaceChangedError<ShippingOrder>(
             'Markieren der Sendung als zugestellt',
           );
           return { ...result, reportedBySyncStatus: false };
         }
       } catch (error: unknown) {
-        return this.zustellfehler(error);
+        return this.deliveryError(error);
       }
     }
 
-    const aktualisierteBestellung: ShippingOrder = {
-      ...vorhandeneBestellung,
+    const updatedOrder: ShippingOrder = {
+      ...existingOrder,
       status: 'delivered',
     };
     this.orders.update((prev) =>
-      prev.map((order) => (order.id === orderId ? aktualisierteBestellung : order)),
+      prev.map((order) => (order.id === orderId ? updatedOrder : order)),
     );
-    return { data: aktualisierteBestellung, error: null, reportedBySyncStatus: false };
+    return { data: updatedOrder, error: null, reportedBySyncStatus: false };
   }
 
-  private zustellfehler(ursache: unknown): FulfillmentStatusMutationResult {
-    const error = this.meldePersistenzfehler('Markieren der Sendung als zugestellt', ursache);
+  private deliveryError(cause: unknown): FulfillmentStatusMutationResult {
+    const error = this.reportPersistenceError('Markieren der Sendung als zugestellt', cause);
     return {
       data: null,
       error,
-      reportedBySyncStatus: this.syncStatus?.istZentralGemeldet(error) ?? false,
+      reportedBySyncStatus: this.syncStatus?.isCentrallyReported(error) ?? false,
     };
   }
 

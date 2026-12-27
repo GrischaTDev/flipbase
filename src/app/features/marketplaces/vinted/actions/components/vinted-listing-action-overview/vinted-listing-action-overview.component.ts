@@ -138,10 +138,10 @@ export class VintedListingActionOverviewComponent {
         : null;
       if (!stillCurrent()) return;
       if (match) return await this.assignPublication(job, match, stillCurrent);
-      const accepted = await this.confirm.frage({
-        titel: 'Relist fortsetzen?',
+      const accepted = await this.confirm.ask({
+        title: 'Relist fortsetzen?',
         text: `Bestätige, dass „${job.itemTitle ?? 'Dieses Inserat'}“ auf dem Vinted-Konto „${this.entry().accountName}“ weder aktiv noch verborgen oder in Prüfung ist. Flipbase gleicht den Kleiderschrank bei Bedarf vorher ab.`,
-        bestaetigenText: 'Geprüft und fortsetzen',
+        confirmLabel: 'Geprüft und fortsetzen',
       });
       if (!accepted || !stillCurrent()) return;
       const draft = await this.draftsApi.load(job.workspaceId, job.draftId);
@@ -185,10 +185,10 @@ export class VintedListingActionOverviewComponent {
     stillCurrent: () => boolean,
   ): Promise<void> {
     const context = this.overview.context();
-    const accepted = await this.confirm.frage({
-      titel: 'Veröffentlichtes Inserat zuordnen?',
+    const accepted = await this.confirm.ask({
+      title: 'Veröffentlichtes Inserat zuordnen?',
       text: `„${match.title}“ (Vinted-ID ${match.externalId}) ist bereits aktiv. Nur bestätigen, wenn es zu diesem Auftrag gehört. Es wird nichts neu inseriert.`,
-      bestaetigenText: 'Inserat zuordnen',
+      confirmLabel: 'Inserat zuordnen',
     });
     if (!accepted || !stillCurrent()) return;
     try {
@@ -206,10 +206,10 @@ export class VintedListingActionOverviewComponent {
       return;
     }
     if (!this.current(job) || this.busy() || this.planning()) return;
-    const confirmed = await this.confirm.frage({
-      titel: 'Fehlgeschlagenes Relisting verwerfen?',
+    const confirmed = await this.confirm.ask({
+      title: 'Fehlgeschlagenes Relisting verwerfen?',
       text: 'Der fehlgeschlagene Auftrag wird beendet. Die ursprüngliche Vinted-Anzeige wird wieder zur Bearbeitung freigegeben.',
-      bestaetigenText: 'Relisting verwerfen',
+      confirmLabel: 'Relisting verwerfen',
     });
     if (!confirmed || !this.current(job) || this.busy() || this.planning()) return;
     const context = this.overview.context();

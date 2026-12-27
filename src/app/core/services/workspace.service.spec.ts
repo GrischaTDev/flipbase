@@ -176,7 +176,7 @@ describe('WorkspaceService', () => {
 
         expect(workspaceService.currentWorkspace()).toEqual(nextWorkspace);
         expect(workspaceService.loadError()).toBeNull();
-        expect(syncStatus.fehler()).toEqual([]);
+        expect(syncStatus.failures()).toEqual([]);
       },
     );
 

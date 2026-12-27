@@ -60,7 +60,7 @@ export class BarcodeLookupService {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (!normalized || !workspaceId) return null;
     const inventory = this.injector.get(InventoryService);
-    if (!inventory.istGeladen()) await inventory.loadInventory(workspaceId);
+    if (!inventory.isLoaded()) await inventory.loadInventory(workspaceId);
     if (inventory.loadError()) throw new Error('Inventar konnte nicht geladen werden.');
     const item = inventory
       .items()

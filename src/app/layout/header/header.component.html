@@ -242,7 +242,7 @@
                   @if (notif.link && !notif.teamEventId) {
                     <a
                       [routerLink]="notificationLinks().get(notif.id)"
-                      (click)="oeffneBenachrichtigung(notif)"
+                      (click)="openNotification(notif)"
                       class="group block px-4 py-2.5 text-xs transition cursor-pointer relative"
                       [class]="rowColor"
                     >
@@ -254,7 +254,7 @@
                     <button
                       data-shared-ui-exception="menu-item"
                       type="button"
-                      (click)="oeffneBenachrichtigung(notif)"
+                      (click)="openNotification(notif)"
                       class="group block w-full text-left px-4 py-2.5 text-xs transition cursor-pointer relative"
                       [class]="rowColor"
                     >

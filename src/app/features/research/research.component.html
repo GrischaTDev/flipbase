@@ -56,7 +56,7 @@
 
         <app-custom-select
           ariaLabel="Zustand"
-          [options]="zustandsOptionen"
+          [options]="conditionOptions"
           formControlName="condition"
           widthClass="w-44"
         />
@@ -85,7 +85,7 @@
     <!-- Ohne angebundene Marktdaten gibt es nichts auszuwerten. Frueher standen
          hier erfundene Vergleichsangebote; eine Auswertung aus Zufallszahlen ist
          schlimmer als gar keine, weil danach Preise festgelegt werden. -->
-    @if (hasSearched() && !researchService.marktdatenAngebunden()) {
+    @if (hasSearched() && !researchService.marketDataConnected()) {
       <div
         class="linear-surface rounded-xl p-5 space-y-2 border border-fb-brand-strong/30 bg-fb-brand-strong/5 animate-fade-in"
       >
@@ -332,7 +332,7 @@
             <h2 class="text-sm font-semibold text-fb-text-primary">
               Konkurrenz-Radar ({{ priceTrackerService.trackedItems().length }} überwachte Artikel)
             </h2>
-            @if (priceTrackerService.marktdatenAngebunden) {
+            @if (priceTrackerService.marketDataConnected) {
               <p class="text-xs text-fb-text-muted mt-0.5">
                 Letzter Suchlauf:
                 {{ priceTrackerService.lastScanTimestamp() | date: 'dd.MM.yyyy, HH:mm' }} Uhr
@@ -349,7 +349,7 @@
         <!-- Ohne Quelle gibt es nichts zu holen. Ein Knopf, der scheinbar
              etwas abruft und in Wahrheit Zufallszahlen erzeugt hat, ist die
              schlechtere Variante. -->
-        @if (priceTrackerService.marktdatenAngebunden) {
+        @if (priceTrackerService.marketDataConnected) {
           <app-button
             type="button"
             (clicked)="onScanRadarLive()"
@@ -407,7 +407,7 @@
             >Scanner-Status</span
           >
           <div class="text-sm font-semibold text-fb-brand mt-2 flex items-center gap-1.5 font-sans">
-            @if (!priceTrackerService.marktdatenAngebunden) {
+            @if (!priceTrackerService.marketDataConnected) {
               <span class="w-2 h-2 rounded-full bg-fb-text-muted"></span>
               <span class="text-fb-text-muted">Nicht verbunden</span>
             } @else if (priceTrackerService.isScanning()) {

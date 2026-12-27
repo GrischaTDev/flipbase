@@ -14,7 +14,7 @@ const notification: AppNotification = {
   read: false,
 };
 
-function erstelleDienst(
+function createService(
   operation: 'update' | 'delete',
   result: { error: unknown | null; count: number | null },
 ) {
@@ -36,7 +36,7 @@ function erstelleDienst(
 
 describe('WebhookService – Inbox DB-first', () => {
   it('markiert bei Datenbank-Nulltreffer nicht lokal als gelesen', async () => {
-    const service = erstelleDienst('update', { error: null, count: 0 });
+    const service = createService('update', { error: null, count: 0 });
     const result = await service.markAsRead(notification.id);
     expect(result.data).toBeNull();
     expect(result.reportedBySyncStatus).toBe(true);
@@ -44,7 +44,7 @@ describe('WebhookService – Inbox DB-first', () => {
   });
 
   it('löscht den Verlauf bei Datenbankfehler nicht lokal', async () => {
-    const service = erstelleDienst('delete', { error: new Error('offline'), count: null });
+    const service = createService('delete', { error: new Error('offline'), count: null });
     const result = await service.clearNotifications();
     expect(result.error).toBeInstanceOf(Error);
     expect(service.notifications()).toEqual([notification]);

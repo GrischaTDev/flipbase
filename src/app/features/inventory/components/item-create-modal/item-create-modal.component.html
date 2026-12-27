@@ -1,8 +1,8 @@
 @if (presentation() === 'dialog') {
   <app-modal-shell
-    [title]="istBearbeitung() ? 'Artikel bearbeiten' : 'Neuen Inventar-Artikel anlegen'"
+    [title]="isEditing() ? 'Artikel bearbeiten' : 'Neuen Inventar-Artikel anlegen'"
     [subtitle]="
-      istBearbeitung()
+      isEditing()
         ? 'Angaben ändern – Zustand, Marktwert und Beschreibung'
         : 'Artikel erfassen mit Zustand & Kostenanteil'
     "
@@ -237,7 +237,7 @@
         [showStepper]="false"
         [min]="0"
         [step]="0.01"
-        [placeholder]="istBearbeitung() ? 'Offen' : '0.00'"
+        [placeholder]="isEditing() ? 'Offen' : '0.00'"
         ariaLabel="Direkte Anschaffungskosten"
       />
 
@@ -256,12 +256,12 @@
 
     <!-- Anzahl nur beim Anlegen: Beim Bearbeiten geht es um diesen einen
          Artikel, nicht um weitere Stuecke. -->
-    @if (!istBearbeitung()) {
+    @if (!isEditing()) {
       <div>
         <app-number-input
           label="Anzahl gleicher Stücke"
           id="itemAnzahl"
-          formControlName="anzahl"
+          formControlName="count"
           [min]="1"
           [max]="200"
           [step]="1"
@@ -280,7 +280,7 @@
         label="Zugehöriger Einkauf"
         ariaLabel="Zugehöriger Einkauf"
         triggerId="itemPurchaseSelect"
-        [options]="einkaufsOptionen()"
+        [options]="purchaseOptions()"
         formControlName="purchase_id"
         size="sm"
       />
@@ -304,13 +304,7 @@
     [loading]="isSubmitting()"
     (clicked)="onSubmit()"
   >
-    {{
-      isSubmitting()
-        ? 'Speichere...'
-        : istBearbeitung()
-          ? 'Änderungen speichern'
-          : 'Artikel anlegen'
-    }}
+    {{ isSubmitting() ? 'Speichere...' : isEditing() ? 'Änderungen speichern' : 'Artikel anlegen' }}
   </app-button>
 </ng-template>
 

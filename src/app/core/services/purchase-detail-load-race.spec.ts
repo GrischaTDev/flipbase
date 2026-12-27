@@ -63,7 +63,7 @@ function purchaseLine(purchaseId: string): PurchaseLine {
   };
 }
 
-function erstelleDienst() {
+function createService() {
   interface QueryResult<T> {
     data: T;
     error: null;
@@ -76,7 +76,7 @@ function erstelleDienst() {
   const purchasesRaw = signal<Purchase[]>([]);
   const purchaseItemsFallback = signal<InventoryItem[]>([]);
   const purchaseLinesRaw = signal<PurchaseLine[]>([]);
-  const syncStatus = { melde: vi.fn((_context: string, error: unknown) => error) };
+  const syncStatus = { report: vi.fn((_context: string, error: unknown) => error) };
 
   const client = {
     rpc: vi.fn(async () => ({
@@ -131,7 +131,7 @@ function erstelleDienst() {
     supabase: { client },
     workspaceService: { currentWorkspace },
     syncStatus,
-    inventory: { items: signal<InventoryItem[]>([]), istGeladen: signal(false) },
+    inventory: { items: signal<InventoryItem[]>([]), isLoaded: signal(false) },
     purchasesRaw,
     selectedPurchaseRaw,
     purchaseItemsFallback,
@@ -161,7 +161,7 @@ function erstelleDienst() {
 
 describe('PurchaseService – konkurrierende Detailabfragen', () => {
   it('begrenzt den Detailabruf auf den beim Start aktiven Workspace', async () => {
-    const { service, purchaseRequests, lineRequests, purchaseFilters } = erstelleDienst();
+    const { service, purchaseRequests, lineRequests, purchaseFilters } = createService();
 
     const load = service.getPurchaseById('workspace-scoped');
     purchaseRequests.get('workspace-scoped')!.resolve({
@@ -179,7 +179,7 @@ describe('PurchaseService – konkurrierende Detailabfragen', () => {
   });
 
   it('verwirft eine bekannte ID aus einem anderen Workspace auch bei fehlerhafter DB-Antwort', async () => {
-    const { service, purchaseRequests, lineRequests } = erstelleDienst();
+    const { service, purchaseRequests, lineRequests } = createService();
     const foreignWorkspaceId = '22222222-2222-4222-8222-222222222222';
 
     const load = service.getPurchaseById('shared-id');
@@ -196,7 +196,7 @@ describe('PurchaseService – konkurrierende Detailabfragen', () => {
   });
 
   it('verwirft alle Detailantworten sobald der aktive Workspace wechselt', async () => {
-    const { service, purchaseRequests, lineRequests, currentWorkspace } = erstelleDienst();
+    const { service, purchaseRequests, lineRequests, currentWorkspace } = createService();
 
     const load = service.getPurchaseById('workspace-a-purchase');
     currentWorkspace.set({ ...workspace, id: '22222222-2222-4222-8222-222222222222' });
@@ -215,7 +215,7 @@ describe('PurchaseService – konkurrierende Detailabfragen', () => {
   });
 
   it('maskiert den Datenbank-Default nicht als echten Nullpreis eines unbekannten Drafts', async () => {
-    const { service, purchaseRequests, lineRequests } = erstelleDienst();
+    const { service, purchaseRequests, lineRequests } = createService();
 
     const load = service.getPurchaseById('unknown-price');
     purchaseRequests.get('unknown-price')!.resolve({
@@ -232,7 +232,7 @@ describe('PurchaseService – konkurrierende Detailabfragen', () => {
   });
 
   it('übernimmt einen neu geladenen Detailstatus sofort in die Einkaufsliste', async () => {
-    const { service, purchaseRequests, lineRequests, purchasesRaw } = erstelleDienst();
+    const { service, purchaseRequests, lineRequests, purchasesRaw } = createService();
     purchasesRaw.set([{ ...purchase('updated-status'), receiving_status: 'ordered' }]);
 
     const load = service.getPurchaseById('updated-status');
@@ -256,14 +256,14 @@ describe('PurchaseService – konkurrierende Detailabfragen', () => {
   });
 
   it('meldet einen alten Detailfehler nicht und übernimmt den aktuellen Einkauf', async () => {
-    const { service, purchaseRequests, lineRequests, syncStatus } = erstelleDienst();
+    const { service, purchaseRequests, lineRequests, syncStatus } = createService();
 
     const oldLoad = service.getPurchaseById('old');
     const currentLoad = service.getPurchaseById('current');
     purchaseRequests.get('old')!.reject(new Error('veralteter Detailfehler'));
 
     await expect(oldLoad).resolves.toBeNull();
-    expect(syncStatus.melde).not.toHaveBeenCalled();
+    expect(syncStatus.report).not.toHaveBeenCalled();
 
     purchaseRequests.get('current')!.resolve({ data: purchase('current'), error: null });
     await vi.waitFor(() => expect(lineRequests.has('current')).toBe(true));
@@ -272,7 +272,7 @@ describe('PurchaseService – konkurrierende Detailabfragen', () => {
   });
 
   it('ignoriert einen alten Positionsfehler während eine neuere Detailabfrage lädt', async () => {
-    const { service, purchaseRequests, lineRequests, syncStatus } = erstelleDienst();
+    const { service, purchaseRequests, lineRequests, syncStatus } = createService();
 
     const oldLoad = service.getPurchaseById('old');
     purchaseRequests.get('old')!.resolve({ data: purchase('old'), error: null });
@@ -281,7 +281,7 @@ describe('PurchaseService – konkurrierende Detailabfragen', () => {
     const currentLoad = service.getPurchaseById('current');
     lineRequests.get('old')!.reject(new Error('veralteter Positionsfehler'));
     await expect(oldLoad).resolves.toBeNull();
-    expect(syncStatus.melde).not.toHaveBeenCalled();
+    expect(syncStatus.report).not.toHaveBeenCalled();
 
     purchaseRequests.get('current')!.resolve({ data: purchase('current'), error: null });
     await vi.waitFor(() => expect(lineRequests.has('current')).toBe(true));

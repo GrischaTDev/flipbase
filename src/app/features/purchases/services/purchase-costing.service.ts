@@ -369,8 +369,8 @@ export class PurchaseCostingService {
   }
 
   private failure<T>(operation: string, cause: unknown): MutationResult<T> {
-    const error = this.syncStatus.melde(operation, cause);
-    return { data: null, error, reportedBySyncStatus: this.syncStatus.istZentralGemeldet(error) };
+    const error = this.syncStatus.report(operation, cause);
+    return { data: null, error, reportedBySyncStatus: this.syncStatus.isCentrallyReported(error) };
   }
 
   private isRecord(value: unknown): value is Record<string, unknown> {

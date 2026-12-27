@@ -374,7 +374,7 @@ function setup(
             options.template ? { extras: { info: options.template } } : null,
         },
       },
-      { provide: ConfirmDialogService, useValue: { frage: vi.fn().mockResolvedValue(false) } },
+      { provide: ConfirmDialogService, useValue: { ask: vi.fn().mockResolvedValue(false) } },
       {
         provide: VintedCategoryService,
         useValue: {

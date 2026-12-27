@@ -84,14 +84,14 @@ describe('TaxEngineService (§ 25a Differenzbesteuerung & DATEV)', () => {
     const [, headerLine, bookingLine] = service.generateDatevCsv([taxResult]).split('\r\n');
     const header = headerLine.split(';');
     const booking = bookingLine.split(';');
-    const bankkontoIndex = service.datevSpalten.indexOf('Konto');
-    const erloeskontoIndex = service.datevSpalten.indexOf('Gegenkonto (ohne BU-Schlüssel)');
+    const bankAccountIndex = service.datevColumns.indexOf('Konto');
+    const revenueAccountIndex = service.datevColumns.indexOf('Gegenkonto (ohne BU-Schlüssel)');
 
-    expect(header).toEqual(service.datevSpalten);
-    expect(booking).toHaveLength(service.datevSpalten.length);
-    expect(booking[bankkontoIndex]).toBe('1200');
-    expect(booking[erloeskontoIndex]).toBe('8200');
-    expect(booking[service.datevSpalten.indexOf('Belegdatum')]).toBe('1502');
+    expect(header).toEqual(service.datevColumns);
+    expect(booking).toHaveLength(service.datevColumns.length);
+    expect(booking[bankAccountIndex]).toBe('1200');
+    expect(booking[revenueAccountIndex]).toBe('8200');
+    expect(booking[service.datevColumns.indexOf('Belegdatum')]).toBe('1502');
   });
 
   it('summiert die persistierten Verkaufskosten statt den aktuellen Artikelwert zu verwenden', () => {
@@ -412,15 +412,15 @@ describe('TaxEngineService (§ 25a Differenzbesteuerung & DATEV)', () => {
     const datevRows = service
       .generateDatevCsv(results, {
         skrStandard: 'SKR04',
-        beraternummer: '123',
-        mandantennummer: '456',
-        bezeichnung: 'August "2026"',
+        advisorNumber: '123',
+        clientNumber: '456',
+        description: 'August "2026"',
       })
       .split('\r\n')
       .slice(2)
       .map((row) => row.split(';'));
-    const accountIndex = service.datevSpalten.indexOf('Konto');
-    const revenueAccountIndex = service.datevSpalten.indexOf('Gegenkonto (ohne BU-Schlüssel)');
+    const accountIndex = service.datevColumns.indexOf('Konto');
+    const revenueAccountIndex = service.datevColumns.indexOf('Gegenkonto (ohne BU-Schlüssel)');
 
     expect(datevRows.map((row) => row[accountIndex])).toEqual([
       '1800',

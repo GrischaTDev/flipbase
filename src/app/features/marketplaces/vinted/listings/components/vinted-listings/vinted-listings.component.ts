@@ -698,10 +698,10 @@ export class VintedListingsComponent {
       !canDiscardFailedRelisting(plan.job)
     )
       return;
-    const confirmed = await this.confirm.frage({
-      titel: 'Fehlgeschlagenes Relisting verwerfen?',
+    const confirmed = await this.confirm.ask({
+      title: 'Fehlgeschlagenes Relisting verwerfen?',
       text: 'Der fehlgeschlagene Auftrag wird beendet. Die ursprüngliche Anzeige bleibt erhalten und wird zur Bearbeitung freigegeben.',
-      bestaetigenText: 'Relisting verwerfen',
+      confirmLabel: 'Relisting verwerfen',
     });
     if (!confirmed) return;
     const current = this.plans.plans().find((candidate) => candidate.job.id === plan.job.id);
@@ -732,13 +732,13 @@ export class VintedListingsComponent {
 
   async deleteListing(entry: MarketplaceEntry): Promise<void> {
     if (!this.canRunListingAction(entry)) return;
-    const confirmed = await this.confirm.frage({
-      titel: 'Inserat löschen?',
+    const confirmed = await this.confirm.ask({
+      title: 'Inserat löschen?',
       text: this.accountList.showAllAccounts()
         ? `${entry.title} · ${this.accountList.labels().get(entry.connectionId) ?? 'Vinted-Konto'}`
         : entry.title,
-      bestaetigenText: 'Löschen',
-      gefahr: true,
+      confirmLabel: 'Löschen',
+      destructive: true,
     });
     if (!confirmed || !this.canRunListingAction(entry)) return;
     if (this.needsEntryAccount(entry) && !(await this.useEntryAccount(entry))) return;

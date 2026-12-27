@@ -539,15 +539,15 @@ export class VintedMediaLibraryComponent {
     const workspaceId = this.workspaceId();
     if (!workspaceId || !this.canManage() || this.busy() || folder.kind === 'ai_listing') return;
     const count = this.itemsForFolder(folder.id).length;
-    const confirmed = await this.confirm.frage({
-      titel: `Ordner „${folder.name}“ entfernen?`,
+    const confirmed = await this.confirm.ask({
+      title: `Ordner „${folder.name}“ entfernen?`,
       text:
         count > 0
           ? `Der Ordner wird entfernt. Die ${count} enthaltenen Bilder bleiben in deiner Mediathek erhalten.`
           : 'Der leere Ordner wird aus deiner Mediathek entfernt.',
-      bestaetigenText: 'Ordner entfernen',
-      abbrechenText: 'Abbrechen',
-      gefahr: false,
+      confirmLabel: 'Ordner entfernen',
+      cancelLabel: 'Abbrechen',
+      destructive: false,
     });
     if (!confirmed) return;
 
@@ -632,13 +632,13 @@ export class VintedMediaLibraryComponent {
     const workspaceId = this.workspaceId();
     const targets = this.selectedItems();
     if (!workspaceId || !targets.length || this.busy() || !this.canManage()) return;
-    const confirmed = await this.confirm.frage({
-      titel:
+    const confirmed = await this.confirm.ask({
+      title:
         targets.length === 1 ? 'Bild aus Mediathek löschen?' : `${targets.length} Bilder löschen?`,
       text: 'Die ausgewählten Bilder werden dauerhaft aus deiner Vinted-Mediathek entfernt und geben sofort Speicherplatz frei. Bereits veröffentlichte Inserate bleiben unverändert.',
-      bestaetigenText: 'Löschen',
-      abbrechenText: 'Abbrechen',
-      gefahr: true,
+      confirmLabel: 'Löschen',
+      cancelLabel: 'Abbrechen',
+      destructive: true,
     });
     if (!confirmed) return;
 

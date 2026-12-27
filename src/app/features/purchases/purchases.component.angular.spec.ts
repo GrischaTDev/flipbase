@@ -315,7 +315,7 @@ beforeEach(() => {
         useValue: {
           keepAllLoaded: vi.fn(),
           items: signal([inventoryItem]),
-          istGeladen: signal(true),
+          isLoaded: signal(true),
           loadedWorkspaceId: signal<string | null>(workspaceId),
           loadError: signal<Error | null>(null),
         },

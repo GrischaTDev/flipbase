@@ -404,7 +404,7 @@ describe('ListingEditorComponent', () => {
             ),
           },
         },
-        { provide: ConfirmDialogService, useValue: { frage: confirmOverwrite } },
+        { provide: ConfirmDialogService, useValue: { ask: confirmOverwrite } },
         {
           provide: ActivatedRoute,
           useValue: {

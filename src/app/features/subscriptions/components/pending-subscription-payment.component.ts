@@ -68,16 +68,16 @@ export class PendingSubscriptionPaymentComponent {
     const offer = this.offer();
     if (!offer || this.disabled()) return;
     const question = {
-      titel: offer.cancelLabel + '?',
+      title: offer.cancelLabel + '?',
       text: offer.summary + '\nDein bisheriges Abo bleibt unverändert.',
-      bestaetigenText: offer.cancelLabel,
-      abbrechenText: 'Zurück',
-      gefahr: true,
+      confirmLabel: offer.cancelLabel,
+      cancelLabel: 'Zurück',
+      destructive: true,
     };
     const unregister = this.destroyRef.onDestroy(() => {
-      if (this.dialog.anfrage() === question) this.dialog.antworte(false);
+      if (this.dialog.request() === question) this.dialog.answer(false);
     });
-    const confirmed = await this.dialog.frage(question);
+    const confirmed = await this.dialog.ask(question);
     if (this.destroyRef.destroyed) return;
     unregister();
     if (!confirmed || this.offer()?.quoteId !== offer.quoteId) return;

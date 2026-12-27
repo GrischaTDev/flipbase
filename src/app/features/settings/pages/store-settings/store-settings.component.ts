@@ -122,7 +122,7 @@ export class StoreSettingsComponent {
     } catch (reason: unknown) {
       if (!this.isCurrentSave(requestId, workspaceId)) return;
       const error = reason instanceof Error ? reason : new Error('Unbekannter Fehler');
-      if (!this.syncStatus.istZentralGemeldet(error))
+      if (!this.syncStatus.isCentrallyReported(error))
         this.toast.error('Zahlungsmethoden konnten nicht gespeichert werden.', error.message);
     } finally {
       if (this.isCurrentSave(requestId, workspaceId)) this.isSavingPaymentConfig.set(false);

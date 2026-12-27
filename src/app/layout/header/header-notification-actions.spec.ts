@@ -16,7 +16,7 @@ const notification: AppNotification = {
   link: '/sales',
 };
 
-function erstelleKomponente() {
+function createComponent() {
   const toast = new ToastService();
   const webhookService = {
     notifications: signal<AppNotification[]>([]),
@@ -73,7 +73,7 @@ function erstelleKomponente() {
     messageNotifications,
     toast,
     syncStatus: new SyncStatusService(),
-    dialog: { zeigeHinweis: vi.fn(async () => undefined) },
+    dialog: { showNotice: vi.fn(async () => undefined) },
     isNotificationDropdownOpen: signal(true),
     isUpdatingNotifications: signal(false),
   });
@@ -92,7 +92,7 @@ function erstelleKomponente() {
 describe('HeaderComponent – Inbox-Aktionen', () => {
   it('leert im eigenständigen Supportbereich ausschließlich die Community-Glocke', async () => {
     const { component, communityNotifications, webhookService, messageNotifications } =
-      erstelleKomponente();
+      createComponent();
     Object.assign(component, { accountOnly: signal(true) });
     await component.onClearNotifications();
     expect(communityNotifications.clearNotifications).toHaveBeenCalledOnce();
@@ -101,7 +101,7 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
   });
 
   it('beschränkt Gelesen und Leeren bei einer Auswahl auf die gewählte Art', async () => {
-    const all = erstelleKomponente();
+    const all = createComponent();
     const { component, webhookService, messageNotifications } = all;
     component.notificationCategory.set('sales');
     webhookService.notifications.set([
@@ -136,8 +136,8 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
   });
 
   it('trennt persönlichen Support von Workspace-Meldungen', async () => {
-    const { component, communityNotifications, webhookService } = erstelleKomponente();
-    await component.oeffneBenachrichtigung({
+    const { component, communityNotifications, webhookService } = createComponent();
+    await component.openNotification({
       ...notification,
       id: 'community:22',
       link: '/community/tickets?target=6',
@@ -150,8 +150,8 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
     expect(communityNotifications.clearNotifications).toHaveBeenCalledOnce();
   });
   it('markiert eBay nur im persönlichen eBay-Strom und bezieht ihn in Sammelaktionen ein', async () => {
-    const { component, ebayNotifications, webhookService } = erstelleKomponente();
-    await component.oeffneBenachrichtigung({ ...notification, id: 'ebay-sale:7' });
+    const { component, ebayNotifications, webhookService } = createComponent();
+    await component.openNotification({ ...notification, id: 'ebay-sale:7' });
     expect(ebayNotifications.markAsRead).toHaveBeenCalledWith('ebay-sale:7');
     expect(webhookService.markAsRead).not.toHaveBeenCalled();
     await component.onMarkAllNotificationsRead();
@@ -166,8 +166,8 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
       feedbackNotifications,
       favoriteNotifications,
       webhookService,
-    } = erstelleKomponente();
-    await component.oeffneBenachrichtigung({ ...notification, id: 'marketplace-message:7' });
+    } = createComponent();
+    await component.openNotification({ ...notification, id: 'marketplace-message:7' });
     expect(messageNotifications.markAsRead).toHaveBeenCalledExactlyOnceWith(
       'marketplace-message:7',
     );
@@ -185,7 +185,7 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
         favoriteNotifications,
         webhookService,
         toast,
-      } = erstelleKomponente();
+      } = createComponent();
       const operation =
         action === 'onMarkAllNotificationsRead' ? 'markAllAsRead' : 'clearNotifications';
       messageNotifications[operation].mockRejectedValue(new Error('Nachrichten nicht erreichbar'));
@@ -202,8 +202,8 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
   );
   it('markiert Bewertungen ausschließlich im Bewertungsstrom', async () => {
     const { component, feedbackNotifications, favoriteNotifications, webhookService } =
-      erstelleKomponente();
-    await component.oeffneBenachrichtigung({ ...notification, id: 'marketplace-feedback:7' });
+      createComponent();
+    await component.openNotification({ ...notification, id: 'marketplace-feedback:7' });
     expect(feedbackNotifications.markAsRead).toHaveBeenCalledExactlyOnceWith(
       'marketplace-feedback:7',
     );
@@ -214,7 +214,7 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
     'meldet Teilerfolg bei %s nicht als gemeinsamen Erfolg',
     async (action) => {
       const { component, feedbackNotifications, favoriteNotifications, webhookService, toast } =
-        erstelleKomponente();
+        createComponent();
       const operation =
         action === 'onMarkAllNotificationsRead' ? 'markAllAsRead' : 'clearNotifications';
       feedbackNotifications[operation].mockRejectedValue(new Error('Bewertungen nicht erreichbar'));
@@ -229,8 +229,8 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
     },
   );
   it('markiert Favoritenmeldungen ausschließlich im berechtigten Marktplatzstrom', async () => {
-    const { component, favoriteNotifications, webhookService, toast } = erstelleKomponente();
-    await component.oeffneBenachrichtigung({ ...notification, id: 'marketplace:favorite-1' });
+    const { component, favoriteNotifications, webhookService, toast } = createComponent();
+    await component.openNotification({ ...notification, id: 'marketplace:favorite-1' });
     expect(favoriteNotifications.markAsRead).toHaveBeenCalledExactlyOnceWith(
       'marketplace:favorite-1',
     );
@@ -241,7 +241,7 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
   it.each(['onMarkAllNotificationsRead', 'onClearNotifications'] as const)(
     'bestätigt %s bei fehlgeschlagener Favoritenaktion nicht als erfolgreich',
     async (action) => {
-      const { component, favoriteNotifications, toast } = erstelleKomponente();
+      const { component, favoriteNotifications, toast } = createComponent();
       const operation =
         action === 'onMarkAllNotificationsRead' ? 'markAllAsRead' : 'clearNotifications';
       favoriteNotifications[operation].mockRejectedValue(new Error('Favoriten nicht erreichbar'));
@@ -258,7 +258,7 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
   );
 
   it('meldet bereits zentral gemeldete allgemeine Fehler nicht erneut', async () => {
-    const { component, webhookService, toast, favoriteNotifications } = erstelleKomponente();
+    const { component, webhookService, toast, favoriteNotifications } = createComponent();
     webhookService.markAllAsRead.mockResolvedValue({
       data: [],
       error: new Error('offline'),
@@ -270,21 +270,21 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
   });
 
   it('öffnet eine Benachrichtigung ohne Erfolgs-Toast', async () => {
-    const { component, toast, favoriteNotifications } = erstelleKomponente();
-    await component.oeffneBenachrichtigung(notification);
+    const { component, toast, favoriteNotifications } = createComponent();
+    await component.openNotification(notification);
     expect(favoriteNotifications.markAsRead).not.toHaveBeenCalled();
     expect(toast.toasts()).toEqual([]);
     expect(component.isNotificationDropdownOpen()).toBe(false);
   });
 
   it('meldet den Fehler beim automatischen Gelesen-Markieren sichtbar', async () => {
-    const { component, toast, webhookService } = erstelleKomponente();
+    const { component, toast, webhookService } = createComponent();
     webhookService.markAsRead.mockResolvedValue({
       data: null,
       error: new Error('offline'),
       reportedBySyncStatus: false,
     } as never);
-    await component.oeffneBenachrichtigung(notification);
+    await component.openNotification(notification);
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
       title: 'Benachrichtigung konnte nicht aktualisiert werden.',
@@ -293,7 +293,7 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
   });
 
   it('bestätigt explizites Gelesen-Markieren und Löschen erst nach Erfolg', async () => {
-    const { component, toast, favoriteNotifications } = erstelleKomponente();
+    const { component, toast, favoriteNotifications } = createComponent();
     await component.onMarkAllNotificationsRead();
     expect(favoriteNotifications.markAllAsRead).toHaveBeenCalledOnce();
     expect(toast.toasts()[0]).toMatchObject({
@@ -301,7 +301,7 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
       title: 'Alle Benachrichtigungen wurden als gelesen markiert.',
     });
     expect(component.isNotificationDropdownOpen()).toBe(false);
-    toast.toasts().forEach((meldung) => toast.dismiss(meldung.id));
+    toast.toasts().forEach((message) => toast.dismiss(message.id));
     await component.onClearNotifications();
     expect(favoriteNotifications.clearNotifications).toHaveBeenCalledOnce();
     expect(toast.toasts()[0]).toMatchObject({

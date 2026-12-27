@@ -39,7 +39,7 @@ export class ReturnService {
       .maybeSingle();
     if (!this.isCurrentWorkspace(workspaceId)) return null;
     if (error || !data) {
-      this.syncStatus.melde(
+      this.syncStatus.report(
         'Laden der Gutschrift',
         error ?? new Error('Die Gutschrift wurde nicht gefunden.'),
       );
@@ -78,7 +78,7 @@ export class ReturnService {
       return {
         status: 'error',
         data: null,
-        error: this.syncStatus.melde('Speichern der Retoure', new Error('Verkaufsservice fehlt.')),
+        error: this.syncStatus.report('Speichern der Retoure', new Error('Verkaufsservice fehlt.')),
       };
     }
 

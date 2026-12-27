@@ -809,7 +809,7 @@ it('entfernt die Plansperre nach Verwerfen über die Auftragsübersicht auch bei
   fixture.reloadImportedSnapshot.mockResolvedValue(false);
   const overview = TestBed.runInInjectionContext(() => new VintedListingActionOverviewComponent());
   vi.spyOn(overview, 'entry').mockReturnValue({ job: record.job, accountName: 'Account' });
-  vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+  vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(true);
 
   await overview.dismiss(record.job);
   expect(overview.error()).toBeNull();
@@ -1151,7 +1151,7 @@ it('gibt einen vor der Löschung gescheiterten Relist nach Bestätigung wieder z
     label: 'Vorbereitung bei Vinted fehlgeschlagen',
   };
   component.plans.plans.set([plan]);
-  vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+  vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(true);
   const discard = vi
     .spyOn(component.plans, 'discardFailed')
     .mockImplementation(async () => component.plans.plans.set([]));
@@ -1192,7 +1192,7 @@ it('bietet kein Verwerfen an, wenn Vinted die alte Anzeige bereits bestätigt ge
     label: 'Fehlgeschlagen',
   };
   component.plans.plans.set([plan]);
-  const dialog = vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage');
+  const dialog = vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask');
   const discard = vi.spyOn(component.plans, 'discardFailed');
   await component.discardFailedRelisting(entry, plan);
   expect(dialog).not.toHaveBeenCalled();
@@ -1495,12 +1495,12 @@ it('führt eine Löschung nur nach Bestätigung aus und behält ihren Fehler in 
   ).items[0];
   const confirm = TestBed.inject(ConfirmDialogService);
   const rejected = component.deleteListing(entry);
-  confirm.antworte(false);
+  confirm.answer(false);
   await rejected;
   expect(store.deleteListing).not.toHaveBeenCalled();
   store.deleteListing.mockRejectedValueOnce(new Error('Nicht bestätigt'));
   const deleting = component.deleteListing(entry);
-  confirm.antworte(true);
+  confirm.answer(true);
   await deleting;
   expect(store.deleteListing).toHaveBeenCalledWith(accountA.connectionId, entry.id);
   expect(component.operations.entries()[0]).toMatchObject({
@@ -1509,7 +1509,7 @@ it('führt eine Löschung nur nach Bestätigung aus und behält ihren Fehler in 
     message: 'Nicht bestätigt',
   });
   const retry = component.deleteListing(entry);
-  confirm.antworte(true);
+  confirm.answer(true);
   await retry;
   expect(TestBed.inject(ToastService).toasts()).toMatchObject([
     { type: 'success', title: 'Inserat erfolgreich gelöscht', description: 'Schal' },
@@ -2124,7 +2124,7 @@ it('blendet von Vinted geprüfte Artikel im Kleiderschrank mit Spinner aus und z
         useValue: { read: vi.fn().mockResolvedValue(favoriteSettings(false)) },
       },
       { provide: ToastService, useValue: { error: vi.fn(), dismiss: vi.fn() } },
-      { provide: ConfirmDialogService, useValue: { frage: vi.fn().mockResolvedValue(false) } },
+      { provide: ConfirmDialogService, useValue: { ask: vi.fn().mockResolvedValue(false) } },
       {
         provide: WorkspaceService,
         useValue: { currentWorkspace: signal({ id: accountA.workspaceId, archived_at: null }) },
@@ -2408,7 +2408,7 @@ it('blendet die graue Aktionsleiste bei vorbereiteten Entwürfen ohne Aktionen a
         useValue: { read: vi.fn().mockResolvedValue(favoriteSettings(false)) },
       },
       { provide: ToastService, useValue: { error: vi.fn(), dismiss: vi.fn() } },
-      { provide: ConfirmDialogService, useValue: { frage: vi.fn().mockResolvedValue(false) } },
+      { provide: ConfirmDialogService, useValue: { ask: vi.fn().mockResolvedValue(false) } },
       {
         provide: WorkspaceService,
         useValue: { currentWorkspace: signal({ id: testAccount.workspaceId, archived_at: null }) },

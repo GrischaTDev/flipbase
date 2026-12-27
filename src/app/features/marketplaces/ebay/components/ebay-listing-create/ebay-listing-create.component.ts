@@ -360,11 +360,11 @@ export class EbayListingCreateComponent {
       review = this.review();
     if (!scope || !review?.valid || this.busy() || this.pending() || this.createdId()) return;
     const revision = this.revision;
-    const confirmed = await this.dialog.frage({
-      titel: this.sandbox() ? 'Testinserat veröffentlichen?' : 'Inserat bei eBay veröffentlichen?',
+    const confirmed = await this.dialog.ask({
+      title: this.sandbox() ? 'Testinserat veröffentlichen?' : 'Inserat bei eBay veröffentlichen?',
       text: `„${review.draft.title}“ wird mit ${review.draft.quantity} Stück zu je ${review.draft.price.toFixed(2)} EUR veröffentlicht. Die angezeigten eBay-Gebühren und Kontorichtlinien gelten.`,
-      bestaetigenText: 'Jetzt veröffentlichen',
-      abbrechenText: 'Zurück',
+      confirmLabel: 'Jetzt veröffentlichen',
+      cancelLabel: 'Zurück',
     });
     if (!confirmed || revision !== this.revision || this.busy()) return;
     const storageKey = this.storageKey;
@@ -457,11 +457,11 @@ export class EbayListingCreateComponent {
           this.pending() ||
           (!this.form.dirty && !this.images().length && !this.categoryId())
         ? true
-        : this.dialog.frage({
-            titel: 'Entwurf verwerfen?',
+        : this.dialog.ask({
+            title: 'Entwurf verwerfen?',
             text: 'Deine noch nicht veröffentlichten Eingaben werden verworfen.',
-            bestaetigenText: 'Entwurf verwerfen',
-            abbrechenText: 'Weiter bearbeiten',
+            confirmLabel: 'Entwurf verwerfen',
+            cancelLabel: 'Weiter bearbeiten',
             keepEditingPrimary: true,
           });
   }

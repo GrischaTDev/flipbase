@@ -501,15 +501,15 @@ beforeAll(async () => {
     };
     modalDialogMeta.inputs = {
       ...modalDialogMeta.inputs,
-      dialogTitel: ['dialogTitel', 1, null],
-      schliesstMitEscape: ['schliesstMitEscape', 1, null],
-      schliesstBeiKlickAussen: ['schliesstBeiKlickAussen', 1, null],
+      dialogTitle: ['dialogTitle', 1, null],
+      closesOnEscape: ['closesOnEscape', 1, null],
+      closesOnOutsideClick: ['closesOnOutsideClick', 1, null],
     };
     modalDialogMeta.declaredInputs = {
       ...modalDialogMeta.declaredInputs,
-      dialogTitel: 'dialogTitel',
-      schliesstMitEscape: 'schliesstMitEscape',
-      schliesstBeiKlickAussen: 'schliesstBeiKlickAussen',
+      dialogTitle: 'dialogTitle',
+      closesOnEscape: 'closesOnEscape',
+      closesOnOutsideClick: 'closesOnOutsideClick',
     };
     modalDialogMeta.outputs = {
       ...modalDialogMeta.outputs,
@@ -784,7 +784,7 @@ async function renderAccount(
     profile,
     currentUser: signal({ id: 'user-1', email: 'ada@flipbase.de' }),
     userName: () => profile()?.full_name || 'Ada Lovelace',
-    aktualisiereProfil: vi.fn(async () =>
+    updateProfile: vi.fn(async () =>
       Promise.resolve(
         options.updateResult ?? {
           error: null,
@@ -792,10 +792,10 @@ async function renderAccount(
         },
       ),
     ),
-    abmeldenUeberall: vi.fn(options.signOut ?? (async () => Promise.resolve())),
+    signOutEverywhere: vi.fn(options.signOut ?? (async () => Promise.resolve())),
   };
   const dialog = {
-    frage: vi.fn(async () => Promise.resolve(options.confirmed ?? false)),
+    ask: vi.fn(async () => Promise.resolve(options.confirmed ?? false)),
   };
   await TestBed.configureTestingModule({
     imports: [AccountSettingsComponent],
@@ -880,7 +880,7 @@ async function renderTeam(
     cancelInvite: vi.fn(async () => ({ error: options.cancelError ?? null })),
   };
   const dialog = {
-    frage: vi.fn(async () => Promise.resolve(options.confirmed ?? true)),
+    ask: vi.fn(async () => Promise.resolve(options.confirmed ?? true)),
   };
   await TestBed.configureTestingModule({
     imports: [TeamSettingsComponent],
@@ -919,8 +919,8 @@ describe('Kontoeinstellungen – echte Angular-Fixture', () => {
     renderedButton(fixture, 'Änderungen speichern').click();
     await flushAsyncAction(fixture);
 
-    expect(auth.aktualisiereProfil).toHaveBeenCalledOnce();
-    expect(auth.aktualisiereProfil).toHaveBeenCalledWith('Grace Hopper');
+    expect(auth.updateProfile).toHaveBeenCalledOnce();
+    expect(auth.updateProfile).toHaveBeenCalledWith('Grace Hopper');
     expectOnlyToast(toast, 'success', 'Profil wurde gespeichert.');
   });
 
@@ -933,7 +933,7 @@ describe('Kontoeinstellungen – echte Angular-Fixture', () => {
     saveButton.click();
     await flushAsyncAction(fixture);
 
-    expect(auth.aktualisiereProfil).not.toHaveBeenCalled();
+    expect(auth.updateProfile).not.toHaveBeenCalled();
     expect(toast.toasts()).toEqual([]);
   });
 
@@ -969,13 +969,13 @@ describe('Kontoeinstellungen – echte Angular-Fixture', () => {
     renderedButton(fixture, 'Von allen Geräten abmelden').click();
     await flushAsyncAction(fixture);
 
-    expect(dialog.frage).toHaveBeenCalledWith({
-      titel: 'Von allen Geräten abmelden?',
+    expect(dialog.ask).toHaveBeenCalledWith({
+      title: 'Von allen Geräten abmelden?',
       text: 'Alle offenen Sitzungen werden beendet – auch auf deinem Handy und auf fremden Rechnern. Du musst dich überall neu anmelden.',
-      bestaetigenText: 'Überall abmelden',
-      gefahr: true,
+      confirmLabel: 'Überall abmelden',
+      destructive: true,
     });
-    expect(auth.abmeldenUeberall).not.toHaveBeenCalled();
+    expect(auth.signOutEverywhere).not.toHaveBeenCalled();
   });
 
   it('meldet nach Bestätigung überall ab und hält den Button nur währenddessen gesperrt', async () => {
@@ -988,7 +988,7 @@ describe('Kontoeinstellungen – echte Angular-Fixture', () => {
     renderedButton(fixture, 'Von allen Geräten abmelden').click();
     await flushAsyncAction(fixture);
 
-    expect(auth.abmeldenUeberall).toHaveBeenCalledOnce();
+    expect(auth.signOutEverywhere).toHaveBeenCalledOnce();
     expect(fixture.componentInstance.isSigningOutEverywhere()).toBe(true);
     expect(renderedButton(fixture, 'Von allen Geräten abmelden').disabled).toBe(true);
 
@@ -1210,11 +1210,11 @@ describe('Team-Einstellungen – echte Angular-Fixture', () => {
     await flushAsyncAction(fixture);
 
     expect(memberService.updateMemberRole).toHaveBeenCalledWith('member-1', 'admin');
-    expect(dialog.frage).toHaveBeenCalledWith({
-      titel: 'Mitglied entfernen?',
+    expect(dialog.ask).toHaveBeenCalledWith({
+      title: 'Mitglied entfernen?',
       text: 'Die Person verliert damit den Zugriff auf dieses Konto.',
-      bestaetigenText: 'Entfernen',
-      gefahr: true,
+      confirmLabel: 'Entfernen',
+      destructive: true,
     });
     expect(memberService.removeMember).toHaveBeenCalledWith('member-1');
     expect(memberService.cancelInvite).toHaveBeenCalledWith(1);
@@ -1319,7 +1319,7 @@ async function renderNotifications(
     cancelPreview: vi.fn(),
   };
   const syncStatus = {
-    istZentralGemeldet: vi.fn(() => options.centralThrow ?? false),
+    isCentrallyReported: vi.fn(() => options.centralThrow ?? false),
   };
   await TestBed.configureTestingModule({
     imports: [NotificationSettingsComponent],
@@ -1770,15 +1770,15 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
     updateA.reject(staleError);
     await flushAsyncAction(fixture);
 
-    expect(syncStatus.istZentralGemeldet).not.toHaveBeenCalled();
+    expect(syncStatus.isCentrallyReported).not.toHaveBeenCalled();
     expect(toast.toasts()).toEqual([]);
     expect(fixture.componentInstance.isSavingWebhookConfig()).toBe(true);
 
     updateB.reject(currentError);
     await flushAsyncAction(fixture);
 
-    expect(syncStatus.istZentralGemeldet).toHaveBeenCalledOnce();
-    expect(syncStatus.istZentralGemeldet).toHaveBeenCalledWith(currentError);
+    expect(syncStatus.isCentrallyReported).toHaveBeenCalledOnce();
+    expect(syncStatus.isCentrallyReported).toHaveBeenCalledWith(currentError);
     expectOnlyToast(
       toast,
       'error',
@@ -1850,7 +1850,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
     renderedButton(fixture, 'Discord-Test senden').click();
     await flushAsyncAction(fixture);
 
-    expect(syncStatus.istZentralGemeldet).toHaveBeenCalledWith(expect.any(Error));
+    expect(syncStatus.isCentrallyReported).toHaveBeenCalledWith(expect.any(Error));
     expect(fixture.componentInstance.isTestingWebhook()).toBe(false);
     expectOnlyToast(
       toast,
@@ -1943,7 +1943,7 @@ async function renderStore(
     }),
   };
   const syncStatus = {
-    istZentralGemeldet: vi.fn(() => options.centralThrow ?? false),
+    isCentrallyReported: vi.fn(() => options.centralThrow ?? false),
   };
   const company = {
     isLoading: signal(false),
@@ -2144,7 +2144,7 @@ describe('Shop-Einstellungen – echte Angular-Fixture', () => {
     renderedButton(fixture, 'Zahlungsmethoden speichern').click();
     await flushAsyncAction(fixture);
 
-    expect(syncStatus.istZentralGemeldet).toHaveBeenCalledWith(expect.any(Error));
+    expect(syncStatus.isCentrallyReported).toHaveBeenCalledWith(expect.any(Error));
     expect(fixture.componentInstance.isSavingPaymentConfig()).toBe(false);
     expectOnlyToast(
       toast,
@@ -2238,15 +2238,15 @@ describe('Shop-Einstellungen – echte Angular-Fixture', () => {
     updateA.reject(staleError);
     await flushAsyncAction(fixture);
 
-    expect(syncStatus.istZentralGemeldet).not.toHaveBeenCalled();
+    expect(syncStatus.isCentrallyReported).not.toHaveBeenCalled();
     expect(toast.toasts()).toEqual([]);
     expect(fixture.componentInstance.isSavingPaymentConfig()).toBe(true);
 
     updateB.reject(currentError);
     await flushAsyncAction(fixture);
 
-    expect(syncStatus.istZentralGemeldet).toHaveBeenCalledOnce();
-    expect(syncStatus.istZentralGemeldet).toHaveBeenCalledWith(currentError);
+    expect(syncStatus.isCentrallyReported).toHaveBeenCalledOnce();
+    expect(syncStatus.isCentrallyReported).toHaveBeenCalledWith(currentError);
     expectOnlyToast(
       toast,
       'error',
@@ -2280,7 +2280,7 @@ async function renderShipping(
     updateCarrierConfig,
   };
   const syncStatus = {
-    istZentralGemeldet: vi.fn(() => options.centralThrow ?? false),
+    isCentrallyReported: vi.fn(() => options.centralThrow ?? false),
   };
   await TestBed.configureTestingModule({
     imports: [ShippingSettingsComponent],
@@ -2518,7 +2518,7 @@ describe('Versandeinstellungen – echte Angular-Fixture', () => {
     renderedButton(fixture, 'Versandeinstellungen speichern').click();
     await flushAsyncAction(fixture);
 
-    expect(syncStatus.istZentralGemeldet).toHaveBeenCalledWith(expect.any(Error));
+    expect(syncStatus.isCentrallyReported).toHaveBeenCalledWith(expect.any(Error));
     expect(fixture.componentInstance.isSavingCarrierConfig()).toBe(false);
     expectOnlyToast(
       toast,
@@ -2612,15 +2612,15 @@ describe('Versandeinstellungen – echte Angular-Fixture', () => {
     updateA.reject(staleError);
     await flushAsyncAction(fixture);
 
-    expect(syncStatus.istZentralGemeldet).not.toHaveBeenCalled();
+    expect(syncStatus.isCentrallyReported).not.toHaveBeenCalled();
     expect(toast.toasts()).toEqual([]);
     expect(fixture.componentInstance.isSavingCarrierConfig()).toBe(true);
 
     updateB.reject(currentError);
     await flushAsyncAction(fixture);
 
-    expect(syncStatus.istZentralGemeldet).toHaveBeenCalledOnce();
-    expect(syncStatus.istZentralGemeldet).toHaveBeenCalledWith(currentError);
+    expect(syncStatus.isCentrallyReported).toHaveBeenCalledOnce();
+    expect(syncStatus.isCentrallyReported).toHaveBeenCalledWith(currentError);
     expectOnlyToast(
       toast,
       'error',

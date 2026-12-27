@@ -54,11 +54,11 @@ export class ThemeService {
         // einmal hingeschrieben: Zwei Quellen laufen auseinander, sobald eine
         // von beiden angefasst wird - genau das war passiert, hier stand noch
         // das Anthrazit eines frueheren Designs.
-        const grundfarbe = getComputedStyle(document.documentElement)
+        const baseColor = getComputedStyle(document.documentElement)
           .getPropertyValue('--fb-bg-app')
           .trim();
-        if (grundfarbe) {
-          document.querySelector('meta[name="theme-color"]')?.setAttribute('content', grundfarbe);
+        if (baseColor) {
+          document.querySelector('meta[name="theme-color"]')?.setAttribute('content', baseColor);
         }
       });
     } catch {
@@ -95,8 +95,8 @@ export class ThemeService {
 
   private readStoredPreference(): ThemePreference {
     try {
-      const gespeichert = localStorage.getItem(STORAGE_KEY);
-      if (gespeichert === 'light' || gespeichert === 'dark') return gespeichert;
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved === 'light' || saved === 'dark') return saved;
     } catch {
       // Zugriff kann durch Browsereinstellungen blockiert sein
     }
@@ -113,8 +113,8 @@ export class ThemeService {
 
   private watchSystemPreference(): void {
     try {
-      const abfrage = window.matchMedia?.('(prefers-color-scheme: dark)');
-      abfrage?.addEventListener('change', (e) => this.systemPrefersDark.set(e.matches));
+      const query = window.matchMedia?.('(prefers-color-scheme: dark)');
+      query?.addEventListener('change', (e) => this.systemPrefersDark.set(e.matches));
     } catch {
       // Ohne matchMedia bleibt es bei der Startauswertung.
     }

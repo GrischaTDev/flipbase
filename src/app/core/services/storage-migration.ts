@@ -16,41 +16,41 @@
  * erst danach, saehen sie einen leeren Speicher.
  */
 
-const ALTES_PRAEFIX = 'reflip_';
-const NEUES_PRAEFIX = 'flipbase_';
+const OLD_PREFIX = 'reflip_';
+const NEW_PREFIX = 'flipbase_';
 
 /** Merkzeichen, damit der Umzug nur ein einziges Mal laeuft. */
-const UMZUG_ERLEDIGT = 'flipbase_umzug_erledigt';
+const MIGRATION_DONE_KEY = 'flipbase_umzug_erledigt';
 
-export function uebernehmeAltenBrowserSpeicher(speicher: Storage): number {
-  if (speicher.getItem(UMZUG_ERLEDIGT)) return 0;
+export function migrateOldBrowserStorage(storage: Storage): number {
+  if (storage.getItem(MIGRATION_DONE_KEY)) return 0;
 
   // Erst alle Schluessel einsammeln: Waehrend des Umzugs veraendert sich der
   // Speicher, und ueber einen sich aendernden Bestand zu laufen ueberspringt
   // Eintraege.
-  const alteSchluessel: string[] = [];
-  for (let i = 0; i < speicher.length; i++) {
-    const schluessel = speicher.key(i);
-    if (schluessel && schluessel.startsWith(ALTES_PRAEFIX)) {
-      alteSchluessel.push(schluessel);
+  const oldKeys: string[] = [];
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key && key.startsWith(OLD_PREFIX)) {
+      oldKeys.push(key);
     }
   }
 
-  let uebernommen = 0;
-  for (const alt of alteSchluessel) {
-    const wert = speicher.getItem(alt);
-    if (wert === null) continue;
+  let migratedCount = 0;
+  for (const alt of oldKeys) {
+    const value = storage.getItem(alt);
+    if (value === null) continue;
 
-    const neu = NEUES_PRAEFIX + alt.slice(ALTES_PRAEFIX.length);
-    if (speicher.getItem(neu) === null) {
-      speicher.setItem(neu, wert);
-      uebernommen++;
+    const newKey = NEW_PREFIX + alt.slice(OLD_PREFIX.length);
+    if (storage.getItem(newKey) === null) {
+      storage.setItem(newKey, value);
+      migratedCount++;
     }
-    speicher.removeItem(alt);
+    storage.removeItem(alt);
   }
 
-  speicher.setItem(UMZUG_ERLEDIGT, new Date().toISOString());
-  return uebernommen;
+  storage.setItem(MIGRATION_DONE_KEY, new Date().toISOString());
+  return migratedCount;
 }
 
 /**
@@ -60,10 +60,10 @@ export function uebernehmeAltenBrowserSpeicher(speicher: Storage): number {
  * wenn er gesperrt ist (privater Modus, blockierte Cookies). Ein
  * fehlgeschlagener Umzug darf den Start der Anwendung nie verhindern.
  */
-export function uebernehmeAltenBrowserSpeicherWennMoeglich(): void {
+export function migrateOldBrowserStorageIfAvailable(): void {
   try {
     if (typeof localStorage === 'undefined' || !localStorage) return;
-    uebernehmeAltenBrowserSpeicher(localStorage);
+    migrateOldBrowserStorage(localStorage);
   } catch {
     // Ohne Speicher startet die Anwendung trotzdem.
   }

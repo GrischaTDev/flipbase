@@ -148,11 +148,11 @@ export class EbayMessagesComponent {
   async confirmReviewed(): Promise<void> {
     const conversation = this.store.selected();
     if (!conversation || this.store.sending() || this.store.reading()) return;
-    const confirmed = await this.dialog.frage({
-      titel: 'Nachrichtenverlauf geprüft?',
+    const confirmed = await this.dialog.ask({
+      title: 'Nachrichtenverlauf geprüft?',
       text: 'Prüfe direkt bei eBay, ob Deine letzte Nachricht angekommen ist. Erlaube einen neuen Versand erst, wenn dadurch keine doppelte Nachricht entsteht.',
-      bestaetigenText: 'Verlauf geprüft',
-      abbrechenText: 'Zurück',
+      confirmLabel: 'Verlauf geprüft',
+      cancelLabel: 'Zurück',
     });
     if (!confirmed || this.store.selected()?.id !== conversation.id) return;
     await this.store.open(conversation);
@@ -167,11 +167,11 @@ export class EbayMessagesComponent {
     if (this.store.sending()) return false;
     return (
       !this.hasDrafts() ||
-      this.dialog.frage({
-        titel: 'Postfach verlassen?',
+      this.dialog.ask({
+        title: 'Postfach verlassen?',
         text: 'Deine noch nicht gesendeten Antworten werden verworfen.',
-        bestaetigenText: 'Verlassen',
-        abbrechenText: 'Weiter schreiben',
+        confirmLabel: 'Verlassen',
+        cancelLabel: 'Weiter schreiben',
       })
     );
   }

@@ -115,14 +115,14 @@ export type CreatePurchaseResult =
       readonly problems: readonly [];
     };
 
-export function beschreibePurchaseProblem(problem: PurchaseCreateProblem): string {
-  const schritt: Record<PurchaseCreateProblemKind, string> = {
+export function describePurchaseProblem(problem: PurchaseCreateProblem): string {
+  const step: Record<PurchaseCreateProblemKind, string> = {
     additional_costs: 'Zusatzkosten',
     purchase_lines: 'Einkaufspositionen',
     inventory_item: 'Inventarartikel',
     activity_log: 'Aktivitätsprotokoll',
   };
-  return `${schritt[problem.kind]}: ${problem.error.message}`;
+  return `${step[problem.kind]}: ${problem.error.message}`;
 }
 
 export const PURCHASE_SELLER_DETAILS_CONFLICT_MESSAGE =

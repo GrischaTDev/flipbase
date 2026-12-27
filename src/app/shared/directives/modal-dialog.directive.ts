@@ -29,14 +29,14 @@ import {
  * ```html
  * <div class="fixed inset-0 …"
  *      appModalDialog
- *      dialogTitel="Neuen Einkauf erfassen"
+ *      dialogTitle="Neuen Einkauf erfassen"
  *      (dialogClose)="close.emit()">
  *   <div class="card …">…</div>
  * </div>
  * ```
  *
  * Ein Klick auf den Hintergrund schließt den Dialog nur, wenn
- * `schliesstBeiKlickAussen` gesetzt ist. Standard ist **aus**, damit ein
+ * `closesOnOutsideClick` gesetzt ist. Standard ist **aus**, damit ein
  * Fehlklick neben einem Formular keine Eingaben verwirft.
  *
  * Zuvor lag diese Logik in den Templates: Der Hintergrund trug `(click)` zum
@@ -50,8 +50,8 @@ import {
     role: 'dialog',
     'aria-modal': 'true',
     tabindex: '-1',
-    '[attr.aria-label]': 'dialogTitel() || null',
-    '(click)': 'onHintergrundKlick($event)',
+    '[attr.aria-label]': 'dialogTitle() || null',
+    '(click)': 'onBackdropClick($event)',
     '(document:keydown.escape)': 'onEscape($event)',
     '(document:keydown.tab)': 'onTab($event)',
     '(document:keydown.shift.tab)': 'onTab($event)',
@@ -65,21 +65,21 @@ export class ModalDialogDirective implements OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** Bezeichnung des Dialogs für Screenreader. */
-  readonly dialogTitel = input<string>('');
+  readonly dialogTitle = input<string>('');
 
   /** Ob Escape den Dialog schließt. Bei Dialogen mit Datenverlustgefahr abschaltbar. */
-  readonly schliesstMitEscape = input<boolean>(true);
+  readonly closesOnEscape = input<boolean>(true);
 
   /**
    * Ob ein Klick auf den Hintergrund den Dialog schließt. Standard: nein.
    * Bei Formulardialogen bewusst aus, damit ein Fehlklick nichts verwirft.
    */
-  readonly schliesstBeiKlickAussen = input(false, { transform: booleanAttribute });
+  readonly closesOnOutsideClick = input(false, { transform: booleanAttribute });
 
   readonly dialogClose = output<void>();
 
   /** Element, das vor dem Öffnen den Fokus hatte. */
-  private readonly zuvorFokussiert = (document.activeElement as HTMLElement) ?? null;
+  private readonly previouslyFocused = (document.activeElement as HTMLElement) ?? null;
 
   constructor() {
     // Falls der Browser einen Tab lange pausiert und ein Dialog-Knoten dabei
@@ -87,7 +87,7 @@ export class ModalDialogDirective implements OnDestroy {
     // beeinflussen. Vor jedem neuen Dialog deshalb verwaiste Eintraege abbauen.
     // Ein frischer Seitenzustand ohne Modalsperre darf dabei seinen eigenen
     // Overflow-Wert behalten; er wird erst danach als Ausgangszustand gemerkt.
-    ModalDialogDirective.synchronisiereHintergrund();
+    ModalDialogDirective.syncBackground();
 
     if (ModalDialogDirective.activeDialogs.length === 0) {
       ModalDialogDirective.originalOverflow = document.body.style.overflow;
@@ -95,8 +95,8 @@ export class ModalDialogDirective implements OnDestroy {
     ModalDialogDirective.activeDialogs.push(this);
     document.body.style.overflow = 'hidden';
     afterNextRender(() => {
-      ModalDialogDirective.synchronisiereHintergrund();
-      if (this.host.nativeElement.isConnected) this.fokussiereErstesElement();
+      ModalDialogDirective.syncBackground();
+      if (this.host.nativeElement.isConnected) this.focusFirstElement();
     });
   }
 
@@ -107,12 +107,12 @@ export class ModalDialogDirective implements OnDestroy {
     // Ein verwaister Dialog kann beim Wieder-Sichtbarwerden bereits aus der
     // Liste entfernt worden sein. `splice(-1, 1)` wuerde dann faelschlich den
     // letzten noch echten Dialog entfernen.
-    const warRegistriert = index >= 0;
-    if (warRegistriert) dialogs.splice(index, 1);
-    ModalDialogDirective.synchronisiereHintergrund(warRegistriert);
+    const wasRegistered = index >= 0;
+    if (wasRegistered) dialogs.splice(index, 1);
+    ModalDialogDirective.syncBackground(wasRegistered);
     // Fokus dorthin zurückgeben, wo er herkam – sonst springt er an den
     // Seitenanfang und der Nutzer verliert die Orientierung.
-    if (wasTopDialog) this.zuvorFokussiert?.focus?.();
+    if (wasTopDialog) this.previouslyFocused?.focus?.();
   }
 
   /**
@@ -120,13 +120,13 @@ export class ModalDialogDirective implements OnDestroy {
    * vorhandenen Dialogen neu her. Damit kann ein vom Browser/Framework
    * abgehängter Dialog keine unsichtbare `inert`-Schicht zurücklassen.
    *
-   * `restauriereOverflowWennLeer` wird beim normalen Zerstoeren gesetzt: Dort
+   * `restoreOverflowWhenEmpty` wird beim normalen Zerstoeren gesetzt: Dort
    * wurde der letzte Dialog bereits aus der Liste entfernt, die Methode muss
    * aber trotzdem wissen, dass `originalOverflow` wiederherzustellen ist.
    */
-  private static synchronisiereHintergrund(restauriereOverflowWennLeer = false): void {
-    const hatteDialoge = this.activeDialogs.length > 0;
-    const hatteSperren = this.backgroundLocks.size > 0;
+  private static syncBackground(restoreOverflowWhenEmpty = false): void {
+    const hadDialogs = this.activeDialogs.length > 0;
+    const hadLocks = this.backgroundLocks.size > 0;
 
     for (let index = this.activeDialogs.length - 1; index >= 0; index -= 1) {
       if (!this.activeDialogs[index].host.nativeElement.isConnected) {
@@ -142,7 +142,7 @@ export class ModalDialogDirective implements OnDestroy {
       // Beim allerersten Dialog gibt es noch nichts wiederherzustellen. Ohne
       // diese Unterscheidung wuerde ein bereits gesetztes `overflow: scroll`
       // vor dem Speichern durch den statischen Defaultwert ueberschrieben.
-      if (restauriereOverflowWennLeer || hatteDialoge || hatteSperren) {
+      if (restoreOverflowWhenEmpty || hadDialogs || hadLocks) {
         document.body.style.overflow = this.originalOverflow;
       }
       return;
@@ -171,7 +171,7 @@ export class ModalDialogDirective implements OnDestroy {
    * statischen Eintrag zu vertrauen.
    */
   protected onVisibilityChange(): void {
-    ModalDialogDirective.synchronisiereHintergrund();
+    ModalDialogDirective.syncBackground();
   }
 
   /**
@@ -179,15 +179,15 @@ export class ModalDialogDirective implements OnDestroy {
    * inneres Element als Ziel und lösen deshalb nicht aus - ein
    * `stopPropagation` in den Templates ist dadurch überflüssig.
    */
-  protected onHintergrundKlick(event: Event): void {
-    if (!this.schliesstBeiKlickAussen()) return;
+  protected onBackdropClick(event: Event): void {
+    if (!this.closesOnOutsideClick()) return;
     if (event.target !== this.host.nativeElement) return;
     this.dialogClose.emit();
   }
 
   protected onEscape(event: Event): void {
     if (!this.isTopDialog()) return;
-    if (!this.schliesstMitEscape()) return;
+    if (!this.closesOnEscape()) return;
     event.stopPropagation();
     this.dialogClose.emit();
   }
@@ -195,28 +195,28 @@ export class ModalDialogDirective implements OnDestroy {
   /** Hält den Tastaturfokus innerhalb des Dialogs. */
   protected onTab(event: Event): void {
     if (!this.isTopDialog()) return;
-    const tastatur = event as KeyboardEvent;
-    const elemente = this.fokussierbareElemente();
-    if (elemente.length === 0) return;
+    const keyboardEvent = event as KeyboardEvent;
+    const elements = this.focusableElements();
+    if (elements.length === 0) return;
 
-    const erstes = elemente[0];
-    const letztes = elemente[elemente.length - 1];
-    const aktiv = document.activeElement;
-    const imDialog = this.host.nativeElement.contains(aktiv);
+    const first = elements[0];
+    const last = elements[elements.length - 1];
+    const active = document.activeElement;
+    const insideDialog = this.host.nativeElement.contains(active);
 
-    if (tastatur.shiftKey) {
-      if (aktiv === erstes || !imDialog) {
-        tastatur.preventDefault();
-        letztes.focus();
+    if (keyboardEvent.shiftKey) {
+      if (active === first || !insideDialog) {
+        keyboardEvent.preventDefault();
+        last.focus();
       }
-    } else if (aktiv === letztes || !imDialog) {
-      tastatur.preventDefault();
-      erstes.focus();
+    } else if (active === last || !insideDialog) {
+      keyboardEvent.preventDefault();
+      first.focus();
     }
   }
 
-  private fokussierbareElemente(): HTMLElement[] {
-    const auswahl = [
+  private focusableElements(): HTMLElement[] {
+    const selector = [
       'a[href]',
       'button:not([disabled])',
       'input:not([disabled]):not([type="hidden"])',
@@ -229,23 +229,23 @@ export class ModalDialogDirective implements OnDestroy {
       .map((selector) => `${selector}:not([tabindex="-1"])`)
       .join(',');
 
-    return Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>(auswahl)).filter(
+    return Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>(selector)).filter(
       (el) => el.offsetParent !== null,
     );
   }
 
-  private fokussiereErstesElement(): void {
-    const elemente = this.fokussierbareElemente();
+  private focusFirstElement(): void {
+    const elements = this.focusableElements();
     // Ein ausdrücklich markiertes Element hat Vorrang, etwa „Weiter bearbeiten“,
     // das rechts neben „Entwurf verwerfen“ steht. Sonst reine Schließen-Knöpfe
     // überspringen, damit der Fokus auf dem ersten inhaltlichen Element landet –
     // meist das erste Eingabefeld.
-    const ziel =
-      elemente.find((el) => el.closest('[data-initial-focus]')) ??
-      elemente.find(
+    const target =
+      elements.find((el) => el.closest('[data-initial-focus]')) ??
+      elements.find(
         (el) => !/schliess|close|abbrechen/i.test(el.getAttribute('aria-label') ?? ''),
       ) ??
-      elemente[0];
-    (ziel ?? this.host.nativeElement).focus?.();
+      elements[0];
+    (target ?? this.host.nativeElement).focus?.();
   }
 }

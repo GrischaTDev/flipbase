@@ -16,7 +16,7 @@ import { PurchaseService } from '../../../core/services/purchase.service';
 import { SalesService } from '../../../core/services/sales.service';
 import { StoreService } from '../../../core/services/store.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
-import { SyncFehlerAktion, SyncStatusService } from '../../../core/services/sync-status.service';
+import { SyncFailureAction, SyncStatusService } from '../../../core/services/sync-status.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import {
   MAX_BANK_FILE_BYTES,
@@ -182,34 +182,28 @@ export class BankReconciliationService {
    * Moment, in dem der Bestand leer ist, falls das Schreiben scheitert.
    */
   private async persistTransactions(
-    liste: BankTransaction[],
-    vorgang: string,
+    list: BankTransaction[],
+    operation: string,
     context = this.captureContext(),
   ): Promise<BankMutationResult> {
     if (!this.isCurrentContext(context))
-      return this.fehlgeschlageneMutation(
-        vorgang,
-        new Error('Das Konto wurde inzwischen gewechselt.'),
-      );
+      return this.failedMutation(operation, new Error('Das Konto wurde inzwischen gewechselt.'));
     const ws = this.workspaceService?.currentWorkspace();
     this.loadRequestId++;
     if (!this.supabase) {
       if (!this.isCurrentContext(context))
-        return this.fehlgeschlageneMutation(
-          vorgang,
-          new Error('Das Konto wurde inzwischen gewechselt.'),
-        );
-      this.transactions.set(liste);
-      return { status: 'success', success: true, message: `${vorgang} erfolgreich.` };
+        return this.failedMutation(operation, new Error('Das Konto wurde inzwischen gewechselt.'));
+      this.transactions.set(list);
+      return { status: 'success', success: true, message: `${operation} erfolgreich.` };
     }
     if (!ws) {
-      return this.fehlgeschlageneMutation(vorgang, new Error('Kein aktives Konto.'));
+      return this.failedMutation(operation, new Error('Kein aktives Konto.'));
     }
 
     try {
       const { data, error } = await this.supabase.client.rpc('replace_bank_transactions', {
         p_workspace_id: ws.id,
-        p_transactions: liste.map((t) => ({
+        p_transactions: list.map((t) => ({
           id: t.id,
           booking_date: t.bookingDate,
           value_date: t.valueDate || null,
@@ -225,34 +219,30 @@ export class BankReconciliationService {
           booked_at: t.bookedAt || null,
         })) as unknown as Json,
       });
-      if (error || data === null || data !== liste.length) {
-        return this.fehlgeschlageneMutation(vorgang, error ?? new Error('Kein Datenbanktreffer.'));
+      if (error || data === null || data !== list.length) {
+        return this.failedMutation(operation, error ?? new Error('Kein Datenbanktreffer.'));
       }
 
       if (!this.isCurrentContext(context))
-        return this.fehlgeschlageneMutation(
-          vorgang,
-          new Error('Das Konto wurde inzwischen gewechselt.'),
-        );
-      this.transactions.set(liste);
-      return { status: 'success', success: true, message: `${vorgang} erfolgreich.` };
+        return this.failedMutation(operation, new Error('Das Konto wurde inzwischen gewechselt.'));
+      this.transactions.set(list);
+      return { status: 'success', success: true, message: `${operation} erfolgreich.` };
     } catch (e: unknown) {
-      return this.fehlgeschlageneMutation(vorgang, e);
+      return this.failedMutation(operation, e);
     }
   }
 
-  private fehlgeschlageneMutation(
-    vorgang: string,
+  private failedMutation(
+    operation: string,
     error: unknown,
-    aktion?: SyncFehlerAktion,
+    action?: SyncFailureAction,
   ): BankMutationResult {
-    const gemeldeterFehler = this.syncStatus?.melde(vorgang, error, aktion) ?? error;
+    const reportedError = this.syncStatus?.report(operation, error, action) ?? error;
     return {
       status: 'failed',
       success: false,
-      message:
-        gemeldeterFehler instanceof Error ? gemeldeterFehler.message : String(gemeldeterFehler),
-      problem: { error: gemeldeterFehler, reportedBySyncStatus: Boolean(this.syncStatus) },
+      message: reportedError instanceof Error ? reportedError.message : String(reportedError),
+      problem: { error: reportedError, reportedBySyncStatus: Boolean(this.syncStatus) },
     };
   }
 
@@ -314,12 +304,12 @@ export class BankReconciliationService {
       // Run automatic matching for all imported transactions
       const matched = parsed.map((tx) => this.runMatchingEngine(tx));
 
-      const persistenz = await this.persistTransactions(
+      const persistence = await this.persistTransactions(
         matched,
         'Importieren der Banktransaktionen',
         context,
       );
-      if (persistenz.status === 'failed') {
+      if (persistence.status === 'failed') {
         return {
           success: false,
           formatDetected: format,
@@ -328,8 +318,8 @@ export class BankReconciliationService {
           totalIncome: 0,
           totalExpense: 0,
           matchedCount: 0,
-          message: persistenz.message,
-          problem: persistenz.problem,
+          message: persistence.message,
+          problem: persistence.problem,
         };
       }
 
@@ -406,7 +396,7 @@ export class BankReconciliationService {
 
   private async bookTransactionWithinAction(
     txId: string,
-    aktion?: SyncFehlerAktion,
+    action?: SyncFailureAction,
   ): Promise<BankMutationResult> {
     const context = this.captureContext();
     this.loadRequestId++;
@@ -427,10 +417,10 @@ export class BankReconciliationService {
     const now = new Date().toISOString();
     const ws = this.workspaceService?.currentWorkspace();
     if (this.supabase && !ws) {
-      return this.fehlgeschlageneMutation(
+      return this.failedMutation(
         'Buchen der Banktransaktion',
         new Error('Kein aktives Konto.'),
-        aktion,
+        action,
       );
     }
     if (this.supabase && ws) {
@@ -442,31 +432,31 @@ export class BankReconciliationService {
           p_store_order_id: tx.match.targetType === 'store_order' ? tx.match.targetId : undefined,
         });
         if (error || data === null) {
-          return this.fehlgeschlageneMutation(
+          return this.failedMutation(
             'Buchen der Banktransaktion',
             error ?? new Error('Kein Datenbanktreffer.'),
-            aktion,
+            action,
           );
         }
       } catch (error: unknown) {
-        return this.fehlgeschlageneMutation('Buchen der Banktransaktion', error, aktion);
+        return this.failedMutation('Buchen der Banktransaktion', error, action);
       }
     }
 
     if (!this.isCurrentContext(context))
-      return this.fehlgeschlageneMutation(
+      return this.failedMutation(
         'Buchen der Banktransaktion',
         new Error('Das Konto wurde inzwischen gewechselt.'),
-        aktion,
+        action,
       );
-    const aktualisiert = list.map((t) =>
+    const updated = list.map((t) =>
       t.id === txId ? { ...t, status: 'booked' as const, bookedAt: now } : t,
     );
     if (!this.supabase || !ws) {
-      const persistenz = await this.persistTransactions(aktualisiert, 'Buchen der Banktransaktion');
-      if (persistenz.status === 'failed') return persistenz;
+      const persistence = await this.persistTransactions(updated, 'Buchen der Banktransaktion');
+      if (persistence.status === 'failed') return persistence;
     } else {
-      this.transactions.set(aktualisiert);
+      this.transactions.set(updated);
     }
 
     if (tx.match.targetType === 'store_order') {
@@ -506,21 +496,21 @@ export class BankReconciliationService {
       };
     }
 
-    const aktion = this.syncStatus?.neueFehlerAktion();
+    const action = this.syncStatus?.startFailureAction();
     try {
       const results = [];
       for (const tx of toBook) {
         if (!this.isCurrentContext(context)) {
           results.push(
-            this.fehlgeschlageneMutation(
+            this.failedMutation(
               'Buchen der Banktransaktion',
               new Error('Das Konto wurde inzwischen gewechselt.'),
-              aktion,
+              action,
             ),
           );
           break;
         }
-        results.push(await this.bookTransactionWithinAction(tx.id, aktion));
+        results.push(await this.bookTransactionWithinAction(tx.id, action));
       }
       const bookedCount = results.filter(({ status }) => status === 'success').length;
       const failed = results.filter((result) => result.status === 'failed');
@@ -537,7 +527,7 @@ export class BankReconciliationService {
         problems: failed.map(({ problem }) => problem),
       };
     } finally {
-      if (aktion) this.syncStatus?.beendeFehlerAktion(aktion);
+      if (action) this.syncStatus?.endFailureAction(action);
     }
   }
 
@@ -577,7 +567,7 @@ export class BankReconciliationService {
         problem: { error: new Error(message), reportedBySyncStatus: false },
       };
     }
-    const aktualisiert = this.transactions().map((t) =>
+    const updated = this.transactions().map((t) =>
       t.id === txId
         ? {
             ...t,
@@ -587,9 +577,9 @@ export class BankReconciliationService {
         : t,
     );
     if (!this.supabase)
-      return this.persistTransactions(aktualisiert, 'Zuordnen der Banktransaktion', context);
+      return this.persistTransactions(updated, 'Zuordnen der Banktransaktion', context);
     if (!context.workspaceId || !this.isCurrentContext(context))
-      return this.fehlgeschlageneMutation(
+      return this.failedMutation(
         'Zuordnen der Banktransaktion',
         new Error('Das Konto wurde inzwischen gewechselt.'),
       );
@@ -608,7 +598,7 @@ export class BankReconciliationService {
         .in('status', ['pending', 'matched'])
         .select('id');
       if (error || data?.length !== 1 || data[0].id !== txId)
-        return this.fehlgeschlageneMutation(
+        return this.failedMutation(
           'Zuordnen der Banktransaktion',
           error ??
             new Error(
@@ -616,7 +606,7 @@ export class BankReconciliationService {
             ),
         );
       if (!this.isCurrentContext(context))
-        return this.fehlgeschlageneMutation(
+        return this.failedMutation(
           'Zuordnen der Banktransaktion',
           new Error('Das Konto wurde inzwischen gewechselt.'),
         );
@@ -633,7 +623,7 @@ export class BankReconciliationService {
       );
       return { status: 'success', success: true, message: 'Bankbewegung wurde zugeordnet.' };
     } catch (error: unknown) {
-      return this.fehlgeschlageneMutation('Zuordnen der Banktransaktion', error);
+      return this.failedMutation('Zuordnen der Banktransaktion', error);
     }
   }
 
@@ -643,12 +633,12 @@ export class BankReconciliationService {
   async ignoreTransaction(txId: string): Promise<BankMutationResult> {
     const context = this.captureContext();
     if (this.supabase && !context.workspaceId)
-      return this.fehlgeschlageneMutation(
+      return this.failedMutation(
         'Ignorieren der Banktransaktion',
         new Error('Kein aktives Konto.'),
       );
-    const vorhanden = this.transactions().some((tx) => tx.id === txId);
-    if (!vorhanden) {
+    const existing = this.transactions().some((tx) => tx.id === txId);
+    if (!existing) {
       return {
         status: 'failed',
         success: false,
@@ -656,10 +646,10 @@ export class BankReconciliationService {
         problem: { error: new Error('Transaktion nicht gefunden.'), reportedBySyncStatus: false },
       };
     }
-    const aktualisiert = this.transactions().map((tx) =>
+    const updated = this.transactions().map((tx) =>
       tx.id === txId ? { ...tx, status: 'ignored' as const } : tx,
     );
-    return this.persistTransactions(aktualisiert, 'Ignorieren der Banktransaktion');
+    return this.persistTransactions(updated, 'Ignorieren der Banktransaktion');
   }
 
   /**

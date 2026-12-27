@@ -59,11 +59,11 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { canonicalGtin, normalizeGtin } from '../../../../shared/utils/gtin';
 
-interface MehrfachAnlageErgebnis {
+interface MultiCreateResult {
   readonly status: 'success' | 'partial' | 'failed';
-  readonly gesamt: number;
-  readonly angelegt: readonly InventoryItem[];
-  readonly fehler: readonly Error[];
+  readonly total: number;
+  readonly created: readonly InventoryItem[];
+  readonly failures: readonly Error[];
 }
 
 type ItemCreatePayload = CreateItemPayload & {
@@ -101,7 +101,7 @@ export class ItemCreateModalComponent {
    * Betriebssystem zeichnet - hell und mit fremder Schrift; deshalb
    * uebernimmt `app-custom-select`.
    */
-  readonly einkaufsOptionen = computed<SelectOption<string>[]>(() => [
+  readonly purchaseOptions = computed<SelectOption<string>[]>(() => [
     { value: '', label: '-- Kein Einkauf zugeordnet --' },
     ...this.purchaseService.purchases().map((p) => ({
       value: p.id,
@@ -161,7 +161,7 @@ export class ItemCreateModalComponent {
   readonly item = input<InventoryItem | null>(null);
   readonly presentation = input<'dialog' | 'page'>('dialog');
 
-  readonly istBearbeitung = computed(() => this.item() !== null);
+  readonly isEditing = computed(() => this.item() !== null);
 
   readonly closeIcon = X;
   readonly plusIcon = Plus;
@@ -222,7 +222,7 @@ export class ItemCreateModalComponent {
      * nach § 25a, und nur so kann jedes Stueck seinen eigenen Zustand, Preis und
      * Verkauf haben. Das Feld erspart lediglich das mehrfache Ausfuellen.
      */
-    anzahl: new FormControl<number>(1, {
+    count: new FormControl<number>(1, {
       nonNullable: true,
       validators: [Validators.required, Validators.min(1), Validators.max(200)],
     }),
@@ -253,7 +253,7 @@ export class ItemCreateModalComponent {
       // Marktdaten. Als ausgefuelltes Feld sieht er aus wie eine Recherche -
       // und genau dieses Feld traegt spaeter die Margenrechnung.
     });
-    this.schlageKategorieUndMarkeVor(ai.category, ai.brand);
+    this.suggestCategoryAndBrand(ai.category, ai.brand);
   }
 
   onPhotoScanned(res: AiVisualScanResult): void {
@@ -265,7 +265,7 @@ export class ItemCreateModalComponent {
       expected_value: res.estimatedMarketValue || this.form.get('expected_value')?.value,
       condition_notes: res.conditionNotes || this.form.get('condition_notes')?.value,
     });
-    this.schlageKategorieUndMarkeVor(res.category, res.brand);
+    this.suggestCategoryAndBrand(res.category, res.brand);
   }
 
   async onBarcodeScanned(ean: string): Promise<void> {
@@ -357,7 +357,7 @@ export class ItemCreateModalComponent {
     const product = this.barcodeSuggestion();
     if (!product || this.form.controls.ean.value !== product.ean) return;
     this.form.patchValue({ title: product.title, ean: product.ean, model: product.model ?? '' });
-    this.schlageKategorieUndMarkeVor(product.category, product.brand);
+    this.suggestCategoryAndBrand(product.category, product.brand);
     this.barcodeSuggestion.set(null);
     this.barcodeMessage.set('Produktdaten übernommen. Ergänze oder korrigiere die Angaben.');
   }
@@ -372,7 +372,7 @@ export class ItemCreateModalComponent {
       expected_value: res.estimatedMarketValue || null,
       condition_notes: res.conditionNotes || '',
     });
-    this.schlageKategorieUndMarkeVor(res.category, res.brand);
+    this.suggestCategoryAndBrand(res.category, res.brand);
   }
 
   onImageCropped(result: CroppedImageResult): void {
@@ -390,25 +390,25 @@ export class ItemCreateModalComponent {
     this.destroyRef.onDestroy(this.releaseWorkspaceLock);
     this.purchaseService.keepAllLoaded();
     effect(() => {
-      const vorhandener = this.item();
-      if (!vorhandener) return;
+      const existingItem = this.item();
+      if (!existingItem) return;
 
       this.form.patchValue({
-        purchase_id: vorhandener.purchase_id ?? null,
-        title: vorhandener.title,
-        category_id: vorhandener.category_id ?? null,
-        brand_id: vorhandener.brand_id ?? null,
-        model: vorhandener.model ?? '',
-        condition: vorhandener.condition,
-        status: vorhandener.status,
-        sku: vorhandener.sku ?? '',
-        ean: vorhandener.ean ?? '',
-        description: vorhandener.description ?? '',
-        condition_notes: vorhandener.condition_notes ?? '',
-        allocated_purchase_cost: vorhandener.allocated_purchase_cost,
-        expected_value: vorhandener.expected_value ?? null,
+        purchase_id: existingItem.purchase_id ?? null,
+        title: existingItem.title,
+        category_id: existingItem.category_id ?? null,
+        brand_id: existingItem.brand_id ?? null,
+        model: existingItem.model ?? '',
+        condition: existingItem.condition,
+        status: existingItem.status,
+        sku: existingItem.sku ?? '',
+        ean: existingItem.ean ?? '',
+        description: existingItem.description ?? '',
+        condition_notes: existingItem.condition_notes ?? '',
+        allocated_purchase_cost: existingItem.allocated_purchase_cost,
+        expected_value: existingItem.expected_value ?? null,
       });
-      if (vorhandener.source_package_line_id) this.form.controls.purchase_id.disable();
+      if (existingItem.source_package_line_id) this.form.controls.purchase_id.disable();
       else this.form.controls.purchase_id.enable();
     });
   }
@@ -437,10 +437,10 @@ export class ItemCreateModalComponent {
       expected_value: val.expected_value ?? undefined,
     };
 
-    const vorhandener = this.item();
+    const existingItem = this.item();
 
-    if (vorhandener) {
-      const { error: aenderFehler } = await this.inventoryService.updateItem(vorhandener.id, {
+    if (existingItem) {
+      const { error: updateError } = await this.inventoryService.updateItem(existingItem.id, {
         ...payload,
         // Der Titel ist Pflicht, die uebrigen Felder duerfen bewusst geleert
         // werden - deshalb null statt undefined, sonst bliebe der alte Wert
@@ -455,34 +455,31 @@ export class ItemCreateModalComponent {
         expected_value: payload.expected_value ?? null,
       });
 
-      if (aenderFehler) {
+      if (updateError) {
         this.isSubmitting.set(false);
-        this.errorMessage.set(aenderFehler.message);
-        this.meldeFehlerWennNichtSynchronisiert(
-          'Artikel konnte nicht aktualisiert werden.',
-          aenderFehler,
-        );
+        this.errorMessage.set(updateError.message);
+        this.reportErrorUnlessSynced('Artikel konnte nicht aktualisiert werden.', updateError);
         return;
       }
 
-      let bildFehler: Error | null = null;
+      let imageErrors: Error | null = null;
       if (this.selectedImageFile()) {
         try {
           const { error } = await this.mediaService.uploadItemMedia(
-            vorhandener.id,
+            existingItem.id,
             this.selectedImageFile()!,
             true,
           );
-          bildFehler = error;
+          imageErrors = error;
         } catch (uploadErr) {
           this.logger.warn('Image upload error on item update:', uploadErr);
-          bildFehler = this.alsError(uploadErr);
+          imageErrors = this.toError(uploadErr);
         }
       }
       this.isSubmitting.set(false);
 
-      if (bildFehler) {
-        if (!this.syncStatus.istZentralGemeldet(bildFehler)) {
+      if (imageErrors) {
+        if (!this.syncStatus.isCentrallyReported(imageErrors)) {
           this.toast.warning(
             'Artikel wurde aktualisiert.',
             'Das Bild konnte nicht hochgeladen werden.',
@@ -497,138 +494,131 @@ export class ItemCreateModalComponent {
     }
 
     // Mehrfach anlegen: je Stueck ein eigener Artikel mit eigener Nummer.
-    const anzahl = Math.max(1, Math.min(200, this.form.getRawValue().anzahl || 1));
-    const angelegteArtikel: InventoryItem[] = [];
-    const anlegeFehler: Error[] = [];
-    const fehlerAktion = this.syncStatus.neueFehlerAktion();
-    let unerwarteterFehler: Error | null = null;
+    const count = Math.max(1, Math.min(200, this.form.getRawValue().count || 1));
+    const createdItems: InventoryItem[] = [];
+    const createErrors: Error[] = [];
+    const failureAction = this.syncStatus.startFailureAction();
+    let unexpectedError: Error | null = null;
 
     try {
-      for (let i = 0; i < anzahl; i++) {
-        const { data, error: fehler } = await this.inventoryService.createItem(
+      for (let i = 0; i < count; i++) {
+        const { data, error: createError } = await this.inventoryService.createItem(
           payload,
-          fehlerAktion,
+          failureAction,
         );
-        if (data) angelegteArtikel.push(data);
-        if (fehler) anlegeFehler.push(fehler);
-        if (!data && !fehler)
-          anlegeFehler.push(new Error('Der Artikel wurde nicht zurückgegeben.'));
+        if (data) createdItems.push(data);
+        if (createError) createErrors.push(createError);
+        if (!data && !createError)
+          createErrors.push(new Error('Der Artikel wurde nicht zurückgegeben.'));
       }
-    } catch (ursache) {
-      unerwarteterFehler = this.alsError(ursache);
+    } catch (cause) {
+      unexpectedError = this.toError(cause);
     } finally {
-      this.syncStatus.beendeFehlerAktion(fehlerAktion);
+      this.syncStatus.endFailureAction(failureAction);
       this.isSubmitting.set(false);
     }
 
-    if (unerwarteterFehler) {
-      this.errorMessage.set(unerwarteterFehler.message);
-      this.meldeFehlerWennNichtSynchronisiert(
-        'Artikel konnte nicht gespeichert werden.',
-        unerwarteterFehler,
-      );
+    if (unexpectedError) {
+      this.errorMessage.set(unexpectedError.message);
+      this.reportErrorUnlessSynced('Artikel konnte nicht gespeichert werden.', unexpectedError);
       return;
     }
 
-    const mehrfachErgebnis: MehrfachAnlageErgebnis = {
+    const multiResult: MultiCreateResult = {
       status:
-        anlegeFehler.length === 0
-          ? 'success'
-          : angelegteArtikel.length === 0
-            ? 'failed'
-            : 'partial',
-      gesamt: anzahl,
-      angelegt: angelegteArtikel,
-      fehler: anlegeFehler,
+        createErrors.length === 0 ? 'success' : createdItems.length === 0 ? 'failed' : 'partial',
+      total: count,
+      created: createdItems,
+      failures: createErrors,
     };
 
-    let bildFehler: Error | null = null;
-    const ersterArtikel = mehrfachErgebnis.angelegt[0];
-    if (mehrfachErgebnis.status === 'success' && ersterArtikel && this.selectedImageFile()) {
+    let imageErrors: Error | null = null;
+    const firstItem = multiResult.created[0];
+    if (multiResult.status === 'success' && firstItem && this.selectedImageFile()) {
       try {
-        const { error: uploadFehler } = await this.mediaService.uploadItemMedia(
-          ersterArtikel.id,
+        const { error: uploadErrors } = await this.mediaService.uploadItemMedia(
+          firstItem.id,
           this.selectedImageFile()!,
           true,
         );
-        bildFehler = uploadFehler;
+        imageErrors = uploadErrors;
       } catch (uploadErr) {
         this.logger.warn('Image upload error on item create:', uploadErr);
-        bildFehler = this.alsError(uploadErr);
+        imageErrors = this.toError(uploadErr);
       }
     }
 
-    const lokaleAnlegeFehler = mehrfachErgebnis.fehler.filter(
-      (error) => !this.syncStatus.istZentralGemeldet(error),
+    const localCreateErrors = multiResult.failures.filter(
+      (error) => !this.syncStatus.isCentrallyReported(error),
     );
 
-    if (mehrfachErgebnis.status === 'failed') {
-      const error = lokaleAnlegeFehler[0] ?? mehrfachErgebnis.fehler[0];
+    if (multiResult.status === 'failed') {
+      const error = localCreateErrors[0] ?? multiResult.failures[0];
       this.errorMessage.set(error.message);
-      if (anzahl > 1 && lokaleAnlegeFehler.length > 0) {
+      if (count > 1 && localCreateErrors.length > 0) {
         this.toast.warning(
-          `0 von ${anzahl} Artikeln wurden angelegt.`,
-          this.beschreibeFehlgeschlageneArtikel(lokaleAnlegeFehler.length),
+          `0 von ${count} Artikeln wurden angelegt.`,
+          this.describeFailedItems(localCreateErrors.length),
         );
         return;
       }
-      this.meldeFehlerWennNichtSynchronisiert('Artikel konnte nicht gespeichert werden.', error);
+      this.reportErrorUnlessSynced('Artikel konnte nicht gespeichert werden.', error);
       return;
     }
 
-    if (mehrfachErgebnis.status === 'partial') {
-      const gespeichert = mehrfachErgebnis.angelegt.length;
-      const fehlgeschlagen = lokaleAnlegeFehler.length;
+    if (multiResult.status === 'partial') {
+      const saved = multiResult.created.length;
+      const failed = localCreateErrors.length;
       const title =
-        gespeichert === 1
-          ? `1 von ${mehrfachErgebnis.gesamt} Artikeln wurde angelegt.`
-          : `${gespeichert} von ${mehrfachErgebnis.gesamt} Artikeln wurden angelegt.`;
-      const fehlerText =
-        fehlgeschlagen === 1
+        saved === 1
+          ? `1 von ${multiResult.total} Artikeln wurde angelegt.`
+          : `${saved} von ${multiResult.total} Artikeln wurden angelegt.`;
+      const errorText =
+        failed === 1
           ? '1 Artikel konnte nicht angelegt werden.'
-          : `${fehlgeschlagen} Artikel konnten nicht angelegt werden.`;
-      const bildText = this.selectedImageFile() ? ' Das Bild wurde nicht hochgeladen.' : '';
-      if (fehlgeschlagen > 0) {
-        this.toast.warning(title, `${fehlerText}${bildText}`);
+          : `${failed} Artikel konnten nicht angelegt werden.`;
+      const imageText = this.selectedImageFile() ? ' Das Bild wurde nicht hochgeladen.' : '';
+      if (failed > 0) {
+        this.toast.warning(title, `${errorText}${imageText}`);
       }
       this.created.emit();
       this.closed.emit();
       return;
     }
 
-    if (bildFehler) {
-      if (!this.syncStatus.istZentralGemeldet(bildFehler)) {
+    if (imageErrors) {
+      if (!this.syncStatus.isCentrallyReported(imageErrors)) {
         this.toast.warning(
-          anzahl > 1 ? `${anzahl} Artikel wurden angelegt.` : 'Artikel wurde angelegt.',
+          count > 1 ? `${count} Artikel wurden angelegt.` : 'Artikel wurde angelegt.',
           'Das Bild konnte nicht hochgeladen werden.',
         );
       }
     } else {
       this.toast.success(
-        anzahl > 1 ? `${anzahl} Artikel wurden angelegt.` : 'Artikel wurde angelegt.',
+        count > 1 ? `${count} Artikel wurden angelegt.` : 'Artikel wurde angelegt.',
       );
     }
     this.created.emit();
     this.closed.emit();
   }
 
-  private schlageKategorieUndMarkeVor(category?: string | null, brand?: string | null): void {
+  private suggestCategoryAndBrand(category?: string | null, brand?: string | null): void {
     if (category?.trim() && !this.form.controls.category_id.value)
       this.categorySuggestion.set(category.trim());
     if (brand?.trim() && !this.form.controls.brand_id.value) this.brandSuggestion.set(brand.trim());
   }
 
-  private meldeFehlerWennNichtSynchronisiert(title: string, error: Error): void {
-    if (!this.syncStatus.istZentralGemeldet(error)) this.toast.error(title, error.message);
+  private reportErrorUnlessSynced(title: string, error: Error): void {
+    if (!this.syncStatus.isCentrallyReported(error)) this.toast.error(title, error.message);
   }
 
-  private beschreibeFehlgeschlageneArtikel(anzahl: number): string {
-    return anzahl === 1
+  private describeFailedItems(count: number): string {
+    return count === 1
       ? '1 Artikel konnte nicht angelegt werden.'
-      : `${anzahl} Artikel konnten nicht angelegt werden.`;
+      : `${count} Artikel konnten nicht angelegt werden.`;
   }
 
-  private alsError(ursache: unknown): Error {
-    return ursache instanceof Error ? ursache : new Error('Die Aktion ist fehlgeschlagen.');
+  private toError(cause: unknown): Error {
+    return cause instanceof Error ? cause : new Error('Die Aktion ist fehlgeschlagen.');
   }
 }

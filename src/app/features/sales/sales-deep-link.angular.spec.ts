@@ -227,8 +227,8 @@ beforeEach(() => {
       {
         provide: SyncStatusService,
         useValue: {
-          istZentralGemeldet: () => false,
-          beiSitzungsverdacht: () => undefined,
+          isCentrallyReported: () => false,
+          onSuspectedSessionEnd: () => undefined,
         },
       },
     ],

@@ -305,7 +305,7 @@ export class PurchasesComponent {
     const inventoryState =
       workspaceId !== null &&
       this.inventoryService.loadedWorkspaceId() === workspaceId &&
-      this.inventoryService.istGeladen()
+      this.inventoryService.isLoaded()
         ? ('loaded' as const)
         : this.inventoryService.loadError()
           ? ('error' as const)

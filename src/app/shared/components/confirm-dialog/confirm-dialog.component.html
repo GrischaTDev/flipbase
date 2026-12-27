@@ -1,10 +1,10 @@
-@if (dialog.anfrage(); as anfrage) {
+@if (dialog.request(); as request) {
   <div
     class="fb-dialog-overlay fb-safe-modal fixed inset-0 z-[100] flex h-dvh items-center justify-center overflow-hidden p-4 animate-fade-in"
     appModalDialog
-    schliesstBeiKlickAussen
-    [dialogTitel]="anfrage.titel"
-    (dialogClose)="dialog.antworte(false)"
+    closesOnOutsideClick
+    [dialogTitle]="request.title"
+    (dialogClose)="dialog.answer(false)"
   >
     <div
       class="fb-dialog-surface flex max-h-[calc(100dvh-2rem)] w-full max-w-[390px] flex-col overflow-hidden rounded-2xl animate-modal-card"
@@ -13,49 +13,49 @@
         <div class="flex items-start gap-3">
           <div
             class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-            [class.bg-fb-critical-surface]="anfrage.gefahr"
-            [class.text-fb-critical]="anfrage.gefahr"
-            [class.bg-fb-info-surface]="!anfrage.gefahr"
-            [class.text-fb-info]="!anfrage.gefahr"
+            [class.bg-fb-critical-surface]="request.destructive"
+            [class.text-fb-critical]="request.destructive"
+            [class.bg-fb-info-surface]="!request.destructive"
+            [class.text-fb-info]="!request.destructive"
           >
             <svg
-              [lucideIcon]="anfrage.gefahr ? warnIcon : infoIcon"
+              [lucideIcon]="request.destructive ? warnIcon : infoIcon"
               class="h-4 w-4"
               aria-hidden="true"
             ></svg>
           </div>
           <div class="min-w-0 space-y-2">
             <h2 class="text-body leading-4 font-semibold text-fb-text-primary">
-              {{ anfrage.titel }}
+              {{ request.title }}
             </h2>
             <p class="text-body leading-[18px] text-fb-text-secondary whitespace-pre-line">
-              {{ anfrage.text }}
+              {{ request.text }}
             </p>
           </div>
         </div>
       </div>
       <div class="flex shrink-0 flex-wrap justify-end gap-2 px-5 pt-1 pb-5">
-        @if (anfrage.keepEditingPrimary) {
+        @if (request.keepEditingPrimary) {
           <app-button
-            [variant]="anfrage.gefahr ? 'destructive' : 'secondary'"
-            (clicked)="dialog.antworte(true)"
+            [variant]="request.destructive ? 'destructive' : 'secondary'"
+            (clicked)="dialog.answer(true)"
           >
-            {{ anfrage.bestaetigenText || 'Verwerfen' }}
+            {{ request.confirmLabel || 'Verwerfen' }}
           </app-button>
-          <app-button variant="primary" data-initial-focus (clicked)="dialog.antworte(false)">
-            {{ anfrage.abbrechenText || 'Weiter bearbeiten' }}
+          <app-button variant="primary" data-initial-focus (clicked)="dialog.answer(false)">
+            {{ request.cancelLabel || 'Weiter bearbeiten' }}
           </app-button>
         } @else {
-          @if (!anfrage.nurHinweis) {
-            <app-button variant="secondary" (clicked)="dialog.antworte(false)">
-              {{ anfrage.abbrechenText || 'Abbrechen' }}
+          @if (!request.noticeOnly) {
+            <app-button variant="secondary" (clicked)="dialog.answer(false)">
+              {{ request.cancelLabel || 'Abbrechen' }}
             </app-button>
           }
           <app-button
-            [variant]="anfrage.gefahr ? 'destructive' : 'primary'"
-            (clicked)="dialog.antworte(true)"
+            [variant]="request.destructive ? 'destructive' : 'primary'"
+            (clicked)="dialog.answer(true)"
           >
-            {{ anfrage.bestaetigenText || 'Bestätigen' }}
+            {{ request.confirmLabel || 'Bestätigen' }}
           </app-button>
         }
       </div>

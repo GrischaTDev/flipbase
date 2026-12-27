@@ -93,7 +93,7 @@ describe('Vinted-Versandzustand', () => {
           useValue: { request: vi.fn().mockResolvedValue({}) },
         },
         { provide: VintedMessagingApiService, useValue: api },
-        { provide: ConfirmDialogService, useValue: { frage: confirm } },
+        { provide: ConfirmDialogService, useValue: { ask: confirm } },
       ],
     });
     store = TestBed.inject(VintedMessagingStore);

@@ -119,12 +119,12 @@ describe('PriceTrackerService & Competitor Radar (Chapter 26)', () => {
 
   it('should add a new tracked item', async () => {
     const initialCount = service.trackedItems().length;
-    const ergebnis = await service.addTrackedItem({
+    const result = await service.addTrackedItem({
       title: 'Apple iPad Pro 11 M2',
       price: 650.0,
       category: 'Tablets',
     });
-    const item = ergebnis.data;
+    const item = result.data;
 
     expect(item?.id).toBeDefined();
     expect(item?.currentOurPrice).toBe(650.0);
@@ -279,7 +279,7 @@ describe('PriceTrackerService & Competitor Radar (Chapter 26)', () => {
       order: async () => ({ data: [databaseItem], error: null }),
     };
     Object.assign(service, {
-      marktdatenAngebunden: true,
+      marketDataConnected: true,
       supabase: { client: { from: () => query } },
     });
 
@@ -294,19 +294,19 @@ describe('PriceTrackerService & Competitor Radar (Chapter 26)', () => {
 
   it('übernimmt den Radarpreis bei fehlgeschlagener Inventarpersistenz nicht lokal', async () => {
     const target = service.trackedItems().find((t) => t.alertTriggered === 'undercut')!;
-    const vorherigerPreis = target.currentOurPrice;
-    const fehler = new Error('offline');
+    const previousPrice = target.currentOurPrice;
+    const failure = new Error('offline');
     (service as unknown as { inventoryService: unknown }).inventoryService = {
-      updateItem: vi.fn(async () => ({ error: fehler })),
+      updateItem: vi.fn(async () => ({ error: failure })),
     };
     service.trackedItems.set([
       { ...target, inventory_item_id: 'item-1', marketDataVerified: true },
     ]);
 
-    Object.assign(service, { marktdatenAngebunden: true });
-    await expect(service.applyRecommendedPrice(target.id)).rejects.toBe(fehler);
+    Object.assign(service, { marketDataConnected: true });
+    await expect(service.applyRecommendedPrice(target.id)).rejects.toBe(failure);
 
-    expect(service.trackedItems()[0].currentOurPrice).toBe(vorherigerPreis);
+    expect(service.trackedItems()[0].currentOurPrice).toBe(previousPrice);
   });
 
   it('should toggle and delete tracked item', async () => {
@@ -323,12 +323,12 @@ describe('PriceTrackerService & Competitor Radar (Chapter 26)', () => {
   });
 
   it('legt eine Preisbeobachtung erst nach DB-Bestätigung mit der echten ID lokal an', async () => {
-    const vorher = service.trackedItems();
-    let bestaetigeDatenbank!: (value: { data: { id: string }; error: null }) => void;
-    const datenbankAntwort = new Promise<{ data: { id: string }; error: null }>((resolve) => {
-      bestaetigeDatenbank = resolve;
+    const before = service.trackedItems();
+    let confirmDatabase!: (value: { data: { id: string }; error: null }) => void;
+    const databaseResponse = new Promise<{ data: { id: string }; error: null }>((resolve) => {
+      confirmDatabase = resolve;
     });
-    const single = vi.fn(() => datenbankAntwort);
+    const single = vi.fn(() => databaseResponse);
     const select = vi.fn(() => ({ single }));
     const insert = vi.fn(() => ({ select }));
     Object.assign(service, {
@@ -336,18 +336,18 @@ describe('PriceTrackerService & Competitor Radar (Chapter 26)', () => {
       workspaceService: { currentWorkspace: () => ({ id: 'workspace-1' }) },
     });
 
-    const vorgang = service.addTrackedItem({ title: 'Kamera', price: 200 });
+    const operation = service.addTrackedItem({ title: 'Kamera', price: 200 });
 
-    expect(service.trackedItems()).toEqual(vorher);
-    bestaetigeDatenbank({ data: { id: '9f7439ce-3ea5-4dce-9ccd-fbad4838a4ef' }, error: null });
-    const ergebnis = await vorgang;
+    expect(service.trackedItems()).toEqual(before);
+    confirmDatabase({ data: { id: '9f7439ce-3ea5-4dce-9ccd-fbad4838a4ef' }, error: null });
+    const result = await operation;
 
-    expect(ergebnis.data?.id).toBe('9f7439ce-3ea5-4dce-9ccd-fbad4838a4ef');
+    expect(result.data?.id).toBe('9f7439ce-3ea5-4dce-9ccd-fbad4838a4ef');
     expect(service.trackedItems()[0].id).toBe('9f7439ce-3ea5-4dce-9ccd-fbad4838a4ef');
   });
 
   it('meldet einen Lösch-Nulltreffer zentral und behält die Preisbeobachtung lokal', async () => {
-    const erster = service.trackedItems()[0];
+    const first = service.trackedItems()[0];
     const syncStatus = new SyncStatusService();
     const remove = vi.fn(() => ({
       eq: () => ({
@@ -356,14 +356,14 @@ describe('PriceTrackerService & Competitor Radar (Chapter 26)', () => {
     }));
     Object.assign(service, {
       supabase: { client: { from: () => ({ delete: remove }) } },
-      workspaceService: { currentWorkspace: () => ({ id: erster.workspace_id }) },
+      workspaceService: { currentWorkspace: () => ({ id: first.workspace_id }) },
       syncStatus,
     });
 
-    const ergebnis = await service.deleteTrackedItem(erster.id);
+    const result = await service.deleteTrackedItem(first.id);
 
-    expect(ergebnis).toMatchObject({ data: null, reportedBySyncStatus: true });
-    expect(service.trackedItems()).toContainEqual(erster);
-    expect(syncStatus.fehler()[0].vorgang).toBe('Löschen der Preisbeobachtung');
+    expect(result).toMatchObject({ data: null, reportedBySyncStatus: true });
+    expect(service.trackedItems()).toContainEqual(first);
+    expect(syncStatus.failures()[0].operation).toBe('Löschen der Preisbeobachtung');
   });
 });

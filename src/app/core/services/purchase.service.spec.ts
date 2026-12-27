@@ -9,7 +9,7 @@ import { SyncStatusService } from './sync-status.service';
 
 describe('PurchaseService', () => {
   describe('Persistenz', () => {
-    const einkauf: Purchase = {
+    const purchase: Purchase = {
       id: '33333333-3333-4333-8333-333333333333',
       workspace_id: '11111111-1111-4111-8111-111111111111',
       type: 'mystery_pack',
@@ -25,8 +25,8 @@ describe('PurchaseService', () => {
 
     describe('PurchaseService – fehlgeschlagenes Neuladen', () => {
       it('behält den letzten bestätigten Bestand desselben Workspaces sichtbar', async () => {
-        const purchasesRaw = signal<Purchase[]>([einkauf]);
-        const loadedWorkspaceId = signal<string | null>(einkauf.workspace_id);
+        const purchasesRaw = signal<Purchase[]>([purchase]);
+        const loadedWorkspaceId = signal<string | null>(purchase.workspace_id);
         const service = Object.create(PurchaseService.prototype) as PurchaseService;
         Object.assign(service, {
           changeCount: signal(0),
@@ -35,7 +35,7 @@ describe('PurchaseService', () => {
           loadedWorkspaceId,
           isLoading: signal(false),
           loadError: signal<Error | null>(null),
-          workspaceService: { currentWorkspace: signal({ id: einkauf.workspace_id }) },
+          workspaceService: { currentWorkspace: signal({ id: purchase.workspace_id }) },
           syncStatus: new SyncStatusService(),
           supabase: {
             client: {
@@ -44,10 +44,10 @@ describe('PurchaseService', () => {
           },
         });
 
-        await service.loadPurchases(einkauf.workspace_id);
+        await service.loadPurchases(purchase.workspace_id);
 
-        expect(purchasesRaw()).toEqual([einkauf]);
-        expect(loadedWorkspaceId()).toBe(einkauf.workspace_id);
+        expect(purchasesRaw()).toEqual([purchase]);
+        expect(loadedWorkspaceId()).toBe(purchase.workspace_id);
         expect(service.loadError()).toBeInstanceOf(Error);
       });
     });
@@ -59,26 +59,26 @@ describe('PurchaseService', () => {
           const service = Object.create(PurchaseService.prototype) as PurchaseService;
           const failure = new Error('Bestand konnte nicht aktualisiert werden.');
           const report = vi.fn(() => failure);
-          const purchases = signal([einkauf]);
+          const purchases = signal([purchase]);
           vi.spyOn(purchases, 'update').mockImplementation(() => {
             throw failure;
           });
           Object.assign(service, {
             changeCount: signal(0),
-            loadedWorkspaceId: signal<string | null>(einkauf.workspace_id),
+            loadedWorkspaceId: signal<string | null>(purchase.workspace_id),
             isLoading: signal(false),
             purchases,
             purchasesRaw: purchases,
-            selectedPurchaseRaw: signal(einkauf),
-            syncStatus: { melde: report },
+            selectedPurchaseRaw: signal(purchase),
+            syncStatus: { report: report },
             supabase: {
-              client: { rpc: async () => ({ data: { purchase: einkauf }, error: null }) },
+              client: { rpc: async () => ({ data: { purchase: purchase }, error: null }) },
             },
           });
           const result =
             field === 'Status'
-              ? await service.setPurchaseWorkflowStatus(einkauf.id, 'ordered')
-              : await service.updatePurchaseTracking(einkauf.id, 'TRACK-NEU');
+              ? await service.setPurchaseWorkflowStatus(purchase.id, 'ordered')
+              : await service.updatePurchaseTracking(purchase.id, 'TRACK-NEU');
           expect(result.error).toBe(failure);
           expect(report).toHaveBeenCalledWith(
             field === 'Status' ? 'Ändern des Einkaufsstatus' : 'Aktualisieren des Tracking-Status',
@@ -88,9 +88,9 @@ describe('PurchaseService', () => {
       );
 
       it('übernimmt einen Workflowstatus ausschließlich aus der bestätigten RPC-Antwort', async () => {
-        const purchasesRaw = signal<Purchase[]>([einkauf]);
-        const selectedPurchaseRaw = signal<Purchase | null>(einkauf);
-        const updated = { ...einkauf, receiving_status: 'ordered' as const };
+        const purchasesRaw = signal<Purchase[]>([purchase]);
+        const selectedPurchaseRaw = signal<Purchase | null>(purchase);
+        const updated = { ...purchase, receiving_status: 'ordered' as const };
         const rpc = vi.fn(async () => ({
           data: { purchase: updated, eventId: 'event-1' },
           error: null,
@@ -98,7 +98,7 @@ describe('PurchaseService', () => {
         const service = Object.create(PurchaseService.prototype) as PurchaseService;
         Object.assign(service, {
           changeCount: signal(0),
-          loadedWorkspaceId: signal<string | null>(einkauf.workspace_id),
+          loadedWorkspaceId: signal<string | null>(purchase.workspace_id),
           isLoading: signal(false),
           purchasesRaw,
           purchases: () => purchasesRaw(),
@@ -108,11 +108,11 @@ describe('PurchaseService', () => {
           supabase: { client: { rpc } },
         });
 
-        const result = await service.setPurchaseWorkflowStatus(einkauf.id, 'ordered');
+        const result = await service.setPurchaseWorkflowStatus(purchase.id, 'ordered');
 
         expect(result.error).toBeNull();
         expect(rpc).toHaveBeenCalledWith('update_purchase_workflow', {
-          p_purchase_id: einkauf.id,
+          p_purchase_id: purchase.id,
           p_status: 'ordered',
         });
         expect(purchasesRaw()).toEqual([updated]);
@@ -121,18 +121,18 @@ describe('PurchaseService', () => {
 
       it('behält angereicherte Einkaufsdaten bei einer teilweisen Workflow-Antwort', async () => {
         const enrichedPurchase: Purchase = {
-          ...einkauf,
+          ...purchase,
           supplier: {
             id: 'supplier-1',
-            workspace_id: einkauf.workspace_id,
+            workspace_id: purchase.workspace_id,
             name: 'Verkäufer GmbH',
           },
-          costs: [{ id: 'cost-1', purchase_id: einkauf.id, type: 'shipping', amount: 4.5 }],
+          costs: [{ id: 'cost-1', purchase_id: purchase.id, type: 'shipping', amount: 4.5 }],
           purchase_lines: [
             {
               id: 'line-1',
-              workspace_id: einkauf.workspace_id,
-              purchase_id: einkauf.id,
+              workspace_id: purchase.workspace_id,
+              purchase_id: purchase.id,
               title_snapshot: 'Controller',
               line_kind: 'quantity',
               ordered_quantity: 1,
@@ -147,7 +147,7 @@ describe('PurchaseService', () => {
         const purchasesRaw = signal<Purchase[]>([enrichedPurchase]);
         const selectedPurchaseRaw = signal<Purchase | null>(enrichedPurchase);
         const partialPurchase = {
-          id: einkauf.id,
+          id: purchase.id,
           receiving_status: 'ordered' as const,
           shipment_status: 'not_shipped' as const,
           updated_at: '2026-09-10T10:00:00.000Z',
@@ -159,7 +159,7 @@ describe('PurchaseService', () => {
         const service = Object.create(PurchaseService.prototype) as PurchaseService;
         Object.assign(service, {
           changeCount: signal(0),
-          loadedWorkspaceId: signal<string | null>(einkauf.workspace_id),
+          loadedWorkspaceId: signal<string | null>(purchase.workspace_id),
           isLoading: signal(false),
           purchasesRaw,
           purchases: () => purchasesRaw(),
@@ -169,7 +169,7 @@ describe('PurchaseService', () => {
           supabase: { client: { rpc } },
         });
 
-        await service.setPurchaseWorkflowStatus(einkauf.id, 'ordered');
+        await service.setPurchaseWorkflowStatus(purchase.id, 'ordered');
 
         expect(purchasesRaw()[0]).toMatchObject({ ...enrichedPurchase, ...partialPurchase });
         expect(selectedPurchaseRaw()).toMatchObject({ ...enrichedPurchase, ...partialPurchase });
@@ -177,18 +177,18 @@ describe('PurchaseService', () => {
 
       it('behält angereicherte Einkaufsdaten bei einer teilweisen Tracking-Antwort', async () => {
         const enrichedPurchase: Purchase = {
-          ...einkauf,
+          ...purchase,
           supplier: {
             id: 'supplier-1',
-            workspace_id: einkauf.workspace_id,
+            workspace_id: purchase.workspace_id,
             name: 'Verkäufer GmbH',
           },
-          costs: [{ id: 'cost-1', purchase_id: einkauf.id, type: 'shipping', amount: 4.5 }],
+          costs: [{ id: 'cost-1', purchase_id: purchase.id, type: 'shipping', amount: 4.5 }],
           purchase_lines: [
             {
               id: 'line-1',
-              workspace_id: einkauf.workspace_id,
-              purchase_id: einkauf.id,
+              workspace_id: purchase.workspace_id,
+              purchase_id: purchase.id,
               title_snapshot: 'Controller',
               line_kind: 'quantity',
               ordered_quantity: 1,
@@ -203,7 +203,7 @@ describe('PurchaseService', () => {
         const purchasesRaw = signal<Purchase[]>([enrichedPurchase]);
         const selectedPurchaseRaw = signal<Purchase | null>(enrichedPurchase);
         const partialPurchase = {
-          id: einkauf.id,
+          id: purchase.id,
           tracking_number: 'TRACK-NEU',
           tracking_carrier: 'dhl' as const,
           tracking_status: 'in_transit' as const,
@@ -216,7 +216,7 @@ describe('PurchaseService', () => {
         const service = Object.create(PurchaseService.prototype) as PurchaseService;
         Object.assign(service, {
           changeCount: signal(0),
-          loadedWorkspaceId: signal<string | null>(einkauf.workspace_id),
+          loadedWorkspaceId: signal<string | null>(purchase.workspace_id),
           isLoading: signal(false),
           purchasesRaw,
           purchases: () => purchasesRaw(),
@@ -226,7 +226,7 @@ describe('PurchaseService', () => {
           supabase: { client: { rpc } },
         });
 
-        await service.updatePurchaseTracking(einkauf.id, 'TRACK-NEU', 'dhl', 'in_transit');
+        await service.updatePurchaseTracking(purchase.id, 'TRACK-NEU', 'dhl', 'in_transit');
 
         expect(purchasesRaw()[0]).toMatchObject({ ...enrichedPurchase, ...partialPurchase });
         expect(selectedPurchaseRaw()).toMatchObject({ ...enrichedPurchase, ...partialPurchase });
@@ -244,7 +244,7 @@ describe('PurchaseService', () => {
       created_at: '2026-08-24T10:00:00.000Z',
     };
 
-    const gespeicherterEinkauf: Purchase = {
+    const savedPurchase: Purchase = {
       id: '33333333-3333-4333-8333-333333333333',
       workspace_id: workspace.id,
       type: 'single',
@@ -258,7 +258,7 @@ describe('PurchaseService', () => {
       created_at: '2026-08-24T10:01:00.000Z',
     };
 
-    function erstelleDienste(client: unknown) {
+    function createServices(client: unknown) {
       const syncStatus = new SyncStatusService();
       const inventory = Object.create(InventoryService.prototype) as InventoryService;
       Object.assign(inventory, {
@@ -269,7 +269,7 @@ describe('PurchaseService', () => {
         selectedItem: signal<InventoryItem | null>(null),
         itemCosts: signal([]),
         activityLogs: signal([]),
-        istGeladen: signal(true),
+        isLoaded: signal(true),
       });
 
       const purchase = Object.create(PurchaseService.prototype) as PurchaseService;
@@ -297,7 +297,7 @@ describe('PurchaseService', () => {
         const firstLine = {
           id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
           workspace_id: workspace.id,
-          purchase_id: gespeicherterEinkauf.id,
+          purchase_id: savedPurchase.id,
           catalog_product_id: '99999999-9999-4999-8999-999999999999',
           title_snapshot: 'Erste Position',
           ean_snapshot: '4006381333931',
@@ -321,14 +321,14 @@ describe('PurchaseService', () => {
           if (creates === 1) throw new Error('response lost after commit');
           return {
             data: {
-              purchase: gespeicherterEinkauf,
+              purchase: savedPurchase,
               purchase_costs: [],
               purchase_lines: [secondLine, firstLine],
             },
             error: null,
           };
         });
-        const { purchase } = erstelleDienste({ rpc });
+        const { purchase } = createServices({ rpc });
         const payload = {
           request_id: '77777777-7777-4777-8777-777777777777',
           type: 'lot' as const,
@@ -359,11 +359,11 @@ describe('PurchaseService', () => {
       it('berechnet die Gesamtkosten einschließlich Versand bei fehlendem Summenfeld der RPC', async () => {
         const rpc = vi.fn(async () => ({
           data: {
-            purchase: gespeicherterEinkauf,
+            purchase: savedPurchase,
             purchase_costs: [
               {
                 id: 'cost-1',
-                purchase_id: gespeicherterEinkauf.id,
+                purchase_id: savedPurchase.id,
                 type: 'shipping',
                 amount: 0.05,
                 description: 'Versand',
@@ -373,7 +373,7 @@ describe('PurchaseService', () => {
               {
                 id: 'line-1',
                 workspace_id: workspace.id,
-                purchase_id: gespeicherterEinkauf.id,
+                purchase_id: savedPurchase.id,
                 catalog_product_id: 'catalog-1',
                 title_snapshot: 'LED-Lampe',
                 line_kind: 'quantity',
@@ -387,9 +387,9 @@ describe('PurchaseService', () => {
           },
           error: null,
         }));
-        const { purchase } = erstelleDienste({ rpc });
+        const { purchase } = createServices({ rpc });
 
-        const ergebnis = await purchase.createPurchase({
+        const result = await purchase.createPurchase({
           type: 'lot',
           title: 'LED-Lampen',
           purchase_date: '2026-08-29',
@@ -408,9 +408,9 @@ describe('PurchaseService', () => {
           ],
         });
 
-        expect(ergebnis).toMatchObject({
+        expect(result).toMatchObject({
           status: 'success',
-          data: { id: gespeicherterEinkauf.id, total_purchase_cost: 15.02 },
+          data: { id: savedPurchase.id, total_purchase_cost: 15.02 },
         });
         expect(rpc).toHaveBeenCalledOnce();
       });
@@ -471,7 +471,7 @@ describe('PurchaseService', () => {
         workspaceService: { currentWorkspace: () => ({ id: 'ws-1' }) },
         sourcesService: { sources: () => [] },
         suppliersService: { suppliers: () => [] },
-        syncStatus: { melde: (_b: string, f: unknown) => new Error(String(f)) },
+        syncStatus: { report: (_b: string, f: unknown) => new Error(String(f)) },
         webhookService: { sendPurchaseNotification: () => undefined },
         inventory: { createItem: () => Promise.resolve({ data: null, error: null }) },
         persistPurchaseLineEans: vi.fn(async () => null),
@@ -481,7 +481,7 @@ describe('PurchaseService', () => {
       return { service, rpc, purchasesRaw, selectedPurchaseRaw };
     }
 
-    const einkauf: Purchase = {
+    const purchase: Purchase = {
       id: 'p-1',
       workspace_id: 'ws-1',
       type: 'lot',
@@ -493,7 +493,7 @@ describe('PurchaseService', () => {
 
     it('ersetzt einen gespeicherten Entwurf sofort mit den bestätigten Kosten in der Liste', async () => {
       const existing: Purchase = {
-        ...einkauf,
+        ...purchase,
         record_number: '2026-123',
         supplier: { id: 'supplier-1', workspace_id: 'ws-1', name: 'Händler' },
         total_purchase_cost: 230,
@@ -520,7 +520,7 @@ describe('PurchaseService', () => {
 
     it('berechnet die Gesamtkosten sofort neu, wenn die RPC noch keine Summe zurückgibt', async () => {
       const existing: Purchase = {
-        ...einkauf,
+        ...purchase,
         total_purchase_cost: null,
       };
       const { service, purchasesRaw, selectedPurchaseRaw } = draftService([existing], null);

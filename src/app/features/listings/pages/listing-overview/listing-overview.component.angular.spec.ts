@@ -237,7 +237,7 @@ describe('ListingOverviewComponent', () => {
             publish: vi.fn(async () => ({ success: true })),
           },
         },
-        { provide: ConfirmDialogService, useValue: { frage: vi.fn(async () => true) } },
+        { provide: ConfirmDialogService, useValue: { ask: vi.fn(async () => true) } },
         { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn(), warning } },
       ],
     });

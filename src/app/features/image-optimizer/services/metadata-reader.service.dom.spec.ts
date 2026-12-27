@@ -8,7 +8,7 @@ import { ImageMetadata } from '../models/image-metadata';
 import { buildDateExif, withExif } from './exif-writer';
 
 /** Wert eines Eintrags aus der vollstaendigen Liste. */
-const feld = (result: ImageMetadata, key: string) =>
+const field = (result: ImageMetadata, key: string) =>
   result.fields.find((entry) => entry.key === key)?.value ?? null;
 
 const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0));
@@ -144,10 +144,10 @@ describe('Metadaten lesen', () => {
 
     expect(result.status).toBe('read');
     expect(result.gps).toEqual({ latitude: 52.5, longitude: 13.4 });
-    expect(feld(result, 'Make')).toBe('Apple');
-    expect(feld(result, 'Model')).toBe('iPhone 15');
-    expect(feld(result, 'DateTimeOriginal')).toMatch(/1\.5\.2026/);
-    expect(feld(result, 'Software')).toBe('iOS 19');
+    expect(field(result, 'Make')).toBe('Apple');
+    expect(field(result, 'Model')).toBe('iPhone 15');
+    expect(field(result, 'DateTimeOriginal')).toMatch(/1\.5\.2026/);
+    expect(field(result, 'Software')).toBe('iOS 19');
   });
 
   // Der eigentliche Punkt: Es wird nichts mehr weggeworfen. Frueher blieben
@@ -252,14 +252,14 @@ describe('Format erkennen statt Dateiendung glauben', () => {
   });
 
   it('liest PNG, WebP, HEIC und TIFF statt sie abzulehnen', async () => {
-    const formate: [string, number[]][] = [
+    const formats: [string, number[]][] = [
       ['PNG', pngBytes()],
       ['WebP', webpBytes([{ name: 'VP8L', data: [1, 2, 3, 4] }])],
       ['HEIC', heicBytes()],
       ['TIFF', [0x49, 0x49, 0x2a, 0x00, 8, 0, 0, 0]],
     ];
 
-    for (const [name, bytes] of formate) {
+    for (const [name, bytes] of formats) {
       const result = await reader.read(fileOf(bytes, `datei-${name}`));
       expect(result.status, name).toBe('read');
     }
@@ -302,10 +302,10 @@ describe('WebP eigenstaendig auswerten', () => {
 
     const result = await reader.read(file);
 
-    expect(feld(result, 'Make')).toBe('WebPKamera');
-    const uebergeben = parseMock.mock.calls[0][0] as Uint8Array;
-    expect(uebergeben).toBeInstanceOf(Uint8Array);
-    expect([...uebergeben]).toEqual(tiffBlock);
+    expect(field(result, 'Make')).toBe('WebPKamera');
+    const passedBytes = parseMock.mock.calls[0][0] as Uint8Array;
+    expect(passedBytes).toBeInstanceOf(Uint8Array);
+    expect([...passedBytes]).toEqual(tiffBlock);
   });
 
   it('ruft exifr gar nicht, wenn kein EXIF-Chunk da ist', async () => {
@@ -326,15 +326,15 @@ describe('WebP eigenstaendig auswerten', () => {
     expect(result.ai.declaredSource).toBe('trainedAlgorithmicMedia');
     // Sie kommt aus dem XMP-Chunk und nicht von exifr - sie muss trotzdem in
     // der Liste stehen, sonst fehlte sie dort als einziges Feld.
-    expect(feld(result, 'DigitalSourceType')).toBe('trainedAlgorithmicMedia');
+    expect(field(result, 'DigitalSourceType')).toBe('trainedAlgorithmicMedia');
   });
 
   it('erkennt den C2PA-Chunk', async () => {
-    const mit = fileOf(webpBytes([{ name: 'C2PA', data: ascii('jumbf') }]), 'a.webp');
-    const ohne = fileOf(webpBytes([{ name: 'VP8L', data: [1, 2] }]), 'b.webp');
+    const withCredential = fileOf(webpBytes([{ name: 'C2PA', data: ascii('jumbf') }]), 'a.webp');
+    const withoutCredential = fileOf(webpBytes([{ name: 'VP8L', data: [1, 2] }]), 'b.webp');
 
-    expect((await reader.read(mit)).ai.contentCredential).toBe('present');
-    expect((await reader.read(ohne)).ai.contentCredential).toBe('absent');
+    expect((await reader.read(withCredential)).ai.contentCredential).toBe('present');
+    expect((await reader.read(withoutCredential)).ai.contentCredential).toBe('absent');
   });
 });
 

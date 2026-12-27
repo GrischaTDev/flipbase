@@ -3,11 +3,14 @@ import { signal } from '@angular/core';
 import { FormControl, FormGroup } from '@angular/forms';
 import { describe, expect, it, vi } from 'vitest';
 import { InventoryItem, ItemCondition, ItemStatus } from '../../../../core/models/flipbase.models';
-import { SyncFehlerAktion, SyncStatusService } from '../../../../core/services/sync-status.service';
+import {
+  SyncFailureAction,
+  SyncStatusService,
+} from '../../../../core/services/sync-status.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { ItemCreateModalComponent } from './item-create-modal.component';
 
-const artikel: InventoryItem = {
+const item: InventoryItem = {
   id: '22222222-2222-4222-8222-222222222222',
   workspace_id: '11111111-1111-4111-8111-111111111111',
   purchase_id: null,
@@ -18,25 +21,25 @@ const artikel: InventoryItem = {
   created_at: '2026-08-24T10:00:00.000Z',
 };
 
-function erstelleKomponente(
-  ergebnis: { data: InventoryItem | null; error: Error | null },
-  vorhandenerArtikel: InventoryItem | null = null,
+function createComponent(
+  result: { data: InventoryItem | null; error: Error | null },
+  existingItem: InventoryItem | null = null,
 ) {
   const toast = new ToastService();
   const syncStatus = new SyncStatusService();
   const created = { emit: vi.fn() };
   const closed = { emit: vi.fn() };
   const inventoryService = {
-    createItem: vi.fn(async (_payload?: unknown, _aktion?: unknown) => ergebnis),
-    updateItem: vi.fn(async () => ({ error: ergebnis.error })),
+    createItem: vi.fn(async (_payload?: unknown, _action?: unknown) => result),
+    updateItem: vi.fn(async () => ({ error: result.error })),
   };
   const mediaService = {
     uploadItemMedia: vi.fn(async () => ({ data: null, error: null })),
   };
-  const komponente = Object.create(ItemCreateModalComponent.prototype) as ItemCreateModalComponent;
-  Object.assign(komponente, {
+  const component = Object.create(ItemCreateModalComponent.prototype) as ItemCreateModalComponent;
+  Object.assign(component, {
     inventoryService,
-    item: signal<InventoryItem | null>(vorhandenerArtikel),
+    item: signal<InventoryItem | null>(existingItem),
     form: new FormGroup({
       purchase_id: new FormControl<string | null>(null),
       title: new FormControl('Neuer Artikel', { nonNullable: true }),
@@ -51,7 +54,7 @@ function erstelleKomponente(
       condition_notes: new FormControl(''),
       allocated_purchase_cost: new FormControl(10, { nonNullable: true }),
       expected_value: new FormControl<number | null>(20),
-      anzahl: new FormControl(1, { nonNullable: true }),
+      count: new FormControl(1, { nonNullable: true }),
     }),
     isSubmitting: signal(false),
     errorMessage: signal<string | null>(null),
@@ -66,17 +69,17 @@ function erstelleKomponente(
     syncStatus,
   });
 
-  return { komponente, inventoryService, mediaService, toast, syncStatus, created, closed };
+  return { component, inventoryService, mediaService, toast, syncStatus, created, closed };
 }
 
 describe('ItemCreateModalComponent – Toast-Rückmeldung', () => {
   it('meldet einen fehlgeschlagenen Speichervorgang rot und hält den Dialog offen', async () => {
-    const { komponente, toast, closed } = erstelleKomponente({
+    const { component, toast, closed } = createComponent({
       data: null,
       error: new Error('Speichern fehlgeschlagen'),
     });
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(closed.emit).not.toHaveBeenCalled();
     expect(toast.toasts()[0]).toMatchObject({
@@ -88,9 +91,9 @@ describe('ItemCreateModalComponent – Toast-Rückmeldung', () => {
   });
 
   it('bestätigt das erfolgreiche Anlegen grün', async () => {
-    const { komponente, toast, created } = erstelleKomponente({ data: artikel, error: null });
+    const { component, toast, created } = createComponent({ data: item, error: null });
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(created.emit).toHaveBeenCalledOnce();
     expect(toast.toasts()[0]).toMatchObject({
@@ -100,12 +103,9 @@ describe('ItemCreateModalComponent – Toast-Rückmeldung', () => {
   });
 
   it('bestätigt eine erfolgreiche Artikeländerung und schließt danach', async () => {
-    const { komponente, toast, closed } = erstelleKomponente(
-      { data: artikel, error: null },
-      artikel,
-    );
+    const { component, toast, closed } = createComponent({ data: item, error: null }, item);
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(closed.emit).toHaveBeenCalledOnce();
     expect(toast.toasts()[0]).toMatchObject({
@@ -115,27 +115,24 @@ describe('ItemCreateModalComponent – Toast-Rückmeldung', () => {
   });
 
   it('hält den Dialog bei einer fehlgeschlagenen Artikeländerung offen', async () => {
-    const fehler = new Error('Änderung fehlgeschlagen');
-    const { komponente, toast, closed } = erstelleKomponente(
-      { data: null, error: fehler },
-      artikel,
-    );
+    const failure = new Error('Änderung fehlgeschlagen');
+    const { component, toast, closed } = createComponent({ data: null, error: failure }, item);
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(closed.emit).not.toHaveBeenCalled();
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
       title: 'Artikel konnte nicht aktualisiert werden.',
-      description: fehler.message,
+      description: failure.message,
       persistent: true,
     });
   });
 
   it('meldet einen Bildfehler nach erfolgreichem Anlegen als Warnung', async () => {
-    const { komponente, toast, closed } = erstelleKomponente({ data: artikel, error: null });
-    komponente.selectedImageFile.set(new File(['bild'], 'artikel.jpg', { type: 'image/jpeg' }));
-    Object.assign(komponente, {
+    const { component, toast, closed } = createComponent({ data: item, error: null });
+    component.selectedImageFile.set(new File(['bild'], 'artikel.jpg', { type: 'image/jpeg' }));
+    Object.assign(component, {
       mediaService: {
         uploadItemMedia: vi.fn(async () => ({
           data: null,
@@ -144,7 +141,7 @@ describe('ItemCreateModalComponent – Toast-Rückmeldung', () => {
       },
     });
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(closed.emit).toHaveBeenCalledOnce();
     expect(toast.toasts()[0]).toMatchObject({
@@ -155,49 +152,51 @@ describe('ItemCreateModalComponent – Toast-Rückmeldung', () => {
   });
 
   it('erzeugt bei einem bereits zentral gemeldeten Speicherfehler keinen zweiten Toast', async () => {
-    const { komponente, toast, syncStatus } = erstelleKomponente({ data: null, error: null });
-    const zentralerFehler = syncStatus.melde('Erstellen des Artikels', new Error('offline'));
-    Object.assign(komponente, {
+    const { component, toast, syncStatus } = createComponent({ data: null, error: null });
+    const centralError = syncStatus.report('Erstellen des Artikels', new Error('offline'));
+    Object.assign(component, {
       inventoryService: {
-        createItem: vi.fn(async () => ({ data: null, error: zentralerFehler })),
+        createItem: vi.fn(async () => ({ data: null, error: centralError })),
       },
     });
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(toast.toasts()).toEqual([]);
   });
 
   it('erzeugt bei einem zentral gemeldeten Bildfehler keine zusätzliche Warnung', async () => {
-    const { komponente, toast, syncStatus } = erstelleKomponente({ data: artikel, error: null });
-    komponente.selectedImageFile.set(new File(['bild'], 'artikel.jpg', { type: 'image/jpeg' }));
-    Object.assign(komponente, {
+    const { component, toast, syncStatus } = createComponent({ data: item, error: null });
+    component.selectedImageFile.set(new File(['bild'], 'artikel.jpg', { type: 'image/jpeg' }));
+    Object.assign(component, {
       mediaService: {
         uploadItemMedia: vi.fn(async () => ({
           data: null,
-          error: syncStatus.melde('Hochladen des Bildes', new Error('offline')),
+          error: syncStatus.report('Hochladen des Bildes', new Error('offline')),
         })),
       },
     });
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
-    expect(syncStatus.fehler()).toHaveLength(1);
+    expect(syncStatus.failures()).toHaveLength(1);
     expect(toast.toasts()).toEqual([]);
   });
 
   it('schließt nach partiellem Mehrfachanlegen mit genauen Anzahlen und ohne Bild-Upload', async () => {
-    const { komponente, inventoryService, mediaService, toast, created, closed } =
-      erstelleKomponente({ data: artikel, error: null });
-    const zweiterArtikel = { ...artikel, id: '55555555-5555-4555-8555-555555555555' };
+    const { component, inventoryService, mediaService, toast, created, closed } = createComponent({
+      data: item,
+      error: null,
+    });
+    const secondItem = { ...item, id: '55555555-5555-4555-8555-555555555555' };
     inventoryService.createItem
-      .mockResolvedValueOnce({ data: artikel, error: null })
+      .mockResolvedValueOnce({ data: item, error: null })
       .mockResolvedValueOnce({ data: null, error: new Error('Zweiter Artikel fehlgeschlagen') })
-      .mockResolvedValueOnce({ data: zweiterArtikel, error: null });
-    komponente.form.controls.anzahl.setValue(3);
-    komponente.selectedImageFile.set(new File(['bild'], 'artikel.jpg', { type: 'image/jpeg' }));
+      .mockResolvedValueOnce({ data: secondItem, error: null });
+    component.form.controls.count.setValue(3);
+    component.selectedImageFile.set(new File(['bild'], 'artikel.jpg', { type: 'image/jpeg' }));
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(created.emit).toHaveBeenCalledOnce();
     expect(closed.emit).toHaveBeenCalledOnce();
@@ -211,73 +210,73 @@ describe('ItemCreateModalComponent – Toast-Rückmeldung', () => {
   });
 
   it('erzeugt bei einem zentral gemeldeten Teilfehler keinen zweiten Warn-Toast', async () => {
-    const { komponente, inventoryService, syncStatus, toast, closed } = erstelleKomponente({
-      data: artikel,
+    const { component, inventoryService, syncStatus, toast, closed } = createComponent({
+      data: item,
       error: null,
     });
     inventoryService.createItem
-      .mockResolvedValueOnce({ data: artikel, error: null })
+      .mockResolvedValueOnce({ data: item, error: null })
       .mockResolvedValueOnce({
         data: null,
-        error: syncStatus.melde('Speichern des Artikels', new Error('offline')),
+        error: syncStatus.report('Speichern des Artikels', new Error('offline')),
       });
-    komponente.form.controls.anzahl.setValue(2);
+    component.form.controls.count.setValue(2);
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(closed.emit).toHaveBeenCalledOnce();
-    expect(syncStatus.fehler()).toHaveLength(1);
+    expect(syncStatus.failures()).toHaveLength(1);
     expect(toast.toasts()).toEqual([]);
   });
 
   it('fasst gleiche zentral gemeldete Fehler eines Mehrfachanlegens zusammen', async () => {
-    const { komponente, inventoryService, syncStatus, toast } = erstelleKomponente({
+    const { component, inventoryService, syncStatus, toast } = createComponent({
       data: null,
       error: null,
     });
-    const meldeMitAktion = syncStatus.melde.bind(syncStatus) as (
-      vorgang: string,
-      ursache: unknown,
-      aktion?: unknown,
+    const reportWithAction = syncStatus.report.bind(syncStatus) as (
+      operation: string,
+      cause: unknown,
+      action?: unknown,
     ) => Error;
-    inventoryService.createItem.mockImplementation(async (_payload: unknown, aktion?: unknown) => ({
+    inventoryService.createItem.mockImplementation(async (_payload: unknown, action?: unknown) => ({
       data: null,
-      error: meldeMitAktion('Speichern des Artikels', new Error('offline'), aktion),
+      error: reportWithAction('Speichern des Artikels', new Error('offline'), action),
     }));
-    komponente.form.controls.anzahl.setValue(3);
+    component.form.controls.count.setValue(3);
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
-    expect(syncStatus.fehler()).toHaveLength(1);
+    expect(syncStatus.failures()).toHaveLength(1);
     expect(toast.toasts()).toEqual([]);
   });
 
   it('zählt in einem gemischten Mehrfachanlegen nur lokale Fehler in der Warnung', async () => {
-    const { komponente, inventoryService, syncStatus, toast } = erstelleKomponente({
-      data: artikel,
+    const { component, inventoryService, syncStatus, toast } = createComponent({
+      data: item,
       error: null,
     });
-    const meldeMitAktion = syncStatus.melde.bind(syncStatus) as (
-      vorgang: string,
-      ursache: unknown,
-      aktion?: unknown,
+    const reportWithAction = syncStatus.report.bind(syncStatus) as (
+      operation: string,
+      cause: unknown,
+      action?: unknown,
     ) => Error;
     inventoryService.createItem
-      .mockResolvedValueOnce({ data: artikel, error: null })
-      .mockImplementationOnce(async (_payload: unknown, aktion?: unknown) => ({
+      .mockResolvedValueOnce({ data: item, error: null })
+      .mockImplementationOnce(async (_payload: unknown, action?: unknown) => ({
         data: null,
-        error: meldeMitAktion('Speichern des Artikels', new Error('offline'), aktion),
+        error: reportWithAction('Speichern des Artikels', new Error('offline'), action),
       }))
-      .mockImplementationOnce(async (_payload: unknown, aktion?: unknown) => ({
+      .mockImplementationOnce(async (_payload: unknown, action?: unknown) => ({
         data: null,
-        error: meldeMitAktion('Speichern des Artikels', new Error('offline'), aktion),
+        error: reportWithAction('Speichern des Artikels', new Error('offline'), action),
       }))
       .mockResolvedValueOnce({ data: null, error: new Error('Titel ist ungültig') });
-    komponente.form.controls.anzahl.setValue(4);
+    component.form.controls.count.setValue(4);
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
-    expect(syncStatus.fehler()).toHaveLength(1);
+    expect(syncStatus.failures()).toHaveLength(1);
     expect(toast.toasts()).toHaveLength(1);
     expect(toast.toasts()[0]).toMatchObject({
       type: 'warning',
@@ -288,23 +287,23 @@ describe('ItemCreateModalComponent – Toast-Rückmeldung', () => {
   });
 
   it('fängt einen geworfenen Create-Fehler ab und setzt den Dialog-Lifecycle zurück', async () => {
-    const { komponente, inventoryService, syncStatus, toast, closed } = erstelleKomponente({
+    const { component, inventoryService, syncStatus, toast, closed } = createComponent({
       data: null,
       error: null,
     });
-    let aktion: SyncFehlerAktion | undefined;
+    let action: SyncFailureAction | undefined;
     inventoryService.createItem.mockImplementation(
-      async (_payload: unknown, batchAktion?: unknown) => {
-        aktion = batchAktion as SyncFehlerAktion | undefined;
-        syncStatus.melde('Speichern des Artikels', new Error('offline'), aktion);
+      async (_payload: unknown, batchAction?: unknown) => {
+        action = batchAction as SyncFailureAction | undefined;
+        syncStatus.report('Speichern des Artikels', new Error('offline'), action);
         throw new Error('Create abgebrochen');
       },
     );
 
-    await expect(komponente.onSubmit()).resolves.toBeUndefined();
+    await expect(component.onSubmit()).resolves.toBeUndefined();
 
-    expect(komponente.isSubmitting()).toBe(false);
-    expect(komponente.errorMessage()).toBe('Create abgebrochen');
+    expect(component.isSubmitting()).toBe(false);
+    expect(component.errorMessage()).toBe('Create abgebrochen');
     expect(closed.emit).not.toHaveBeenCalled();
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
@@ -313,11 +312,11 @@ describe('ItemCreateModalComponent – Toast-Rückmeldung', () => {
       persistent: true,
     });
 
-    const syncId = syncStatus.fehler()[0].id;
-    syncStatus.verwerfen(syncId);
-    syncStatus.melde('Speichern des Artikels', new Error('offline'), aktion);
+    const syncId = syncStatus.failures()[0].id;
+    syncStatus.dismiss(syncId);
+    syncStatus.report('Speichern des Artikels', new Error('offline'), action);
 
-    expect(syncStatus.fehler()).toHaveLength(1);
+    expect(syncStatus.failures()).toHaveLength(1);
   });
 });
 
@@ -326,21 +325,21 @@ describe('Paketinhalt bearbeiten', () => {
     'speichert Kosten %s unverändert und behält die Herkunft bei',
     async (cost) => {
       const content = {
-        ...artikel,
+        ...item,
         allocated_purchase_cost: cost,
         purchase_id: 'purchase',
         source_package_line_id: 'package',
       };
-      const { komponente, inventoryService } = erstelleKomponente(
+      const { component, inventoryService } = createComponent(
         { data: content, error: null },
         content,
       );
-      komponente.form.patchValue({
+      component.form.patchValue({
         allocated_purchase_cost: cost,
         purchase_id: 'other',
         title: 'Bearbeiteter Schuh',
       });
-      await komponente.onSubmit();
+      await component.onSubmit();
       expect(inventoryService.updateItem).toHaveBeenCalledWith(
         content.id,
         expect.objectContaining({
@@ -356,10 +355,10 @@ describe('Paketinhalt bearbeiten', () => {
 
 describe('ItemCreateModalComponent – Kategorie und Marke', () => {
   it('speichert beim Anlegen die gewählten Verweise', async () => {
-    const { komponente, inventoryService } = erstelleKomponente({ data: artikel, error: null });
-    komponente.form.patchValue({ category_id: 'el-6-6', brand_id: 'brand-1' });
+    const { component, inventoryService } = createComponent({ data: item, error: null });
+    component.form.patchValue({ category_id: 'el-6-6', brand_id: 'brand-1' });
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(inventoryService.createItem.mock.calls[0][0]).toMatchObject({
       categoryId: 'el-6-6',
@@ -368,26 +367,26 @@ describe('ItemCreateModalComponent – Kategorie und Marke', () => {
   });
 
   it('leert beim Bearbeiten entfernte Verweise ausdrücklich', async () => {
-    const { komponente, inventoryService } = erstelleKomponente(
-      { data: artikel, error: null },
+    const { component, inventoryService } = createComponent(
+      { data: item, error: null },
       {
-        ...artikel,
+        ...item,
         category_id: 'el-6-6',
         brand_id: 'brand-1',
       },
     );
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(inventoryService.updateItem).toHaveBeenCalledWith(
-      artikel.id,
+      item.id,
       expect.objectContaining({ categoryId: null, brandId: null }),
     );
   });
 
   it('gibt erkannte Texte nur als Vorschlag weiter', async () => {
-    const { komponente } = erstelleKomponente({ data: artikel, error: null });
-    Object.assign(komponente, {
+    const { component } = createComponent({ data: item, error: null });
+    Object.assign(component, {
       isAiLoading: signal(false),
       aiService: {
         identifyProduct: vi.fn(async () => ({
@@ -400,10 +399,10 @@ describe('ItemCreateModalComponent – Kategorie und Marke', () => {
       },
     });
 
-    await komponente.onAiAutofill();
+    await component.onAiAutofill();
 
-    expect(komponente.categorySuggestion()).toBe('Gaming & Konsolen');
-    expect(komponente.brandSuggestion()).toBe('Nintendo');
-    expect(komponente.form.getRawValue()).toMatchObject({ category_id: null, brand_id: null });
+    expect(component.categorySuggestion()).toBe('Gaming & Konsolen');
+    expect(component.brandSuggestion()).toBe('Nintendo');
+    expect(component.form.getRawValue()).toMatchObject({ category_id: null, brand_id: null });
   });
 });

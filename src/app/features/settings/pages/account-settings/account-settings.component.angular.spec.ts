@@ -108,13 +108,13 @@ beforeAll(async () => {
   });
   modalDialogMetadata.inputs = {
     ...modalDialogMetadata.inputs,
-    dialogTitel: ['dialogTitel', 1, null],
-    schliesstBeiKlickAussen: ['schliesstBeiKlickAussen', 1, null],
+    dialogTitle: ['dialogTitle', 1, null],
+    closesOnOutsideClick: ['closesOnOutsideClick', 1, null],
   };
   modalDialogMetadata.declaredInputs = {
     ...modalDialogMetadata.declaredInputs,
-    dialogTitel: 'dialogTitel',
-    schliesstBeiKlickAussen: 'schliesstBeiKlickAussen',
+    dialogTitle: 'dialogTitle',
+    closesOnOutsideClick: 'closesOnOutsideClick',
   };
   modalDialogMetadata.outputs = {
     ...modalDialogMetadata.outputs,
@@ -176,9 +176,9 @@ beforeEach(() => {
           profile,
           currentUser,
           userName: () => profile()?.full_name || currentUser()?.email?.split('@')[0] || '',
-          aktualisiereProfil: updateProfile,
+          updateProfile: updateProfile,
           changePassword,
-          abmeldenUeberall: signOutEverywhere,
+          signOutEverywhere: signOutEverywhere,
         },
       },
       {
@@ -187,7 +187,7 @@ beforeEach(() => {
       },
       {
         provide: ConfirmDialogService,
-        useValue: { frage: askForConfirmation },
+        useValue: { ask: askForConfirmation },
       },
       {
         provide: ToastService,

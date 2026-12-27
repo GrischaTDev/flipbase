@@ -180,11 +180,11 @@ export class LabelAdminComponent {
       return;
     if (
       !(await this.confirmAction({
-        titel: enabled
+        title: enabled
           ? 'Veröffentlichte Labels jetzt für Leser mit gültigem Kontozugang öffnen?'
           : 'Bibliothek für Leser schließen?',
         text: enabled ? '' : 'Die Veröffentlichungen bleiben gespeichert.',
-        bestaetigenText: enabled ? 'Für Leser öffnen' : 'Für Leser schließen',
+        confirmLabel: enabled ? 'Für Leser öffnen' : 'Für Leser schließen',
       }))
     )
       return;
@@ -259,9 +259,9 @@ export class LabelAdminComponent {
     if (
       this.view().pending &&
       !(await this.confirmAction({
-        titel: 'Serverstand laden?',
+        title: 'Serverstand laden?',
         text: 'Der unbestätigte Auftrag kann bereits gespeichert worden sein.',
-        bestaetigenText: 'Serverstand laden',
+        confirmLabel: 'Serverstand laden',
       }))
     )
       return;

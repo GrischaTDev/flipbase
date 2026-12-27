@@ -155,7 +155,7 @@ export abstract class PagedListStore<
     // Überholte Abfragen verwirft die Ansicht; sie sind kein Fehler.
     if (abortSignal.aborted) throw new DOMException('Überholt', 'AbortError');
     if (error || !data)
-      throw this.syncStatus.melde(
+      throw this.syncStatus.report(
         this.operation,
         error ?? new Error('Die Liste ist leer angekommen.'),
       );

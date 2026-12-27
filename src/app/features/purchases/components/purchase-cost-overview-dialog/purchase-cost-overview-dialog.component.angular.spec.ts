@@ -106,7 +106,7 @@ describe('PurchaseCostOverviewDialogComponent', () => {
     bridgeBindings(ModalShellComponent, ['title', 'size'], ['closed']);
     bridgeBindings(
       ModalDialogDirective,
-      ['dialogTitel', 'schliesstBeiKlickAussen'],
+      ['dialogTitle', 'closesOnOutsideClick'],
       ['dialogClose'],
       true,
     );

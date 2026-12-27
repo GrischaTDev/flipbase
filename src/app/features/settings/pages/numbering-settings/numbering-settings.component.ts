@@ -164,15 +164,15 @@ export class NumberingSettingsComponent {
     if (this.dirty()) {
       const current = this.form.value;
       const question = {
-        titel: 'Ungespeicherte Änderungen verwerfen?',
+        title: 'Ungespeicherte Änderungen verwerfen?',
         text: '',
         keepEditingPrimary: true,
-        gefahr: true,
+        destructive: true,
       };
       const unregister = this.destroyRef.onDestroy(() => {
-        if (this.dialog.anfrage() === question) this.dialog.antworte(false);
+        if (this.dialog.request() === question) this.dialog.answer(false);
       });
-      const accepted = await this.dialog.frage(question);
+      const accepted = await this.dialog.ask(question);
       unregister();
       if (
         !accepted ||

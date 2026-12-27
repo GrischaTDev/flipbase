@@ -17,7 +17,7 @@ describe('unsavedEntryGuard', () => {
   beforeEach(() => {
     confirm = vi.fn().mockResolvedValue(false);
     TestBed.configureTestingModule({
-      providers: [{ provide: ConfirmDialogService, useValue: { frage: confirm } }],
+      providers: [{ provide: ConfirmDialogService, useValue: { ask: confirm } }],
     });
   });
   afterEach(() => {
@@ -37,7 +37,7 @@ describe('unsavedEntryGuard', () => {
       invokeGuard({ hasUnsavedChanges: () => true, isSaving: () => false }),
     ).resolves.toBe(false);
     expect(confirm).toHaveBeenCalledWith(
-      expect.objectContaining({ titel: 'Seite verlassen?', bestaetigenText: 'Seite verlassen' }),
+      expect.objectContaining({ title: 'Seite verlassen?', confirmLabel: 'Seite verlassen' }),
     );
     confirm.mockResolvedValue(true);
     await expect(

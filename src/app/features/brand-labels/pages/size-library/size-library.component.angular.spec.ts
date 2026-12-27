@@ -54,13 +54,13 @@ describe('Größenredaktion', () => {
     fill(component);
     const dialog = TestBed.inject(ConfirmDialogService);
     const cancel = component.close();
-    expect(dialog.anfrage()?.keepEditingPrimary).toBe(true);
-    dialog.antworte(false);
+    expect(dialog.request()?.keepEditingPrimary).toBe(true);
+    dialog.answer(false);
     await cancel;
     expect(component.editing()).toBe(true);
     expect(component.form.getRawValue()['title']).toBe('Hose');
     const closing = component.close();
-    dialog.antworte(true);
+    dialog.answer(true);
     await closing;
     expect(component.editing()).toBe(false);
     expect(component.form.dirty).toBe(false);

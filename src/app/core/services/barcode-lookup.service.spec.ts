@@ -21,7 +21,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('BarcodeLookupService online', () => {
   it('findet einen Inventar-Artikel auch mit führender Null in der gespeicherten GTIN', async () => {
     const inventory = {
-      istGeladen: () => true,
+      isLoaded: () => true,
       loadError: () => null,
       items: () => [{ id: 'item-1', workspace_id: 'ws', ean: '04006381333931', title: 'Kamera' }],
     };

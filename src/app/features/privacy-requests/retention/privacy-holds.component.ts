@@ -52,16 +52,16 @@ export class PrivacyHoldsComponent {
     if (this.busy()) return;
     this.busy.set(entry.id);
     try {
-      const accepted = await this.confirm.frage({
-        titel: 'Löschsperre aufheben?',
+      const accepted = await this.confirm.ask({
+        title: 'Löschsperre aufheben?',
         text:
           'Die Sperre für ' +
           holdTargets[entry.kind] +
           ' ' +
           entry.entity +
           ' endet sofort. Fällige Daten können beim nächsten Löschlauf entfernt werden.',
-        bestaetigenText: 'Sperre aufheben',
-        gefahr: true,
+        confirmLabel: 'Sperre aufheben',
+        destructive: true,
       });
       if (!accepted || this.destroy.destroyed) return;
       await this.api.request('release', { id: entry.id });

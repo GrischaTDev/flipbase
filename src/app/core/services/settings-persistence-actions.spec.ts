@@ -8,8 +8,8 @@ import { WebhookService } from './webhook.service';
 
 const workspace = { id: '11111111-1111-4111-8111-111111111111' };
 
-function supabaseUpsert(antwort: { data: unknown; error: unknown | null }) {
-  const single = vi.fn(async () => antwort);
+function supabaseUpsert(response: { data: unknown; error: unknown | null }) {
+  const single = vi.fn(async () => response);
   return {
     client: {
       from: vi.fn(() => ({

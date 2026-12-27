@@ -239,12 +239,12 @@ export class LabelBrandsComponent {
     const archived = !target.archived;
     if (
       !(await this.confirmAction({
-        titel: target.name + (archived ? ' archivieren?' : ' wiederherstellen?'),
+        title: target.name + (archived ? ' archivieren?' : ' wiederherstellen?'),
         text: archived
           ? 'Zugehörige Referenzen können dadurch aus der Leseransicht verschwinden.'
           : 'Bestehende Veröffentlichungen können wieder sichtbar werden.',
-        bestaetigenText: archived ? 'Archivieren' : 'Wiederherstellen',
-        gefahr: archived,
+        confirmLabel: archived ? 'Archivieren' : 'Wiederherstellen',
+        destructive: archived,
       }))
     )
       return;
@@ -361,10 +361,10 @@ export class LabelBrandsComponent {
     if (
       this.hasUnsavedChanges() &&
       !(await this.confirmAction({
-        titel: 'Nicht gespeicherte Eingaben verwerfen?',
+        title: 'Nicht gespeicherte Eingaben verwerfen?',
         text: '',
         keepEditingPrimary: true,
-        gefahr: true,
+        destructive: true,
       }))
     )
       return;
@@ -377,11 +377,11 @@ export class LabelBrandsComponent {
     if (
       (this.hasUnsavedChanges() || this.unresolved()) &&
       !(await this.confirmAction({
-        titel: 'Aktuellen Serverstand laden?',
+        title: 'Aktuellen Serverstand laden?',
         text: 'Deine lokalen Eingaben werden verworfen. Ein unbestätigter Auftrag kann bereits gespeichert worden sein.',
-        bestaetigenText: 'Serverstand laden',
+        confirmLabel: 'Serverstand laden',
         keepEditingPrimary: true,
-        gefahr: true,
+        destructive: true,
       }))
     )
       return;

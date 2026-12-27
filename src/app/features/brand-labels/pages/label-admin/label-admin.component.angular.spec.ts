@@ -48,10 +48,10 @@ describe('Labelredaktion: ausdrückliche Leserfreigabe', () => {
     await settle();
     const dialog = TestBed.inject(ConfirmDialogService);
     const opening = component.setReader(true);
-    expect(dialog.anfrage()).not.toBeNull();
+    expect(dialog.request()).not.toBeNull();
     operator.set(false);
     await settle();
-    expect(dialog.anfrage()).toBeNull();
+    expect(dialog.request()).toBeNull();
     await opening;
     expect(service.setReader).not.toHaveBeenCalled();
   });
@@ -66,8 +66,8 @@ describe('Labelredaktion: ausdrückliche Leserfreigabe', () => {
     await settle();
     const dialog = TestBed.inject(ConfirmDialogService);
     const cancelled = component.setReader(true);
-    expect(dialog.anfrage()?.bestaetigenText).toBe('Für Leser öffnen');
-    dialog.antworte(false);
+    expect(dialog.request()?.confirmLabel).toBe('Für Leser öffnen');
+    dialog.answer(false);
     await cancelled;
     expect(service.setReader).not.toHaveBeenCalled();
     let complete: (value: boolean) => void = () => {
@@ -75,7 +75,7 @@ describe('Labelredaktion: ausdrückliche Leserfreigabe', () => {
     };
     service.setReader.mockReturnValueOnce(new Promise<boolean>((resolve) => (complete = resolve)));
     const opening = component.setReader(true);
-    dialog.antworte(true);
+    dialog.answer(true);
     await settle();
     expect(service.setReader).toHaveBeenCalledTimes(1);
     expect(component.view().readerEnabled).toBe(false);
@@ -87,7 +87,7 @@ describe('Labelredaktion: ausdrückliche Leserfreigabe', () => {
   it('bewahrt den alten Schalterstand und wiederholt nur den unveränderten Auftrag', async () => {
     const { component, service } = setup();
     await settle();
-    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(true);
     service.setReader.mockRejectedValueOnce(new LabelRpcError('network'));
     await component.setReader(true);
     const command = service.setReader.mock.calls[0][0];
@@ -104,7 +104,7 @@ describe('Labelredaktion: ausdrückliche Leserfreigabe', () => {
   it('erläutert eine fehlende Veröffentlichung ohne Öffnung vorzutäuschen', async () => {
     const { component, service } = setup();
     await settle();
-    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(true);
     service.setReader.mockRejectedValueOnce(new LabelRpcError('validation'));
     await component.setReader(true);
     expect(component.view().readerEnabled).toBe(false);
@@ -114,7 +114,7 @@ describe('Labelredaktion: ausdrückliche Leserfreigabe', () => {
   it('verwirft eine späte Freigabeantwort nach Rollenentzug', async () => {
     const { component, service, operator } = setup();
     await settle();
-    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(true);
     let complete: (value: boolean) => void = () => {
       throw new Error('Missing resolver');
     };

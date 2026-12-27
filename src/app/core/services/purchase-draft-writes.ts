@@ -65,7 +65,7 @@ export async function createPurchaseDraft(
   const mode: CostAllocationMode = payload.cost_allocation_mode || 'even';
   // Leerzeilen aus dem Formular sind keine Kosten und haetten sonst dauerhaft
   // mit 0 EUR in der Aufstellung des Einkaufs gestanden.
-  const kostenZeilen = (payload.initial_costs || [])
+  const costLines = (payload.initial_costs || [])
     .filter((c) => Number(c.amount) > 0)
     .map((c) => ({
       type: c.type,
@@ -78,7 +78,7 @@ export async function createPurchaseDraft(
       target_purchase_line_id:
         c.allocationMethod === 'direct' ? (c.targetPurchaseLineId ?? null) : null,
     }));
-  const extraCostsSum = kostenZeilen.reduce((acc, c) => acc + c.amount, 0);
+  const extraCostsSum = costLines.reduce((acc, c) => acc + c.amount, 0);
   const totalCost =
     payload.purchase_price === null
       ? null
@@ -130,7 +130,7 @@ export async function createPurchaseDraft(
             0,
           )
         : payload.items_count || 0,
-    costs: kostenZeilen,
+    costs: costLines,
     created_at: new Date().toISOString(),
   };
 
@@ -160,7 +160,7 @@ export async function createPurchaseDraft(
           payload.tracking_status || (payload.tracking_number ? 'in_transit' : 'pending'),
         ...sellerSnapshotFields(payload),
       },
-      p_expenses: kostenZeilen.map((cost) => ({
+      p_expenses: costLines.map((cost) => ({
         type: cost.type,
         amount: cost.amount,
         description: cost.description,
@@ -187,7 +187,7 @@ export async function createPurchaseDraft(
       })),
     });
     if (error || !data || typeof data !== 'object') {
-      const reported = syncStatus.melde(
+      const reported = syncStatus.report(
         'Speichern des Einkaufs',
         error ?? new Error('Der Einkauf wurde nicht zurückgegeben.'),
       );
@@ -230,7 +230,7 @@ export async function createPurchaseDraft(
       problems: [],
     };
   } catch (error: unknown) {
-    const reported = syncStatus.melde('Erstellen des Einkaufs', error);
+    const reported = syncStatus.report('Erstellen des Einkaufs', error);
     return {
       status: 'failed',
       data: null,
@@ -336,7 +336,7 @@ export async function updatePurchaseDraft(
       })),
     });
     if (error || !data || typeof data !== 'object') {
-      const reported = syncStatus.melde(
+      const reported = syncStatus.report(
         'Speichern des Einkaufsentwurfs',
         error ?? new Error('Der Einkaufsentwurf wurde nicht zurückgegeben.'),
       );
@@ -355,7 +355,7 @@ export async function updatePurchaseDraft(
     });
     const eanError = await persistPurchaseLineEans(supabase, workspace.id, eanUpdates);
     if (eanError) {
-      const reported = syncStatus.melde('Speichern der EAN/GTIN', eanError);
+      const reported = syncStatus.report('Speichern der EAN/GTIN', eanError);
       return { data: null, error: reported, reportedBySyncStatus: true };
     }
     const persistedLines = lines.map((line, index) => ({
@@ -395,7 +395,7 @@ export async function updatePurchaseDraft(
   } catch (cause: unknown) {
     return {
       data: null,
-      error: syncStatus.melde('Speichern des Einkaufsentwurfs', cause),
+      error: syncStatus.report('Speichern des Einkaufsentwurfs', cause),
       reportedBySyncStatus: true,
     };
   }
@@ -463,7 +463,7 @@ export async function createPurchaseLines(
       p_lines: rows,
     });
     if (error || !data || typeof data !== 'object') {
-      const reported = syncStatus.melde(
+      const reported = syncStatus.report(
         'Speichern der Einkaufspositionen',
         error ?? new Error('Die Einkaufspositionen wurden nicht zurückgegeben.'),
       );
@@ -479,7 +479,7 @@ export async function createPurchaseLines(
     });
     const eanError = await persistPurchaseLineEans(supabase, workspaceId, eanUpdates);
     if (eanError) {
-      const reported = syncStatus.melde('Speichern der EAN/GTIN', eanError);
+      const reported = syncStatus.report('Speichern der EAN/GTIN', eanError);
       return { data: null, error: reported, reportedBySyncStatus: true };
     }
     const persistedLines = lines.map((line, index) => ({
@@ -492,7 +492,7 @@ export async function createPurchaseLines(
     if (selectedPurchase()?.id === purchaseId) onAppended(persistedLines);
     return { data: persistedLines, error: null, reportedBySyncStatus: false };
   } catch (error: unknown) {
-    const reported = syncStatus.melde('Speichern der Einkaufspositionen', error);
+    const reported = syncStatus.report('Speichern der Einkaufspositionen', error);
     return { data: null, error: reported, reportedBySyncStatus: true };
   }
 }

@@ -345,11 +345,11 @@ export class ListingTransferDialogComponent {
         this.attributes.dirty ||
         (this.lastSavedContent ?? this.openedContent) !==
           kleinanzeigenContentKey(this.content())) &&
-      !(await this.confirmation.frage({
-        titel: 'Konto wechseln?',
+      !(await this.confirmation.ask({
+        title: 'Konto wechseln?',
         text: 'Deine ungespeicherten Änderungen werden verworfen. Gespeicherte Entwürfe bleiben erhalten.',
-        bestaetigenText: 'Änderungen verwerfen',
-        abbrechenText: 'Weiter bearbeiten',
+        confirmLabel: 'Änderungen verwerfen',
+        cancelLabel: 'Weiter bearbeiten',
         keepEditingPrimary: true,
       }))
     )
@@ -732,11 +732,11 @@ export class ListingTransferDialogComponent {
       (this.form.dirty ||
         this.attributes.dirty ||
         this.lastSavedContent !== kleinanzeigenContentKey(this.content())) &&
-      !(await this.confirmation.frage({
-        titel: 'Übertragung schließen?',
+      !(await this.confirmation.ask({
+        title: 'Übertragung schließen?',
         text: 'Deine ungespeicherten Änderungen werden verworfen. Bereits gespeicherte Entwürfe bleiben erhalten.',
-        bestaetigenText: 'Änderungen verwerfen',
-        abbrechenText: 'Weiter bearbeiten',
+        confirmLabel: 'Änderungen verwerfen',
+        cancelLabel: 'Weiter bearbeiten',
         keepEditingPrimary: true,
       }))
     )

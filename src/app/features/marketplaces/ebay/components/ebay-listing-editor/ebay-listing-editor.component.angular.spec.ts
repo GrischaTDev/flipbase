@@ -130,7 +130,7 @@ describe('eBay-Inseratbearbeitung', () => {
           },
         },
         { provide: EbayAccountApiService, useValue: api },
-        { provide: ConfirmDialogService, useValue: { frage: confirm } },
+        { provide: ConfirmDialogService, useValue: { ask: confirm } },
       ],
     });
     component = TestBed.runInInjectionContext(() => new EbayListingEditorComponent());

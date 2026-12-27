@@ -115,7 +115,7 @@ export class AccountingComponent {
    * `app-custom-select`, und die Eintraege stehen hier.
    */
   private readonly today = new Date();
-  readonly jahresOptionen = computed<SelectOption<number>[]>(() => {
+  readonly yearOptions = computed<SelectOption<number>[]>(() => {
     const year = this.today.getFullYear();
     const years = new Set([year, year - 1, year - 2]);
     for (const row of this.taxEngine.allTaxCalculations()) {
@@ -124,7 +124,7 @@ export class AccountingComponent {
     return [...years].sort((a, b) => b - a).map((value) => ({ value, label: String(value) }));
   });
 
-  readonly zeitraumOptionen: SelectOption<string>[] = [
+  readonly periodOptions: SelectOption<string>[] = [
     { value: 'all', label: 'Ganzes Jahr' },
     { value: 'Q1', label: '1. Quartal (Q1)' },
     { value: 'Q2', label: '2. Quartal (Q2)' },
@@ -144,7 +144,7 @@ export class AccountingComponent {
     { value: '12', label: 'Dezember (12)' },
   ];
 
-  readonly kontenrahmenOptionen: SelectOption<string>[] = [
+  readonly accountChartOptions: SelectOption<string>[] = [
     { value: 'SKR03', label: 'SKR03' },
     { value: 'SKR04', label: 'SKR04' },
   ];
@@ -524,7 +524,7 @@ export class AccountingComponent {
         this.toast.error('Kontoauszug konnte nicht importiert werden.', res.message);
       }
     } catch (error: unknown) {
-      this.meldeLokalenFehler('Kontoauszug konnte nicht importiert werden.', error);
+      this.reportLocalError('Kontoauszug konnte nicht importiert werden.', error);
     }
   }
 
@@ -537,7 +537,7 @@ export class AccountingComponent {
         this.toast.error('Transaktion konnte nicht gebucht werden.', res.message);
       }
     } catch (error: unknown) {
-      this.meldeLokalenFehler('Transaktion konnte nicht gebucht werden.', error);
+      this.reportLocalError('Transaktion konnte nicht gebucht werden.', error);
     }
   }
 
@@ -564,7 +564,7 @@ export class AccountingComponent {
           break;
       }
     } catch (error: unknown) {
-      this.meldeLokalenFehler('Passende Transaktionen konnten nicht gebucht werden.', error);
+      this.reportLocalError('Passende Transaktionen konnten nicht gebucht werden.', error);
     }
   }
 
@@ -577,7 +577,7 @@ export class AccountingComponent {
         this.toast.error('Transaktion konnte nicht ignoriert werden.', result.message);
       }
     } catch (error: unknown) {
-      this.meldeLokalenFehler('Transaktion konnte nicht ignoriert werden.', error);
+      this.reportLocalError('Transaktion konnte nicht ignoriert werden.', error);
     }
   }
 
@@ -590,7 +590,7 @@ export class AccountingComponent {
         this.toast.error('Kontoauszug konnte nicht zurückgesetzt werden.', result.message);
       }
     } catch (error: unknown) {
-      this.meldeLokalenFehler('Kontoauszug konnte nicht zurückgesetzt werden.', error);
+      this.reportLocalError('Kontoauszug konnte nicht zurückgesetzt werden.', error);
     }
   }
 
@@ -614,7 +614,7 @@ export class AccountingComponent {
       );
       this.toast.success('§-25a-Journal wurde exportiert.');
     } catch (error: unknown) {
-      this.meldeLokalenFehler('§-25a-Journal konnte nicht exportiert werden.', error);
+      this.reportLocalError('§-25a-Journal konnte nicht exportiert werden.', error);
     }
   }
 
@@ -643,14 +643,14 @@ export class AccountingComponent {
         'Prüfe die Kontierung und lade das Kanzleipaket im Abschluss herunter.',
       );
     } catch (error: unknown) {
-      this.meldeLokalenFehler('Kanzleidaten konnten nicht gespeichert werden.', error);
+      this.reportLocalError('Kanzleidaten konnten nicht gespeichert werden.', error);
     } finally {
       this.savingAdvisor.set(false);
     }
   }
 
-  private meldeLokalenFehler(title: string, error: unknown): void {
-    if (this.syncStatus.istZentralGemeldet(error)) return;
+  private reportLocalError(title: string, error: unknown): void {
+    if (this.syncStatus.isCentrallyReported(error)) return;
     this.toast.error(title, error instanceof Error ? error.message : String(error));
   }
 

@@ -137,7 +137,7 @@ export class ItemDetailComponent {
    * zeichnet - hell, mit fremder Schrift. Deshalb uebernimmt
    * `app-custom-select`, und die Eintraege stehen hier.
    */
-  readonly kostenartOptionen: SelectOption<string>[] = [
+  readonly costTypeOptions: SelectOption<string>[] = [
     { value: 'repair', label: 'Reparatur' },
     { value: 'cleaning', label: 'Reinigung' },
     { value: 'spare_parts', label: 'Ersatzteile' },
@@ -325,91 +325,88 @@ export class ItemDetailComponent {
     this.uploadError.set(null);
 
     const files = Array.from(input.files);
-    const fehlerAktion = this.syncStatus.neueFehlerAktion();
-    let brauchtHauptbild = this.mediaList().length === 0;
-    let ersterFehler: Error | null = null;
-    const uploadFehler: Error[] = [];
-    let erfolgreicheUploads = 0;
-    let fehlgeschlageneUploads = 0;
-    let unerwarteterFehler: Error | null = null;
+    const failureAction = this.syncStatus.startFailureAction();
+    let needsPrimaryImage = this.mediaList().length === 0;
+    let firstError: Error | null = null;
+    const uploadErrors: Error[] = [];
+    let successfulUploads = 0;
+    let failedUploads = 0;
+    let unexpectedError: Error | null = null;
 
     try {
       for (const file of files) {
-        const isPrimary = brauchtHauptbild;
+        const isPrimary = needsPrimaryImage;
         const { data, error } = await this.mediaService.uploadItemMedia(
           itemId,
           file,
           isPrimary,
-          fehlerAktion,
+          failureAction,
         );
         if (error) {
           if (this.isCurrentRouteItem(itemId)) this.uploadError.set(error.message);
-          ersterFehler ??= error;
-          uploadFehler.push(error);
-          fehlgeschlageneUploads++;
+          firstError ??= error;
+          uploadErrors.push(error);
+          failedUploads++;
         } else if (data?.inventory_item_id === itemId) {
           if (this.isCurrentRouteItem(itemId)) {
             this.mediaList.update((prev) => [data, ...prev]);
           }
-          erfolgreicheUploads++;
-          brauchtHauptbild = false;
+          successfulUploads++;
+          needsPrimaryImage = false;
         } else {
-          const fehler = new Error(
+          const failure = new Error(
             data
               ? 'Das Bild wurde einem anderen Artikel zugeordnet.'
               : 'Das Bild wurde nicht zurückgegeben.',
           );
-          if (this.isCurrentRouteItem(itemId)) this.uploadError.set(fehler.message);
-          ersterFehler ??= fehler;
-          uploadFehler.push(fehler);
-          fehlgeschlageneUploads++;
+          if (this.isCurrentRouteItem(itemId)) this.uploadError.set(failure.message);
+          firstError ??= failure;
+          uploadErrors.push(failure);
+          failedUploads++;
         }
       }
-    } catch (ursache) {
-      unerwarteterFehler = this.alsError(ursache);
+    } catch (cause) {
+      unexpectedError = this.toError(cause);
     } finally {
-      this.syncStatus.beendeFehlerAktion(fehlerAktion);
+      this.syncStatus.endFailureAction(failureAction);
       if (this.isCurrentRouteItem(itemId)) this.isUploading.set(false);
       input.value = '';
     }
 
     if (!this.isCurrentRouteItem(itemId)) return;
 
-    if (unerwarteterFehler) {
-      this.uploadError.set(unerwarteterFehler.message);
-      this.meldeFehlerWennNichtSynchronisiert(
-        'Bild konnte nicht hochgeladen werden.',
-        unerwarteterFehler,
-      );
+    if (unexpectedError) {
+      this.uploadError.set(unexpectedError.message);
+      this.reportErrorUnlessSynced('Bild konnte nicht hochgeladen werden.', unexpectedError);
       return;
     }
 
-    const lokaleUploadFehler = uploadFehler.filter(
-      (error) => !this.syncStatus.istZentralGemeldet(error),
+    const localUploadErrors = uploadErrors.filter(
+      (error) => !this.syncStatus.isCentrallyReported(error),
     );
-    if (erfolgreicheUploads === 0 && ersterFehler) {
-      if (files.length > 1 && lokaleUploadFehler.length > 0) {
+    if (successfulUploads === 0 && firstError) {
+      if (files.length > 1 && localUploadErrors.length > 0) {
         this.toast.warning(
           `0 von ${files.length} Bildern wurden hochgeladen.`,
-          this.beschreibeFehlgeschlageneBilder(lokaleUploadFehler.length),
+          this.describeFailedImages(localUploadErrors.length),
         );
         return;
       }
-      this.meldeFehlerWennNichtSynchronisiert(
+      this.reportErrorUnlessSynced(
         files.length === 1
           ? 'Bild konnte nicht hochgeladen werden.'
           : 'Bilder konnten nicht hochgeladen werden.',
-        ersterFehler,
+        firstError,
       );
       return;
     }
-    if (fehlgeschlageneUploads > 0) {
+    if (failedUploads > 0) {
       const title =
-        erfolgreicheUploads === 1
+        successfulUploads === 1
           ? `1 von ${files.length} Bildern wurde hochgeladen.`
-          : `${erfolgreicheUploads} von ${files.length} Bildern wurden hochgeladen.`;
-      const description = this.beschreibeFehlgeschlageneBilder(lokaleUploadFehler.length);
-      if (lokaleUploadFehler.length > 0) {
+          : `${successfulUploads} von ${files.length} Bildern wurden hochgeladen.`;
+      const description = this.describeFailedImages(localUploadErrors.length);
+      if (localUploadErrors.length > 0) {
         this.toast.warning(title, description);
       }
       return;
@@ -426,7 +423,7 @@ export class ItemDetailComponent {
     const { error } = await this.mediaService.setPrimary(item.id, media.id);
     if (!this.isOwnedMedia(item.id, media)) return;
     if (error) {
-      this.meldeFehlerWennNichtSynchronisiert('Hauptbild konnte nicht geändert werden.', error);
+      this.reportErrorUnlessSynced('Hauptbild konnte nicht geändert werden.', error);
       return;
     }
     this.mediaList.update((prev) => prev.map((m) => ({ ...m, is_primary: m.id === media.id })));
@@ -440,7 +437,7 @@ export class ItemDetailComponent {
     const { error } = await this.mediaService.deleteMedia(item.id, media.id);
     if (!this.isOwnedMedia(item.id, media)) return;
     if (error) {
-      this.meldeFehlerWennNichtSynchronisiert('Bild konnte nicht gelöscht werden.', error);
+      this.reportErrorUnlessSynced('Bild konnte nicht gelöscht werden.', error);
       return;
     }
     this.mediaList.update((prev) => prev.filter((m) => m.id !== media.id));
@@ -460,7 +457,7 @@ export class ItemDetailComponent {
       newStatus as ItemStatus,
     );
     if (error) {
-      this.meldeFehlerWennNichtSynchronisiert('Artikelstatus konnte nicht geändert werden.', error);
+      this.reportErrorUnlessSynced('Artikelstatus konnte nicht geändert werden.', error);
       return;
     }
     this.toast.success('Artikelstatus wurde geändert.');
@@ -470,16 +467,16 @@ export class ItemDetailComponent {
     const item = this.currentItem();
     if (!item || item.sale_state !== 'legacy_sold_unverified') return;
 
-    const confirmed = await this.dialog.frage({
-      titel: 'Artikel wieder in Bestand nehmen?',
+    const confirmed = await this.dialog.ask({
+      title: 'Artikel wieder in Bestand nehmen?',
       text: `„${item.title}“ wird auf „Bereit“ gesetzt. Die Korrektur wird automatisch dokumentiert.`,
-      bestaetigenText: 'Artikel ist noch vorhanden',
+      confirmLabel: 'Artikel ist noch vorhanden',
     });
     if (!confirmed || !this.isCurrentItem(item)) return;
 
     const { error } = await this.inventoryService.resolveLegacySoldItem(item.id);
     if (error) {
-      this.meldeFehlerWennNichtSynchronisiert('Verkaufsstatus konnte nicht geklärt werden.', error);
+      this.reportErrorUnlessSynced('Verkaufsstatus konnte nicht geklärt werden.', error);
       return;
     }
     this.toast.success('Artikel wurde wieder in den Bestand aufgenommen.');
@@ -514,10 +511,7 @@ export class ItemDetailComponent {
     );
 
     if (error) {
-      this.meldeFehlerWennNichtSynchronisiert(
-        'Artikelkosten konnten nicht gespeichert werden.',
-        error,
-      );
+      this.reportErrorUnlessSynced('Artikelkosten konnten nicht gespeichert werden.', error);
       return;
     }
 
@@ -531,10 +525,7 @@ export class ItemDetailComponent {
     if (!item || this.isMutationLocked(item)) return;
     const { error } = await this.inventoryService.deleteItemCost(item.id, costId);
     if (error) {
-      this.meldeFehlerWennNichtSynchronisiert(
-        'Artikelkosten konnten nicht gelöscht werden.',
-        error,
-      );
+      this.reportErrorUnlessSynced('Artikelkosten konnten nicht gelöscht werden.', error);
       return;
     }
     this.toast.success('Artikelkosten wurden gelöscht.');
@@ -547,7 +538,7 @@ export class ItemDetailComponent {
       is_public_store: isPublic,
     });
     if (error) {
-      this.meldeFehlerWennNichtSynchronisiert('Shop-Freigabe konnte nicht geändert werden.', error);
+      this.reportErrorUnlessSynced('Shop-Freigabe konnte nicht geändert werden.', error);
       return;
     }
     this.toast.success(
@@ -558,17 +549,17 @@ export class ItemDetailComponent {
   async onDeleteItem(): Promise<void> {
     const item = this.currentItem();
     if (!item || !this.canOfferDelete(item)) return;
-    const bestaetigt = await this.dialog.frage({
-      titel: 'Artikel löschen?',
+    const confirmed = await this.dialog.ask({
+      title: 'Artikel löschen?',
       text: `„${item.title}“ wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.`,
-      bestaetigenText: 'Löschen',
-      gefahr: true,
+      confirmLabel: 'Löschen',
+      destructive: true,
     });
-    if (!bestaetigt || !this.isCurrentItem(item)) return;
+    if (!confirmed || !this.isCurrentItem(item)) return;
 
     const { error } = await this.inventoryService.deleteItem(item.id);
     if (error) {
-      this.meldeFehlerWennNichtSynchronisiert('Artikel konnte nicht gelöscht werden.', error);
+      this.reportErrorUnlessSynced('Artikel konnte nicht gelöscht werden.', error);
       return;
     }
     this.toast.success('Artikel wurde gelöscht.');
@@ -611,17 +602,17 @@ export class ItemDetailComponent {
     this.costForm.reset({ type: 'repair', amount: 0, description: '' });
   }
 
-  private meldeFehlerWennNichtSynchronisiert(title: string, error: Error): void {
-    if (!this.syncStatus.istZentralGemeldet(error)) this.toast.error(title, error.message);
+  private reportErrorUnlessSynced(title: string, error: Error): void {
+    if (!this.syncStatus.isCentrallyReported(error)) this.toast.error(title, error.message);
   }
 
-  private beschreibeFehlgeschlageneBilder(anzahl: number): string {
-    return anzahl === 1
+  private describeFailedImages(count: number): string {
+    return count === 1
       ? '1 Bild konnte nicht hochgeladen werden.'
-      : `${anzahl} Bilder konnten nicht hochgeladen werden.`;
+      : `${count} Bilder konnten nicht hochgeladen werden.`;
   }
 
-  private alsError(ursache: unknown): Error {
-    return ursache instanceof Error ? ursache : new Error('Die Aktion ist fehlgeschlagen.');
+  private toError(cause: unknown): Error {
+    return cause instanceof Error ? cause : new Error('Die Aktion ist fehlgeschlagen.');
   }
 }

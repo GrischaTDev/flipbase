@@ -424,7 +424,7 @@ export class MasterDataComponent {
           throw result.error ?? new Error('Zusammenführen wurde nicht bestätigt.');
         }
       } else if (mode === 'archive' && row) {
-        const result = await this.sources.setSourceArchiviert(row.id, row.isActive !== false);
+        const result = await this.sources.setSourceArchived(row.id, row.isActive !== false);
         if (result.error) throw result.error;
       } else if (this.section === 'platforms') {
         const label = this.name.value.normalize('NFKC').trim();

@@ -4,7 +4,7 @@ import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
 import { SyncStatusService } from './sync-status.service';
 import { SellerFormValue, Supplier } from '../models/flipbase.models';
-import { nurAktive } from './master-data-filter';
+import { activeOnly } from './master-data-filter';
 
 type SupplierUpdate = Partial<SellerFormValue> & Pick<Partial<Supplier>, 'contact_info'>;
 
@@ -74,10 +74,10 @@ export class SuppliersService {
    * an einer Stelle vergessen, tauchen archivierte Eintraege in Auswahllisten
    * wieder auf - der haeufigste Fehler bei dieser Bauweise.
    */
-  readonly zeigeArchivierte = signal<boolean>(false);
+  readonly showArchived = signal<boolean>(false);
 
   /** Nur waehlbare Lieferanten - fuer Auswahllisten in Formularen. */
-  readonly aktiveSuppliers = computed<Supplier[]>(() => nurAktive(this.suppliers()));
+  readonly activeSuppliers = computed<Supplier[]>(() => activeOnly(this.suppliers()));
 
   readonly confirmed = workspaceValue(this.workspaceService, false);
   readonly loadError = workspaceValue<Error | null>(this.workspaceService, null);
@@ -85,7 +85,7 @@ export class SuppliersService {
   private version = 0;
   loadSuppliers(workspaceId: string): Promise<void> {
     const context = readContext(this.workspaceService);
-    const archived = this.zeigeArchivierte();
+    const archived = this.showArchived();
     return this.pending[Number(archived)].run(context, () =>
       this.fetchSuppliers(workspaceId, archived),
     );
@@ -99,23 +99,23 @@ export class SuppliersService {
     this.loadError.set(null);
     this.isLoading.set(true);
     try {
-      let abfrage = this.supabase.client
+      let query = this.supabase.client
         .from('suppliers')
         .select('*')
         .eq('workspace_id', workspaceId);
 
       if (!archived) {
-        abfrage = abfrage.eq('is_active', true);
+        query = query.eq('is_active', true);
       }
 
-      const { data, error } = await abfrage.order('name', { ascending: true });
+      const { data, error } = await query.order('name', { ascending: true });
 
       if (!current()) return;
       if (error) throw error;
       this.suppliers.set((data ?? []) as Supplier[]);
       this.confirmed.set(true);
     } catch (err) {
-      if (current()) this.loadError.set(this.syncStatus.melde('Laden der Lieferanten', err));
+      if (current()) this.loadError.set(this.syncStatus.report('Laden der Lieferanten', err));
     } finally {
       if (current()) this.isLoading.set(false);
     }
@@ -199,7 +199,7 @@ export class SuppliersService {
         .single();
 
       if (dbError) {
-        return { data: null, error: this.syncStatus.melde('Anlegen des Lieferanten', dbError) };
+        return { data: null, error: this.syncStatus.report('Anlegen des Lieferanten', dbError) };
       }
       if (!dbSup) return { data: null, error: new Error('Lieferant wurde nicht zurückgegeben') };
 
@@ -207,7 +207,7 @@ export class SuppliersService {
       this.suppliers.update((list) => [finalSup, ...list.filter((s) => s.id !== finalSup.id)]);
       return { data: finalSup, error: null };
     } catch (e) {
-      return { data: null, error: this.syncStatus.melde('Anlegen des Lieferanten', e) };
+      return { data: null, error: this.syncStatus.report('Anlegen des Lieferanten', e) };
     }
   }
 
@@ -220,61 +220,58 @@ export class SuppliersService {
    */
   async updateSupplier(
     supplierId: string,
-    aenderungen: SupplierUpdate,
+    changes: SupplierUpdate,
   ): Promise<{ data: Supplier | null; error: Error | null }> {
     const current = this.suppliers().find((supplier) => supplier.id === supplierId);
-    const isStructured = aenderungen.seller_type !== undefined;
-    const bereinigt: SupplierUpdate = isStructured
+    const isStructured = changes.seller_type !== undefined;
+    const cleaned: SupplierUpdate = isStructured
       ? normalizeSeller({
-          seller_type: valueOrCurrent(aenderungen.seller_type, current?.seller_type ?? 'private'),
-          name: valueOrCurrent(aenderungen.name, current?.name ?? ''),
-          contact_person: valueOrCurrent(
-            aenderungen.contact_person,
-            current?.contact_person ?? null,
-          ),
-          country_code: valueOrCurrent(aenderungen.country_code, current?.country_code ?? null),
-          street: valueOrCurrent(aenderungen.street, current?.street ?? null),
-          address_extra: valueOrCurrent(aenderungen.address_extra, current?.address_extra ?? null),
-          postal_code: valueOrCurrent(aenderungen.postal_code, current?.postal_code ?? null),
-          city: valueOrCurrent(aenderungen.city, current?.city ?? null),
-          email: valueOrCurrent(aenderungen.email, current?.email ?? null),
-          phone: valueOrCurrent(aenderungen.phone, current?.phone ?? null),
-          website: valueOrCurrent(aenderungen.website, current?.website ?? null),
-          notes: valueOrCurrent(aenderungen.notes, current?.notes ?? null),
+          seller_type: valueOrCurrent(changes.seller_type, current?.seller_type ?? 'private'),
+          name: valueOrCurrent(changes.name, current?.name ?? ''),
+          contact_person: valueOrCurrent(changes.contact_person, current?.contact_person ?? null),
+          country_code: valueOrCurrent(changes.country_code, current?.country_code ?? null),
+          street: valueOrCurrent(changes.street, current?.street ?? null),
+          address_extra: valueOrCurrent(changes.address_extra, current?.address_extra ?? null),
+          postal_code: valueOrCurrent(changes.postal_code, current?.postal_code ?? null),
+          city: valueOrCurrent(changes.city, current?.city ?? null),
+          email: valueOrCurrent(changes.email, current?.email ?? null),
+          phone: valueOrCurrent(changes.phone, current?.phone ?? null),
+          website: valueOrCurrent(changes.website, current?.website ?? null),
+          notes: valueOrCurrent(changes.notes, current?.notes ?? null),
         })
       : {
-          ...aenderungen,
-          ...(aenderungen.name !== undefined ? { name: aenderungen.name.trim() } : {}),
-          ...(aenderungen.contact_info !== undefined
-            ? { contact_info: trimmedOrNull(aenderungen.contact_info) }
+          ...changes,
+          ...(changes.name !== undefined ? { name: changes.name.trim() } : {}),
+          ...(changes.contact_info !== undefined
+            ? { contact_info: trimmedOrNull(changes.contact_info) }
             : {}),
-          ...(aenderungen.notes !== undefined ? { notes: trimmedOrNull(aenderungen.notes) } : {}),
+          ...(changes.notes !== undefined ? { notes: trimmedOrNull(changes.notes) } : {}),
         };
 
-    if (bereinigt.name !== undefined && bereinigt.name.length === 0) {
+    if (cleaned.name !== undefined && cleaned.name.length === 0) {
       return { data: null, error: new Error('Der Name darf nicht leer sein') };
     }
 
-    const lokalAnwenden = (): Supplier | null => {
+    const applyLocally = (): Supplier | null => {
       this.suppliers.update((list) =>
-        list.map((s) => (s.id === supplierId ? { ...s, ...bereinigt } : s)),
+        list.map((s) => (s.id === supplierId ? { ...s, ...cleaned } : s)),
       );
-      const vorhanden = this.suppliers().find((s) => s.id === supplierId);
-      return vorhanden ?? null;
+      const existing = this.suppliers().find((s) => s.id === supplierId);
+      return existing ?? null;
     };
 
     try {
       const { error } = await this.supabase.client
         .from('suppliers')
-        .update(bereinigt)
+        .update(cleaned)
         .eq('id', supplierId);
       if (error) {
-        return { data: null, error: this.syncStatus.melde('Ändern des Lieferanten', error) };
+        return { data: null, error: this.syncStatus.report('Ändern des Lieferanten', error) };
       }
     } catch (e: unknown) {
-      return { data: null, error: this.syncStatus.melde('Ändern des Lieferanten', e) };
+      return { data: null, error: this.syncStatus.report('Ändern des Lieferanten', e) };
     }
-    return { data: lokalAnwenden(), error: null };
+    return { data: applyLocally(), error: null };
   }
 
   /**
@@ -283,16 +280,16 @@ export class SuppliersService {
    * Archivieren statt Löschen, weil Einkäufe darauf verweisen und diese
    * Verweise nachvollziehbar bleiben müssen.
    */
-  async setSupplierArchiviert(
+  async setSupplierArchived(
     supplierId: string,
-    archiviert: boolean,
+    archived: boolean,
   ): Promise<{ error: Error | null }> {
-    const neuerWert = !archiviert;
+    const newValue = !archived;
 
-    const lokalAnwenden = () => {
+    const applyLocally = () => {
       this.suppliers.update((list) =>
-        this.zeigeArchivierte()
-          ? list.map((s) => (s.id === supplierId ? { ...s, is_active: neuerWert } : s))
+        this.showArchived()
+          ? list.map((s) => (s.id === supplierId ? { ...s, is_active: newValue } : s))
           : list.filter((s) => s.id !== supplierId),
       );
     };
@@ -300,20 +297,20 @@ export class SuppliersService {
     try {
       const { error } = await this.supabase.client
         .from('suppliers')
-        .update({ is_active: neuerWert })
+        .update({ is_active: newValue })
         .eq('id', supplierId);
       if (error) {
-        return { error: this.syncStatus.melde('Archivieren des Lieferanten', error) };
+        return { error: this.syncStatus.report('Archivieren des Lieferanten', error) };
       }
     } catch (e: unknown) {
-      return { error: this.syncStatus.melde('Archivieren des Lieferanten', e) };
+      return { error: this.syncStatus.report('Archivieren des Lieferanten', e) };
     }
-    lokalAnwenden();
+    applyLocally();
     return { error: null };
   }
 
   /** Zählt die Einkäufe, die auf diesen Lieferanten verweisen. */
-  async zaehleVerknuepfteEinkaeufe(
+  async countLinkedPurchases(
     supplierId: string,
   ): Promise<{ count: number | null; error: Error | null }> {
     try {
@@ -324,14 +321,14 @@ export class SuppliersService {
       if (error) {
         return {
           count: null,
-          error: this.syncStatus.melde('Prüfen der verknüpften Einkäufe', error),
+          error: this.syncStatus.report('Prüfen der verknüpften Einkäufe', error),
         };
       }
       return { count: count ?? 0, error: null };
     } catch (e) {
       return {
         count: null,
-        error: this.syncStatus.melde('Prüfen der verknüpften Einkäufe', e),
+        error: this.syncStatus.report('Prüfen der verknüpften Einkäufe', e),
       };
     }
   }
@@ -342,15 +339,15 @@ export class SuppliersService {
    * auf leer (ON DELETE SET NULL), und die Angabe ist unwiederbringlich weg.
    */
   async deleteSupplier(supplierId: string): Promise<{ error: Error | null }> {
-    const pruefung = await this.zaehleVerknuepfteEinkaeufe(supplierId);
-    if (pruefung.error) return { error: pruefung.error };
-    const verknuepft = pruefung.count ?? 0;
+    const check = await this.countLinkedPurchases(supplierId);
+    if (check.error) return { error: check.error };
+    const linked = check.count ?? 0;
 
-    if (verknuepft > 0) {
-      const anzahl = verknuepft === 1 ? 'hängt 1 Einkauf' : `hängen ${verknuepft} Einkäufe`;
+    if (linked > 0) {
+      const count = linked === 1 ? 'hängt 1 Einkauf' : `hängen ${linked} Einkäufe`;
       return {
         error: new Error(
-          `An diesem Lieferanten ${anzahl}. Endgültiges Löschen würde die Angabe dort ` +
+          `An diesem Lieferanten ${count}. Endgültiges Löschen würde die Angabe dort ` +
             'entfernen. Archiviere den Lieferanten stattdessen.',
         ),
       };
@@ -359,10 +356,10 @@ export class SuppliersService {
     try {
       const { error } = await this.supabase.client.from('suppliers').delete().eq('id', supplierId);
       if (error) {
-        return { error: this.syncStatus.melde('Löschen des Lieferanten', error) };
+        return { error: this.syncStatus.report('Löschen des Lieferanten', error) };
       }
     } catch (e: unknown) {
-      return { error: this.syncStatus.melde('Löschen des Lieferanten', e) };
+      return { error: this.syncStatus.report('Löschen des Lieferanten', e) };
     }
     this.suppliers.update((list) => list.filter((s) => s.id !== supplierId));
     return { error: null };
@@ -371,13 +368,13 @@ export class SuppliersService {
   /**
    * Laedt Lieferanten des aktiven Workspace neu.
    *
-   * Noetig nach dem Umschalten von `zeigeArchivierte`, weil der Filter in der
+   * Noetig nach dem Umschalten von `showArchived`, weil der Filter in der
    * Datenbankabfrage sitzt und nicht in der Anzeige.
    */
-  async neuLaden(): Promise<void> {
+  async reload(): Promise<void> {
     const ws = this.workspaceService.currentWorkspace();
     if (ws) {
-      this.pending[Number(this.zeigeArchivierte())].invalidate();
+      this.pending[Number(this.showArchived())].invalidate();
       await this.loadSuppliers(ws.id);
     }
   }

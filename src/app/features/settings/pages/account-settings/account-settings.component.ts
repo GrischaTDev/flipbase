@@ -208,7 +208,7 @@ export class AccountSettingsComponent {
       const fullName = this.profileForm.getRawValue().fullName;
       result = this.selectedAvatar
         ? await this.avatars.saveProfile(fullName, this.selectedAvatar)
-        : await this.auth.aktualisiereProfil(fullName);
+        : await this.auth.updateProfile(fullName);
     } catch (cause: unknown) {
       if (
         !this.destroyRef.destroyed &&
@@ -318,16 +318,16 @@ export class AccountSettingsComponent {
   }
 
   async onSignOutEverywhere(): Promise<void> {
-    const confirmed = await this.dialog.frage({
-      titel: 'Von allen Geräten abmelden?',
+    const confirmed = await this.dialog.ask({
+      title: 'Von allen Geräten abmelden?',
       text: 'Alle offenen Sitzungen werden beendet – auch auf deinem Handy und auf fremden Rechnern. Du musst dich überall neu anmelden.',
-      bestaetigenText: 'Überall abmelden',
-      gefahr: true,
+      confirmLabel: 'Überall abmelden',
+      destructive: true,
     });
     if (!confirmed) return;
     this.isSigningOutEverywhere.set(true);
     try {
-      await this.auth.abmeldenUeberall();
+      await this.auth.signOutEverywhere();
     } finally {
       this.isSigningOutEverywhere.set(false);
     }

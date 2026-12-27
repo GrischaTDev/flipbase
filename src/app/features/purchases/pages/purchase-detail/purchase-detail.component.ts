@@ -248,11 +248,11 @@ export class PurchaseDetailComponent {
     if (this.isSaving()) return;
     if (
       this.hasUnsavedChanges() &&
-      !(await this.dialog.frage({
-        titel: 'Änderungen verwerfen?',
+      !(await this.dialog.ask({
+        title: 'Änderungen verwerfen?',
         text: 'Die nicht gespeicherten Änderungen an diesem Einkauf gehen verloren.',
-        bestaetigenText: 'Verwerfen',
-        abbrechenText: 'Weiter bearbeiten',
+        confirmLabel: 'Verwerfen',
+        cancelLabel: 'Weiter bearbeiten',
         keepEditingPrimary: true,
       }))
     )
@@ -383,7 +383,7 @@ export class PurchaseDetailComponent {
     if (!purchase) return [];
     const inventoryState =
       this.inventoryService.loadedWorkspaceId() === purchase.workspace_id &&
-      this.inventoryService.istGeladen()
+      this.inventoryService.isLoaded()
         ? ('loaded' as const)
         : this.inventoryService.loadError()
           ? ('error' as const)
@@ -504,19 +504,19 @@ export class PurchaseDetailComponent {
     const text = title
       ? `„${title}“ wird gelöscht, zusammen mit allen zugeordneten Artikeln und Nebenkosten. Das lässt sich nicht rückgängig machen.`
       : 'Dieser Einkauf wird gelöscht, zusammen mit allen zugeordneten Artikeln und Nebenkosten. Das lässt sich nicht rückgängig machen.';
-    const bestaetigt = await this.dialog.frage({
-      titel: 'Einkauf löschen?',
+    const confirmed = await this.dialog.ask({
+      title: 'Einkauf löschen?',
       text,
-      bestaetigenText: 'Löschen',
-      gefahr: true,
+      confirmLabel: 'Löschen',
+      destructive: true,
     });
-    if (bestaetigt) {
+    if (confirmed) {
       const { error } = await this.purchaseService.deletePurchase(
         purchase.id,
         purchase.workspace_id,
       );
       if (error) {
-        this.meldeFehlerWennNichtSynchronisiert('Einkauf konnte nicht gelöscht werden.', error);
+        this.reportErrorUnlessSynced('Einkauf konnte nicht gelöscht werden.', error);
         return;
       }
       this.toast.success('Einkauf wurde gelöscht.');
@@ -540,16 +540,13 @@ export class PurchaseDetailComponent {
     } catch (cause: unknown) {
       result = {
         data: null,
-        error: this.alsError(cause),
+        error: this.toError(cause),
         reportedBySyncStatus: false,
       };
     }
     this.isLifecycleSubmitting.set(false);
     if (result.error) {
-      this.meldeFehlerWennNichtSynchronisiert(
-        'Einkauf konnte nicht wieder geöffnet werden.',
-        result.error,
-      );
+      this.reportErrorUnlessSynced('Einkauf konnte nicht wieder geöffnet werden.', result.error);
       return;
     }
 
@@ -596,16 +593,13 @@ export class PurchaseDetailComponent {
     } catch (cause: unknown) {
       result = {
         data: null,
-        error: this.alsError(cause),
+        error: this.toError(cause),
         reportedBySyncStatus: false,
       };
     }
     this.isLifecycleSubmitting.set(false);
     if (result.error) {
-      this.meldeFehlerWennNichtSynchronisiert(
-        'Einkauf konnte nicht abgeschlossen werden.',
-        result.error,
-      );
+      this.reportErrorUnlessSynced('Einkauf konnte nicht abgeschlossen werden.', result.error);
       return;
     }
 
@@ -680,21 +674,18 @@ export class PurchaseDetailComponent {
     const { error } = await this.purchaseService.setPurchaseWorkflowStatus(purchase.id, status);
     this.isLifecycleSubmitting.set(false);
     if (error) {
-      this.meldeFehlerWennNichtSynchronisiert(
-        'Der Einkaufsstatus konnte nicht geändert werden.',
-        error,
-      );
+      this.reportErrorUnlessSynced('Der Einkaufsstatus konnte nicht geändert werden.', error);
       return;
     }
     this.historyRevision.update((revision) => revision + 1);
     this.toast.success(successMessage);
   }
 
-  private meldeFehlerWennNichtSynchronisiert(title: string, error: Error): void {
-    if (!this.syncStatus.istZentralGemeldet(error)) this.toast.error(title, error.message);
+  private reportErrorUnlessSynced(title: string, error: Error): void {
+    if (!this.syncStatus.isCentrallyReported(error)) this.toast.error(title, error.message);
   }
 
-  private alsError(ursache: unknown): Error {
-    return ursache instanceof Error ? ursache : new Error('Die Aktion ist fehlgeschlagen.');
+  private toError(cause: unknown): Error {
+    return cause instanceof Error ? cause : new Error('Die Aktion ist fehlgeschlagen.');
   }
 }

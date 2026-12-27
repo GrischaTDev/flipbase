@@ -320,8 +320,8 @@ export class CustomerPanelComponent {
     };
     if (
       kind !== 'note' &&
-      !(await this.confirm.frage({
-        titel: 'Vergabe bestätigen?',
+      !(await this.confirm.ask({
+        title: 'Vergabe bestätigen?',
         text:
           p.user.fullName +
           ' (' +
@@ -333,7 +333,7 @@ export class CustomerPanelComponent {
             : (amount === 1 ? ' Gratis-Cloud-Konto' : ' Gratis-Cloud-Konten') +
               (date ? ' bis ' + date.split('-').reverse().join('.') : ' bis zum Abo-Ende') +
               '.'),
-        bestaetigenText: 'Vergeben',
+        confirmLabel: 'Vergeben',
       }))
     )
       return;
@@ -350,14 +350,14 @@ export class CustomerPanelComponent {
     if (!id || p.group !== 1 || this.service.busy()) return;
     if (
       (action === 'withdraw' || action === 'end') &&
-      !(await this.confirm.frage({
-        titel: action === 'end' ? 'Kostenlose Beta beenden?' : 'Einladung zurückziehen?',
+      !(await this.confirm.ask({
+        title: action === 'end' ? 'Kostenlose Beta beenden?' : 'Einladung zurückziehen?',
         text:
           action === 'end'
             ? 'Der kostenlose Zugang endet sofort.'
             : 'Die Bewerbung und das noch nicht registrierte Konto werden gelöscht.',
-        bestaetigenText: action === 'end' ? 'Beta beenden' : 'Zurückziehen und löschen',
-        gefahr: true,
+        confirmLabel: action === 'end' ? 'Beta beenden' : 'Zurückziehen und löschen',
+        destructive: true,
       }))
     )
       return;

@@ -56,7 +56,7 @@ beforeAll(async () => {
   await ɵresolveComponentResources(readTestComponentResource);
   bridgeBindings(PurchaseSellerDialogComponent, ['seller']);
   bridgeBindings(ModalShellComponent, ['title', 'size'], ['closed']);
-  bridgeBindings(ModalDialogDirective, ['dialogTitel', 'schliesstBeiKlickAussen'], ['dialogClose']);
+  bridgeBindings(ModalDialogDirective, ['dialogTitle', 'closesOnOutsideClick'], ['dialogClose']);
   bridgeBindings(CustomSelectComponent, ['options', 'ariaLabel', 'triggerId']);
   bridgeBindings(TextFieldComponent, ['id', 'label', 'type', 'error', 'multiline', 'required']);
   bridgeBindings(

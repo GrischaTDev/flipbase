@@ -3,11 +3,11 @@ import { RealtimeChannel } from '@supabase/supabase-js';
 import { SupabaseService } from './supabase.service';
 
 /** Ereignisname auf dem Sitzungskanal. */
-export const EREIGNIS_ABGEMELDET = 'abgemeldet';
+export const SIGNED_OUT_EVENT = 'abgemeldet';
 
 /** Baut den Kanalnamen einer Nutzerkennung: `scope:entity:id`. */
-export function kanalName(nutzerId: string): string {
-  return `user:${nutzerId}:sessions`;
+export function channelName(userId: string): string {
+  return `user:${userId}:sessions`;
 }
 
 /**
@@ -33,8 +33,8 @@ export function kanalName(nutzerId: string): string {
 export class SessionChannelService {
   private readonly supabase = inject(SupabaseService);
 
-  private kanal: RealtimeChannel | null = null;
-  private fuerNutzer: string | null = null;
+  private channel: RealtimeChannel | null = null;
+  private connectedUserId: string | null = null;
 
   /**
    * Hoert auf dem Kanal dieses Nutzers mit. Der Kanal wird fuer denselben Nutzer
@@ -42,10 +42,10 @@ export class SessionChannelService {
    * weitergereicht, damit bestehende private Kanaele nach einem Auth-Refresh
    * nicht mit einem abgelaufenen Token weiterlaufen.
    */
-  verbinde(nutzerId: string, zugriffsToken: string, beiAbmeldung: () => void): void {
-    if (this.fuerNutzer === nutzerId && this.kanal) {
+  connect(userId: string, accessToken: string, onSignedOut: () => void): void {
+    if (this.connectedUserId === userId && this.channel) {
       try {
-        this.supabase.client.realtime.setAuth(zugriffsToken);
+        this.supabase.client.realtime.setAuth(accessToken);
       } catch {
         // Der bestehende Kanal darf die restliche App nicht blockieren. Kann
         // Realtime den neuen Token nicht uebernehmen, wird beim naechsten
@@ -54,37 +54,37 @@ export class SessionChannelService {
       return;
     }
 
-    this.trenne();
+    this.disconnect();
 
     try {
       // Private Kanaele pruefen die Berechtigung anhand des Tokens.
-      this.supabase.client.realtime.setAuth(zugriffsToken);
+      this.supabase.client.realtime.setAuth(accessToken);
 
-      this.kanal = this.supabase.client
-        .channel(kanalName(nutzerId), { config: { private: true } })
-        .on('broadcast', { event: EREIGNIS_ABGEMELDET }, () => beiAbmeldung())
+      this.channel = this.supabase.client
+        .channel(channelName(userId), { config: { private: true } })
+        .on('broadcast', { event: SIGNED_OUT_EVENT }, () => onSignedOut())
         .subscribe();
 
-      this.fuerNutzer = nutzerId;
+      this.connectedUserId = userId;
     } catch {
       // Ohne Realtime bleibt die Tokenlaufzeit als Netz darunter.
-      this.kanal = null;
-      this.fuerNutzer = null;
+      this.channel = null;
+      this.connectedUserId = null;
     }
   }
 
   /** Sagt allen anderen Fenstern dieses Kontos, dass die Anmeldung endet. */
-  async sendeAbmeldung(nutzerId: string): Promise<void> {
+  async broadcastSignOut(userId: string): Promise<void> {
     try {
-      const kanal =
-        this.fuerNutzer === nutzerId && this.kanal
-          ? this.kanal
-          : this.supabase.client.channel(kanalName(nutzerId), { config: { private: true } });
+      const channel =
+        this.connectedUserId === userId && this.channel
+          ? this.channel
+          : this.supabase.client.channel(channelName(userId), { config: { private: true } });
 
-      await kanal.send({
+      await channel.send({
         type: 'broadcast',
-        event: EREIGNIS_ABGEMELDET,
-        payload: { zeitpunkt: new Date().toISOString() },
+        event: SIGNED_OUT_EVENT,
+        payload: { occurredAt: new Date().toISOString() },
       });
     } catch {
       // Kommt das Signal nicht durch, greift weiterhin die Tokenlaufzeit.
@@ -92,19 +92,19 @@ export class SessionChannelService {
   }
 
   /** Schliesst den Kanal. */
-  trenne(): void {
-    if (!this.kanal) {
-      this.fuerNutzer = null;
+  disconnect(): void {
+    if (!this.channel) {
+      this.connectedUserId = null;
       return;
     }
 
     try {
-      void this.supabase.client.removeChannel(this.kanal);
+      void this.supabase.client.removeChannel(this.channel);
     } catch {
       // Verbindung schon fort - nichts zu tun.
     }
 
-    this.kanal = null;
-    this.fuerNutzer = null;
+    this.channel = null;
+    this.connectedUserId = null;
   }
 }

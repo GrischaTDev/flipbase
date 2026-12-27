@@ -160,7 +160,7 @@ describe('VintedMediaLibraryComponent', () => {
           provide: VintedMediaLibraryService,
           useValue: { load, stageForNewListing, save: vi.fn(), removeMany: vi.fn() },
         },
-        { provide: ConfirmDialogService, useValue: { frage: vi.fn().mockResolvedValue(true) } },
+        { provide: ConfirmDialogService, useValue: { ask: vi.fn().mockResolvedValue(true) } },
         { provide: ToastService, useValue: { success: vi.fn(), info: vi.fn(), error: vi.fn() } },
         { provide: Router, useValue: { navigate } },
       ],
@@ -229,7 +229,7 @@ describe('VintedMediaLibraryComponent', () => {
     });
     const moveManyToFolder = vi.fn().mockResolvedValue(undefined);
     const deleteFolder = vi.fn().mockResolvedValue(undefined);
-    const confirmFrage = vi.fn().mockResolvedValue(true);
+    const confirmAsk = vi.fn().mockResolvedValue(true);
 
     TestBed.configureTestingModule({
       imports: [VintedMediaLibraryComponent],
@@ -251,7 +251,7 @@ describe('VintedMediaLibraryComponent', () => {
             moveManyToFolder,
           },
         },
-        { provide: ConfirmDialogService, useValue: { frage: confirmFrage } },
+        { provide: ConfirmDialogService, useValue: { ask: confirmAsk } },
         { provide: ToastService, useValue: { success: vi.fn(), info: vi.fn(), error: vi.fn() } },
         { provide: Router, useValue: { navigate: vi.fn() } },
       ],
@@ -317,7 +317,7 @@ describe('VintedMediaLibraryComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(confirmFrage).toHaveBeenCalledOnce();
+    expect(confirmAsk).toHaveBeenCalledOnce();
     expect(deleteFolder).toHaveBeenCalledWith('ws-1', 'folder-up-1');
   });
 
@@ -455,7 +455,7 @@ describe('VintedMediaLibraryComponent', () => {
             moveManyToFolder: vi.fn(),
           },
         },
-        { provide: ConfirmDialogService, useValue: { frage: vi.fn().mockResolvedValue(true) } },
+        { provide: ConfirmDialogService, useValue: { ask: vi.fn().mockResolvedValue(true) } },
         { provide: ToastService, useValue: { success: vi.fn(), info: vi.fn(), error: vi.fn() } },
         { provide: Router, useValue: { navigate: vi.fn() } },
       ],

@@ -12,7 +12,7 @@
  */
 
 /** Ein Stammdatensatz, der archiviert werden kann. */
-export interface Archivierbar {
+export interface Archivable {
   /**
    * Falsch bedeutet archiviert. Fehlt das Feld, gilt der Eintrag als aktiv –
    * so bleiben Datensätze nutzbar, die vor Einführung der Spalte entstanden.
@@ -21,11 +21,11 @@ export interface Archivierbar {
 }
 
 /** Liefert nur die nicht archivierten Einträge. */
-export function nurAktive<T extends Archivierbar>(liste: readonly T[]): T[] {
-  return liste.filter((eintrag) => eintrag.is_active !== false);
+export function activeOnly<T extends Archivable>(list: readonly T[]): T[] {
+  return list.filter((entry) => entry.is_active !== false);
 }
 
 /** Ob ein einzelner Eintrag archiviert ist. */
-export function istArchiviert(eintrag: Archivierbar): boolean {
-  return eintrag.is_active === false;
+export function isArchived(entry: Archivable): boolean {
+  return entry.is_active === false;
 }

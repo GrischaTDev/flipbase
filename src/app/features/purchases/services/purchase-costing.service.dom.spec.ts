@@ -218,7 +218,7 @@ describe('PurchaseCostingService', () => {
     expect(result.data).toBeNull();
     expect(result.error).toBeInstanceOf(Error);
     expect(result.reportedBySyncStatus).toBe(true);
-    expect(syncStatus.anzahl()).toBe(1);
+    expect(syncStatus.count()).toBe(1);
   });
 
   it('weist eine formal gültige Buchungsantwort für einen anderen Einkauf zurück', async () => {
@@ -233,7 +233,7 @@ describe('PurchaseCostingService', () => {
 
     expect(result.data).toBeNull();
     expect(result.reportedBySyncStatus).toBe(true);
-    expect(syncStatus.anzahl()).toBe(1);
+    expect(syncStatus.count()).toBe(1);
   });
 
   it.each([
@@ -248,7 +248,7 @@ describe('PurchaseCostingService', () => {
 
       expect(result.data).toBeNull();
       expect(result.reportedBySyncStatus).toBe(true);
-      expect(syncStatus.anzahl()).toBe(1);
+      expect(syncStatus.count()).toBe(1);
     },
   );
 
@@ -321,7 +321,7 @@ describe('PurchaseCostingService', () => {
 
     expect(result.data).toBeNull();
     expect(result.reportedBySyncStatus).toBe(true);
-    expect(syncStatus.anzahl()).toBe(1);
+    expect(syncStatus.count()).toBe(1);
   });
 
   it('weist einen unbekannten Entitätstyp vor dem Serveraufruf zurück', async () => {
@@ -332,6 +332,6 @@ describe('PurchaseCostingService', () => {
     expect(rpc).not.toHaveBeenCalled();
     expect(result.data).toBeNull();
     expect(result.reportedBySyncStatus).toBe(true);
-    expect(syncStatus.anzahl()).toBe(1);
+    expect(syncStatus.count()).toBe(1);
   });
 });

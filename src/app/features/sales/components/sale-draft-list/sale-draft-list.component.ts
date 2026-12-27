@@ -105,11 +105,11 @@ export class SaleDraftListComponent {
 
   async remove(draft: SaleDraft): Promise<void> {
     if (
-      !(await this.dialog.frage({
-        titel: 'Entwurf löschen?',
+      !(await this.dialog.ask({
+        title: 'Entwurf löschen?',
         text: `„${draft.title}“ wird endgültig gelöscht.`,
-        bestaetigenText: 'Löschen',
-        gefahr: true,
+        confirmLabel: 'Löschen',
+        destructive: true,
       }))
     )
       return;

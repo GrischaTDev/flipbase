@@ -48,12 +48,12 @@ export class VariantActionsComponent {
     const product = this.product();
     const archived = !product.archived_at;
     if (
-      !(await this.confirmation.frage({
-        titel: archived ? 'Variante archivieren?' : 'Variante wiederherstellen?',
+      !(await this.confirmation.ask({
+        title: archived ? 'Variante archivieren?' : 'Variante wiederherstellen?',
         text: archived
           ? 'Die Variante wird aus der normalen Artikelliste ausgeblendet. Ihr Bestand und ihre Buchungen bleiben erhalten.'
           : 'Die Variante erscheint wieder in der Artikelliste.',
-        bestaetigenText: archived ? 'Archivieren' : 'Wiederherstellen',
+        confirmLabel: archived ? 'Archivieren' : 'Wiederherstellen',
       }))
     )
       return;
@@ -70,11 +70,11 @@ export class VariantActionsComponent {
     if (this.disabled()) return;
     const product = this.product();
     if (
-      !(await this.confirmation.frage({
-        titel: 'Unbenutzte Variante löschen?',
+      !(await this.confirmation.ask({
+        title: 'Unbenutzte Variante löschen?',
         text: 'Nur diese Variante wird gelöscht. Andere Größen und Farben bleiben erhalten. Bereits verwendete Varianten kannst Du archivieren.',
-        bestaetigenText: 'Variante löschen',
-        gefahr: true,
+        confirmLabel: 'Variante löschen',
+        destructive: true,
       }))
     )
       return;

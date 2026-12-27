@@ -787,7 +787,7 @@ it('ordnet einen eindeutigen aktiven Treffer erst nach ausdrücklicher Bestätig
   const refresh = vi.spyOn(overview, 'refresh').mockResolvedValue(undefined);
   const component = TestBed.runInInjectionContext(() => new VintedListingActionOverviewComponent());
   vi.spyOn(component, 'entry').mockImplementation(() => entry());
-  const confirm = vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(false);
+  const confirm = vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(false);
   const existingPublicationCandidate = vi
     .fn()
     .mockResolvedValue({ externalId: '456', title: 'Schal' });
@@ -863,7 +863,7 @@ it('setzt einen unklaren Relist erst nach eigener Prüfung mit demselben Entwurf
   const component = TestBed.runInInjectionContext(() => new VintedListingActionOverviewComponent());
   vi.spyOn(component, 'entry').mockReturnValue({ job, accountName: 'Konto' });
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-  const confirm = vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(false);
+  const confirm = vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(false);
 
   expect(component.row()).toMatchObject({ releasable: true, dismissible: false });
   // Ein schon vorhandenes Inserat wird zugeordnet; es entsteht kein zweites.
@@ -882,7 +882,7 @@ it('setzt einen unklaren Relist erst nach eigener Prüfung mit demselben Entwurf
   confirm.mockResolvedValue(false);
   await component.release(job);
   expect(confirm).toHaveBeenLastCalledWith(
-    expect.objectContaining({ titel: 'Relist fortsetzen?' }),
+    expect.objectContaining({ title: 'Relist fortsetzen?' }),
   );
   expect(release).not.toHaveBeenCalled();
 

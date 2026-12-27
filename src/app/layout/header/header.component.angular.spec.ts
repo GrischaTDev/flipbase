@@ -299,12 +299,12 @@ describe('HeaderComponent', () => {
             clearNotifications: vi.fn(async () => undefined),
           },
         },
-        { provide: ConfirmDialogService, useValue: { zeigeHinweis: vi.fn() } },
+        { provide: ConfirmDialogService, useValue: { showNotice: vi.fn() } },
         { provide: ThemeService, useValue: { isDark: signal(false), toggleTheme: vi.fn() } },
         { provide: PwaService, useValue: { isOnline: signal(true) } },
         { provide: AccountCreditUsageService, useValue: { load: vi.fn() } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
-        { provide: SyncStatusService, useValue: { istZentralGemeldet: vi.fn(() => false) } },
+        { provide: SyncStatusService, useValue: { isCentrallyReported: vi.fn(() => false) } },
         {
           provide: PlatformOperatorService,
           useValue: { operator: signal(false), isOperator: vi.fn(async () => false) },
@@ -346,7 +346,7 @@ describe('HeaderComponent', () => {
     fixture.detectChanges();
     expect(header.notifications()).toHaveLength(1);
     expect(header.notifications()[0].accountName).toContain('Anna');
-    await header.oeffneBenachrichtigung(header.notifications()[0]);
+    await header.openNotification(header.notifications()[0]);
     const workspace = TestBed.inject(WorkspaceService);
     expect(workspace.markTeamNotifications).toHaveBeenCalledWith([73]);
     expect(workspace.selectAccount).toHaveBeenCalledWith(
@@ -408,7 +408,7 @@ describe('HeaderComponent', () => {
     await fixture.whenStable();
     const entry = header.notifications().find((row) => row.id === 'team:73')!;
     expect(entry.link).toBe('/fulfillment?platform=vinted&filter=issue');
-    await header.oeffneBenachrichtigung(entry);
+    await header.openNotification(entry);
     expect(workspace.selectAccount).toHaveBeenCalledWith('workspace-2', entry.link);
   });
 
@@ -464,7 +464,7 @@ describe('HeaderComponent', () => {
       () => new Promise((done) => (finish = done)),
     );
     const entry = header.notifications().find((row) => row.id === 'team:73')!;
-    const opening = header.oeffneBenachrichtigung(entry);
+    const opening = header.openNotification(entry);
     expect(header.isNotificationDropdownOpen()).toBe(false);
     finish();
     await opening;
@@ -703,7 +703,7 @@ describe('HeaderComponent', () => {
         ?.getAttribute('href'),
     ).toBe(incoming.link);
     const messages = TestBed.inject(MarketplaceMessageNotificationStore);
-    await fixture.componentInstance.oeffneBenachrichtigung(incoming);
+    await fixture.componentInstance.openNotification(incoming);
     expect(messages.markAsRead).toHaveBeenCalledWith('marketplace-message:7');
     expect(TestBed.inject(WebhookService).markAsRead).not.toHaveBeenCalled();
     expect(messages.reload).toHaveBeenCalledOnce();

@@ -27,7 +27,7 @@ afterEach(() => {
 });
 afterAll(() => restore?.());
 
-const rechnung: Invoice = {
+const invoice: Invoice = {
   id: 'invoice-1',
   invoiceNumber: 'RE-2026-0001',
   orderNumber: 'order-1',
@@ -58,7 +58,7 @@ const rechnung: Invoice = {
   paymentStatus: 'paid',
 };
 
-function erstelleKomponente() {
+function createComponent() {
   const toast = new ToastService();
   const syncStatus = new SyncStatusService();
   const invoiceService = {
@@ -77,56 +77,56 @@ function erstelleKomponente() {
       }),
     ),
   };
-  const komponente = Object.create(InvoiceModalComponent.prototype) as InvoiceModalComponent;
-  Object.assign(komponente, {
+  const component = Object.create(InvoiceModalComponent.prototype) as InvoiceModalComponent;
+  Object.assign(component, {
     invoiceService,
     toast,
     syncStatus,
-    invoice: signal(rechnung),
+    invoice: signal(invoice),
     isSendingEmail: signal(false),
     documentLogoUrl: signal<string | null>(null),
     logoUnavailable: signal(false),
     logoVersion: 0,
   });
-  return { komponente, invoiceService, syncStatus, toast };
+  return { component, invoiceService, syncStatus, toast };
 }
 
 describe('InvoiceModalComponent – Aktionsmeldungen', () => {
   it('lädt ausschließlich das gespeicherte Logo und lässt alte Belege ohne Logo unverändert', async () => {
-    const { komponente, invoiceService } = erstelleKomponente();
-    Object.assign(komponente, {
+    const { component, invoiceService } = createComponent();
+    Object.assign(component, {
       invoice: signal({
-        ...rechnung,
-        seller: { ...rechnung.seller, logoPath: 'ws/logos/old.png' },
+        ...invoice,
+        seller: { ...invoice.seller, logoPath: 'ws/logos/old.png' },
       }),
     });
-    await komponente.loadDocumentLogo();
+    await component.loadDocumentLogo();
     expect(invoiceService.getDocumentLogoUrl).toHaveBeenCalledWith('ws/logos/old.png');
-    expect(komponente.documentLogoUrl()).toBe('https://signed.test/old-logo');
-    Object.assign(komponente, { invoice: signal(rechnung) });
-    await komponente.loadDocumentLogo();
-    expect(komponente.documentLogoUrl()).toBeNull();
+    expect(component.documentLogoUrl()).toBe('https://signed.test/old-logo');
+    Object.assign(component, { invoice: signal(invoice) });
+    await component.loadDocumentLogo();
+    expect(component.documentLogoUrl()).toBeNull();
   });
 
   it('zeigt einen Hinweis, wenn die historische Logo-Datei fehlt', async () => {
-    const { komponente, invoiceService } = erstelleKomponente();
-    Object.assign(komponente, {
+    const { component, invoiceService } = createComponent();
+    Object.assign(component, {
       invoice: signal({
-        ...rechnung,
-        seller: { ...rechnung.seller, logoPath: 'ws/logos/missing.png' },
+        ...invoice,
+        seller: { ...invoice.seller, logoPath: 'ws/logos/missing.png' },
       }),
     });
     invoiceService.getDocumentLogoUrl.mockRejectedValue(new Error('nicht gefunden'));
-    await komponente.loadDocumentLogo();
-    expect(komponente.logoUnavailable()).toBe(true);
-    expect(komponente.documentLogoUrl()).toBeNull();
+    await component.loadDocumentLogo();
+    expect(component.logoUnavailable()).toBe(true);
+    expect(component.documentLogoUrl()).toBeNull();
   });
   it('meldet eine nur gespeicherte E-Mail-Bestätigung wahrheitsgemäß als vorbereitet', async () => {
-    const { komponente, toast } = erstelleKomponente();
+    const { component, toast } = createComponent();
 
-    await komponente.sendEmail();
+    await component.sendEmail();
 
-    expect(komponente.isSendingEmail()).toBe(false);
+    expect(component.isSendingEmail()).toBe(false);
     expect(toast.toasts()[0]).toMatchObject({
       type: 'info',
       title: 'Bestätigung wurde für den E-Mail-Versand vorbereitet.',
@@ -134,7 +134,7 @@ describe('InvoiceModalComponent – Aktionsmeldungen', () => {
   });
 
   it('behält den Versandzustand bei einem lokalen Fehler zurück und meldet ihn persistent', async () => {
-    const { komponente, invoiceService, toast } = erstelleKomponente();
+    const { component, invoiceService, toast } = createComponent();
     invoiceService.prepareConfirmationEmail.mockResolvedValue({
       success: false,
       message: '',
@@ -142,9 +142,9 @@ describe('InvoiceModalComponent – Aktionsmeldungen', () => {
       reportedBySyncStatus: false,
     });
 
-    await komponente.sendEmail();
+    await component.sendEmail();
 
-    expect(komponente.isSendingEmail()).toBe(false);
+    expect(component.isSendingEmail()).toBe(false);
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
       title: 'Bestätigung konnte nicht vorbereitet werden.',
@@ -153,16 +153,16 @@ describe('InvoiceModalComponent – Aktionsmeldungen', () => {
   });
 
   it('erzeugt für einen zentral gemeldeten E-Mail-Fehler keinen zweiten Toast', async () => {
-    const { komponente, invoiceService, syncStatus, toast } = erstelleKomponente();
-    const fehler = syncStatus.melde('Speichern der E-Mail-Bestätigung', new Error('offline'));
+    const { component, invoiceService, syncStatus, toast } = createComponent();
+    const failure = syncStatus.report('Speichern der E-Mail-Bestätigung', new Error('offline'));
     invoiceService.prepareConfirmationEmail.mockResolvedValue({
       success: false,
       message: '',
-      error: fehler,
+      error: failure,
       reportedBySyncStatus: true,
     });
 
-    await komponente.sendEmail();
+    await component.sendEmail();
 
     expect(toast.toasts()).toEqual([]);
   });
@@ -185,7 +185,7 @@ describe('InvoiceModalComponent – Aktionsmeldungen', () => {
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(InvoiceModalComponent);
-    fixture.componentRef.setInput('invoice', rechnung);
+    fixture.componentRef.setInput('invoice', invoice);
     fixture.detectChanges();
 
     expect((fixture.nativeElement as HTMLElement).querySelector('tbody')?.textContent).toContain(
@@ -202,7 +202,7 @@ describe('InvoiceModalComponent – Aktionsmeldungen', () => {
     fixture.detectChanges();
 
     expect(buttons[0].disabled).toBe(false);
-    expect(invoiceService.prepareConfirmationEmail).toHaveBeenCalledWith(rechnung);
+    expect(invoiceService.prepareConfirmationEmail).toHaveBeenCalledWith(invoice);
     expect(TestBed.inject(ToastService).toasts()[0]?.type).toBe('info');
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain(
       'Bestätigung wurde versendet.',
@@ -216,7 +216,7 @@ describe('InvoiceModalComponent – Aktionsmeldungen', () => {
       providers: [{ provide: InvoiceService, useValue: {} }, ToastService, SyncStatusService],
     });
     const fixture = TestBed.createComponent(InvoiceModalComponent);
-    fixture.componentRef.setInput('invoice', { ...rechnung, total: -50 });
+    fixture.componentRef.setInput('invoice', { ...invoice, total: -50 });
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
     expect(

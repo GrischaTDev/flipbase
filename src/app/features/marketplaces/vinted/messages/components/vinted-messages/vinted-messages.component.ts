@@ -551,10 +551,10 @@ export class VintedMessagesComponent {
       !this.local.hasValidBinding()
     )
       return;
-    const accepted = await this.dialog.frage({
-      titel: 'Nachrichtenzugriff erlauben?',
+    const accepted = await this.dialog.ask({
+      title: 'Nachrichtenzugriff erlauben?',
       text: `Flipbase darf die Gesprächsliste und bereits gelesene Nachrichten von "${account.displayName}" über dieses Browserprofil übernehmen. Automatische Abrufe öffnen keine ungelesenen Verläufe. Wenn Du ein Gespräch bewusst öffnest, wird dessen Verlauf abgerufen. Es werden keine Nachrichten gesendet. Die vorhandene Freigabe gilt weiterhin bis zu ihrem Ablauf und kann in der Kontoverwaltung widerrufen werden.`,
-      bestaetigenText: 'Nachrichtenzugriff erlauben',
+      confirmLabel: 'Nachrichtenzugriff erlauben',
     });
     if (accepted && context === this.chat.context()) await this.local.approveInbox();
   }

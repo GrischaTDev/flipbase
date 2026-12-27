@@ -23,7 +23,7 @@ describe('Ausgewählte Kleinanzeigen neu inserieren', () => {
     relistingAttempts: vi.fn(),
     synchronize: vi.fn(),
   };
-  const confirmation = { frage: vi.fn() };
+  const confirmation = { ask: vi.fn() };
   const reference = {
     platform: 'kleinanzeigen' as const,
     workspaceId: 'workspace',
@@ -69,7 +69,7 @@ describe('Ausgewählte Kleinanzeigen neu inserieren', () => {
       ],
     });
     accounts.requestSync.mockResolvedValue({ id: 'run' });
-    confirmation.frage.mockResolvedValue(true);
+    confirmation.ask.mockResolvedValue(true);
     extension.relistingAvailable.set(true);
     extension.updateRequired.set(false);
     extension.relistingAttempts.mockResolvedValue([]);
@@ -107,21 +107,21 @@ describe('Ausgewählte Kleinanzeigen neu inserieren', () => {
     });
     expect(store.hasFailure()).toBe(true);
     expect(extension.deleteListing).not.toHaveBeenCalled();
-    expect(confirmation.frage).not.toHaveBeenCalled();
+    expect(confirmation.ask).not.toHaveBeenCalled();
   });
   it('startet bei veralteter Erweiterung weder Bestätigung noch Anbieteraktion', async () => {
     extension.ensureCurrent.mockRejectedValueOnce(new Error('Erweiterung veraltet'));
     const service = TestBed.inject(KleinanzeigenRelistingService);
     expect(await service.run(section)).toBe(false);
     expect(service.error()).toBe('Erweiterung veraltet');
-    expect(confirmation.frage).not.toHaveBeenCalled();
+    expect(confirmation.ask).not.toHaveBeenCalled();
     expect(extension.relist).not.toHaveBeenCalled();
   });
   it('verarbeitet bestätigte Auswahl nacheinander und gleicht den Bestand erst danach ab', async () => {
     const service = TestBed.inject(KleinanzeigenRelistingService);
     expect(await service.run(section)).toBe(true);
     expect(extension.relist.mock.calls.map((call) => call[1])).toEqual(['11', '12']);
-    expect(confirmation.frage).toHaveBeenCalledTimes(1);
+    expect(confirmation.ask).toHaveBeenCalledTimes(1);
     expect(service.results().map((value) => value.message)).toEqual([
       'Neu inseriert',
       'Neu inseriert',
@@ -137,10 +137,10 @@ describe('Ausgewählte Kleinanzeigen neu inserieren', () => {
     expect(accounts.requestSync).not.toHaveBeenCalled();
   });
   it('löscht bei abgebrochener Bestätigung oder fremder Auswahl keine Anzeige', async () => {
-    confirmation.frage.mockResolvedValue(false);
+    confirmation.ask.mockResolvedValue(false);
     const service = TestBed.inject(KleinanzeigenRelistingService);
     await service.run(section);
-    confirmation.frage.mockResolvedValue(true);
+    confirmation.ask.mockResolvedValue(true);
     await service.run({ ...section, selection: [{ ...reference, connectionId: '10' }] });
     expect(extension.relist).not.toHaveBeenCalled();
   });
@@ -182,8 +182,8 @@ describe('Ausgewählte Kleinanzeigen neu inserieren', () => {
     extension.deleteListing.mockResolvedValue(undefined);
     const service = TestBed.inject(KleinanzeigenRelistingService);
     expect(await service.remove(deletable, reference)).toBe(true);
-    expect(confirmation.frage).toHaveBeenCalledWith(
-      expect.objectContaining({ titel: 'Inserat endgültig löschen?' }),
+    expect(confirmation.ask).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Inserat endgültig löschen?' }),
     );
     expect(extension.deleteListing).toHaveBeenCalledWith(
       { workspaceId: 'workspace', connectionId: '9', generation: 2 },
@@ -194,10 +194,10 @@ describe('Ausgewählte Kleinanzeigen neu inserieren', () => {
     expect(extension.relist).not.toHaveBeenCalled();
   });
   it('löscht nach Abbruch oder mit fremdem Konto nichts', async () => {
-    confirmation.frage.mockResolvedValue(false);
+    confirmation.ask.mockResolvedValue(false);
     const service = TestBed.inject(KleinanzeigenRelistingService);
     expect(await service.remove(deletable, reference)).toBe(false);
-    confirmation.frage.mockResolvedValue(true);
+    confirmation.ask.mockResolvedValue(true);
     expect(await service.remove(deletable, { ...reference, connectionId: 'foreign' })).toBe(false);
     expect(extension.deleteListing).not.toHaveBeenCalled();
   });

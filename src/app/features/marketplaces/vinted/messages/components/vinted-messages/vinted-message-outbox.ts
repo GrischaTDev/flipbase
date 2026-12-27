@@ -161,10 +161,10 @@ export class VintedMessageOutbox {
       this.retryingMessageId()
     )
       return;
-    const confirmed = await this.dialog.frage({
-      titel: 'Versandeintrag ausblenden?',
+    const confirmed = await this.dialog.ask({
+      title: 'Versandeintrag ausblenden?',
       text: 'Wenn Du das Bild im Vinted-Verlauf siehst, kannst Du den unklaren Versandeintrag in diesem Browser ausblenden.',
-      bestaetigenText: 'Ausblenden',
+      confirmLabel: 'Ausblenden',
     });
     if (confirmed && this.chat.conversationKey() === key) {
       this.messaging.dismissUnconfirmedImage(message.id);
@@ -214,16 +214,16 @@ export class VintedMessageOutbox {
                 Date.parse(entry.occurredAt ?? '') >= Date.parse(message.createdAt),
             );
         if (alreadyPresent) {
-          await this.dialog.zeigeHinweis(
+          await this.dialog.showNotice(
             'Nachricht bereits vorhanden',
             'Diese Nachricht ist bereits im Vinted-Verlauf vorhanden. Sie wird nicht erneut gesendet.',
           );
           return;
         }
-        const confirmed = await this.dialog.frage({
-          titel: 'Nachricht erneut senden?',
+        const confirmed = await this.dialog.ask({
+          title: 'Nachricht erneut senden?',
           text: 'Der bisherige Versandstatus ist unklar. Prüfe den Vinted-Verlauf: Wenn die Nachricht dort bereits steht, brich ab. Bestätige nur, wenn sie nicht gesendet wurde. Bei einem Bildanhang prüfe auch das Bild.',
-          bestaetigenText: 'Nicht gesendet – erneut senden',
+          confirmLabel: 'Nicht gesendet – erneut senden',
         });
         if (!confirmed || key !== this.chat.conversationKey()) return;
       }

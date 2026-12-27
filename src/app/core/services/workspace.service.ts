@@ -251,7 +251,7 @@ export class WorkspaceService {
       this.access.trackAccount(workspace.id);
     } catch (error) {
       if (this.scope() === scope)
-        this.accountError.set(this.syncStatus.melde('Laden des Kontos', error));
+        this.accountError.set(this.syncStatus.report('Laden des Kontos', error));
     }
   }
 
@@ -384,7 +384,7 @@ export class WorkspaceService {
       return { error: null };
     } catch (error) {
       if (this.scope() !== scope) return changed;
-      return { error: this.syncStatus.melde('Speichern der Kontoeinstellungen', error) };
+      return { error: this.syncStatus.report('Speichern der Kontoeinstellungen', error) };
     }
   }
 }

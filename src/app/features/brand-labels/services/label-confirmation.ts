@@ -1,7 +1,7 @@
 import { afterNextRender, DestroyRef, effect, inject, Injector, type Signal } from '@angular/core';
 import {
   ConfirmDialogService,
-  type DialogAnfrage,
+  type ConfirmDialogRequest,
 } from '../../../shared/components/confirm-dialog/confirm-dialog.service';
 
 /** Eine Antwort gilt nur für dieselben Redaktionsdaten und unveränderte Eingaben. */
@@ -12,21 +12,21 @@ export function injectLabelConfirmation(
   const dialog = inject(ConfirmDialogService);
   const destroy = inject(DestroyRef);
   const injector = inject(Injector);
-  let pending: DialogAnfrage | null = null;
+  let pending: ConfirmDialogRequest | null = null;
   effect((onCleanup) => {
     scope();
     // Bei Rollenentzug oder Seitenwechsel nur die eigene Rückfrage schließen.
     onCleanup(() => {
-      if (pending && dialog.anfrage() === pending) dialog.antworte(false);
+      if (pending && dialog.request() === pending) dialog.answer(false);
     });
   });
 
-  return async (question: DialogAnfrage, waitForClose = false): Promise<boolean> => {
+  return async (question: ConfirmDialogRequest, waitForClose = false): Promise<boolean> => {
     const account = scope();
     if (!account || destroy.destroyed) return false;
     const before = state();
     pending = question;
-    const accepted = await dialog.frage(question);
+    const accepted = await dialog.ask(question);
     if (accepted && waitForClose && !destroy.destroyed) {
       // Vor einer zweiten Rückfrage den ersten Dialog samt Fokusfalle vollständig abbauen.
       await new Promise<void>((resolve) => {
@@ -42,7 +42,7 @@ export function injectLabelConfirmation(
     }
     if (pending !== question) return false;
     pending = null;
-    if (!accepted || destroy.destroyed || scope() !== account || dialog.anfrage()) return false;
+    if (!accepted || destroy.destroyed || scope() !== account || dialog.request()) return false;
     const after = state();
     return before.every((value, index) => value === after[index]);
   };

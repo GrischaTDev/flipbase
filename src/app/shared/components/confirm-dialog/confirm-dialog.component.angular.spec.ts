@@ -41,11 +41,11 @@ function buttonLabels(root: HTMLElement): string[] {
 
 it('stellt „Weiter bearbeiten“ beim Verwerfen als fokussierte Hauptaktion rechts daneben', async () => {
   const { fixture, dialog } = renderDialog();
-  const answer = dialog.frage({
-    titel: 'Entwurf verwerfen?',
+  const answer = dialog.ask({
+    title: 'Entwurf verwerfen?',
     text: 'Deine Eingaben gehen verloren.',
-    bestaetigenText: 'Entwurf verwerfen',
-    abbrechenText: 'Weiter bearbeiten',
+    confirmLabel: 'Entwurf verwerfen',
+    cancelLabel: 'Weiter bearbeiten',
     keepEditingPrimary: true,
   });
   fixture.detectChanges();
@@ -62,10 +62,10 @@ it('stellt „Weiter bearbeiten“ beim Verwerfen als fokussierte Hauptaktion re
 
 it('bestätigt das Verwerfen nur über die linke Schaltfläche', async () => {
   const { fixture, dialog } = renderDialog();
-  const answer = dialog.frage({
-    titel: 'Entwurf verwerfen?',
+  const answer = dialog.ask({
+    title: 'Entwurf verwerfen?',
     text: 'Deine Eingaben gehen verloren.',
-    bestaetigenText: 'Entwurf verwerfen',
+    confirmLabel: 'Entwurf verwerfen',
     keepEditingPrimary: true,
   });
   fixture.detectChanges();
@@ -77,7 +77,7 @@ it('bestätigt das Verwerfen nur über die linke Schaltfläche', async () => {
 
 it('behält bei normalen Rückfragen Abbrechen links und Bestätigen rechts', () => {
   const { fixture, dialog } = renderDialog();
-  void dialog.frage({ titel: 'Einkauf löschen?', text: 'Wirklich?', gefahr: true });
+  void dialog.ask({ title: 'Einkauf löschen?', text: 'Wirklich?', destructive: true });
   fixture.detectChanges();
   TestBed.tick();
 

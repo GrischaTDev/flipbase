@@ -24,7 +24,7 @@ const cartLine: CartItem = {
   unitPrice: 9.99,
 };
 
-const kunde: CheckoutCustomerInfo = {
+const customer: CheckoutCustomerInfo = {
   firstName: 'Ada',
   lastName: 'Lovelace',
   email: 'ada@example.com',
@@ -37,11 +37,11 @@ const kunde: CheckoutCustomerInfo = {
   paymentMethod: 'bank_transfer',
 };
 
-const dbBestellung = {
+const dbOrder = {
   id: '33333333-3333-4333-8333-333333333333',
   workspace_id: '11111111-1111-4111-8111-111111111111',
   order_number: 'RF-100001',
-  customer: kunde,
+  customer: customer,
   subtotal: 100,
   shipping_cost: 0,
   total: 100,
@@ -52,30 +52,31 @@ const dbBestellung = {
   created_at: '2026-08-24T10:00:00.000Z',
 };
 
-const versuch = { orderId: dbBestellung.id, orderNumber: dbBestellung.order_number };
+const attempt = { orderId: dbOrder.id, orderNumber: dbOrder.order_number };
 
-interface RpcAntwort {
-  readonly data: typeof dbBestellung | null;
+interface RpcResponse {
+  readonly data: typeof dbOrder | null;
   readonly error: Error | null;
 }
 
-function erstelleService(rpcAntwort: RpcAntwort) {
+function createStoreService(rpcResponse: RpcResponse) {
   const readContext = signal({
-    workspaceId: dbBestellung.workspace_id,
+    workspaceId: dbOrder.workspace_id,
     scope: { userId: 'owner' },
     shop: true,
   });
-  const rpc = vi.fn(async () => rpcAntwort);
+  const rpc = vi.fn(async () => rpcResponse);
   const client = {
     rpc,
-    from: vi.fn((tabelle: string) => ({
+    from: vi.fn((table: string) => ({
       insert: vi.fn(() => ({
         select: vi.fn(() => ({
           single: vi.fn(async () =>
-            tabelle === 'store_orders' ? rpcAntwort : { data: null, error: null },
+            table === 'store_orders' ? rpcResponse : { data: null, error: null },
           ),
         })),
-        then: (ok: (wert: { error: null }) => unknown) => Promise.resolve({ error: null }).then(ok),
+        then: (ok: (value: { error: null }) => unknown) =>
+          Promise.resolve({ error: null }).then(ok),
       })),
     })),
   };
@@ -94,7 +95,7 @@ function erstelleService(rpcAntwort: RpcAntwort) {
         provide: CompanyProfileService,
         useValue: {
           profile: signal({
-            ...companyProfileFixture(dbBestellung.workspace_id),
+            ...companyProfileFixture(dbOrder.workspace_id),
             bankAccountHolder: 'Testkonto',
             iban: 'DE89370400440532013000',
           }),
@@ -102,14 +103,14 @@ function erstelleService(rpcAntwort: RpcAntwort) {
       },
       {
         provide: WorkspaceService,
-        useValue: { readContext, currentWorkspace: () => ({ id: dbBestellung.workspace_id }) },
+        useValue: { readContext, currentWorkspace: () => ({ id: dbOrder.workspace_id }) },
       },
       { provide: SalesService, useValue: { sales, refreshSales } },
       { provide: StockService, useValue: { positions, refreshPositions } },
     ],
   });
   const service = runInInjectionContext(injector, () => new StoreService());
-  service.loadedWorkspaceId.set(dbBestellung.workspace_id);
+  service.loadedWorkspaceId.set(dbOrder.workspace_id);
   service.cart.set([cartLine]);
 
   return {
@@ -140,7 +141,7 @@ describe('StoreService – bestätigte Bestellpersistenz', () => {
         { provide: WorkspaceService, useValue: { readContext } },
       ],
     });
-    localStorage.setItem('flipbase_store_orders', JSON.stringify([dbBestellung]));
+    localStorage.setItem('flipbase_store_orders', JSON.stringify([dbOrder]));
     localStorage.setItem('flipbase_store_cart', JSON.stringify([cartLine]));
     try {
       const service = runInInjectionContext(injector, () => new StoreService());
@@ -164,8 +165,8 @@ describe('StoreService – bestätigte Bestellpersistenz', () => {
   });
 
   it('übernimmt eine verspätet bestätigte Bestellung nicht in das neue Konto', async () => {
-    const { service, readContext } = erstelleService({ data: dbBestellung, error: null });
-    const pending = service.placeOrder(kunde, versuch);
+    const { service, readContext } = createStoreService({ data: dbOrder, error: null });
+    const pending = service.placeOrder(customer, attempt);
     readContext.set({ ...readContext(), scope: { userId: 'other' } });
     service.cart.set([{ ...cartLine, quantity: 1 }]);
     expect((await pending).status).toBe('success');
@@ -174,14 +175,14 @@ describe('StoreService – bestätigte Bestellpersistenz', () => {
   });
 
   it('bucht Mengenartikel atomar als custom_store-Verkaufsposition und leert erst nach Bestätigung', async () => {
-    const { refreshPositions, refreshSales, positions, rpc, sales, service } = erstelleService({
-      data: dbBestellung,
+    const { refreshPositions, refreshSales, positions, rpc, sales, service } = createStoreService({
+      data: dbOrder,
       error: null,
     });
 
-    const ergebnis = await service.placeOrder(kunde, versuch);
+    const result = await service.placeOrder(customer, attempt);
 
-    expect(ergebnis).toMatchObject({ status: 'success', order: { id: dbBestellung.id } });
+    expect(result).toMatchObject({ status: 'success', order: { id: dbOrder.id } });
     expect(rpc).toHaveBeenCalledWith(
       'place_store_order',
       expect.objectContaining({
@@ -198,32 +199,32 @@ describe('StoreService – bestätigte Bestellpersistenz', () => {
     );
     expect(service.orders()).toHaveLength(1);
     expect(service.cart()).toEqual([]);
-    expect(refreshSales).toHaveBeenCalledWith(dbBestellung.workspace_id);
-    expect(refreshPositions).toHaveBeenCalledWith(dbBestellung.workspace_id);
+    expect(refreshSales).toHaveBeenCalledWith(dbOrder.workspace_id);
+    expect(refreshPositions).toHaveBeenCalledWith(dbOrder.workspace_id);
     expect(sales()).toEqual([{ id: 'shop-verkauf' }]);
     expect(positions()).toEqual([{ catalog_product_id: ledLampId, available_quantity: 3 }]);
   });
 
   it('behält den Warenkorb bei unzureichendem Bestand unverändert', async () => {
-    const { service } = erstelleService({
+    const { service } = createStoreService({
       data: null,
       error: new Error('Nicht genügend verfügbarer Bestand'),
     });
 
-    const ergebnis = await service.placeOrder(kunde, versuch);
+    const result = await service.placeOrder(customer, attempt);
 
-    expect(ergebnis).toMatchObject({ status: 'failed', order: null });
+    expect(result).toMatchObject({ status: 'failed', order: null });
     expect(service.orders()).toEqual([]);
     expect(service.cart()).toEqual([cartLine]);
   });
 
   it('behandelt eine leere RPC-Rückgabe wie einen fehlgeschlagenen Parent', async () => {
-    const { service, syncStatus } = erstelleService({ data: null, error: null });
+    const { service, syncStatus } = createStoreService({ data: null, error: null });
 
-    const ergebnis = await service.placeOrder(kunde, versuch);
+    const result = await service.placeOrder(customer, attempt);
 
-    expect(ergebnis).toMatchObject({ status: 'failed', order: null });
-    expect(syncStatus.fehler()).toHaveLength(1);
+    expect(result).toMatchObject({ status: 'failed', order: null });
+    expect(syncStatus.failures()).toHaveLength(1);
     expect(service.cart()).toHaveLength(1);
   });
 });

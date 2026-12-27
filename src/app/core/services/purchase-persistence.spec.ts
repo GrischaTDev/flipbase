@@ -6,7 +6,7 @@ import { PurchaseService } from './purchase.service';
 import { SyncStatusService } from './sync-status.service';
 import { mapPurchaseDetailRows } from '../../features/purchases/utils/purchase-presentation';
 
-const einkauf: Purchase = {
+const purchase: Purchase = {
   id: '33333333-3333-4333-8333-333333333333',
   workspace_id: '11111111-1111-4111-8111-111111111111',
   type: 'mystery_pack',
@@ -22,9 +22,9 @@ const einkauf: Purchase = {
 
 describe('PurchaseService – fehlgeschlagenes Löschen', () => {
   it('entfernt den Einkauf erst nach bestätigtem Löschen aus der Datenbank', async () => {
-    const purchasesRaw = signal<Purchase[]>([einkauf]);
-    const selectedPurchaseRaw = signal<Purchase | null>(einkauf);
-    const artikelEntfernen = vi.fn();
+    const purchasesRaw = signal<Purchase[]>([purchase]);
+    const selectedPurchaseRaw = signal<Purchase | null>(purchase);
+    const removeItems = vi.fn();
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
 
     Object.assign(service, {
@@ -33,23 +33,23 @@ describe('PurchaseService – fehlgeschlagenes Löschen', () => {
       purchasesRaw,
       selectedPurchaseRaw,
       selectedPurchase: () => selectedPurchaseRaw(),
-      inventory: { entferneArtikelZuEinkauf: artikelEntfernen },
+      inventory: { removeItemsOfPurchase: removeItems },
       syncStatus: new SyncStatusService(),
       supabase: { client: { rpc: async () => ({ error: { code: '42501', message: 'denied' } }) } },
     });
 
-    const ergebnis = await service.deletePurchase(einkauf.id, einkauf.workspace_id);
+    const result = await service.deletePurchase(purchase.id, purchase.workspace_id);
 
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(purchasesRaw()).toEqual([einkauf]);
-    expect(selectedPurchaseRaw()).toEqual(einkauf);
-    expect(artikelEntfernen).not.toHaveBeenCalled();
+    expect(result.error).toBeInstanceOf(Error);
+    expect(purchasesRaw()).toEqual([purchase]);
+    expect(selectedPurchaseRaw()).toEqual(purchase);
+    expect(removeItems).not.toHaveBeenCalled();
   });
 
   it('entfernt den bestätigten Entwurf nach dem atomaren Datenbankaufruf lokal', async () => {
-    const purchasesRaw = signal<Purchase[]>([einkauf]);
-    const selectedPurchaseRaw = signal<Purchase | null>(einkauf);
-    const artikelEntfernen = vi.fn();
+    const purchasesRaw = signal<Purchase[]>([purchase]);
+    const selectedPurchaseRaw = signal<Purchase | null>(purchase);
+    const removeItems = vi.fn();
     const rpc = vi.fn(async () => ({ error: null }));
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
 
@@ -59,28 +59,28 @@ describe('PurchaseService – fehlgeschlagenes Löschen', () => {
       purchasesRaw,
       selectedPurchaseRaw,
       selectedPurchase: () => selectedPurchaseRaw(),
-      inventory: { entferneArtikelZuEinkauf: artikelEntfernen },
+      inventory: { removeItemsOfPurchase: removeItems },
       syncStatus: new SyncStatusService(),
       supabase: { client: { rpc } },
     });
 
-    const ergebnis = await service.deletePurchase(einkauf.id, einkauf.workspace_id);
+    const result = await service.deletePurchase(purchase.id, purchase.workspace_id);
 
-    expect(ergebnis.error).toBeNull();
+    expect(result.error).toBeNull();
     expect(rpc).toHaveBeenCalledWith('delete_purchase_draft', {
-      p_workspace_id: einkauf.workspace_id,
-      p_purchase_id: einkauf.id,
+      p_workspace_id: purchase.workspace_id,
+      p_purchase_id: purchase.id,
     });
     expect(purchasesRaw()).toEqual([]);
     expect(selectedPurchaseRaw()).toBeNull();
-    expect(artikelEntfernen).toHaveBeenCalledWith(einkauf.id);
+    expect(removeItems).toHaveBeenCalledWith(purchase.id);
   });
 });
 
 describe('PurchaseService – fehlgeschlagenes Bearbeiten', () => {
   it('behält das Signal bei einem Datenbankfehler unverändert', async () => {
-    const purchasesRaw = signal<Purchase[]>([einkauf]);
-    const selectedPurchaseRaw = signal<Purchase | null>(einkauf);
+    const purchasesRaw = signal<Purchase[]>([purchase]);
+    const selectedPurchaseRaw = signal<Purchase | null>(purchase);
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
     Object.assign(service, {
       changeCount: signal(0),
@@ -101,18 +101,18 @@ describe('PurchaseService – fehlgeschlagenes Bearbeiten', () => {
       },
     });
 
-    const ergebnis = await service.updatePurchase(einkauf.id, { title: 'Geändert' });
+    const result = await service.updatePurchase(purchase.id, { title: 'Geändert' });
 
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(purchasesRaw()).toEqual([einkauf]);
-    expect(selectedPurchaseRaw()).toEqual(einkauf);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(purchasesRaw()).toEqual([purchase]);
+    expect(selectedPurchaseRaw()).toEqual(purchase);
   });
 });
 
 describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () => {
   it('ändert das Tracking im lokalen Bestand erst nach erfolgreichem Datenbank-Update', async () => {
-    const purchasesRaw = signal<Purchase[]>([einkauf]);
-    const selectedPurchaseRaw = signal<Purchase | null>(einkauf);
+    const purchasesRaw = signal<Purchase[]>([purchase]);
+    const selectedPurchaseRaw = signal<Purchase | null>(purchase);
     const rpc = vi.fn(async () => ({ data: null, error: { code: '42501', message: 'denied' } }));
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
 
@@ -127,13 +127,13 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
       supabase: { client: { rpc } },
     });
 
-    const ergebnis = await service.updatePurchaseTracking(einkauf.id, 'TRACK-NEU', 'dhl');
+    const result = await service.updatePurchaseTracking(purchase.id, 'TRACK-NEU', 'dhl');
 
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(purchasesRaw()).toEqual([einkauf]);
-    expect(selectedPurchaseRaw()).toEqual(einkauf);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(purchasesRaw()).toEqual([purchase]);
+    expect(selectedPurchaseRaw()).toEqual(purchase);
     expect(rpc).toHaveBeenCalledWith('update_purchase_tracking', {
-      p_purchase_id: einkauf.id,
+      p_purchase_id: purchase.id,
       p_tracking_number: 'TRACK-NEU',
       p_tracking_carrier: 'dhl',
       p_tracking_status: 'pending',
@@ -142,10 +142,10 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
 
   it('bricht das Zustellen nach einem Workflow-Fehler vor den Artikeln ab', async () => {
     const workflowError = new Error('Status fehlgeschlagen');
-    const artikel: InventoryItem = {
+    const item: InventoryItem = {
       id: 'item-1',
-      workspace_id: einkauf.workspace_id,
-      purchase_id: einkauf.id,
+      workspace_id: purchase.workspace_id,
+      purchase_id: purchase.id,
       sku: 'SKU-1',
       title: 'Konsole',
       condition: 'used',
@@ -157,24 +157,24 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
 
     Object.assign(service, {
-      purchasesRaw: signal<Purchase[]>([einkauf]),
+      purchasesRaw: signal<Purchase[]>([purchase]),
       selectedPurchaseRaw: signal<Purchase | null>(null),
       setPurchaseWorkflowStatus: vi.fn(async () => ({ error: workflowError })),
       inventory: {
-        items: signal<InventoryItem[]>([artikel]),
+        items: signal<InventoryItem[]>([item]),
         updateItemStatus,
       },
     });
 
-    const ergebnis = await service.markPurchaseDeliveredAndSyncItems(einkauf.id);
+    const result = await service.markPurchaseDeliveredAndSyncItems(purchase.id);
 
-    expect(ergebnis).toEqual({ updatedCount: 0, error: workflowError });
+    expect(result).toEqual({ updatedCount: 0, error: workflowError });
     expect(updateItemStatus).not.toHaveBeenCalled();
   });
 
   it('ändert die Verteilmethode lokal erst nach erfolgreichem Datenbank-Update', async () => {
-    const purchasesRaw = signal<Purchase[]>([einkauf]);
-    const selectedPurchaseRaw = signal<Purchase | null>(einkauf);
+    const purchasesRaw = signal<Purchase[]>([purchase]);
+    const selectedPurchaseRaw = signal<Purchase | null>(purchase);
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
 
     Object.assign(service, {
@@ -195,30 +195,30 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
       },
     });
 
-    const ergebnis = await service.updateCostAllocationMode(einkauf.id, 'value_weighted');
+    const result = await service.updateCostAllocationMode(purchase.id, 'value_weighted');
 
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(purchasesRaw()).toEqual([einkauf]);
-    expect(selectedPurchaseRaw()).toEqual(einkauf);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(purchasesRaw()).toEqual([purchase]);
+    expect(selectedPurchaseRaw()).toEqual(purchase);
   });
 
   it('bricht die Kostenverteilung bei einem Modusfehler vor allen lokalen Artikeländerungen ab', async () => {
-    const artikel: InventoryItem = {
+    const item: InventoryItem = {
       id: 'item-1',
-      workspace_id: einkauf.workspace_id,
-      purchase_id: einkauf.id,
+      workspace_id: purchase.workspace_id,
+      purchase_id: purchase.id,
       title: 'Konsole',
       condition: 'used',
       status: 'received',
       sku: 'SKU-1',
       allocated_purchase_cost: 31.98,
       expected_value: 60,
-      created_at: einkauf.created_at,
+      created_at: purchase.created_at,
     };
-    const purchasesRaw = signal<Purchase[]>([einkauf]);
-    const selectedPurchaseRaw = signal<Purchase | null>(einkauf);
-    const artikelLokalUebernehmen = vi.fn();
-    const tabellen: string[] = [];
+    const purchasesRaw = signal<Purchase[]>([purchase]);
+    const selectedPurchaseRaw = signal<Purchase | null>(purchase);
+    const applyItemsLocally = vi.fn();
+    const tables: string[] = [];
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
     Object.assign(service, {
       changeCount: signal(0),
@@ -226,14 +226,14 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
       purchasesRaw,
       selectedPurchaseRaw,
       selectedPurchase: () => selectedPurchaseRaw(),
-      purchaseItems: () => [artikel],
+      purchaseItems: () => [item],
       profitEngine: { allocateCosts: () => [31.98] },
-      inventory: { uebernehmeArtikelAenderungen: artikelLokalUebernehmen },
+      inventory: { applyItemChanges: applyItemsLocally },
       syncStatus: new SyncStatusService(),
       supabase: {
         client: {
-          from: (tabelle: string) => {
-            tabellen.push(tabelle);
+          from: (table: string) => {
+            tables.push(table);
             return {
               update: () => ({
                 eq: async () => ({ error: { code: '42501', message: 'denied' } }),
@@ -244,32 +244,32 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
       },
     });
 
-    const ergebnis = await service.redistributeCosts(einkauf.id, 'value_weighted');
+    const result = await service.redistributeCosts(purchase.id, 'value_weighted');
 
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(tabellen).toEqual(['purchases']);
-    expect(artikelLokalUebernehmen).not.toHaveBeenCalled();
-    expect(purchasesRaw()).toEqual([einkauf]);
-    expect(selectedPurchaseRaw()).toEqual(einkauf);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(tables).toEqual(['purchases']);
+    expect(applyItemsLocally).not.toHaveBeenCalled();
+    expect(purchasesRaw()).toEqual([purchase]);
+    expect(selectedPurchaseRaw()).toEqual(purchase);
   });
 
   it('speichert bei der Draft-Verteilung nur den Planungsmodus und keine Bestandskosten', async () => {
-    const artikel: InventoryItem = {
+    const item: InventoryItem = {
       id: 'item-1',
-      workspace_id: einkauf.workspace_id,
-      purchase_id: einkauf.id,
+      workspace_id: purchase.workspace_id,
+      purchase_id: purchase.id,
       title: 'Konsole',
       condition: 'used',
       status: 'received',
       sku: 'SKU-1',
       allocated_purchase_cost: 31.98,
       expected_value: 60,
-      created_at: einkauf.created_at,
+      created_at: purchase.created_at,
     };
-    const purchasesRaw = signal<Purchase[]>([einkauf]);
-    const selectedPurchaseRaw = signal<Purchase | null>(einkauf);
-    const artikelLokalUebernehmen = vi.fn();
-    const tabellen: string[] = [];
+    const purchasesRaw = signal<Purchase[]>([purchase]);
+    const selectedPurchaseRaw = signal<Purchase | null>(purchase);
+    const applyItemsLocally = vi.fn();
+    const tables: string[] = [];
     const service = Object.create(PurchaseService.prototype) as PurchaseService;
     Object.assign(service, {
       changeCount: signal(0),
@@ -277,14 +277,14 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
       purchasesRaw,
       selectedPurchaseRaw,
       selectedPurchase: () => selectedPurchaseRaw(),
-      purchaseItems: () => [artikel],
+      purchaseItems: () => [item],
       profitEngine: { allocateCosts: () => [31.98] },
-      inventory: { uebernehmeArtikelAenderungen: artikelLokalUebernehmen },
+      inventory: { applyItemChanges: applyItemsLocally },
       syncStatus: new SyncStatusService(),
       supabase: {
         client: {
-          from: (tabelle: string) => {
-            tabellen.push(tabelle);
+          from: (table: string) => {
+            tables.push(table);
             return {
               update: () => ({
                 eq: async () => ({ error: null }),
@@ -295,29 +295,29 @@ describe('PurchaseService – bestätigte Tracking- und Verteiländerungen', () 
       },
     });
 
-    const ergebnis = await service.redistributeCosts(einkauf.id, 'value_weighted', [
-      { id: artikel.id, expected_value: 500 },
+    const result = await service.redistributeCosts(purchase.id, 'value_weighted', [
+      { id: item.id, expected_value: 500 },
     ]);
 
-    expect(ergebnis.error).toBeNull();
-    expect(tabellen).toEqual(['purchases']);
-    expect(artikelLokalUebernehmen).not.toHaveBeenCalled();
+    expect(result.error).toBeNull();
+    expect(tables).toEqual(['purchases']);
+    expect(applyItemsLocally).not.toHaveBeenCalled();
     expect(purchasesRaw()[0]).toMatchObject({
       cost_allocation_mode: 'value_weighted',
     });
     expect(selectedPurchaseRaw()).toMatchObject({
       cost_allocation_mode: 'value_weighted',
     });
-    expect(artikel.allocated_purchase_cost).toBe(31.98);
-    expect(artikel.expected_value).toBe(60);
+    expect(item.allocated_purchase_cost).toBe(31.98);
+    expect(item.expected_value).toBe(60);
   });
 });
 
 describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
   const line: PurchaseLine = {
     id: '44444444-4444-4444-8444-444444444444',
-    workspace_id: einkauf.workspace_id,
-    purchase_id: einkauf.id,
+    workspace_id: purchase.workspace_id,
+    purchase_id: purchase.id,
     catalog_product_id: null,
     title_snapshot: 'Mystery-Fundstück',
     line_kind: 'individual',
@@ -329,10 +329,10 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
   };
 
   function createReceiptService() {
-    const workspace = signal<{ id: string } | null>({ id: einkauf.workspace_id });
-    const purchasesRaw = signal<Purchase[]>([einkauf]);
+    const workspace = signal<{ id: string } | null>({ id: purchase.workspace_id });
+    const purchasesRaw = signal<Purchase[]>([purchase]);
     const selectedPurchaseRaw = signal<Purchase | null>({
-      ...einkauf,
+      ...purchase,
       purchase_lines: [line],
     });
     const purchaseLinesRaw = signal<PurchaseLine[]>([line]);
@@ -353,13 +353,13 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
     });
     const unsafeUpsert = vi.fn();
     let receiptNumber = 0;
-    const simuliereRpcEingang = vi.fn(() => {
+    const simulateRpcReceipt = vi.fn(() => {
       receiptNumber += 1;
       const confirmed = { ...line, received_quantity: receiptNumber };
       const item: InventoryItem = {
         id: `item-${receiptNumber}`,
-        workspace_id: einkauf.workspace_id,
-        purchase_id: einkauf.id,
+        workspace_id: purchase.workspace_id,
+        purchase_id: purchase.id,
         purchase_line_id: line.id,
         title: `Mystery-Fundstück ${receiptNumber}`,
         condition: 'used',
@@ -373,14 +373,14 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
         purchaseLine: confirmed,
         inventoryItem: item,
         purchase: {
-          ...einkauf,
+          ...purchase,
           receiving_status: receiptNumber < 3 ? 'partially_received' : 'received',
         },
         error: null,
       };
     });
     const rpc = vi.fn(async () => {
-      const result = simuliereRpcEingang();
+      const result = simulateRpcReceipt();
       return {
         data: {
           purchase_line: result.purchaseLine,
@@ -394,7 +394,7 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
     Object.assign(service, {
       changeCount: signal(0),
       isLoading: signal(false),
-      loadedWorkspaceId: signal<string | null>(einkauf.workspace_id),
+      loadedWorkspaceId: signal<string | null>(purchase.workspace_id),
       workspaceService: { currentWorkspace: workspace },
       purchasesRaw,
       selectedPurchaseRaw,
@@ -403,7 +403,7 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
       inventory: {
         items,
         refreshInventory,
-        uebernehmeArtikelAenderungen: unsafeUpsert,
+        applyItemChanges: unsafeUpsert,
       },
       syncStatus: new SyncStatusService(),
       supabase: { client: { rpc } },
@@ -422,19 +422,19 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
   it('lädt nach dem Wareneingang den autoritativen Inventarzustand statt das rohe RPC-Objekt einzusetzen', async () => {
     const { service, items, refreshInventory, unsafeUpsert } = createReceiptService();
 
-    const result = await service.receiveIndividualPurchaseLine(einkauf.id, line.id, {
+    const result = await service.receiveIndividualPurchaseLine(purchase.id, line.id, {
       title: line.title_snapshot,
       condition: 'used',
     });
 
     expect(result.error).toBeNull();
-    expect(refreshInventory).toHaveBeenCalledWith(einkauf.workspace_id);
+    expect(refreshInventory).toHaveBeenCalledWith(purchase.workspace_id);
     expect(unsafeUpsert).not.toHaveBeenCalled();
     expect(items()).toMatchObject([
       { id: 'item-1', sale_state: 'no_active_sale', active_sale_count: 0 },
     ]);
     const rows = mapPurchaseDetailRows(
-      { ...einkauf, purchase_lines: [{ ...line, received_quantity: 1 }] },
+      { ...purchase, purchase_lines: [{ ...line, received_quantity: 1 }] },
       {
         inventoryItems: items(),
         stockLots: [],
@@ -457,14 +457,14 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
     const { service, items, purchaseLinesRaw } = createReceiptService();
 
     for (let index = 0; index < 3; index += 1) {
-      await service.receiveIndividualPurchaseLine(einkauf.id, line.id, {
+      await service.receiveIndividualPurchaseLine(purchase.id, line.id, {
         title: line.title_snapshot,
         condition: 'used',
       });
     }
 
     const rows = mapPurchaseDetailRows(
-      { ...einkauf, purchase_lines: purchaseLinesRaw() },
+      { ...purchase, purchase_lines: purchaseLinesRaw() },
       {
         inventoryItems: items(),
         stockLots: [],
@@ -490,7 +490,7 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
       () => new Promise<void>((resolve) => (releaseRefresh = resolve)),
     );
 
-    const receipt = service.receiveIndividualPurchaseLine(einkauf.id, line.id, {
+    const receipt = service.receiveIndividualPurchaseLine(purchase.id, line.id, {
       title: line.title_snapshot,
       condition: 'used',
     });
@@ -506,14 +506,14 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
 
 describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => {
   it('wartet gemeinsam auf Einkauf, Mengenbestand und Inventarkosten', async () => {
-    const workspace = signal<{ id: string } | null>({ id: einkauf.workspace_id });
-    const purchasesRaw = signal<Purchase[]>([{ ...einkauf, entry_status: 'draft' }]);
-    const selectedPurchaseRaw = signal<Purchase | null>({ ...einkauf, entry_status: 'draft' });
+    const workspace = signal<{ id: string } | null>({ id: purchase.workspace_id });
+    const purchasesRaw = signal<Purchase[]>([{ ...purchase, entry_status: 'draft' }]);
+    const selectedPurchaseRaw = signal<Purchase | null>({ ...purchase, entry_status: 'draft' });
     const purchaseLinesRaw = signal<PurchaseLine[]>([]);
     const purchaseItemsFallback = signal<InventoryItem[]>([]);
     const inventoryItems = signal<InventoryItem[]>([]);
     const finalizedPurchase: Purchase = {
-      ...einkauf,
+      ...purchase,
       entry_status: 'finalized',
       total_purchase_cost: 31.98,
       purchase_lines: [],
@@ -524,8 +524,8 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
       inventoryItems.set([
         {
           id: 'item-finalized',
-          workspace_id: einkauf.workspace_id,
-          purchase_id: einkauf.id,
+          workspace_id: purchase.workspace_id,
+          purchase_id: purchase.id,
           title: 'Mystery-Fundstück',
           condition: 'used',
           status: 'ready',
@@ -563,28 +563,28 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
       supabase: { client: { from: () => detail } },
     });
 
-    await service.refreshAfterCostingChange(einkauf.workspace_id, einkauf.id);
+    await service.refreshAfterCostingChange(purchase.workspace_id, purchase.id);
 
-    expect(loadPurchases).toHaveBeenCalledWith(einkauf.workspace_id, true);
-    expect(refreshPositions).toHaveBeenCalledWith(einkauf.workspace_id);
-    expect(refreshInventory).toHaveBeenCalledWith(einkauf.workspace_id);
+    expect(loadPurchases).toHaveBeenCalledWith(purchase.workspace_id, true);
+    expect(refreshPositions).toHaveBeenCalledWith(purchase.workspace_id);
+    expect(refreshInventory).toHaveBeenCalledWith(purchase.workspace_id);
     expect(selectedPurchaseRaw()).toMatchObject({ entry_status: 'finalized' });
     expect(inventoryItems()).toMatchObject([{ allocated_purchase_cost: 31.98 }]);
   });
 
   it('ersetzt beim Abschluss aus dem Create-Modal keinen anderen offenen Detail-Einkauf', async () => {
-    const workspace = signal<{ id: string } | null>({ id: einkauf.workspace_id });
-    const andererEinkauf: Purchase = {
-      ...einkauf,
+    const workspace = signal<{ id: string } | null>({ id: purchase.workspace_id });
+    const otherPurchase: Purchase = {
+      ...purchase,
       id: '55555555-5555-4555-8555-555555555555',
       title: 'Bereits geöffnetes Detail',
     };
-    const purchasesRaw = signal<Purchase[]>([andererEinkauf]);
-    const selectedPurchaseRaw = signal<Purchase | null>(andererEinkauf);
+    const purchasesRaw = signal<Purchase[]>([otherPurchase]);
+    const selectedPurchaseRaw = signal<Purchase | null>(otherPurchase);
     const existingLine: PurchaseLine = {
       id: '66666666-6666-4666-8666-666666666666',
-      workspace_id: einkauf.workspace_id,
-      purchase_id: andererEinkauf.id,
+      workspace_id: purchase.workspace_id,
+      purchase_id: otherPurchase.id,
       catalog_product_id: null,
       title_snapshot: 'Bestehende Detailposition',
       line_kind: 'individual',
@@ -606,21 +606,21 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
       purchaseLinesRaw,
       loadError: signal<Error | null>(null),
       loadPurchases: vi.fn(async () =>
-        purchasesRaw.set([{ ...einkauf, entry_status: 'finalized' }]),
+        purchasesRaw.set([{ ...purchase, entry_status: 'finalized' }]),
       ),
       stockService: { refreshPositions: vi.fn(async () => undefined) },
       inventory: { refreshInventory: vi.fn(async () => undefined) },
     });
 
-    await service.refreshAfterCostingChange(einkauf.workspace_id, einkauf.id);
+    await service.refreshAfterCostingChange(purchase.workspace_id, purchase.id);
 
-    expect(selectedPurchaseRaw()).toEqual(andererEinkauf);
+    expect(selectedPurchaseRaw()).toEqual(otherPurchase);
     expect(purchaseLinesRaw()).toEqual([existingLine]);
   });
 
   it('übernimmt die bestätigte Finalisierung auch bei fehlgeschlagenem Neuladen sofort lokal', async () => {
-    const workspace = signal<{ id: string } | null>({ id: einkauf.workspace_id });
-    const draft = { ...einkauf, entry_status: 'draft' as const, total_purchase_cost: null };
+    const workspace = signal<{ id: string } | null>({ id: purchase.workspace_id });
+    const draft = { ...purchase, entry_status: 'draft' as const, total_purchase_cost: null };
     const purchasesRaw = signal<Purchase[]>([draft]);
     const selectedPurchaseRaw = signal<Purchase | null>(draft);
     const loadError = signal<Error | null>(null);
@@ -641,8 +641,8 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
       inventory: { refreshInventory: vi.fn(async () => undefined) },
     });
 
-    const error = await service.refreshAfterCostingChange(einkauf.workspace_id, einkauf.id, {
-      purchaseId: einkauf.id,
+    const error = await service.refreshAfterCostingChange(purchase.workspace_id, purchase.id, {
+      purchaseId: purchase.id,
       totalPurchaseCost: 31.98,
       allocatedTotalCost: 31.98,
       entryStatus: 'finalized',
@@ -651,10 +651,10 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
 
     expect(error).toBe(refreshFailure);
     expect(purchasesRaw()).toMatchObject([
-      { id: einkauf.id, entry_status: 'finalized', total_purchase_cost: 31.98 },
+      { id: purchase.id, entry_status: 'finalized', total_purchase_cost: 31.98 },
     ]);
     expect(selectedPurchaseRaw()).toMatchObject({
-      id: einkauf.id,
+      id: purchase.id,
       entry_status: 'finalized',
       total_purchase_cost: 31.98,
     });

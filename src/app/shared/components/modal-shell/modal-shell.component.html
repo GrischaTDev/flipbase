@@ -2,8 +2,8 @@
   #overlay
   [class]="overlayClasses()"
   appModalDialog
-  [dialogTitel]="title()"
-  [schliesstBeiKlickAussen]="closeOnBackdrop()"
+  [dialogTitle]="title()"
+  [closesOnOutsideClick]="closeOnBackdrop()"
   (dialogClose)="requestClose(surface, overlay)"
 >
   <div #surface [class]="cardClasses()" data-modal-surface>

@@ -314,7 +314,7 @@ function createFixture({ prepared = false } = {}) {
     loadSummaryForExpenses: vi.fn().mockResolvedValue(undefined),
     hasDocuments: vi.fn((id: string) => id === 'expense-paid'),
   };
-  const dialog = { frage: vi.fn().mockResolvedValue(true) };
+  const dialog = { ask: vi.fn().mockResolvedValue(true) };
 
   const fixture = TestBed.configureTestingModule({
     imports: [ExpensesComponent],
@@ -594,11 +594,11 @@ describe('ExpensesComponent', () => {
 
     await fixture.componentInstance.removeExpense(expenses[0]);
 
-    expect(dialog.frage).toHaveBeenCalledWith(
+    expect(dialog.ask).toHaveBeenCalledWith(
       expect.objectContaining({
-        titel: 'Ausgabe löschen?',
-        bestaetigenText: 'Löschen',
-        gefahr: true,
+        title: 'Ausgabe löschen?',
+        confirmLabel: 'Löschen',
+        destructive: true,
       }),
     );
     expect(expenseService.remove).toHaveBeenCalledWith('expense-paid');

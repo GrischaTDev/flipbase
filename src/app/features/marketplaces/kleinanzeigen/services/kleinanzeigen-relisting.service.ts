@@ -133,14 +133,14 @@ export class KleinanzeigenRelistingService {
       )
         throw new Error('Für dieses Konto fehlt die aktuelle Freigabe. Öffne die Kontoverwaltung.');
       if (
-        !(await this.confirmation.frage({
-          titel: 'Inserat endgültig löschen?',
-          gefahr: true,
+        !(await this.confirmation.ask({
+          title: 'Inserat endgültig löschen?',
+          destructive: true,
           text:
             item.title +
             '\n\nDie Anzeige wird bei Kleinanzeigen endgültig gelöscht. Diese Aktion lässt sich nicht rückgängig machen.',
-          bestaetigenText: 'Inserat löschen',
-          abbrechenText: 'Abbrechen',
+          confirmLabel: 'Inserat löschen',
+          cancelLabel: 'Abbrechen',
         })) ||
         !current()
       )
@@ -254,13 +254,13 @@ export class KleinanzeigenRelistingService {
             ?.title ??
           'Anzeige ' + reference.externalId,
       );
-      const confirmed = await this.confirmation.frage({
-        titel: resume ? 'Anzeige fertigstellen?' : 'Anzeige neu inserieren?',
+      const confirmed = await this.confirmation.ask({
+        title: resume ? 'Anzeige fertigstellen?' : 'Anzeige neu inserieren?',
         text: resume
           ? `${titles[0]}\n\nDie gesicherte Anzeige wird geprüft und fertiggestellt. Bereits ausgeführte Schritte werden nicht wiederholt.`
           : `${titles.join('\n')}\n\nDie bisherige Anzeige wird endgültig durch eine neue ersetzt. Merker und Aufrufe gehen verloren.`,
-        bestaetigenText: 'Neu inserieren',
-        abbrechenText: 'Abbrechen',
+        confirmLabel: 'Neu inserieren',
+        cancelLabel: 'Abbrechen',
       });
       if (!confirmed || !current()) return false;
       const scope = {

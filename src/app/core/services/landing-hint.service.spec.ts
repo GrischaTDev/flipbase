@@ -2,11 +2,11 @@ import '@angular/compiler';
 import { describe, it, expect } from 'vitest';
 import { DOCUMENT, Injector, runInInjectionContext } from '@angular/core';
 import {
-  HINWEIS_COOKIE,
-  HINWEIS_LAUFZEIT_SEKUNDEN,
+  LANDING_HINT_COOKIE,
+  LANDING_HINT_MAX_AGE_SECONDS,
   LandingHintService,
-  abmeldeZeile,
-  anmeldeZeile,
+  signedOutCookieLine,
+  signedInCookieLine,
 } from './landing-hint.service';
 import { environment } from '../../../environments/environment';
 
@@ -15,67 +15,67 @@ import { environment } from '../../../environments/environment';
  * geschriebene Cookie-Zeile ein. Das echte document.cookie in jsdom lehnt
  * fremde Domains ab - hier geht es aber genau darum, was geschrieben wird.
  */
-function dienstMitProtokoll(): { dienst: LandingHintService; geschrieben: string[] } {
-  const geschrieben: string[] = [];
-  const dokument = {
-    set cookie(wert: string) {
-      geschrieben.push(wert);
+function createServiceWithLog(): { service: LandingHintService; written: string[] } {
+  const written: string[] = [];
+  const fakeDocument = {
+    set cookie(value: string) {
+      written.push(value);
     },
     get cookie(): string {
-      return geschrieben.join('; ');
+      return written.join('; ');
     },
   } as unknown as Document;
 
-  const injector = Injector.create({ providers: [{ provide: DOCUMENT, useValue: dokument }] });
-  const dienst = runInInjectionContext(injector, () => new LandingHintService());
-  return { dienst, geschrieben };
+  const injector = Injector.create({ providers: [{ provide: DOCUMENT, useValue: fakeDocument }] });
+  const service = runInInjectionContext(injector, () => new LandingHintService());
+  return { service, written };
 }
 
 describe('Merk-Cookie fuer die Landingpage', () => {
   it('enthaelt keinen Token, sondern nur eine 1', () => {
-    expect(anmeldeZeile('.flipbase.de')).toContain(`${HINWEIS_COOKIE}=1;`);
+    expect(signedInCookieLine('.flipbase.de')).toContain(`${LANDING_HINT_COOKIE}=1;`);
   });
 
   it('gilt fuer die ganze Domain und wird nur verschluesselt uebertragen', () => {
-    const zeile = anmeldeZeile('.flipbase.de') ?? '';
-    expect(zeile).toContain('Domain=.flipbase.de');
-    expect(zeile).toContain('Path=/');
-    expect(zeile).toContain('Secure');
-    expect(zeile).toContain('SameSite=Lax');
+    const line = signedInCookieLine('.flipbase.de') ?? '';
+    expect(line).toContain('Domain=.flipbase.de');
+    expect(line).toContain('Path=/');
+    expect(line).toContain('Secure');
+    expect(line).toContain('SameSite=Lax');
   });
 
   it('laeuft nach 7 Tagen ab - gleitend wie die Inaktivitaetsgrenze, nicht die 30-Tage-Timebox', () => {
-    expect(HINWEIS_LAUFZEIT_SEKUNDEN).toBe(7 * 24 * 60 * 60);
-    expect(anmeldeZeile('.flipbase.de')).toContain(`Max-Age=${HINWEIS_LAUFZEIT_SEKUNDEN}`);
+    expect(LANDING_HINT_MAX_AGE_SECONDS).toBe(7 * 24 * 60 * 60);
+    expect(signedInCookieLine('.flipbase.de')).toContain(`Max-Age=${LANDING_HINT_MAX_AGE_SECONDS}`);
   });
 
   it('loescht mit derselben Domain, sonst trifft der Browser das Cookie nicht', () => {
-    const zeile = abmeldeZeile('.flipbase.de') ?? '';
-    expect(zeile).toContain('Domain=.flipbase.de');
-    expect(zeile).toContain('Max-Age=0');
+    const line = signedOutCookieLine('.flipbase.de') ?? '';
+    expect(line).toContain('Domain=.flipbase.de');
+    expect(line).toContain('Max-Age=0');
   });
 
   it('tut ohne eingestellte Domain gar nichts', () => {
-    expect(anmeldeZeile('')).toBeNull();
-    expect(abmeldeZeile('')).toBeNull();
+    expect(signedInCookieLine('')).toBeNull();
+    expect(signedOutCookieLine('')).toBeNull();
   });
 
   it('der Dienst schreibt genau eine Zeile beim Anmelden', () => {
     // vitest laedt immer die Produktionsumgebung, dort ist die Domain gesetzt.
     expect(environment.landingHintCookieDomain).not.toBe('');
 
-    const { dienst, geschrieben } = dienstMitProtokoll();
-    dienst.anmelden();
+    const { service, written } = createServiceWithLog();
+    service.setSignedInHint();
 
-    expect(geschrieben).toHaveLength(1);
-    expect(geschrieben[0]).toBe(anmeldeZeile(environment.landingHintCookieDomain));
+    expect(written).toHaveLength(1);
+    expect(written[0]).toBe(signedInCookieLine(environment.landingHintCookieDomain));
   });
 
   it('der Dienst raeumt das Cookie beim Abmelden wieder weg', () => {
-    const { dienst, geschrieben } = dienstMitProtokoll();
-    dienst.abmelden();
+    const { service, written } = createServiceWithLog();
+    service.clearSignedInHint();
 
-    expect(geschrieben).toHaveLength(1);
-    expect(geschrieben[0]).toBe(abmeldeZeile(environment.landingHintCookieDomain));
+    expect(written).toHaveLength(1);
+    expect(written[0]).toBe(signedOutCookieLine(environment.landingHintCookieDomain));
   });
 });

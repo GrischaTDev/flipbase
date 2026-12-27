@@ -175,9 +175,9 @@ function render(initialSellers: Supplier[] = sellers) {
     isLoading: signal(false),
     loadError: signal(null),
     confirmed: signal(true),
-    zeigeArchivierte: signal(false),
-    neuLaden: vi.fn().mockResolvedValue(undefined),
-    setSupplierArchiviert: vi.fn().mockResolvedValue({ error: null }),
+    showArchived: signal(false),
+    reload: vi.fn().mockResolvedValue(undefined),
+    setSupplierArchived: vi.fn().mockResolvedValue({ error: null }),
   };
   const fixture = TestBed.configureTestingModule({
     imports: [SellersComponent],

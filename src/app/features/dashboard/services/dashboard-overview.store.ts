@@ -151,7 +151,7 @@ export class DashboardOverviewStore {
         this.fetched.set(null);
         this.stored.set(null);
       }
-      this.error.set(this.syncStatus.melde('Laden der Übersicht', cause));
+      this.error.set(this.syncStatus.report('Laden der Übersicht', cause));
     } finally {
       if (id === this.overviewRequest) this.loading.set(false);
     }
@@ -181,7 +181,7 @@ export class DashboardOverviewStore {
         this.fetched.set({ ...shown, data: { ...shown.data, rows: [...known, ...added] } });
     } catch (cause: unknown) {
       if (this.fetched() === shown)
-        this.error.set(this.syncStatus.melde('Laden der letzten Verkäufe', cause));
+        this.error.set(this.syncStatus.report('Laden der letzten Verkäufe', cause));
     } finally {
       if (this.rowsPending === shown) this.rowsPending = null;
     }

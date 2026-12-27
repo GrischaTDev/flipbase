@@ -4,11 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { SessionChannelService } from './session-channel.service';
 import { SupabaseService } from './supabase.service';
 
-function baueDienst() {
+function buildService() {
   const tokens: string[] = [];
-  const kanal = {
-    on: () => kanal,
-    subscribe: () => kanal,
+  const channel = {
+    on: () => channel,
+    subscribe: () => channel,
   };
 
   const supabase = {
@@ -16,7 +16,7 @@ function baueDienst() {
       realtime: {
         setAuth: (token: string) => tokens.push(token),
       },
-      channel: () => kanal,
+      channel: () => channel,
       removeChannel: async () => 'ok',
     },
   } as unknown as SupabaseService;
@@ -26,17 +26,17 @@ function baueDienst() {
   });
 
   return {
-    dienst: runInInjectionContext(injector, () => new SessionChannelService()),
+    service: runInInjectionContext(injector, () => new SessionChannelService()),
     tokens,
   };
 }
 
 describe('SessionChannelService: Token-Erneuerung', () => {
   it('gibt einem bestehenden Sitzungskanal den erneuerten Access-Token', () => {
-    const { dienst, tokens } = baueDienst();
+    const { service, tokens } = buildService();
 
-    dienst.verbinde('nutzer-1', 'token-alt', () => undefined);
-    dienst.verbinde('nutzer-1', 'token-neu', () => undefined);
+    service.connect('nutzer-1', 'token-alt', () => undefined);
+    service.connect('nutzer-1', 'token-neu', () => undefined);
 
     expect(tokens).toEqual(['token-alt', 'token-neu']);
   });

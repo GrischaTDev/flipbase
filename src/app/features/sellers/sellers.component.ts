@@ -214,14 +214,14 @@ export class SellersComponent {
 
   async toggleArchivedVisibility(): Promise<void> {
     this.actionError.set(null);
-    this.suppliersService.zeigeArchivierte.update((visible) => !visible);
-    await this.suppliersService.neuLaden();
+    this.suppliersService.showArchived.update((visible) => !visible);
+    await this.suppliersService.reload();
   }
 
   async setArchived(seller: Supplier, archived: boolean): Promise<void> {
     if (this.readOnly() || !this.canArchive() || seller.workspace_id !== this.workspaceId()) return;
     this.actionError.set(null);
-    const { error } = await this.suppliersService.setSupplierArchiviert(seller.id, archived);
+    const { error } = await this.suppliersService.setSupplierArchived(seller.id, archived);
     if (error) {
       this.actionError.set(error.message);
       this.toast.error('Verkäufer konnte nicht geändert werden.', error.message);

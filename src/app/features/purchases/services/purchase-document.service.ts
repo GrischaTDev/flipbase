@@ -42,7 +42,7 @@ export class PurchaseDocumentService {
     try {
       this.showForPurchase(purchaseId, await read());
     } catch (cause: unknown) {
-      this.loadError.set(this.syncStatus.melde('Laden der Belege', cause).message);
+      this.loadError.set(this.syncStatus.report('Laden der Belege', cause).message);
     } finally {
       this.isLoading.set(false);
     }
@@ -190,9 +190,9 @@ export class PurchaseDocumentService {
         } catch {
           // Bei unbekanntem Ausgang dürfen bereits referenzierte Originalbelege nicht gelöscht werden.
         }
-        return { data: null, error: this.syncStatus.melde('Speichern des Belegs', cause) };
+        return { data: null, error: this.syncStatus.report('Speichern des Belegs', cause) };
       }
-      const failure = this.syncStatus.melde('Speichern des Belegs', cause);
+      const failure = this.syncStatus.report('Speichern des Belegs', cause);
       // Ohne Metadaten ist die Datei unerreichbar; sie wird deshalb zurückgenommen.
       if (uploadedPath) {
         const cleanup = await this.supabase.client.storage
@@ -267,7 +267,7 @@ export class PurchaseDocumentService {
       if (error || !data) throw error ?? new Error('Die Datei wurde nicht zurückgegeben.');
       return { data, error: null };
     } catch (cause: unknown) {
-      return { data: null, error: this.syncStatus.melde('Öffnen des Belegs', cause) };
+      return { data: null, error: this.syncStatus.report('Öffnen des Belegs', cause) };
     }
   }
 
@@ -288,7 +288,7 @@ export class PurchaseDocumentService {
         .remove([document.storage_path]);
       if (cleanup.error) {
         return {
-          error: this.syncStatus.melde('Entfernen der Belegdatei', cleanup.error),
+          error: this.syncStatus.report('Entfernen der Belegdatei', cleanup.error),
         };
       }
 
@@ -307,7 +307,7 @@ export class PurchaseDocumentService {
       this.documentsRaw.update((current) => current.filter((entry) => entry.id !== document.id));
       return { error: null };
     } catch (cause: unknown) {
-      return { error: this.syncStatus.melde('Entfernen des Belegs', cause) };
+      return { error: this.syncStatus.report('Entfernen des Belegs', cause) };
     }
   }
 }

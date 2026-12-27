@@ -90,7 +90,7 @@ export class PriceTrackerService {
         const mapped: PriceTrackedItem[] = ((data ?? []) as Tables<'price_tracked_items'>[]).map(
           (t) => {
             const hasVerifiedMarketData =
-              this.marktdatenAngebunden && t.market_data_verified === true;
+              this.marketDataConnected && t.market_data_verified === true;
             return {
               id: t.id,
               workspace_id: t.workspace_id,
@@ -175,9 +175,9 @@ export class PriceTrackerService {
       marketDataVerified: false,
     };
 
-    if (this.istPersistenterModus()) {
+    if (this.isPersistentMode()) {
       if (!ws) {
-        return this.mutationsfehler(
+        return this.mutationError(
           'Speichern der Preisbeobachtung',
           new Error('Es ist kein Konto geladen.'),
         );
@@ -205,22 +205,22 @@ export class PriceTrackerService {
           })
           .select('id')
           .single();
-        if (error) return this.mutationsfehler('Speichern der Preisbeobachtung', error);
+        if (error) return this.mutationError('Speichern der Preisbeobachtung', error);
         if (!data?.id) {
-          return this.mutationsfehler(
+          return this.mutationError(
             'Speichern der Preisbeobachtung',
             new Error('Die Datenbank hat keine Preisbeobachtung zurückgegeben.'),
           );
         }
         if (!this.isCurrentWorkspace(ws.id)) {
-          return this.mutationsfehler(
+          return this.mutationError(
             'Speichern der Preisbeobachtung',
             new Error('Das Konto wurde während des Speicherns gewechselt.'),
           );
         }
         newItem = { ...newItem, id: data.id };
       } catch (error: unknown) {
-        return this.mutationsfehler('Speichern der Preisbeobachtung', error);
+        return this.mutationError('Speichern der Preisbeobachtung', error);
       }
     }
 
@@ -236,7 +236,7 @@ export class PriceTrackerService {
    * Zahl der Angebote gewuerfelt - und daraus Warnungen wie "unterboten"
    * abgeleitet. Wer danach seinen Verkaufspreis senkt, reagiert auf Rauschen.
    */
-  readonly marktdatenAngebunden = false;
+  readonly marketDataConnected = false;
 
   /**
    * Holt die aktuellen Marktpreise der beobachteten Artikel.
@@ -253,7 +253,7 @@ export class PriceTrackerService {
    * Applies the AI/Radar recommended price directly to the Inventory Item!
    */
   async applyRecommendedPrice(trackedItemId: string): Promise<boolean> {
-    if (!this.marktdatenAngebunden) return false;
+    if (!this.marketDataConnected) return false;
     const tracked = this.trackedItems().find((t) => t.id === trackedItemId);
     if (!tracked || tracked.marketDataVerified !== true) return false;
 
@@ -291,17 +291,17 @@ export class PriceTrackerService {
   }
 
   async deleteTrackedItem(itemId: string): Promise<PriceTrackerMutationResult<boolean>> {
-    const vorhandener = this.trackedItems().find((item) => item.id === itemId);
-    if (!vorhandener) {
-      return this.mutationsfehler(
+    const existingItem = this.trackedItems().find((item) => item.id === itemId);
+    if (!existingItem) {
+      return this.mutationError(
         'Löschen der Preisbeobachtung',
         new Error('Die Preisbeobachtung wurde nicht gefunden.'),
       );
     }
     const ws = this.workspaceService?.currentWorkspace();
-    if (this.istPersistenterModus()) {
-      if (!ws || vorhandener.workspace_id !== ws.id) {
-        return this.mutationsfehler(
+    if (this.isPersistentMode()) {
+      if (!ws || existingItem.workspace_id !== ws.id) {
+        return this.mutationError(
           'Löschen der Preisbeobachtung',
           new Error('Die Preisbeobachtung gehört nicht zum aktiven Konto.'),
         );
@@ -311,21 +311,21 @@ export class PriceTrackerService {
           .delete({ count: 'exact' })
           .eq('id', itemId)
           .eq('workspace_id', ws.id);
-        if (error) return this.mutationsfehler('Löschen der Preisbeobachtung', error);
+        if (error) return this.mutationError('Löschen der Preisbeobachtung', error);
         if (count === 0) {
-          return this.mutationsfehler('Löschen der Preisbeobachtung', {
+          return this.mutationError('Löschen der Preisbeobachtung', {
             code: 'PGRST116',
             message: 'Die Preisbeobachtung wurde nicht gefunden.',
           });
         }
         if (!this.isCurrentWorkspace(ws.id)) {
-          return this.mutationsfehler(
+          return this.mutationError(
             'Löschen der Preisbeobachtung',
             new Error('Das Konto wurde während des Löschens gewechselt.'),
           );
         }
       } catch (error: unknown) {
-        return this.mutationsfehler('Löschen der Preisbeobachtung', error);
+        return this.mutationError('Löschen der Preisbeobachtung', error);
       }
     }
 
@@ -333,20 +333,20 @@ export class PriceTrackerService {
     return { data: true, error: null, reportedBySyncStatus: false };
   }
 
-  private istPersistenterModus(): boolean {
+  private isPersistentMode(): boolean {
     return this.supabase !== null && this.supabase !== undefined;
   }
 
-  private mutationsfehler<T>(vorgang: string, ursache: unknown): PriceTrackerMutationResult<T> {
+  private mutationError<T>(operation: string, cause: unknown): PriceTrackerMutationResult<T> {
     const error = this.syncStatus
-      ? this.syncStatus.melde(vorgang, ursache)
-      : ursache instanceof Error
-        ? ursache
-        : new Error(String(ursache));
+      ? this.syncStatus.report(operation, cause)
+      : cause instanceof Error
+        ? cause
+        : new Error(String(cause));
     return {
       data: null,
       error,
-      reportedBySyncStatus: this.syncStatus?.istZentralGemeldet(error) ?? false,
+      reportedBySyncStatus: this.syncStatus?.isCentrallyReported(error) ?? false,
     };
   }
 }

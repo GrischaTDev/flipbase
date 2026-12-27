@@ -4,9 +4,9 @@ export function isPermanentPurchaseFailure(reason: unknown): boolean {
     status?: unknown;
     code?: unknown;
     cause?: unknown;
-    syncFehler?: { code?: unknown };
+    syncFailure?: { code?: unknown };
   };
-  const code = failure.code ?? failure.syncFehler?.code;
+  const code = failure.code ?? failure.syncFailure?.code;
   if (typeof code === 'string' && (/^(08|53|57|58)/.test(code) || /^PGRST00[0-3]$/.test(code)))
     return false;
   if (failure.status === 408 || failure.status === 429) return false;

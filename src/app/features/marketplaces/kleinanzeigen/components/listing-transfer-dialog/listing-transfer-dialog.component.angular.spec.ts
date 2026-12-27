@@ -73,7 +73,7 @@ describe('Gemeinsamer Übertragungsdialog', () => {
     quotaAvailable: signal(false),
     capabilities: signal({ accounts: true, sync: true, publish: false }),
   };
-  const confirm = { frage: vi.fn() };
+  const confirm = { ask: vi.fn() };
   const jobs = {
     job: signal(null),
     busy: signal(false),
@@ -224,10 +224,10 @@ describe('Gemeinsamer Übertragungsdialog', () => {
     await expect.poll(() => c.preview()).toEqual(prepared);
     c.form.controls.description.setValue('Meine Änderung');
     c.form.markAsDirty();
-    confirm.frage.mockResolvedValue(false);
+    confirm.ask.mockResolvedValue(false);
     await c.back();
     expect(c.preview()).toEqual(prepared);
-    confirm.frage.mockResolvedValue(true);
+    confirm.ask.mockResolvedValue(true);
     await c.back();
     f.detectChanges();
     expect(c.preview()).toBeNull();
@@ -243,7 +243,7 @@ describe('Gemeinsamer Übertragungsdialog', () => {
     c.target.setValue('9');
     await expect.poll(() => c.preview()).toEqual(prepared);
     await c.back();
-    expect(confirm.frage).not.toHaveBeenCalled();
+    expect(confirm.ask).not.toHaveBeenCalled();
     expect(c.preview()).toBeNull();
     expect(c.step()).toBe('account');
   });
@@ -270,12 +270,12 @@ describe('Gemeinsamer Übertragungsdialog', () => {
       if (field === 'category') c.categoryPath.set('153/160/hemden');
       if (field === 'shippingGroup') c.shippingGroup.setValue('medium');
       if (field === 'shippingMethods') c.chooseMethods(['hermes']);
-      confirm.frage.mockResolvedValue(false);
+      confirm.ask.mockResolvedValue(false);
       await c.back();
-      expect(confirm.frage).toHaveBeenCalledOnce();
+      expect(confirm.ask).toHaveBeenCalledOnce();
       expect(c.preview()).toEqual(prepared);
       expect(c.target.value).toBe('9');
-      confirm.frage.mockResolvedValue(true);
+      confirm.ask.mockResolvedValue(true);
       await c.back();
       expect(c.preview()).toBeNull();
       expect(c.target.value).toBe('');
@@ -767,11 +767,11 @@ describe('Gemeinsamer Übertragungsdialog', () => {
     f.componentInstance.target.setValue('9');
     await f.componentInstance.prepare();
     f.componentInstance.form.markAsDirty();
-    confirm.frage.mockResolvedValue(false);
+    confirm.ask.mockResolvedValue(false);
     const close = vi.fn();
     f.componentInstance.closed.subscribe(close);
     await f.componentInstance.close();
-    expect(confirm.frage).toHaveBeenCalled();
+    expect(confirm.ask).toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
     auth.currentUser.set(null);
     f.detectChanges();

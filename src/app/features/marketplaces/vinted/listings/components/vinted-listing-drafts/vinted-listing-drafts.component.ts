@@ -294,10 +294,10 @@ export class VintedListingDraftsComponent {
         );
         return;
       }
-      const accepted = await this.dialog.frage({
-        titel: 'Veröffentlichtes Inserat zuordnen?',
+      const accepted = await this.dialog.ask({
+        title: 'Veröffentlichtes Inserat zuordnen?',
         text: `„${match.title}“ (Vinted-ID ${match.externalId}) ist bereits aktiv. Die Zuordnung bestätigt nur diesen Auftrag. Auf Vinted ändert sich nichts.`,
-        bestaetigenText: 'Inserat zuordnen',
+        confirmLabel: 'Inserat zuordnen',
       });
       if (!accepted || !this.current(generation, context) || !this.currentPublication(draft, job))
         return;
@@ -352,10 +352,10 @@ export class VintedListingDraftsComponent {
       return;
     this.releasingId.set(draft.id);
     try {
-      const accepted = await this.dialog.frage({
-        titel: 'Entwurf zum Inserieren freigeben?',
+      const accepted = await this.dialog.ask({
+        title: 'Entwurf zum Inserieren freigeben?',
         text: `Bestätige, dass du auf dem Vinted-Konto „${this.accountName(draft.connectionId)}“ nach „${draft.content.title || 'Unbenannter Entwurf'}“ gesucht hast und dort kein passendes Inserat aktiv, verborgen oder in Prüfung ist. Flipbase gleicht bei Bedarf diesen Kleiderschrank ab, bevor der alte Auftrag beendet wird. Der Entwurf mit seinen Fotos bleibt erhalten.`,
-        bestaetigenText: 'Geprüft und freigeben',
+        confirmLabel: 'Geprüft und freigeben',
       });
       const stillCurrent = () =>
         this.current(generation, context) &&
@@ -422,13 +422,13 @@ export class VintedListingDraftsComponent {
     this.actionError.set(null);
     this.announcement.set('');
     try {
-      const confirmed = await this.dialog.frage({
-        titel: unresolved ? 'Ungeklärten Flipbase-Entwurf löschen?' : 'Entwurf löschen?',
+      const confirmed = await this.dialog.ask({
+        title: unresolved ? 'Ungeklärten Flipbase-Entwurf löschen?' : 'Entwurf löschen?',
         text: unresolved
           ? `Der Entwurf „${draft.content.title || 'Unbenannter Entwurf'}“ wird nur in Flipbase gelöscht und der ungeklärte Auftrag beendet. Ein eventuell bereits veröffentlichtes Vinted-Inserat bleibt bestehen. Ordne es stattdessen zu, falls du es auf Vinted findest.`
           : `Der Entwurf „${draft.content.title || 'Unbenannter Entwurf'}“ wird gelöscht.`,
-        bestaetigenText: unresolved ? 'Nur Flipbase-Entwurf löschen' : 'Löschen',
-        gefahr: true,
+        confirmLabel: unresolved ? 'Nur Flipbase-Entwurf löschen' : 'Löschen',
+        destructive: true,
       });
       if (!confirmed || !this.current(generation, context)) return;
       this.deletingId.set(draft.id);

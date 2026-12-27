@@ -22,7 +22,7 @@ import { isInventoryItemMutationLocked } from '../models/inventory-sellability';
 import { isWorkspaceShopActive } from '../models/workspace-shop.models';
 import { ProfitEngineService } from './profit-engine.service';
 import { SupabaseService } from './supabase.service';
-import { SyncFehlerAktion, SyncStatusService } from './sync-status.service';
+import { SyncFailureAction, SyncStatusService } from './sync-status.service';
 import { WorkspaceService } from './workspace.service';
 
 export type {
@@ -114,7 +114,7 @@ export class InventoryService {
    * duerfen - etwa fuer die Artikelanzahl eines Einkaufs. Ohne diese
    * Unterscheidung wuerde waehrend des Ladens ueberall kurz "0" stehen.
    */
-  readonly istGeladen = computed(() => {
+  readonly isLoaded = computed(() => {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     return (
       workspaceId !== undefined &&
@@ -241,7 +241,7 @@ export class InventoryService {
         !this.isCurrentLoad(requestId, workspaceId)
       )
         return;
-      this.loadError.set(this.syncStatus.melde('Laden des Inventars', err));
+      this.loadError.set(this.syncStatus.report('Laden des Inventars', err));
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);
     }
@@ -367,7 +367,7 @@ export class InventoryService {
 
       if (!isCurrent()) return null;
       if (error || !data) {
-        if (error) this.syncStatus.melde('Abrufen des Artikels', error);
+        if (error) this.syncStatus.report('Abrufen des Artikels', error);
         return null;
       }
 
@@ -382,7 +382,7 @@ export class InventoryService {
 
       if (!isCurrent()) return null;
       if (saleStateError) {
-        this.syncStatus.melde('Laden des Inventar-Verkaufszustands', saleStateError);
+        this.syncStatus.report('Laden des Inventar-Verkaufszustands', saleStateError);
         return null;
       }
 
@@ -391,7 +391,7 @@ export class InventoryService {
           state.inventory_item_id === itemId && state.workspace_id === rawItem.workspace_id,
       );
       if (!saleState) {
-        this.syncStatus.melde(
+        this.syncStatus.report(
           'Laden des Inventar-Verkaufszustands',
           new Error('Für den Artikel wurde kein sicherer Verkaufszustand zurückgegeben.'),
         );
@@ -399,7 +399,7 @@ export class InventoryService {
       }
       return this.enrichItemTotals(mergeSaleState(rawItem, saleState));
     } catch (err) {
-      if (isCurrent()) this.syncStatus.melde('GetItemById', err);
+      if (isCurrent()) this.syncStatus.report('GetItemById', err);
       return null;
     }
   }
@@ -416,10 +416,10 @@ export class InventoryService {
         .eq('workspace_id', workspaceId)
         .eq('inventory_item_id', itemId)
         .order('created_at', { ascending: false });
-      if (error && isCurrent()) this.syncStatus.melde('Laden der Aktivitätsprotokolle', error);
+      if (error && isCurrent()) this.syncStatus.report('Laden der Aktivitätsprotokolle', error);
       return (data ?? []) as ActivityLog[];
     } catch (err) {
-      if (isCurrent()) this.syncStatus.melde('Laden der Aktivitätsprotokolle', err);
+      if (isCurrent()) this.syncStatus.report('Laden der Aktivitätsprotokolle', err);
       return [];
     }
   }
@@ -442,7 +442,7 @@ export class InventoryService {
 
       if (error || !data?.inventory_item) {
         return {
-          error: this.syncStatus.melde(
+          error: this.syncStatus.report(
             'Klärung des historischen Inventarstatus',
             error ?? new Error('Die Datenbank hat keinen geklärten Artikel zurückgegeben.'),
           ),
@@ -466,14 +466,14 @@ export class InventoryService {
       return { error: null };
     } catch (error: unknown) {
       return {
-        error: this.syncStatus.melde('Klärung des historischen Inventarstatus', error),
+        error: this.syncStatus.report('Klärung des historischen Inventarstatus', error),
       };
     }
   }
 
   async createItem(
     payload: CreateItemPayload,
-    fehlerAktion?: SyncFehlerAktion,
+    failureAction?: SyncFailureAction,
   ): Promise<CreateItemResult> {
     const ws = this.workspaceService.currentWorkspace();
     if (!ws) {
@@ -497,7 +497,7 @@ export class InventoryService {
       if (dbError) {
         return {
           data: null,
-          error: this.syncStatus.melde('Speichern des Artikels', dbError, fehlerAktion),
+          error: this.syncStatus.report('Speichern des Artikels', dbError, failureAction),
           reportedBySyncStatus: true,
           problems: [],
         };
@@ -506,21 +506,21 @@ export class InventoryService {
         // Eine nicht geladene Gesamtliste bleibt leer, damit niemand mit einem Teil rechnet.
         if (this.loadedWorkspaceId() === finalEnriched.workspace_id)
           this.items.update((list) => [finalEnriched, ...list]);
-        const logErgebnis = await this.logActivity(
+        const logResult = await this.logActivity(
           finalEnriched.id,
           'received',
           `Artikel angelegt (${finalEnriched.title})`,
         );
-        if (logErgebnis.error) {
+        if (logResult.error) {
           return {
             data: finalEnriched,
             error: null,
-            reportedBySyncStatus: logErgebnis.reportedBySyncStatus,
+            reportedBySyncStatus: logResult.reportedBySyncStatus,
             problems: [
               {
                 kind: 'activity_log',
-                error: logErgebnis.error,
-                reportedBySyncStatus: logErgebnis.reportedBySyncStatus,
+                error: logResult.error,
+                reportedBySyncStatus: logResult.reportedBySyncStatus,
               },
             ],
           };
@@ -530,7 +530,7 @@ export class InventoryService {
     } catch (err: unknown) {
       return {
         data: null,
-        error: this.syncStatus.melde('Erstellen des Artikels', err, fehlerAktion),
+        error: this.syncStatus.report('Erstellen des Artikels', err, failureAction),
         reportedBySyncStatus: true,
         problems: [],
       };
@@ -559,16 +559,16 @@ export class InventoryService {
     )
       return { error: new Error('Die Herkunft eines Paketinhalts kann nicht geändert werden.') };
     const mappedUpdates = mapItemUpdates(updates);
-    const aenderungenLokalUebernehmen = (aenderungen: Partial<InventoryItem>): void => {
+    const applyChangesLocally = (changes: Partial<InventoryItem>): void => {
       this.items.update((list) =>
         list.map((item) =>
-          item.id === itemId ? this.enrichItemTotals({ ...item, ...aenderungen }) : item,
+          item.id === itemId ? this.enrichItemTotals({ ...item, ...changes }) : item,
         ),
       );
 
       const currentSel = this.selectedItem();
       if (currentSel && currentSel.id === itemId) {
-        this.selectedItem.set(this.enrichItemTotals({ ...currentSel, ...aenderungen }));
+        this.selectedItem.set(this.enrichItemTotals({ ...currentSel, ...changes }));
       }
     };
 
@@ -581,11 +581,11 @@ export class InventoryService {
         .eq('id', itemId);
 
       if (error) {
-        return { error: this.syncStatus.melde('Aktualisieren des Artikels', error) };
+        return { error: this.syncStatus.report('Aktualisieren des Artikels', error) };
       }
       if (count === 0) {
         return {
-          error: this.syncStatus.melde('Aktualisieren des Artikels', {
+          error: this.syncStatus.report('Aktualisieren des Artikels', {
             code: 'PGRST116',
             message: 'Der Artikel wurde nicht gefunden.',
           }),
@@ -600,17 +600,17 @@ export class InventoryService {
           .eq('id', itemId)
           .maybeSingle();
         if (readError)
-          return { error: this.syncStatus.melde('Aktualisieren des Artikels', readError) };
+          return { error: this.syncStatus.report('Aktualisieren des Artikels', readError) };
         if (derived) {
-          aenderungenLokalUebernehmen({ ...mappedUpdates, ...derived });
+          applyChangesLocally({ ...mappedUpdates, ...derived });
           return { error: null };
         }
       }
     } catch (e: unknown) {
-      return { error: this.syncStatus.melde('Aktualisieren des Artikels', e) };
+      return { error: this.syncStatus.report('Aktualisieren des Artikels', e) };
     }
 
-    aenderungenLokalUebernehmen(mappedUpdates);
+    applyChangesLocally(mappedUpdates);
     return { error: null };
   }
 
@@ -620,7 +620,7 @@ export class InventoryService {
     notes?: string,
   ): Promise<{ error: Error | null }> {
     if (this.isMutationLocked(itemId)) return this.lockedMutationResult();
-    const statusLokalUebernehmen = (): void => {
+    const applyStatusLocally = (): void => {
       this.items.update((list) =>
         list.map((item) => (item.id === itemId ? { ...item, status: newStatus } : item)),
       );
@@ -638,21 +638,21 @@ export class InventoryService {
         .eq('id', itemId);
 
       if (error) {
-        return { error: this.syncStatus.melde('Aktualisieren des Artikelstatus', error) };
+        return { error: this.syncStatus.report('Aktualisieren des Artikelstatus', error) };
       }
       if (count === 0) {
         return {
-          error: this.syncStatus.melde('Aktualisieren des Artikelstatus', {
+          error: this.syncStatus.report('Aktualisieren des Artikelstatus', {
             code: 'PGRST116',
             message: 'Der Artikel wurde nicht gefunden.',
           }),
         };
       }
     } catch (e: unknown) {
-      return { error: this.syncStatus.melde('Aktualisieren des Artikelstatus', e) };
+      return { error: this.syncStatus.report('Aktualisieren des Artikelstatus', e) };
     }
 
-    statusLokalUebernehmen();
+    applyStatusLocally();
     await this.logActivity(itemId, newStatus, notes || `Status geändert auf: ${newStatus}`);
 
     return { error: null };
@@ -665,12 +665,12 @@ export class InventoryService {
     description?: string,
   ): Promise<{ error: Error | null }> {
     if (this.isMutationLocked(itemId)) return this.lockedMutationResult();
-    const kostenLokalUebernehmen = (kosten: ItemCost): void => {
-      this.itemCosts.update((costs) => [...costs, kosten]);
+    const applyCostLocally = (addedCost: ItemCost): void => {
+      this.itemCosts.update((costs) => [...costs, addedCost]);
       this.items.update((list) =>
         list.map((i) => {
           if (i.id === itemId) {
-            const updatedCosts = [...(i.costs || []), kosten];
+            const updatedCosts = [...(i.costs || []), addedCost];
             return this.enrichItemTotals({ ...i, costs: updatedCosts });
           }
           return i;
@@ -692,15 +692,15 @@ export class InventoryService {
 
       if (error || !data) {
         return {
-          error: this.syncStatus.melde(
+          error: this.syncStatus.report(
             'Hinzufügen der Artikelkosten',
             error ?? new Error('Die Datenbank hat keine Artikelkosten zurückgegeben.'),
           ),
         };
       }
-      kostenLokalUebernehmen(data as ItemCost);
+      applyCostLocally(data as ItemCost);
     } catch (e: unknown) {
-      return { error: this.syncStatus.melde('Hinzufügen der Artikelkosten', e) };
+      return { error: this.syncStatus.report('Hinzufügen der Artikelkosten', e) };
     }
 
     await this.logActivity(
@@ -714,7 +714,7 @@ export class InventoryService {
 
   async deleteItemCost(itemId: string, costId: string): Promise<{ error: Error | null }> {
     if (this.isMutationLocked(itemId)) return this.lockedMutationResult();
-    const kostenLokalEntfernen = (): void => {
+    const removeCostLocally = (): void => {
       this.itemCosts.update((costs) => costs.filter((c) => c.id !== costId));
       this.items.update((list) =>
         list.map((i) => {
@@ -733,21 +733,21 @@ export class InventoryService {
         .delete({ count: 'exact' })
         .eq('id', costId);
       if (error) {
-        return { error: this.syncStatus.melde('Löschen der Artikelkosten', error) };
+        return { error: this.syncStatus.report('Löschen der Artikelkosten', error) };
       }
       if (count === 0) {
         return {
-          error: this.syncStatus.melde('Löschen der Artikelkosten', {
+          error: this.syncStatus.report('Löschen der Artikelkosten', {
             code: 'PGRST116',
             message: 'Die Artikelkosten wurden nicht gefunden.',
           }),
         };
       }
     } catch (e: unknown) {
-      return { error: this.syncStatus.melde('Löschen der Artikelkosten', e) };
+      return { error: this.syncStatus.report('Löschen der Artikelkosten', e) };
     }
 
-    kostenLokalEntfernen();
+    removeCostLocally();
     return { error: null };
   }
 
@@ -775,13 +775,13 @@ export class InventoryService {
 
       if (error) {
         return {
-          error: this.syncStatus.melde('Speichern des Aktivitätsprotokolls', error),
+          error: this.syncStatus.report('Speichern des Aktivitätsprotokolls', error),
           reportedBySyncStatus: true,
         };
       }
     } catch (e: unknown) {
       return {
-        error: this.syncStatus.melde('Speichern des Aktivitätsprotokolls', e),
+        error: this.syncStatus.report('Speichern des Aktivitätsprotokolls', e),
         reportedBySyncStatus: true,
       };
     }
@@ -796,20 +796,20 @@ export class InventoryService {
    * Gedacht fuer Vorgaenge, die mehrere Artikel auf einmal anfassen (z. B. die
    * Kostenverteilung eines Konvoluts) und die Datenbank selbst schreiben.
    */
-  uebernehmeArtikelAenderungen(geaenderte: InventoryItem[]): void {
-    if (geaenderte.length === 0) return;
-    const nachId = new Map(geaenderte.map((i) => [i.id, i]));
+  applyItemChanges(changedItems: InventoryItem[]): void {
+    if (changedItems.length === 0) return;
+    const byId = new Map(changedItems.map((i) => [i.id, i]));
 
     this.items.update((list) =>
       list.map((item) => {
-        const treffer = nachId.get(item.id);
-        return treffer ? this.enrichItemTotals({ ...item, ...treffer }) : item;
+        const match = byId.get(item.id);
+        return match ? this.enrichItemTotals({ ...item, ...match }) : item;
       }),
     );
 
-    const aktuell = this.selectedItem();
-    if (aktuell && nachId.has(aktuell.id)) {
-      this.selectedItem.set(this.enrichItemTotals({ ...aktuell, ...nachId.get(aktuell.id)! }));
+    const current = this.selectedItem();
+    if (current && byId.has(current.id)) {
+      this.selectedItem.set(this.enrichItemTotals({ ...current, ...byId.get(current.id)! }));
     }
   }
 
@@ -819,7 +819,7 @@ export class InventoryService {
    * In der Datenbank erledigt das der Fremdschluessel (ON DELETE CASCADE);
    * die Anzeige muss aber im selben Moment nachziehen.
    */
-  entferneArtikelZuEinkauf(purchaseId: string): void {
+  removeItemsOfPurchase(purchaseId: string): void {
     this.items.update((list) => list.filter((i) => i.purchase_id !== purchaseId));
     if (this.selectedItem()?.purchase_id === purchaseId) {
       this.selectedItem.set(null);
@@ -837,7 +837,7 @@ export class InventoryService {
         p_article_id: itemId,
       });
       if (error) {
-        return { error: this.syncStatus.melde('Löschen des Artikels', error) };
+        return { error: this.syncStatus.report('Löschen des Artikels', error) };
       }
       if (
         typeof data !== 'object' ||
@@ -846,7 +846,7 @@ export class InventoryService {
         data['deleted'] !== true
       ) {
         return {
-          error: this.syncStatus.melde('Löschen des Artikels', {
+          error: this.syncStatus.report('Löschen des Artikels', {
             code: 'PGRST116',
             message: 'Die Löschaktion wurde nicht bestätigt.',
           }),
@@ -855,7 +855,7 @@ export class InventoryService {
       if (this.workspaceService.currentWorkspace()?.id !== workspaceId)
         return { error: new Error('Das Konto hat sich geändert. Bitte neu laden.') };
     } catch (e: unknown) {
-      return { error: this.syncStatus.melde('Löschen des Artikels', e) };
+      return { error: this.syncStatus.report('Löschen des Artikels', e) };
     }
 
     this.items.update((list) =>

@@ -85,7 +85,7 @@ beforeAll(async () => {
   bind(BadgeComponent, ['tone']);
   bind(TextFieldComponent, ['label', 'required', 'maxLength', 'multiline', 'helpText']);
   bind(ModalShellComponent, ['title', 'subtitle', 'size'], ['closed']);
-  bind(ModalDialogDirective, ['dialogTitel', 'schliesstBeiKlickAussen'], ['dialogClose']);
+  bind(ModalDialogDirective, ['dialogTitle', 'closesOnOutsideClick'], ['dialogClose']);
   bind(CustomSearchInputComponent, ['variant', 'size', 'value', 'placeholder', 'ariaLabel']);
   (CustomSearchInputComponent as unknown as { ɵcmp: Bindings }).ɵcmp.outputs = {
     valueChange: 'value',
@@ -392,12 +392,12 @@ describe('Referenzmarken – Adminseite', () => {
     component.beginBrand(brand);
     component.form.controls.name.setValue('Mein Entwurf');
     const cancelled = component.close();
-    expect(dialog.anfrage()?.keepEditingPrimary).toBe(true);
-    dialog.antworte(false);
+    expect(dialog.request()?.keepEditingPrimary).toBe(true);
+    dialog.answer(false);
     await cancelled;
     expect(component.form.controls.name.value).toBe('Mein Entwurf');
     const confirmed = component.close();
-    dialog.antworte(true);
+    dialog.answer(true);
     await confirmed;
     expect(component.editor()).toBeNull();
   });
@@ -409,13 +409,13 @@ describe('Referenzmarken – Adminseite', () => {
     component.form.controls.name.setValue('Meine Korrektur');
     const dialog = TestBed.inject(ConfirmDialogService);
     const cancelled = component.reload();
-    expect(dialog.anfrage()?.keepEditingPrimary).toBe(true);
-    dialog.antworte(false);
+    expect(dialog.request()?.keepEditingPrimary).toBe(true);
+    dialog.answer(false);
     await cancelled;
     expect(component.form.controls.name.value).toBe('Meine Korrektur');
     expect(service.list).toHaveBeenCalledTimes(1);
     const confirmed = component.reload();
-    dialog.antworte(true);
+    dialog.answer(true);
     await confirmed;
     expect(service.list).toHaveBeenCalledTimes(2);
     expect(component.editor()).toBeNull();
@@ -468,7 +468,7 @@ describe('Referenzmarken: Archivinteraktionen', () => {
     const { fixture, component, service } = setup();
     fixture.detectChanges();
     await settle();
-    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(true);
     const response = deferred<number>();
     service.archive.mockReturnValueOnce(response.promise);
     const saving = component.archiveBrand(brand);
@@ -485,7 +485,7 @@ describe('Referenzmarken: Archivinteraktionen', () => {
     const { fixture, component, service } = setup();
     fixture.detectChanges();
     await settle();
-    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(true);
     service.archive.mockRejectedValueOnce(new LabelBrandAdminError('network'));
     await component.archiveBrand(brand, brand.lines[0]);
     const command = service.archive.mock.calls[0][0];
@@ -501,7 +501,7 @@ describe('Referenzmarken: Archivinteraktionen', () => {
     const { fixture, component, service } = setup();
     fixture.detectChanges();
     await settle();
-    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(true);
     service.archive.mockRejectedValueOnce(new LabelBrandAdminError('conflict'));
     await component.archiveBrand(brand);
     expect(component.view().brands[0].archived).toBe(false);
@@ -512,7 +512,7 @@ describe('Referenzmarken: Archivinteraktionen', () => {
     const { fixture, component, service, workspace } = setup();
     fixture.detectChanges();
     await settle();
-    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(true);
     const response = deferred<number>();
     service.archive.mockReturnValueOnce(response.promise);
     const saving = component.archiveBrand(brand);

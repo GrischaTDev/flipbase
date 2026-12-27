@@ -330,7 +330,7 @@ export class NotificationSettingsComponent {
     } catch (reason: unknown) {
       if (!this.isCurrentSave(requestId, workspaceId)) return;
       const error = reason instanceof Error ? reason : new Error('Unbekannter Fehler');
-      if (!this.syncStatus.istZentralGemeldet(error))
+      if (!this.syncStatus.isCentrallyReported(error))
         this.toast.error('Webhook-Konfiguration konnte nicht gespeichert werden.', error.message);
     } finally {
       if (this.isCurrentSave(requestId, workspaceId)) this.isSavingWebhookConfig.set(false);
@@ -356,7 +356,7 @@ export class NotificationSettingsComponent {
       else this.toast.error('Test-Webhook konnte nicht versendet werden.', result.message);
     } catch (reason: unknown) {
       const error = reason instanceof Error ? reason : new Error('Unbekannter Fehler');
-      if (!this.syncStatus.istZentralGemeldet(error))
+      if (!this.syncStatus.isCentrallyReported(error))
         this.toast.error('Test-Webhook konnte nicht versendet werden.', error.message);
     } finally {
       this.isTestingWebhook.set(false);

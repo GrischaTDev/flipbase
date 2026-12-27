@@ -13,7 +13,7 @@ import { ToastService } from '../../shared/components/toast/toast.service';
 import { SalesComponent } from './sales.component';
 import { salesListRow } from '../../../test-support/sales-page.fixture';
 
-const artikel: InventoryItem = {
+const item: InventoryItem = {
   id: 'item-1',
   workspace_id: 'workspace-1',
   title: 'Testartikel',
@@ -22,10 +22,10 @@ const artikel: InventoryItem = {
   allocated_purchase_cost: 20,
 };
 
-const verkauf: Sale = {
+const sale: Sale = {
   id: 'sale-1',
   workspace_id: 'workspace-1',
-  inventory_item_id: artikel.id,
+  inventory_item_id: item.id,
   platform: 'kleinanzeigen',
   sale_price: 50,
   sale_date: '2026-08-24',
@@ -35,14 +35,14 @@ const verkauf: Sale = {
   other_costs: 0,
   net_profit: 30,
   roi: 150,
-  inventory_item: artikel,
+  inventory_item: item,
 };
 
-const retoure: ReturnRecord = {
+const returnRecord: ReturnRecord = {
   id: 'return-1',
   workspace_id: 'workspace-1',
-  sale_id: verkauf.id,
-  inventory_item_id: artikel.id,
+  sale_id: sale.id,
+  inventory_item_id: item.id,
   credit_note_number: 'GS-2026-0001',
   return_date: '2026-08-24',
   reason: 'buyer_remorse',
@@ -52,21 +52,21 @@ const retoure: ReturnRecord = {
   created_at: '2026-08-24T10:00:00.000Z',
 };
 
-function erstelleKomponente() {
+function createComponent() {
   const toast = new ToastService();
   const syncStatus = new SyncStatusService();
   const salesService = {
-    loadSale: vi.fn(async () => verkauf),
+    loadSale: vi.fn(async () => sale),
   };
   const returnService = {
     processReturn: vi.fn<() => Promise<ProcessReturnResult>>(async () => ({
       status: 'success' as const,
-      data: retoure,
+      data: returnRecord,
       error: null,
     })),
   };
   const detailLoading = signal(false);
-  const komponente = Object.create(SalesComponent.prototype) as SalesComponent;
+  const component = Object.create(SalesComponent.prototype) as SalesComponent;
   const invoiceService = {
     generateInvoiceForSale: vi.fn(async () => ({
       data: { id: 'invoice-1' },
@@ -75,8 +75,8 @@ function erstelleKomponente() {
       reportedBySyncStatus: false,
     })),
   };
-  Object.assign(komponente, {
-    dialog: { frage: vi.fn(async () => true) },
+  Object.assign(component, {
+    dialog: { ask: vi.fn(async () => true) },
     salesService,
     detailSale: signal<Sale | null>(null),
     detail: { isLoading: detailLoading },
@@ -85,7 +85,7 @@ function erstelleKomponente() {
     toast,
     syncStatus,
     invoiceService,
-    selectedSaleForReturn: signal(verkauf),
+    selectedSaleForReturn: signal(sale),
     isReturnModalOpen: signal(true),
     selectedSaleForHistory: signal<Sale | null>(null),
     isProcessingReturn: signal(false),
@@ -108,7 +108,7 @@ function erstelleKomponente() {
     }),
   });
   return {
-    komponente,
+    component,
     detailLoading,
     invoiceService,
     returnService,
@@ -120,18 +120,18 @@ function erstelleKomponente() {
 
 describe('SalesComponent – Aktionsmeldungen', () => {
   it('öffnet und schließt den Verlauf für genau den ausgewählten Verkauf', () => {
-    const { komponente } = erstelleKomponente();
+    const { component } = createComponent();
 
-    const row = salesListRow(verkauf);
-    komponente.openRecordHistory(row);
-    expect(komponente.selectedSaleForHistory()).toEqual(row);
+    const row = salesListRow(sale);
+    component.openRecordHistory(row);
+    expect(component.selectedSaleForHistory()).toEqual(row);
 
-    komponente.closeRecordHistory();
-    expect(komponente.selectedSaleForHistory()).toBeNull();
+    component.closeRecordHistory();
+    expect(component.selectedSaleForHistory()).toBeNull();
   });
 
   it('startet bei einem Doppelklick nur eine Rechnungserstellung', async () => {
-    const { komponente, invoiceService } = erstelleKomponente();
+    const { component, invoiceService } = createComponent();
     let resolve!: (value: {
       data: { id: string };
       error: null;
@@ -145,8 +145,8 @@ describe('SalesComponent – Aktionsmeldungen', () => {
         }),
     );
 
-    const first = komponente.openInvoiceForSale(verkauf.id);
-    const second = komponente.openInvoiceForSale(verkauf.id);
+    const first = component.openInvoiceForSale(sale.id);
+    const second = component.openInvoiceForSale(sale.id);
 
     await vi.waitFor(() => expect(invoiceService.generateInvoiceForSale).toHaveBeenCalledOnce());
     resolve({
@@ -159,11 +159,11 @@ describe('SalesComponent – Aktionsmeldungen', () => {
   });
 
   it('öffnet eine Rechnung erst nach bestätigter Erstellung und bestätigt nur die Neuerstellung', async () => {
-    const { komponente, invoiceService, toast } = erstelleKomponente();
+    const { component, invoiceService, toast } = createComponent();
 
-    await komponente.openInvoiceForSale(verkauf.id);
+    await component.openInvoiceForSale(sale.id);
 
-    expect(komponente.activeInvoice()).toMatchObject({ id: 'invoice-1' });
+    expect(component.activeInvoice()).toMatchObject({ id: 'invoice-1' });
     expect(toast.toasts()[0]).toMatchObject({ type: 'success', title: 'Rechnung wurde erstellt.' });
 
     invoiceService.generateInvoiceForSale.mockResolvedValue({
@@ -172,28 +172,28 @@ describe('SalesComponent – Aktionsmeldungen', () => {
       created: false,
       reportedBySyncStatus: false,
     } as never);
-    toast.toasts().forEach((meldung) => toast.dismiss(meldung.id));
-    await komponente.openInvoiceForSale(verkauf.id);
+    toast.toasts().forEach((message) => toast.dismiss(message.id));
+    await component.openInvoiceForSale(sale.id);
     expect(toast.toasts()).toEqual([]);
   });
 
   it('öffnet bei fehlgeschlagener Rechnungserstellung keinen Dialog und dedupliziert Sync-Fehler', async () => {
-    const { komponente, invoiceService, syncStatus, toast } = erstelleKomponente();
-    const fehler = syncStatus.melde('Erstellen der Rechnung', new Error('offline'));
+    const { component, invoiceService, syncStatus, toast } = createComponent();
+    const failure = syncStatus.report('Erstellen der Rechnung', new Error('offline'));
     invoiceService.generateInvoiceForSale.mockResolvedValue({
       data: null,
-      error: fehler,
+      error: failure,
       created: false,
       reportedBySyncStatus: true,
     } as never);
 
-    await komponente.openInvoiceForSale(verkauf.id);
+    await component.openInvoiceForSale(sale.id);
 
-    expect(komponente.activeInvoice()).toBeNull();
+    expect(component.activeInvoice()).toBeNull();
     expect(toast.toasts()).toEqual([]);
   });
   it('zeigt konkrete Unternehmensfelder und bewahrt die Rechnungssperre ohne Belegdialog', async () => {
-    const { komponente, invoiceService, toast } = erstelleKomponente();
+    const { component, invoiceService, toast } = createComponent();
     const error = new CompanyDocumentError(['legalName', 'taxIdentifier']);
     invoiceService.generateInvoiceForSale.mockResolvedValueOnce({
       data: null,
@@ -202,71 +202,71 @@ describe('SalesComponent – Aktionsmeldungen', () => {
       reportedBySyncStatus: false,
     } as never);
 
-    await komponente.openInvoiceForSale(verkauf.id);
+    await component.openInvoiceForSale(sale.id);
 
-    expect(komponente.activeInvoice()).toBeNull();
-    expect(komponente.companySettingsRequired()).toBe(true);
-    expect(komponente.companySettingsMessage()).toBe(error.message);
+    expect(component.activeInvoice()).toBeNull();
+    expect(component.companySettingsRequired()).toBe(true);
+    expect(component.companySettingsMessage()).toBe(error.message);
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
       description: error.message,
     });
 
-    await komponente.openInvoiceForSale(verkauf.id);
-    expect(komponente.companySettingsRequired()).toBe(false);
-    expect(komponente.companySettingsMessage()).toBeNull();
-    expect(komponente.activeInvoice()).toMatchObject({ id: 'invoice-1' });
+    await component.openInvoiceForSale(sale.id);
+    expect(component.companySettingsRequired()).toBe(false);
+    expect(component.companySettingsMessage()).toBeNull();
+    expect(component.activeInvoice()).toMatchObject({ id: 'invoice-1' });
   });
 
   it('liest den geöffneten Verkauf neu, solange seine Einzelheiten noch nachladen', async () => {
-    const { komponente, detailLoading, salesService } = erstelleKomponente();
-    Object.assign(komponente, { detailSale: signal<Sale | null>(verkauf) });
-    salesService.loadSale.mockResolvedValue({ ...verkauf, refund_amount: 20 });
+    const { component, detailLoading, salesService } = createComponent();
+    Object.assign(component, { detailSale: signal<Sale | null>(sale) });
+    salesService.loadSale.mockResolvedValue({ ...sale, refund_amount: 20 });
 
-    await komponente.openReturnModal(verkauf.id);
+    await component.openReturnModal(sale.id);
     expect(salesService.loadSale).not.toHaveBeenCalled();
-    expect(komponente.returnForm.controls.refundAmount.value).toBe(50);
+    expect(component.returnForm.controls.refundAmount.value).toBe(50);
 
     detailLoading.set(true);
-    await komponente.openReturnModal(verkauf.id);
+    await component.openReturnModal(sale.id);
     expect(salesService.loadSale).toHaveBeenCalledOnce();
-    expect(komponente.returnForm.controls.refundAmount.value).toBe(30);
+    expect(component.returnForm.controls.refundAmount.value).toBe(30);
   });
 
   it('öffnet weder Retoure noch Rechnung, wenn der Verkauf nicht geladen werden kann', async () => {
-    const { komponente, invoiceService, salesService, toast } = erstelleKomponente();
-    komponente.isReturnModalOpen.set(false);
+    const { component, invoiceService, salesService, toast } = createComponent();
+    component.isReturnModalOpen.set(false);
     salesService.loadSale.mockRejectedValue(new Error('offline'));
 
-    await komponente.openReturnModal(verkauf.id);
-    await komponente.openInvoiceForSale(verkauf.id);
+    await component.openReturnModal(sale.id);
+    await component.openInvoiceForSale(sale.id);
 
-    expect(komponente.isReturnModalOpen()).toBe(false);
+    expect(component.isReturnModalOpen()).toBe(false);
     expect(invoiceService.generateInvoiceForSale).not.toHaveBeenCalled();
-    expect(komponente.isCreatingInvoice()).toBe(false);
+    expect(component.isCreatingInvoice()).toBe(false);
     expect(toast.toasts()).toEqual([]);
   });
 
   it('bestätigt eine erfolgreich erfasste Retoure und schließt den Dialog erst dann', async () => {
-    const { komponente, toast } = erstelleKomponente();
+    const { component, toast } = createComponent();
 
-    await komponente.onSubmitReturn();
+    await component.onSubmitReturn();
 
-    expect(komponente.isReturnModalOpen()).toBe(false);
+    expect(component.isReturnModalOpen()).toBe(false);
     expect(toast.toasts()[0]).toMatchObject({ type: 'success', title: 'Retoure wurde erfasst.' });
   });
 
   it('behält den Retourendialog bei einem lokalen Fehler geöffnet und meldet ihn persistent', async () => {
-    const { komponente, returnService, toast } = erstelleKomponente();
+    const { component, returnService, toast } = createComponent();
     returnService.processReturn.mockResolvedValue({
       status: 'error',
       data: null,
       error: new Error('Retoure konnte nicht gespeichert werden'),
     });
 
-    await komponente.onSubmitReturn();
+    await component.onSubmitReturn();
 
-    expect(komponente.isReturnModalOpen()).toBe(true);
+    expect(component.isReturnModalOpen()).toBe(true);
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
       title: 'Retoure konnte nicht erfasst werden.',
@@ -292,7 +292,7 @@ describe('SalesComponent – Aktionsmeldungen', () => {
   });
 
   it('bucht bei zwei sofort parallelen Retourenaufrufen nur einmal', async () => {
-    const { komponente, returnService } = erstelleKomponente();
+    const { component, returnService } = createComponent();
     let resolveReturn!: (value: ProcessReturnResult) => void;
     returnService.processReturn.mockImplementationOnce(
       () =>
@@ -301,16 +301,16 @@ describe('SalesComponent – Aktionsmeldungen', () => {
         }),
     );
 
-    const first = komponente.onSubmitReturn();
-    const second = komponente.onSubmitReturn();
+    const first = component.onSubmitReturn();
+    const second = component.onSubmitReturn();
     resolveReturn({
       status: 'success',
-      data: retoure,
+      data: returnRecord,
       error: null,
     });
     await Promise.all([first, second]);
 
     expect(returnService.processReturn).toHaveBeenCalledOnce();
-    expect(komponente.isReturnModalOpen()).toBe(false);
+    expect(component.isReturnModalOpen()).toBe(false);
   });
 });

@@ -72,7 +72,7 @@ export class ResearchComponent {
    * zeichnet - hell, mit fremder Schrift. Deshalb uebernimmt
    * `app-custom-select`, und die Eintraege stehen hier.
    */
-  readonly zustandsOptionen: SelectOption<string>[] = [
+  readonly conditionOptions: SelectOption<string>[] = [
     { value: 'new', label: 'Neu / OVP' },
     { value: 'like_new', label: 'Wie neu' },
     { value: 'very_good', label: 'Sehr gut' },
@@ -206,7 +206,7 @@ export class ResearchComponent {
       if (!ok) return;
       this.toast.success('Preisempfehlung wurde übernommen.');
     } catch (error: unknown) {
-      if (this.syncStatus.istZentralGemeldet(error)) return;
+      if (this.syncStatus.isCentrallyReported(error)) return;
       this.toast.error(
         'Preisempfehlung konnte nicht übernommen werden.',
         error instanceof Error ? error.message : String(error),
@@ -231,7 +231,7 @@ export class ResearchComponent {
       }
       this.toast.success('Preisbeobachtung wurde gelöscht.');
     } catch (error: unknown) {
-      if (!this.syncStatus.istZentralGemeldet(error)) {
+      if (!this.syncStatus.isCentrallyReported(error)) {
         this.toast.error(
           'Preisbeobachtung konnte nicht gelöscht werden.',
           error instanceof Error ? error.message : String(error),
@@ -263,7 +263,7 @@ export class ResearchComponent {
       this.activeTab.set('radar');
       this.toast.success('Preisbeobachtung wurde angelegt.');
     } catch (error: unknown) {
-      if (!this.syncStatus.istZentralGemeldet(error)) {
+      if (!this.syncStatus.isCentrallyReported(error)) {
         this.toast.error(
           'Preisbeobachtung konnte nicht angelegt werden.',
           error instanceof Error ? error.message : String(error),

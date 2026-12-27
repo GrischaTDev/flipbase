@@ -120,7 +120,7 @@ export type PurchaseType = 'single' | 'mystery_pack' | 'lot' | 'pallet';
  * Benachrichtigung `type === 'pallet' ? 'Palette' : 'Einzelkauf'` - eine
  * Mystery Box wurde damit als Einzelkauf gemeldet.
  */
-export const EINKAUFSART_BEZEICHNUNG: Record<PurchaseType, string> = {
+export const PURCHASE_TYPE_LABELS: Record<PurchaseType, string> = {
   single: 'Einzelkauf',
   mystery_pack: 'Mystery Box',
   lot: 'Konvolut',

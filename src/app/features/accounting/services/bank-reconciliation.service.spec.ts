@@ -252,20 +252,20 @@ describe('BankReconciliationService', () => {
      * Diese Tests pruefen, was tatsaechlich an die Datenbank geschickt wird -
      * ohne echte Verbindung, damit sie ueberall laufen.
      */
-    interface Gesendet {
-      funktion?: string;
+    interface SentRequest {
+      functionName?: string;
       parameter?: Record<string, unknown>;
     }
 
-    function mitAttrappe(): { gesendet: Gesendet } {
-      const gesendet: Gesendet = {};
+    function createWithStub(): { sent: SentRequest } {
+      const sent: SentRequest = {};
 
       const client = {
-        rpc(funktion: string, parameter: Record<string, unknown>) {
-          gesendet.funktion = funktion;
-          gesendet.parameter = parameter;
-          const transaktionen = parameter['p_transactions'] as unknown[];
-          return Promise.resolve({ data: transaktionen.length, error: null });
+        rpc(functionName: string, parameter: Record<string, unknown>) {
+          sent.functionName = functionName;
+          sent.parameter = parameter;
+          const transactions = parameter['p_transactions'] as unknown[];
+          return Promise.resolve({ data: transactions.length, error: null });
         },
       };
 
@@ -278,10 +278,10 @@ describe('BankReconciliationService', () => {
       );
       service = runInInjectionContext(persistenceInjector, () => new BankReconciliationService());
 
-      return { gesendet };
+      return { sent };
     }
 
-    const beispiel: BankTransaction = {
+    const sample: BankTransaction = {
       id: '11111111-1111-4111-8111-111111111111',
       bookingDate: '2026-08-20',
       counterpartyName: 'Max Mustermann',
@@ -294,38 +294,38 @@ describe('BankReconciliationService', () => {
     };
 
     it('schickt die Bewegungen atomar an die Replace-Funktion', async () => {
-      const { gesendet } = mitAttrappe();
-      service.transactions.set([beispiel]);
+      const { sent } = createWithStub();
+      service.transactions.set([sample]);
 
-      await service.ignoreTransaction(beispiel.id);
+      await service.ignoreTransaction(sample.id);
 
-      expect(gesendet.funktion).toBe('replace_bank_transactions');
-      expect(gesendet.parameter?.['p_transactions']).toHaveLength(1);
+      expect(sent.functionName).toBe('replace_bank_transactions');
+      expect(sent.parameter?.['p_transactions']).toHaveLength(1);
     });
 
     it('uebersetzt die Felder in die Spalten der Tabelle', async () => {
-      const { gesendet } = mitAttrappe();
-      service.transactions.set([beispiel]);
+      const { sent } = createWithStub();
+      service.transactions.set([sample]);
 
-      await service.ignoreTransaction(beispiel.id);
+      await service.ignoreTransaction(sample.id);
 
-      const zeile = (gesendet.parameter?.['p_transactions'] as Record<string, unknown>[])[0];
-      expect(gesendet.parameter?.['p_workspace_id']).toBe('ws-1');
-      expect(zeile['booking_date']).toBe('2026-08-20');
-      expect(zeile['counterparty_name']).toBe('Max Mustermann');
-      expect(zeile['amount']).toBe(149.99);
+      const line = (sent.parameter?.['p_transactions'] as Record<string, unknown>[])[0];
+      expect(sent.parameter?.['p_workspace_id']).toBe('ws-1');
+      expect(line['booking_date']).toBe('2026-08-20');
+      expect(line['counterparty_name']).toBe('Max Mustermann');
+      expect(line['amount']).toBe(149.99);
       // Der Status kommt aus der gerade ausgefuehrten Aenderung mit.
-      expect(zeile['status']).toBe('ignored');
+      expect(line['status']).toBe('ignored');
     });
 
     it('übergibt beim Zurücksetzen eine leere Liste an dieselbe Transaktion', async () => {
-      const { gesendet } = mitAttrappe();
-      service.transactions.set([beispiel]);
+      const { sent } = createWithStub();
+      service.transactions.set([sample]);
 
       await service.resetStatement();
 
-      expect(gesendet.funktion).toBe('replace_bank_transactions');
-      expect(gesendet.parameter?.['p_transactions']).toEqual([]);
+      expect(sent.functionName).toBe('replace_bank_transactions');
+      expect(sent.parameter?.['p_transactions']).toEqual([]);
     });
   });
   describe('Manuelle Zuordnung', () => {

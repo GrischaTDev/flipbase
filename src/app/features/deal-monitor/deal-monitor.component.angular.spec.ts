@@ -69,7 +69,7 @@ describe('Persönliche Vinted-Feeds', () => {
           useValue: { widescreen, setViewportLocked, setForceFullWidth },
         },
         { provide: DealMonitorService, useValue: api },
-        { provide: ConfirmDialogService, useValue: { frage: confirm } },
+        { provide: ConfirmDialogService, useValue: { ask: confirm } },
       ],
     });
     TestBed.overrideComponent(DealMonitorComponent, { set: { template: '', imports: [] } });

@@ -21,20 +21,20 @@ import { join, dirname, basename } from 'node:path';
  * eine Prüfung, die bei jedem Lauf greift.
  */
 describe('Formularfelder in Templates', () => {
-  const wurzel = join(process.cwd(), 'src', 'app');
+  const projectRoot = join(process.cwd(), 'src', 'app');
 
   /** Alle Templates unterhalb von src/app einsammeln. */
-  function templates(verzeichnis: string): string[] {
-    const gefunden: string[] = [];
-    for (const eintrag of readdirSync(verzeichnis, { withFileTypes: true })) {
-      const pfad = join(verzeichnis, eintrag.name);
-      if (eintrag.isDirectory()) {
-        gefunden.push(...templates(pfad));
-      } else if (eintrag.name.endsWith('.html')) {
-        gefunden.push(pfad);
+  function templates(directory: string): string[] {
+    const found: string[] = [];
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        found.push(...templates(path));
+      } else if (entry.name.endsWith('.html')) {
+        found.push(path);
       }
     }
-    return gefunden;
+    return found;
   }
 
   /**
@@ -44,41 +44,41 @@ describe('Formularfelder in Templates', () => {
    * Verschachtelte Gruppen zählen mit, und ein Feld zu viel in dieser Menge
    * führt nie zu einem falschen Alarm.
    */
-  function angelegteFelder(quelltext: string): Set<string> {
+  function createdFields(sourceText: string): Set<string> {
     return new Set(
-      [...quelltext.matchAll(/([a-zA-Z_$][\w$]*)\s*:\s*new FormControl/g)].map((t) => t[1]),
+      [...sourceText.matchAll(/([a-zA-Z_$][\w$]*)\s*:\s*new FormControl/g)].map((t) => t[1]),
     );
   }
 
-  function verwendeteFelder(template: string): Set<string> {
+  function usedFields(template: string): Set<string> {
     return new Set([...template.matchAll(/formControlName="([^"]+)"/g)].map((t) => t[1]));
   }
 
-  const geprueft: { datei: string; fehlend: string[] }[] = [];
+  const checked: { file: string; missing: string[] }[] = [];
 
-  for (const templatePfad of templates(wurzel)) {
-    const komponente = join(dirname(templatePfad), basename(templatePfad, '.html') + '.ts');
-    if (!existsSync(komponente)) continue;
+  for (const templatePath of templates(projectRoot)) {
+    const component = join(dirname(templatePath), basename(templatePath, '.html') + '.ts');
+    if (!existsSync(component)) continue;
 
-    const quelltext = readFileSync(komponente, 'utf-8');
-    const angelegt = angelegteFelder(quelltext);
-    if (angelegt.size === 0) continue;
+    const sourceText = readFileSync(component, 'utf-8');
+    const created = createdFields(sourceText);
+    if (created.size === 0) continue;
 
-    const verwendet = verwendeteFelder(readFileSync(templatePfad, 'utf-8'));
-    const fehlend = [...verwendet].filter((f) => !angelegt.has(f));
+    const used = usedFields(readFileSync(templatePath, 'utf-8'));
+    const missing = [...used].filter((f) => !created.has(f));
 
-    geprueft.push({ datei: templatePfad.replace(wurzel, 'src/app'), fehlend });
+    checked.push({ file: templatePath.replace(projectRoot, 'src/app'), missing });
   }
 
   it('findet überhaupt Formulare zum Prüfen', () => {
     // Ohne diese Gegenprobe wäre der Test unten auch dann grün, wenn die Suche
     // ins Leere läuft - und würde nichts mehr absichern.
-    expect(geprueft.length).toBeGreaterThan(3);
+    expect(checked.length).toBeGreaterThan(3);
   });
 
-  for (const { datei, fehlend } of geprueft) {
-    it(`verwendet in ${datei} nur angelegte Felder`, () => {
-      expect(fehlend).toEqual([]);
+  for (const { file, missing } of checked) {
+    it(`verwendet in ${file} nur angelegte Felder`, () => {
+      expect(missing).toEqual([]);
     });
   }
 });

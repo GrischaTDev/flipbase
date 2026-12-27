@@ -208,11 +208,11 @@ export class EbayListingEditorComponent {
   async canLeave(): Promise<boolean> {
     if (this.saving()) return false;
     if (!this.dirty()) return true;
-    return this.dialog.frage({
-      titel: 'Änderungen verwerfen?',
+    return this.dialog.ask({
+      title: 'Änderungen verwerfen?',
       text: 'Deine noch nicht gespeicherten Änderungen am eBay-Inserat gehen verloren.',
-      bestaetigenText: 'Verwerfen',
-      abbrechenText: 'Weiter bearbeiten',
+      confirmLabel: 'Verwerfen',
+      cancelLabel: 'Weiter bearbeiten',
       keepEditingPrimary: true,
     });
   }

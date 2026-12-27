@@ -6,10 +6,10 @@ import { ToastService } from '../../shared/components/toast/toast.service';
 import { ResearchComponent } from './research.component';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 
-function erstelleKomponente(ergebnis: boolean) {
+function createComponent(result: boolean) {
   const toast = new ToastService();
   const priceTrackerService = {
-    applyRecommendedPrice: vi.fn(async () => ergebnis),
+    applyRecommendedPrice: vi.fn(async () => result),
     addTrackedItem: vi.fn(
       async (): Promise<{
         data: { id: string } | null;
@@ -33,8 +33,8 @@ function erstelleKomponente(ergebnis: boolean) {
       }),
     ),
   };
-  const komponente = Object.create(ResearchComponent.prototype) as ResearchComponent;
-  Object.assign(komponente, {
+  const component = Object.create(ResearchComponent.prototype) as ResearchComponent;
+  Object.assign(component, {
     priceTrackerService,
     syncStatus: new SyncStatusService(),
     toast,
@@ -48,36 +48,36 @@ function erstelleKomponente(ergebnis: boolean) {
       limit: new FormControl(24, { nonNullable: true }),
     }),
   });
-  return { komponente, priceTrackerService, toast };
+  return { component, priceTrackerService, toast };
 }
 
 describe('ResearchComponent – Aktionsmeldungen', () => {
   it('bestätigt die Übernahme eines Radarpreises nur bei true', async () => {
-    const { komponente, toast } = erstelleKomponente(true);
+    const { component, toast } = createComponent(true);
 
-    await komponente.onApplyRadarPrice('item-1');
+    await component.onApplyRadarPrice('item-1');
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'success',
       title: 'Preisempfehlung wurde übernommen.',
     });
-    expect('repricingSuccessId' in komponente).toBe(false);
+    expect('repricingSuccessId' in component).toBe(false);
   });
 
   it('zeigt bei einem Nulltreffer keine Erfolgsmeldung', async () => {
-    const { komponente, toast } = erstelleKomponente(false);
+    const { component, toast } = createComponent(false);
 
-    await komponente.onApplyRadarPrice('item-1');
+    await component.onApplyRadarPrice('item-1');
 
     expect(toast.toasts()).toEqual([]);
   });
 
   it('wechselt erst nach bestätigter Radar-Persistenz und meldet das Anlegen', async () => {
-    const { komponente, toast } = erstelleKomponente(true);
+    const { component, toast } = createComponent(true);
 
-    await komponente.onAddCurrentSearchToRadar();
+    await component.onAddCurrentSearchToRadar();
 
-    expect(komponente.activeTab()).toBe('radar');
+    expect(component.activeTab()).toBe('radar');
     expect(toast.toasts()[0]).toMatchObject({
       type: 'success',
       title: 'Preisbeobachtung wurde angelegt.',
@@ -85,16 +85,16 @@ describe('ResearchComponent – Aktionsmeldungen', () => {
   });
 
   it('behält die Recherche bei einem Radar-Speicherfehler und meldet ihn persistent', async () => {
-    const { komponente, priceTrackerService, toast } = erstelleKomponente(true);
+    const { component, priceTrackerService, toast } = createComponent(true);
     priceTrackerService.addTrackedItem.mockResolvedValue({
       data: null,
       error: new Error('offline'),
       reportedBySyncStatus: false,
     });
 
-    await komponente.onAddCurrentSearchToRadar();
+    await component.onAddCurrentSearchToRadar();
 
-    expect(komponente.activeTab()).toBe('search');
+    expect(component.activeTab()).toBe('search');
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
       title: 'Preisbeobachtung konnte nicht angelegt werden.',
@@ -103,9 +103,9 @@ describe('ResearchComponent – Aktionsmeldungen', () => {
   });
 
   it('bestätigt das Löschen einer Preisbeobachtung erst nach Erfolg', async () => {
-    const { komponente, toast } = erstelleKomponente(true);
+    const { component, toast } = createComponent(true);
 
-    await komponente.onDeleteTrackItem('track-1');
+    await component.onDeleteTrackItem('track-1');
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'success',
@@ -114,24 +114,24 @@ describe('ResearchComponent – Aktionsmeldungen', () => {
   });
 
   it('beendet den Radar-Ladezustand auch bei einer geworfenen Ausnahme', async () => {
-    const { komponente, priceTrackerService, toast } = erstelleKomponente(true);
+    const { component, priceTrackerService, toast } = createComponent(true);
     priceTrackerService.deleteTrackedItem.mockRejectedValue(new Error('offline'));
 
-    await komponente.onDeleteTrackItem('track-1');
+    await component.onDeleteTrackItem('track-1');
 
-    expect(komponente.isRadarMutationPending()).toBe(false);
+    expect(component.isRadarMutationPending()).toBe(false);
     expect(toast.toasts()[0]).toMatchObject({ type: 'error', persistent: true });
   });
 
   it('erzeugt bei reportedBySyncStatus keinen zweiten Radar-Feature-Toast', async () => {
-    const { komponente, priceTrackerService, toast } = erstelleKomponente(true);
+    const { component, priceTrackerService, toast } = createComponent(true);
     priceTrackerService.addTrackedItem.mockResolvedValue({
       data: null,
       error: new Error('offline'),
       reportedBySyncStatus: true,
     });
 
-    await komponente.onAddCurrentSearchToRadar();
+    await component.onAddCurrentSearchToRadar();
 
     expect(toast.toasts()).toEqual([]);
   });

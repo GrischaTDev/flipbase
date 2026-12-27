@@ -50,7 +50,7 @@ function setup() {
   const syncConnection = vi.fn().mockResolvedValue(true);
   const existingPublicationCandidate = vi.fn().mockResolvedValue(null);
   const confirmExistingPublication = vi.fn().mockResolvedValue(undefined);
-  const frage = vi.fn().mockResolvedValue(true);
+  const ask = vi.fn().mockResolvedValue(true);
   /** Bereits geladene Vorschauen nach Speicherpfad. */
   const covers = signal<ReadonlyMap<string, string>>(new Map());
   const requestCoverPreviews = vi.fn();
@@ -89,7 +89,7 @@ function setup() {
         provide: VintedListingImageService,
         useValue: { coverPreviews, requestCoverPreviews },
       },
-      { provide: ConfirmDialogService, useValue: { frage } },
+      { provide: ConfirmDialogService, useValue: { ask } },
       VintedUncertainPublicationService,
     ],
   });
@@ -104,7 +104,7 @@ function setup() {
     syncConnection,
     existingPublicationCandidate,
     confirmExistingPublication,
-    frage,
+    ask,
     covers,
     requestCoverPreviews,
     account,
@@ -285,7 +285,7 @@ describe('Vinted-Entwurfsübersicht', () => {
     const {
       component,
       list,
-      frage,
+      ask,
       existingPublicationCandidate,
       confirmExistingPublication,
       remove,
@@ -302,7 +302,7 @@ describe('Vinted-Entwurfsübersicht', () => {
     expect(component.actionError()).toContain('Kein eindeutiges aktives Inserat');
     expect(confirmExistingPublication).not.toHaveBeenCalled();
     existingPublicationCandidate.mockResolvedValue({ title: 'Meine Jacke', externalId: '456' });
-    frage.mockResolvedValueOnce(false);
+    ask.mockResolvedValueOnce(false);
     await component.assignPublication(pending);
     expect(confirmExistingPublication).not.toHaveBeenCalled();
     expect(component.drafts()).toContain(pending);
@@ -313,19 +313,19 @@ describe('Vinted-Entwurfsübersicht', () => {
     expect(remove).not.toHaveBeenCalled();
   });
   it('verwirft einen ungeklärten Entwurf erst nach separater Bestätigung und nur in Flipbase', async () => {
-    const { component, list, frage, discardUncertain, remove } = setup();
+    const { component, list, ask, discardUncertain, remove } = setup();
     const job = { ...publication('outcome_unknown'), executionMode: 'local' as const };
     const pending = { ...row, connectionId: 'account-a', publication: job };
     list.mockResolvedValueOnce({ items: [pending, olderRow], nextCursor: null });
     await settle();
     expect(component.canAssign(pending)).toBe(false);
-    frage.mockResolvedValueOnce(false);
+    ask.mockResolvedValueOnce(false);
     await component.deleteDraft(pending);
     expect(discardUncertain).not.toHaveBeenCalled();
     await component.deleteDraft(pending);
-    expect(frage).toHaveBeenLastCalledWith(
+    expect(ask).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        bestaetigenText: 'Nur Flipbase-Entwurf löschen',
+        confirmLabel: 'Nur Flipbase-Entwurf löschen',
         text: expect.stringContaining('Vinted-Inserat bleibt bestehen'),
       }),
     );
@@ -334,14 +334,14 @@ describe('Vinted-Entwurfsübersicht', () => {
     expect(component.drafts()).toEqual([olderRow]);
   });
   it('gibt einen ungeklärten Cloud-Auftrag erst nach Bestätigung frei und behält den Entwurf', async () => {
-    const { component, list, frage, releaseUncertain, remove, discardUncertain } = setup();
+    const { component, list, ask, releaseUncertain, remove, discardUncertain } = setup();
     const job = { ...publication('outcome_unknown'), stage: 'photo_preview' };
     const pending = { ...row, connectionId: 'account-a', publication: job };
     list.mockResolvedValueOnce({ items: [pending], nextCursor: null });
     await settle();
     expect(component.publicationStatus(pending)?.label).toBe('Vinted-Fotovorschau nicht bestätigt');
     expect(component.canRelease(pending)).toBe(true);
-    frage.mockResolvedValueOnce(false);
+    ask.mockResolvedValueOnce(false);
     await component.releasePublication(pending);
     expect(releaseUncertain).not.toHaveBeenCalled();
     await component.releasePublication(pending);
@@ -351,7 +351,7 @@ describe('Vinted-Entwurfsübersicht', () => {
     expect(discardUncertain).not.toHaveBeenCalled();
   });
   it('startet bei abweichendem Entwurfskonto weder Abgleich noch Freigabe', async () => {
-    const { component, list, frage, syncConnection, releaseUncertain } = setup();
+    const { component, list, ask, syncConnection, releaseUncertain } = setup();
     const pending = {
       ...row,
       connectionId: 'account-b',
@@ -360,7 +360,7 @@ describe('Vinted-Entwurfsübersicht', () => {
     list.mockResolvedValueOnce({ items: [pending], nextCursor: null });
     await settle();
     await component.releasePublication(pending);
-    expect(frage).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
     expect(syncConnection).not.toHaveBeenCalled();
     expect(releaseUncertain).not.toHaveBeenCalled();
   });
@@ -406,8 +406,8 @@ describe('Vinted-Entwurfsübersicht', () => {
     },
   );
   it('leaves a draft untouched when deletion is cancelled', async () => {
-    const { component, remove, frage } = setup();
-    frage.mockResolvedValueOnce(false);
+    const { component, remove, ask } = setup();
+    ask.mockResolvedValueOnce(false);
     await settle();
     await component.deleteDraft(row);
     expect(remove).not.toHaveBeenCalled();
@@ -450,9 +450,9 @@ describe('Vinted-Entwurfsübersicht', () => {
     expect(list).toHaveBeenLastCalledWith('workspace-a', '', cursor, undefined);
   });
   it('does not delete after switching workspaces while confirming', async () => {
-    const { component, workspace, list, frage, remove } = setup();
+    const { component, workspace, list, ask, remove } = setup();
     let confirm!: (value: boolean) => void;
-    frage.mockImplementationOnce(() => new Promise((resolve) => (confirm = resolve)));
+    ask.mockImplementationOnce(() => new Promise((resolve) => (confirm = resolve)));
     await settle();
     const deletion = component.deleteDraft(row);
     list.mockResolvedValueOnce({ items: [], nextCursor: null });
@@ -480,14 +480,14 @@ describe('Vinted-Entwurfsübersicht', () => {
     expect(component.announcement()).toBe('');
   });
   it('prevents duplicate deletion while a request is pending', async () => {
-    const { component, remove, frage } = setup();
+    const { component, remove, ask } = setup();
     let complete!: () => void;
     remove.mockImplementationOnce(() => new Promise<void>((resolve) => (complete = resolve)));
     await settle();
     const deletion = component.deleteDraft(row);
     await settle();
     await component.deleteDraft(row);
-    expect(frage).toHaveBeenCalledTimes(1);
+    expect(ask).toHaveBeenCalledTimes(1);
     expect(remove).toHaveBeenCalledTimes(1);
     complete();
     await deletion;

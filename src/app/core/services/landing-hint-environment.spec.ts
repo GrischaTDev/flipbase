@@ -8,10 +8,10 @@ import { join } from 'node:path';
  * deshalb im Produktions-Abbild - lokal funktioniert alles, live nichts, und
  * niemand sieht warum. Dieser Test haelt beide Stellen zusammen.
  */
-const wurzel = process.cwd();
+const projectRoot = process.cwd();
 
-function lies(pfad: string): string {
-  return readFileSync(join(wurzel, pfad), 'utf-8');
+function lies(path: string): string {
+  return readFileSync(join(projectRoot, path), 'utf-8');
 }
 
 describe('Umgebungsfeld landingHintCookieDomain', () => {

@@ -431,10 +431,10 @@ export class ListingEditorComponent {
     if (!item || price === null) return;
     if (
       (this.form.controls.title.dirty || this.form.controls.description.dirty) &&
-      !(await this.confirmDialog.frage({
-        titel: 'Manuell bearbeitete Texte ersetzen?',
+      !(await this.confirmDialog.ask({
+        title: 'Manuell bearbeitete Texte ersetzen?',
         text: 'Titel und Beschreibung werden durch die neu erzeugte Vorlage ersetzt.',
-        bestaetigenText: 'Texte ersetzen',
+        confirmLabel: 'Texte ersetzen',
       }))
     ) {
       return;

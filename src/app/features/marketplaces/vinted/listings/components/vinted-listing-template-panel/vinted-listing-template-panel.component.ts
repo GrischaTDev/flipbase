@@ -202,11 +202,11 @@ export class VintedListingTemplatePanelComponent {
     const generation = this.generation;
     if (this.blocked() || !template || template.workspaceId !== workspaceId) return;
 
-    const confirmed = await this.confirm.frage({
-      titel: 'Vorlage löschen?',
+    const confirmed = await this.confirm.ask({
+      title: 'Vorlage löschen?',
       text: `Möchtest Du die Vorlage „${template.name}“ löschen?`,
-      bestaetigenText: 'Vorlage löschen',
-      gefahr: true,
+      confirmLabel: 'Vorlage löschen',
+      destructive: true,
     });
     if (
       !confirmed ||

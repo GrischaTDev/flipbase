@@ -205,10 +205,10 @@ export class SaleCreateModalComponent extends SaleEntryForm {
   readonly isLoadingStock = signal(false);
   readonly stockLoadError = signal<string | null>(null);
   private stockLoadRequestId = 0;
-  readonly absendeBeschriftung = computed(() =>
+  readonly submitLabel = computed(() =>
     this.isSubmitting()
       ? 'Speichere…'
-      : this.istBearbeitung()
+      : this.isEditing()
         ? 'Änderungen speichern'
         : 'Verkauf abschließen',
   );
@@ -476,7 +476,7 @@ export class SaleCreateModalComponent extends SaleEntryForm {
 
   openArticlePicker(index: number | null = null): void {
     if (this.externalDraft() && index === null) return;
-    if (this.istBearbeitung() || this.legacyReconciliation() || this.isSubmitting()) return;
+    if (this.isEditing() || this.legacyReconciliation() || this.isSubmitting()) return;
     if (!this.workspaceService?.currentWorkspace()) return;
     const active = this.elementRef?.nativeElement.ownerDocument.activeElement;
     this.articlePickerReturnFocus = active instanceof HTMLElement ? active : null;
@@ -496,7 +496,7 @@ export class SaleCreateModalComponent extends SaleEntryForm {
   }
 
   onArticlesSelected(entries: readonly ArticlePickerEntry[]): void {
-    if (this.istBearbeitung() || this.legacyReconciliation() || this.isSubmitting()) return;
+    if (this.isEditing() || this.legacyReconciliation() || this.isSubmitting()) return;
     if (this.selectionLoading() || this.selectionError()) return;
     const current = new Map(this.articlePickerEntries().map((entry) => [entry.id, entry]));
     const selected = [...new Set(entries.map((entry) => entry.id))];
@@ -584,7 +584,7 @@ export class SaleCreateModalComponent extends SaleEntryForm {
   }
 
   private validateSaleTargets(): void {
-    if (this.istBearbeitung() || this.legacyReconciliation()) return;
+    if (this.isEditing() || this.legacyReconciliation()) return;
     const entries = new Map(this.saleArticleEntries().map((entry) => [entry.id, entry]));
     for (const line of this.lines.controls) {
       if (this.isFreeLine(line)) {
@@ -681,9 +681,9 @@ export class SaleCreateModalComponent extends SaleEntryForm {
       const error =
         cause instanceof Error ? cause : new Error('Der Verkauf konnte nicht gespeichert werden.');
       this.errorMessage.set(error.message);
-      if (!this.syncStatus.istZentralGemeldet(error))
+      if (!this.syncStatus.isCentrallyReported(error))
         this.toast.error(
-          this.istBearbeitung()
+          this.isEditing()
             ? 'Verkauf konnte nicht gespeichert werden.'
             : 'Verkauf konnte nicht abgeschlossen werden.',
           error.message,

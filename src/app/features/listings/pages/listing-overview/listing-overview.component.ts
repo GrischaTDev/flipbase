@@ -167,10 +167,10 @@ export class ListingOverviewComponent {
   async end(row: ListingRow): Promise<void> {
     if (!this.isCurrentRow(row)) return;
     this.confirmAction.set({ kind: 'end', row });
-    const confirmed = await this.confirmDialog.frage({
-      titel: 'Inserat beenden?',
+    const confirmed = await this.confirmDialog.ask({
+      title: 'Inserat beenden?',
       text: 'Das Inserat wird als manuell beendet markiert. Der Artikel wird wieder als verkaufsbereit geführt.',
-      bestaetigenText: 'Inserat beenden',
+      confirmLabel: 'Inserat beenden',
     });
     this.confirmAction.set(null);
     if (!confirmed || !this.isCurrentRow(row)) return;
@@ -199,10 +199,10 @@ export class ListingOverviewComponent {
   async relist(row: ListingRow): Promise<void> {
     if (!row.item || !this.canRelist(row) || !this.isCurrentRow(row)) return;
     this.confirmAction.set({ kind: 'relist', row });
-    const confirmed = await this.confirmDialog.frage({
-      titel: 'Inserat erneut einstellen?',
+    const confirmed = await this.confirmDialog.ask({
+      title: 'Inserat erneut einstellen?',
       text: 'Bestätige nur, wenn das alte Inserat auf Kleinanzeigen entfernt wurde.',
-      bestaetigenText: 'Erneut einstellen',
+      confirmLabel: 'Erneut einstellen',
     });
     this.confirmAction.set(null);
     if (!confirmed || !this.isCurrentRow(row)) return;

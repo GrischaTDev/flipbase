@@ -124,7 +124,7 @@ beforeEach(() => {
         },
       },
       { provide: ToastService, useValue: { success: toastSuccess } },
-      { provide: ConfirmDialogService, useValue: { frage: confirmRemoval } },
+      { provide: ConfirmDialogService, useValue: { ask: confirmRemoval } },
     ],
   });
 });
@@ -231,7 +231,7 @@ describe('PurchaseDocumentsCardComponent', () => {
     await fixture.whenStable();
 
     expect(confirmRemoval).toHaveBeenCalledWith(
-      expect.objectContaining({ titel: 'Beleg entfernen?', gefahr: true }),
+      expect.objectContaining({ title: 'Beleg entfernen?', destructive: true }),
     );
     expect(remove).toHaveBeenCalledWith(document);
   });
@@ -348,7 +348,7 @@ describe('PurchaseDocumentsCardComponent', () => {
     await card.removeDocument(document);
 
     expect(confirmRemoval).toHaveBeenCalledWith(
-      expect.objectContaining({ titel: 'Beleg entfernen?', gefahr: true }),
+      expect.objectContaining({ title: 'Beleg entfernen?', destructive: true }),
     );
     expect(remove).toHaveBeenCalledWith(document);
   });

@@ -7,39 +7,39 @@ import { ToastService } from './toast.service';
 export class ToastSyncBridgeService {
   private readonly syncStatus = inject(SyncStatusService);
   private readonly toast = inject(ToastService);
-  private readonly syncZuToast = new Map<number, number>();
-  private readonly toastZuSync = new Map<number, number>();
+  private readonly toastIdBySyncId = new Map<number, number>();
+  private readonly syncIdByToastId = new Map<number, number>();
 
-  private readonly syncAbgleich = effect(() => {
-    const fehler = this.syncStatus.fehler();
-    const aktuelleSyncIds = new Set(fehler.map((eintrag) => eintrag.id));
+  private readonly syncReconciliation = effect(() => {
+    const failures = this.syncStatus.failures();
+    const currentSyncIds = new Set(failures.map((entry) => entry.id));
 
-    for (const eintrag of fehler) {
-      if (this.syncZuToast.has(eintrag.id)) continue;
+    for (const entry of failures) {
+      if (this.toastIdBySyncId.has(entry.id)) continue;
 
-      const toastId = this.toast.error(`${eintrag.vorgang} fehlgeschlagen.`, eintrag.meldung);
-      this.syncZuToast.set(eintrag.id, toastId);
-      this.toastZuSync.set(toastId, eintrag.id);
+      const toastId = this.toast.error(`${entry.operation} fehlgeschlagen.`, entry.message);
+      this.toastIdBySyncId.set(entry.id, toastId);
+      this.syncIdByToastId.set(toastId, entry.id);
     }
 
-    for (const [syncId, toastId] of this.syncZuToast) {
-      if (aktuelleSyncIds.has(syncId)) continue;
+    for (const [syncId, toastId] of this.toastIdBySyncId) {
+      if (currentSyncIds.has(syncId)) continue;
 
-      this.syncZuToast.delete(syncId);
-      this.toastZuSync.delete(toastId);
+      this.toastIdBySyncId.delete(syncId);
+      this.syncIdByToastId.delete(toastId);
       this.toast.dismiss(toastId);
     }
   });
 
-  private readonly toastAbgleich = effect(() => {
-    const aktuelleToastIds = new Set(this.toast.toasts().map((eintrag) => eintrag.id));
+  private readonly toastReconciliation = effect(() => {
+    const currentToastIds = new Set(this.toast.toasts().map((entry) => entry.id));
 
-    for (const [toastId, syncId] of this.toastZuSync) {
-      if (aktuelleToastIds.has(toastId)) continue;
+    for (const [toastId, syncId] of this.syncIdByToastId) {
+      if (currentToastIds.has(toastId)) continue;
 
-      this.toastZuSync.delete(toastId);
-      this.syncZuToast.delete(syncId);
-      this.syncStatus.verwerfen(syncId);
+      this.syncIdByToastId.delete(toastId);
+      this.toastIdBySyncId.delete(syncId);
+      this.syncStatus.dismiss(syncId);
     }
   });
 }

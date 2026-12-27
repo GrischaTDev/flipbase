@@ -83,12 +83,12 @@ describe('Labelredaktion: Editorinteraktionen', () => {
     const dialog = TestBed.inject(ConfirmDialogService);
     component.form.controls.title.setValue('Lokale Änderung');
     const archive = component.archive();
-    expect(dialog.anfrage()?.titel).toBe('Referenz archivieren?');
-    dialog.antworte(true);
+    expect(dialog.request()?.title).toBe('Referenz archivieren?');
+    dialog.answer(true);
     await settle();
     await settle();
-    expect(dialog.anfrage()?.keepEditingPrimary).toBe(true);
-    dialog.antworte(false);
+    expect(dialog.request()?.keepEditingPrimary).toBe(true);
+    dialog.answer(false);
     await archive;
     expect(service.execute).not.toHaveBeenCalled();
     expect(component.form.controls.title.value).toBe('Lokale Änderung');
@@ -98,9 +98,9 @@ describe('Labelredaktion: Editorinteraktionen', () => {
     await settle();
     const dialog = TestBed.inject(ConfirmDialogService);
     const discard = component.revise('discard');
-    expect(dialog.anfrage()?.bestaetigenText).toBe('Entwurf verwerfen');
+    expect(dialog.request()?.confirmLabel).toBe('Entwurf verwerfen');
     params.next(convertToParamMap({ id: '2' }));
-    dialog.antworte(true);
+    dialog.answer(true);
     await discard;
     expect(service.revision).not.toHaveBeenCalled();
   });

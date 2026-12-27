@@ -73,10 +73,10 @@ describe('Werte lesbar machen', () => {
   // gezeigt. Eine eingebettete Miniaturansicht sind Tausende Bytes - die
   // waeren als Zahlenkolonne nur Laerm.
   it('zeigt kurze Bytefolgen, verschweigt aber grosse Binaerblöcke', () => {
-    const kurz = new Uint8Array([0]);
+    const shortInput = new Uint8Array([0]);
     const lang = new Uint8Array(4000);
 
-    const result = values({ GPSAltitudeRef: kurz, ThumbnailData: lang });
+    const result = values({ GPSAltitudeRef: shortInput, ThumbnailData: lang });
 
     expect(result['GPSAltitudeRef']).toBe('0');
     expect(result['ThumbnailData']).toBeUndefined();

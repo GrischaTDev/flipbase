@@ -80,7 +80,7 @@ function setup() {
       { provide: InventoryService, useValue: { refreshInventory: refresh } },
       { provide: StockService, useValue: { refreshPositions: refresh } },
       { provide: MediaService, useValue: { getMediaUrl: () => null, reportMediaFailure: vi.fn() } },
-      { provide: ConfirmDialogService, useValue: { frage: confirm } },
+      { provide: ConfirmDialogService, useValue: { ask: confirm } },
       {
         provide: ArticleLifecycleService,
         useValue: {
@@ -162,7 +162,7 @@ describe('Artikelaktionen', () => {
     await component.setArchived(row);
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({
-        titel: 'Artikel archivieren?',
+        title: 'Artikel archivieren?',
         text: expect.stringContaining('3 Stück Bestand'),
       }),
     );

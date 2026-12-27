@@ -1,19 +1,19 @@
 import { Injectable, signal } from '@angular/core';
 
-export interface DialogAnfrage {
+export interface ConfirmDialogRequest {
   /** Ueberschrift, kurz und konkret: "Einkauf loeschen?" */
-  titel: string;
+  title: string;
   /** Was passiert und was das bedeutet - ganze Saetze. */
   text: string;
   /** Beschriftung der bestaetigenden Schaltflaeche. */
-  bestaetigenText?: string;
+  confirmLabel?: string;
   /** Beschriftung der abbrechenden Schaltflaeche. */
-  abbrechenText?: string;
+  cancelLabel?: string;
   /**
    * Kennzeichnet einen nicht umkehrbaren Eingriff. Faerbt die Schaltflaeche rot
    * und legt den Fokus auf Abbrechen statt auf Bestaetigen.
    */
-  gefahr?: boolean;
+  destructive?: boolean;
   /**
    * Fuer Rueckfragen vor dem Verwerfen ungespeicherter Eingaben: Die abbrechende
    * Schaltflaeche ("Weiter bearbeiten") ist die gelbe Hauptaktion rechts und
@@ -22,7 +22,7 @@ export interface DialogAnfrage {
    */
   keepEditingPrimary?: boolean;
   /** Nur ein Hinweis mit einer Schaltflaeche zum Schliessen, keine Rueckfrage. */
-  nurHinweis?: boolean;
+  noticeOnly?: boolean;
 }
 
 /**
@@ -38,7 +38,7 @@ export interface DialogAnfrage {
  * Rueckfragen waeren fuer den Nutzer ohnehin nicht zu beantworten.
  *
  * ```ts
- * if (await this.dialog.frage({ titel: 'Einkauf loeschen?', text: '...' })) {
+ * if (await this.dialog.ask({ titel: 'Einkauf loeschen?', text: '...' })) {
  *   await this.service.delete(id);
  * }
  * ```
@@ -47,31 +47,31 @@ export interface DialogAnfrage {
   providedIn: 'root',
 })
 export class ConfirmDialogService {
-  readonly anfrage = signal<DialogAnfrage | null>(null);
+  readonly request = signal<ConfirmDialogRequest | null>(null);
 
-  private aufloesen: ((bestaetigt: boolean) => void) | null = null;
+  private resolveAnswer: ((confirmed: boolean) => void) | null = null;
 
   /** Stellt eine Rueckfrage und wartet auf die Antwort. */
-  frage(anfrage: DialogAnfrage): Promise<boolean> {
+  ask(request: ConfirmDialogRequest): Promise<boolean> {
     // Eine offene Frage wird als abgelehnt beantwortet, damit ihr Aufrufer
     // nicht ewig wartet, falls doch einmal zwei Fragen aufeinandertreffen.
-    this.aufloesen?.(false);
+    this.resolveAnswer?.(false);
 
-    this.anfrage.set(anfrage);
-    return new Promise<boolean>((aufloesen) => {
-      this.aufloesen = aufloesen;
+    this.request.set(request);
+    return new Promise<boolean>((resolveAnswer) => {
+      this.resolveAnswer = resolveAnswer;
     });
   }
 
   /** Zeigt einen reinen Hinweis mit einer Schaltflaeche zum Schliessen. */
-  zeigeHinweis(titel: string, text: string, bestaetigenText = 'Verstanden'): Promise<boolean> {
-    return this.frage({ titel, text, bestaetigenText, nurHinweis: true });
+  showNotice(title: string, text: string, confirmLabel = 'Verstanden'): Promise<boolean> {
+    return this.ask({ title, text, confirmLabel, noticeOnly: true });
   }
 
   /** Beantwortet die offene Anfrage und schliesst den Dialog. */
-  antworte(bestaetigt: boolean): void {
-    this.anfrage.set(null);
-    this.aufloesen?.(bestaetigt);
-    this.aufloesen = null;
+  answer(confirmed: boolean): void {
+    this.request.set(null);
+    this.resolveAnswer?.(confirmed);
+    this.resolveAnswer = null;
   }
 }

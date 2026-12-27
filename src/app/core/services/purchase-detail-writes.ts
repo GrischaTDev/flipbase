@@ -55,10 +55,10 @@ export async function savePurchaseChanges(
   purchaseId: string,
   updates: PurchaseChanges,
 ): Promise<{ error: Error | null }> {
-  const quelle = updates.source_id
+  const source = updates.source_id
     ? sourcesService.sources().find((s) => s.id === updates.source_id)
     : undefined;
-  const lieferant = updates.supplier_id
+  const supplier = updates.supplier_id
     ? suppliersService.suppliers().find((s) => s.id === updates.supplier_id)
     : undefined;
 
@@ -66,19 +66,19 @@ export async function savePurchaseChanges(
   // Nummer selbst im Spiel war: Eine nachgetragene Sendung ist unterwegs,
   // eine geloeschte gibt es nicht mehr. Eine reine Preiskorrektur darf eine
   // laufende Zustellung dagegen nicht zurueckwerfen.
-  const sendungsStatus: InboundTrackingStatus | undefined =
+  const shipmentStatus: InboundTrackingStatus | undefined =
     updates.tracking_number === undefined
       ? undefined
       : updates.tracking_number?.trim()
         ? 'in_transit'
         : 'pending';
 
-  const anwenden = (p: Purchase): Purchase => ({
+  const applyChange = (p: Purchase): Purchase => ({
     ...p,
     ...updates,
-    source: updates.source_id === undefined ? p.source : quelle,
-    supplier: updates.supplier_id === undefined ? p.supplier : lieferant,
-    tracking_status: sendungsStatus ?? p.tracking_status,
+    source: updates.source_id === undefined ? p.source : source,
+    supplier: updates.supplier_id === undefined ? p.supplier : supplier,
+    tracking_status: shipmentStatus ?? p.tracking_status,
     updated_at: new Date().toISOString(),
   });
 
@@ -99,8 +99,8 @@ export async function savePurchaseChanges(
             : updates.tracking_number?.trim() || null,
         // Ohne Nummer ergibt ein Dienstleister keinen Sinn - er bliebe sonst
         // als Rest einer geloeschten Sendung stehen.
-        tracking_carrier: sendungsStatus === 'pending' ? null : updates.tracking_carrier,
-        tracking_status: sendungsStatus,
+        tracking_carrier: shipmentStatus === 'pending' ? null : updates.tracking_carrier,
+        tracking_status: shipmentStatus,
         receiving_status: updates.receiving_status,
         shipment_status: updates.shipment_status,
         content_status: updates.content_status,
@@ -111,13 +111,13 @@ export async function savePurchaseChanges(
       .eq('id', purchaseId);
 
     if (error) {
-      return { error: syncStatus.melde('Aendern des Einkaufs', error) };
+      return { error: syncStatus.report('Aendern des Einkaufs', error) };
     }
   } catch (e: unknown) {
-    return { error: syncStatus.melde('Aendern des Einkaufs', e) };
+    return { error: syncStatus.report('Aendern des Einkaufs', e) };
   }
 
-  applyPurchaseChange(records, purchaseId, anwenden);
+  applyPurchaseChange(records, purchaseId, applyChange);
   return { error: null };
 }
 
@@ -168,14 +168,14 @@ export async function saveSellerDetails(
         return { error: new Error(PURCHASE_SELLER_DETAILS_CONFLICT_MESSAGE), conflict: true };
       }
       return {
-        error: syncStatus.melde('Speichern der Verkäuferangaben', error),
+        error: syncStatus.report('Speichern der Verkäuferangaben', error),
         conflict: false,
       };
     }
     const confirmed = purchaseFromMutationResult(data);
     if (!confirmed) {
       return {
-        error: syncStatus.melde(
+        error: syncStatus.report(
           'Speichern der Verkäuferangaben',
           new Error('Die bestätigte Einkaufsänderung fehlt.'),
         ),
@@ -188,7 +188,7 @@ export async function saveSellerDetails(
     return { error: null, conflict: false };
   } catch (cause: unknown) {
     return {
-      error: syncStatus.melde('Speichern der Verkäuferangaben', cause),
+      error: syncStatus.report('Speichern der Verkäuferangaben', cause),
       conflict: false,
     };
   }

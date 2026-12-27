@@ -2,14 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const wurzel = process.cwd();
-const seite = readFileSync(join(wurzel, 'landing', 'index.html'), 'utf-8');
-const skript = readFileSync(join(wurzel, 'landing', 'beta-application.js'), 'utf-8');
-const caddyfile = readFileSync(join(wurzel, 'deploy', 'Caddyfile'), 'utf-8');
+const projectRoot = process.cwd();
+const page = readFileSync(join(projectRoot, 'landing', 'index.html'), 'utf-8');
+const script = readFileSync(join(projectRoot, 'landing', 'beta-application.js'), 'utf-8');
+const caddyfile = readFileSync(join(projectRoot, 'deploy', 'Caddyfile'), 'utf-8');
 
 describe('Auslieferung der Landingpage', () => {
   it('zeigt immer genau einen direkten App-Link in der Kopfzeile', () => {
-    const header = seite.match(/<header\b[\s\S]*?<\/header>/iu)?.[0];
+    const header = page.match(/<header\b[\s\S]*?<\/header>/iu)?.[0];
     expect(header).toBeDefined();
     expect(header).not.toContain('.Cookie');
     expect(header!.match(/class="kopf-cta"/gu)).toHaveLength(1);
@@ -18,7 +18,7 @@ describe('Auslieferung der Landingpage', () => {
   });
 
   it('die Seite bindet nur die vier lokalen Skripte statt eingebettetem Code ein', () => {
-    const scriptTags = [...seite.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/giu)].filter(
+    const scriptTags = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/giu)].filter(
       ([, attributes]) => !attributes.includes('application/ld+json'),
     );
     expect(
@@ -53,13 +53,13 @@ describe('Auslieferung der Landingpage', () => {
     // connect-src, ist das Formular wieder lautlos tot: der Browser
     // blockiert den fetch-Aufruf ohne sichtbare Fehlermeldung fuer den
     // Besucher, nur eine CSP-Verletzung in der Konsole.
-    const endpunktMatch = skript.match(/ENDPOINT\s*=\s*['"]([^'"]+)['"]/u);
+    const endpointMatch = script.match(/ENDPOINT\s*=\s*['"]([^'"]+)['"]/u);
     expect(
-      endpunktMatch,
+      endpointMatch,
       'landing/beta-application.js sollte die ENDPOINT-Konstante fuer den fetch-Aufruf definieren',
     ).not.toBeNull();
 
-    const endpunktUrsprung = new URL(endpunktMatch![1]).origin;
+    const endpointOrigin = new URL(endpointMatch![1]).origin;
 
     // Der Kommentar ueber der Kopfzeile erwaehnt "connect-src" ebenfalls in
     // Prosa - eine Suche ueber das ganze Caddyfile faende also den falschen
@@ -77,8 +77,8 @@ describe('Auslieferung der Landingpage', () => {
 
     expect(
       connectSrcMatch![1],
-      `connect-src muss ${endpunktUrsprung} enthalten, sonst blockiert der Browser den fetch-Aufruf lautlos`,
-    ).toContain(endpunktUrsprung);
+      `connect-src muss ${endpointOrigin} enthalten, sonst blockiert der Browser den fetch-Aufruf lautlos`,
+    ).toContain(endpointOrigin);
   });
 
   it('form-action ist "none" - kein Formular hat mehr ein action-Attribut', () => {
@@ -91,19 +91,19 @@ describe('Auslieferung der Landingpage', () => {
   });
 
   it('die Seite bindet das Flipbase-Markenlogo ein', () => {
-    expect(seite).toMatch(/<img[^>]+src="(\/)?images\/logo-mark\.png"/);
+    expect(page).toMatch(/<img[^>]+src="(\/)?images\/logo-mark\.png"/);
   });
 
   it('die Seite bietet Umschalter fuer Design und Sprache', () => {
-    expect(seite).toContain('id="theme-menu"');
-    expect(seite).toContain('data-theme-choice="dark"');
-    expect(seite).toContain('data-theme-choice="light"');
-    expect(seite).toContain('id="lang-menu"');
-    expect(seite).toContain('href="/en/"');
+    expect(page).toContain('id="theme-menu"');
+    expect(page).toContain('data-theme-choice="dark"');
+    expect(page).toContain('data-theme-choice="light"');
+    expect(page).toContain('id="lang-menu"');
+    expect(page).toContain('href="/en/"');
   });
 
   it('die Seite stellt Vinted Sniper und § 25a Differenzbesteuerung vor', () => {
-    expect(seite).toContain('Vinted Sniper');
-    expect(seite).toContain('§ 25a');
+    expect(page).toContain('Vinted Sniper');
+    expect(page).toContain('§ 25a');
   });
 });

@@ -9,7 +9,7 @@ import {
   BankMutationResult,
 } from '../../core/models/bank-reconciliation.models';
 
-function erstelleKomponente() {
+function createComponent() {
   const toast = new ToastService();
   const syncStatus = new SyncStatusService();
   const bookTransaction = vi.fn<(id: string) => Promise<BankMutationResult>>(async () => ({
@@ -56,8 +56,8 @@ function erstelleKomponente() {
     })),
   };
   const taxEngine = { generateEurCsv: vi.fn(() => 'eür') };
-  const komponente = Object.create(AccountingComponent.prototype) as AccountingComponent;
-  Object.assign(komponente, {
+  const component = Object.create(AccountingComponent.prototype) as AccountingComponent;
+  Object.assign(component, {
     toast,
     syncStatus,
     bankService,
@@ -83,15 +83,15 @@ function erstelleKomponente() {
     downloadFile: vi.fn(),
   });
 
-  return { bankService, komponente, syncStatus, taxAdvisorService, toast };
+  return { bankService, component, syncStatus, taxAdvisorService, toast };
 }
 
 describe('AccountingComponent – Aktionsmeldungen', () => {
   it('bestätigt einen erfolgreichen Kontoauszug-Import', async () => {
-    const { komponente, toast } = erstelleKomponente();
+    const { component, toast } = createComponent();
     const input = { files: [new File(['Buchung'], 'konto.csv')], value: 'konto.csv' };
 
-    await komponente.onFileUpload({ target: input } as unknown as Event);
+    await component.onFileUpload({ target: input } as unknown as Event);
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'success',
@@ -100,13 +100,13 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
   });
 
   it('meldet einen abgelehnten Kontoauszug-Import persistent mit der Ursache', async () => {
-    const { bankService, komponente, toast } = erstelleKomponente();
+    const { bankService, component, toast } = createComponent();
     bankService.importBankStatementFile.mockResolvedValue({
       success: false,
       message: 'Keine Buchungen erkannt.',
     });
 
-    await komponente.onFileUpload({
+    await component.onFileUpload({
       target: { files: [new File(['leer'], 'konto.csv')], value: 'konto.csv' },
     } as unknown as Event);
 
@@ -121,28 +121,28 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
   it.each([
     [
       'Transaktion wurde ignoriert.',
-      (komponente: AccountingComponent) => komponente.onIgnoreTransaction('tx-1'),
+      (component: AccountingComponent) => component.onIgnoreTransaction('tx-1'),
     ],
     [
       'Kontoauszug wurde zurückgesetzt.',
-      (komponente: AccountingComponent) => komponente.onResetBankStatement(),
+      (component: AccountingComponent) => component.onResetBankStatement(),
     ],
     [
       '§-25a-Journal wurde exportiert.',
-      (komponente: AccountingComponent) => komponente.onDownloadDiffTaxJournal(),
+      (component: AccountingComponent) => component.onDownloadDiffTaxJournal(),
     ],
-  ])('bestätigt die Aktion „%s“', async (title, aktion) => {
-    const { komponente, toast } = erstelleKomponente();
+  ])('bestätigt die Aktion „%s“', async (title, action) => {
+    const { component, toast } = createComponent();
 
-    await aktion(komponente);
+    await action(component);
 
     expect(toast.toasts()[0]).toMatchObject({ type: 'success', title });
   });
 
   it('bestätigt eine erfolgreich gebuchte Transaktion statt eines Seitenbanners', async () => {
-    const { komponente, toast } = erstelleKomponente();
+    const { component, toast } = createComponent();
 
-    await komponente.onBookTransaction('tx-1');
+    await component.onBookTransaction('tx-1');
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'success',
@@ -151,7 +151,7 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
   });
 
   it('meldet eine abgelehnte Buchung persistent mit der Ursache', async () => {
-    const { bankService, komponente, toast } = erstelleKomponente();
+    const { bankService, component, toast } = createComponent();
     bankService.bookTransaction.mockResolvedValue({
       status: 'failed',
       success: false,
@@ -162,7 +162,7 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
       },
     });
 
-    await komponente.onBookTransaction('tx-fehlt');
+    await component.onBookTransaction('tx-fehlt');
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
@@ -173,9 +173,9 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
   });
 
   it('bestätigt das Buchen aller exakten Treffer', async () => {
-    const { komponente, toast } = erstelleKomponente();
+    const { component, toast } = createComponent();
 
-    await komponente.onBookAllExactMatches();
+    await component.onBookAllExactMatches();
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'success',
@@ -184,7 +184,7 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
   });
 
   it('meldet einen Batch ohne Treffer neutral statt als Erfolg', async () => {
-    const { bankService, komponente, toast } = erstelleKomponente();
+    const { bankService, component, toast } = createComponent();
     bankService.bookAllExactMatches.mockResolvedValue({
       status: 'empty',
       bookedCount: 0,
@@ -193,7 +193,7 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
       problems: [],
     });
 
-    await komponente.onBookAllExactMatches();
+    await component.onBookAllExactMatches();
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'info',
@@ -202,7 +202,7 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
   });
 
   it('meldet Batch-Teilerfolg als Warnung mit echten Zählern', async () => {
-    const { bankService, komponente, toast } = erstelleKomponente();
+    const { bankService, component, toast } = createComponent();
     bankService.bookAllExactMatches.mockResolvedValue({
       status: 'partial',
       bookedCount: 1,
@@ -211,7 +211,7 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
       problems: [{ error: new Error('offline'), reportedBySyncStatus: true }],
     });
 
-    await komponente.onBookAllExactMatches();
+    await component.onBookAllExactMatches();
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'warning',
@@ -221,19 +221,19 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
   });
 
   it('meldet bei fehlgeschlagener Speicherung kein vorbereitetes Paket', async () => {
-    const { komponente, taxAdvisorService, toast } = erstelleKomponente();
+    const { component, taxAdvisorService, toast } = createComponent();
     taxAdvisorService.updateAdvisorConfig.mockRejectedValue(new Error('offline'));
-    await komponente.onPrepareReportForAdvisor();
+    await component.onPrepareReportForAdvisor();
     expect(taxAdvisorService.prepareReportPackageForAdvisor).not.toHaveBeenCalled();
-    expect(komponente.savingAdvisor()).toBe(false);
+    expect(component.savingAdvisor()).toBe(false);
     expect(toast.toasts()[0].type).toBe('error');
   });
   it('schließt nach dem Speichern nur den Dialog für Kanzleidaten', async () => {
-    const { komponente, toast } = erstelleKomponente();
+    const { component, toast } = createComponent();
 
-    await komponente.onPrepareReportForAdvisor();
+    await component.onPrepareReportForAdvisor();
 
-    expect(komponente.isTaxAdvisorModalOpen()).toBe(false);
+    expect(component.isTaxAdvisorModalOpen()).toBe(false);
     expect(toast.toasts()[0]).toMatchObject({
       type: 'info',
       title: 'Kanzleidaten gespeichert.',
@@ -241,22 +241,22 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
   });
 
   it('erzeugt bei einem bereits zentral gemeldeten Buchungsfehler keinen zweiten Toast', async () => {
-    const { bankService, komponente, syncStatus, toast } = erstelleKomponente();
+    const { bankService, component, syncStatus, toast } = createComponent();
     bankService.bookTransaction.mockRejectedValue(
-      syncStatus.melde('Buchen der Transaktion', new Error('offline')),
+      syncStatus.report('Buchen der Transaktion', new Error('offline')),
     );
 
-    await komponente.onBookTransaction('tx-1');
+    await component.onBookTransaction('tx-1');
 
-    expect(syncStatus.fehler()).toHaveLength(1);
+    expect(syncStatus.failures()).toHaveLength(1);
     expect(toast.toasts()).toEqual([]);
   });
 
   it('meldet eine lokale Buchungsausnahme persistent', async () => {
-    const { bankService, komponente, toast } = erstelleKomponente();
+    const { bankService, component, toast } = createComponent();
     bankService.bookTransaction.mockRejectedValue(new Error('Bankdienst nicht erreichbar'));
 
-    await komponente.onBookTransaction('tx-1');
+    await component.onBookTransaction('tx-1');
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
@@ -267,8 +267,8 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
   });
 
   it('erzeugt für einen zentral gemeldeten Ergebnisfehler keinen zweiten Toast', async () => {
-    const { bankService, komponente, syncStatus, toast } = erstelleKomponente();
-    const error = syncStatus.melde('Ignorieren der Banktransaktion', new Error('offline'));
+    const { bankService, component, syncStatus, toast } = createComponent();
+    const error = syncStatus.report('Ignorieren der Banktransaktion', new Error('offline'));
     bankService.ignoreTransaction.mockResolvedValue({
       status: 'failed',
       success: false,
@@ -276,9 +276,9 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
       problem: { error, reportedBySyncStatus: true },
     });
 
-    await komponente.onIgnoreTransaction('tx-1');
+    await component.onIgnoreTransaction('tx-1');
 
-    expect(syncStatus.fehler()).toHaveLength(1);
+    expect(syncStatus.failures()).toHaveLength(1);
     expect(toast.toasts()).toEqual([]);
   });
 });

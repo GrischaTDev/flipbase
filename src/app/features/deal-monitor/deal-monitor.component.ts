@@ -379,13 +379,13 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     const generation = this.workspaceGeneration;
     if (
       this.hasUnsavedChanges() &&
-      !(await this.confirm.frage({
-        titel: 'Änderungen verwerfen?',
+      !(await this.confirm.ask({
+        title: 'Änderungen verwerfen?',
         text: 'Deine ungespeicherten Änderungen gehen verloren.',
-        bestaetigenText: 'Verwerfen',
-        abbrechenText: 'Weiter bearbeiten',
+        confirmLabel: 'Verwerfen',
+        cancelLabel: 'Weiter bearbeiten',
         keepEditingPrimary: true,
-        gefahr: true,
+        destructive: true,
       }))
     )
       return;
@@ -450,12 +450,12 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     const workspaceId = this.workspaceId();
     if (!workspaceId || this.isSaving()) return;
     const generation = this.workspaceGeneration;
-    const confirmed = await this.confirm.frage({
-      titel: 'Feed löschen?',
+    const confirmed = await this.confirm.ask({
+      title: 'Feed löschen?',
       text: `„${feed.title}“ wird dauerhaft gelöscht. Deine Favoriten bleiben erhalten.`,
-      bestaetigenText: 'Feed löschen',
-      abbrechenText: 'Abbrechen',
-      gefahr: true,
+      confirmLabel: 'Feed löschen',
+      cancelLabel: 'Abbrechen',
+      destructive: true,
     });
     if (!confirmed || !this.isCurrent(generation) || this.isSaving()) return;
     this.pending.set('delete');

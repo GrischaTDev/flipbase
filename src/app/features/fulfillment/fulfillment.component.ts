@@ -74,7 +74,7 @@ export class FulfillmentComponent {
    * zeichnet - hell, mit fremder Schrift. Deshalb uebernimmt
    * `app-custom-select`, und die Eintraege stehen hier.
    */
-  readonly versanddienstOptionen: SelectOption<string>[] = [
+  readonly carrierOptions: SelectOption<string>[] = [
     { value: 'dhl', label: 'DHL Paket / Warenpost' },
     { value: 'hermes', label: 'Hermes Logistik' },
     { value: 'dpd', label: 'DPD Deutschland' },
@@ -210,13 +210,13 @@ export class FulfillmentComponent {
       const { error } = await this.fulfillmentService.bundleOrders(candidate);
       if (!this.isCurrentWorkspaceAction(action)) return;
       if (error) {
-        this.meldeFehler('Sendungen konnten nicht gebündelt werden.', error);
+        this.reportError('Sendungen konnten nicht gebündelt werden.', error);
         return;
       }
       this.toast.success('Sendungen wurden gebündelt.');
     } catch (error: unknown) {
       if (!this.isCurrentWorkspaceAction(action)) return;
-      this.meldeFehler('Sendungen konnten nicht gebündelt werden.', error);
+      this.reportError('Sendungen konnten nicht gebündelt werden.', error);
     } finally {
       if (this.isCurrentWorkspaceAction(action)) this.isBundling.set(false);
     }
@@ -224,24 +224,24 @@ export class FulfillmentComponent {
 
   async onUnbundleOrder(order: ShippingOrder): Promise<void> {
     const action = this.beginWorkspaceAction();
-    const bestaetigt = await this.dialog.frage({
-      titel: 'Sammelpaket aufteilen?',
+    const confirmed = await this.dialog.ask({
+      title: 'Sammelpaket aufteilen?',
       text: 'Das Sammelpaket wird wieder in einzelne Sendungen zerlegt.',
-      bestaetigenText: 'Aufteilen',
+      confirmLabel: 'Aufteilen',
     });
     if (!this.isCurrentWorkspaceAction(action)) return;
-    if (bestaetigt) {
+    if (confirmed) {
       try {
         const { error } = await this.fulfillmentService.unbundleOrder(order.id);
         if (!this.isCurrentWorkspaceAction(action)) return;
         if (error) {
-          this.meldeFehler('Sammelpaket konnte nicht aufgelöst werden.', error);
+          this.reportError('Sammelpaket konnte nicht aufgelöst werden.', error);
           return;
         }
         this.toast.success('Sammelpaket wurde aufgelöst.');
       } catch (error: unknown) {
         if (!this.isCurrentWorkspaceAction(action)) return;
-        this.meldeFehler('Sammelpaket konnte nicht aufgelöst werden.', error);
+        this.reportError('Sammelpaket konnte nicht aufgelöst werden.', error);
       }
     }
   }
@@ -317,14 +317,14 @@ export class FulfillmentComponent {
       );
       if (!this.isCurrentWorkspaceAction(action)) return;
       if (error) {
-        this.meldeFehler('Sendungsverfolgung konnte nicht gespeichert werden.', error);
+        this.reportError('Sendungsverfolgung konnte nicht gespeichert werden.', error);
         return;
       }
       this.closeTrackingModal();
       this.toast.success('Sendungsverfolgung wurde gespeichert.');
     } catch (error: unknown) {
       if (!this.isCurrentWorkspaceAction(action)) return;
-      this.meldeFehler('Sendungsverfolgung konnte nicht gespeichert werden.', error);
+      this.reportError('Sendungsverfolgung konnte nicht gespeichert werden.', error);
     }
   }
 
@@ -337,14 +337,14 @@ export class FulfillmentComponent {
       if (!this.isCurrentWorkspaceAction(action)) return;
       if (result.error) {
         if (!result.reportedBySyncStatus) {
-          this.meldeFehler('Sendung konnte nicht als zugestellt markiert werden.', result.error);
+          this.reportError('Sendung konnte nicht als zugestellt markiert werden.', result.error);
         }
         return;
       }
       this.toast.success('Sendung wurde als zugestellt markiert.');
     } catch (error: unknown) {
       if (!this.isCurrentWorkspaceAction(action)) return;
-      this.meldeFehler('Sendung konnte nicht als zugestellt markiert werden.', error);
+      this.reportError('Sendung konnte nicht als zugestellt markiert werden.', error);
     } finally {
       if (this.isCurrentWorkspaceAction(action)) this.deliveringOrderId.set(null);
     }
@@ -393,8 +393,8 @@ export class FulfillmentComponent {
     );
   }
 
-  private meldeFehler(titel: string, error: unknown): void {
-    if (this.syncStatus.istZentralGemeldet(error)) return;
-    this.toast.error(titel, error instanceof Error ? error.message : String(error));
+  private reportError(title: string, error: unknown): void {
+    if (this.syncStatus.isCentrallyReported(error)) return;
+    this.toast.error(title, error instanceof Error ? error.message : String(error));
   }
 }

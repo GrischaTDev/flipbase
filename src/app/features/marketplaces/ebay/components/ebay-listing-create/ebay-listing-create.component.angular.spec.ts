@@ -86,7 +86,7 @@ describe('eBay-Inserat: Prüfung und Veröffentlichung', () => {
         { provide: AuthService, useValue: { currentUser: user } },
         { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
         { provide: EbayAccountApiService, useValue: api },
-        { provide: ConfirmDialogService, useValue: { frage: confirm } },
+        { provide: ConfirmDialogService, useValue: { ask: confirm } },
       ],
     });
   });

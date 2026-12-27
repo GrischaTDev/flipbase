@@ -53,7 +53,7 @@ beforeAll(async () => {
   bridgeBindings(ModalShellComponent, ['title'], ['closed']);
   bridgeBindings(
     ModalDialogDirective,
-    ['dialogTitel', 'schliesstBeiKlickAussen'],
+    ['dialogTitle', 'closesOnOutsideClick'],
     ['dialogClose'],
     true,
   );

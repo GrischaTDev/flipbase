@@ -131,7 +131,7 @@
                               />
                             } @else if (
                               !legacyReconciliation() &&
-                              !istBearbeitung() &&
+                              !isEditing() &&
                               shopActive() &&
                               !showVintedStockLinks()
                             ) {
@@ -278,7 +278,7 @@
                         }
                       </td>
                       <td class="col-start-3 row-start-1 self-start text-right md:py-3">
-                        @if (!externalDraft() && !legacyReconciliation() && !istBearbeitung()) {
+                        @if (!externalDraft() && !legacyReconciliation() && !isEditing()) {
                           <app-table-action-button
                             [icon]="removeIcon"
                             [label]="articleTitle(line) + ' entfernen'"
@@ -300,7 +300,7 @@
           </p>
         }
 
-        @if (!externalDraft() && !legacyReconciliation() && !istBearbeitung()) {
+        @if (!externalDraft() && !legacyReconciliation() && !isEditing()) {
           <div
             class="items-center gap-2 border-t border-fb-line pt-3"
             [class]="shopActive() ? 'flex' : 'grid grid-cols-[1fr_auto_1fr]'"
@@ -350,7 +350,7 @@
                 label="Versandabwicklung"
                 triggerId="sale-shipping-mode"
                 ariaLabel="Versandabwicklung"
-                [options]="versandAuswahl()"
+                [options]="shippingSelection()"
                 formControlName="shippingMode"
               />
               @if (showPlatformFee() && !externalDraft()) {
@@ -507,7 +507,7 @@
                   label="Kategorie"
                   [triggerId]="'cost-category-' + index"
                   [ariaLabel]="'Kategorie für zusätzliche Kosten ' + (index + 1)"
-                  [options]="kostenKategorieOptionen"
+                  [options]="costCategoryOptions"
                   formControlName="category"
                 />
                 <app-button
@@ -752,7 +752,7 @@
         [loading]="isSubmitting()"
         [disabled]="!canSave()"
       >
-        {{ absendeBeschriftung() }}
+        {{ submitLabel() }}
       </app-button>
     </div>
   }

@@ -83,20 +83,20 @@ export class InvoiceModalComponent {
     try {
       const res = await this.invoiceService.prepareConfirmationEmail(this.invoice());
       if (!res.success || res.error) {
-        const fehler = res.error ?? new Error('Die Bestätigung konnte nicht vorbereitet werden.');
-        if (!this.syncStatus.istZentralGemeldet(fehler)) {
-          this.toast.error('Bestätigung konnte nicht vorbereitet werden.', fehler.message);
+        const failure = res.error ?? new Error('Die Bestätigung konnte nicht vorbereitet werden.');
+        if (!this.syncStatus.isCentrallyReported(failure)) {
+          this.toast.error('Bestätigung konnte nicht vorbereitet werden.', failure.message);
         }
         return;
       }
       this.toast.info('Bestätigung wurde für den E-Mail-Versand vorbereitet.');
-    } catch (ursache: unknown) {
-      const fehler =
-        ursache instanceof Error
-          ? ursache
+    } catch (cause: unknown) {
+      const failure =
+        cause instanceof Error
+          ? cause
           : new Error('Die Bestätigung konnte nicht vorbereitet werden.');
-      if (!this.syncStatus.istZentralGemeldet(fehler)) {
-        this.toast.error('Bestätigung konnte nicht vorbereitet werden.', fehler.message);
+      if (!this.syncStatus.isCentrallyReported(failure)) {
+        this.toast.error('Bestätigung konnte nicht vorbereitet werden.', failure.message);
       }
     } finally {
       this.isSendingEmail.set(false);

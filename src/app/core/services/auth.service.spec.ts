@@ -21,30 +21,30 @@ import { ConfirmDialogService } from '../../shared/components/confirm-dialog/con
  */
 
 /** Faengt den Rueckruf ab, den der Dienst bei Supabase registriert. */
-interface Umgebung {
-  dienst: AuthService;
+interface TestEnvironment {
+  service: AuthService;
   /** Loest ein Sitzungsereignis aus, so wie Supabase es melden wuerde. */
-  melde: (ereignis: AuthChangeEvent, sitzung: AuthSession | null) => void;
+  report: (event: AuthChangeEvent, session: AuthSession | null) => void;
   /** Alle Ziele, zu denen der Dienst navigiert hat. */
-  ziele: unknown[][];
+  targets: unknown[][];
   /** Der Fehlerkanal, ueber den die Feature-Dienste ihre Fehlschlaege melden. */
   syncStatus: SyncStatusService;
   /** Protokoll der Aufrufe am Merk-Cookie der Landingpage. */
   cookie: string[];
   /** Protokoll der Aufrufe am Sitzungskanal. */
-  kanal: string[];
+  channel: string[];
   /** Re-Authentifizierungen vor sensiblen Kontoaenderungen. */
   signInCalls: { email: string; password: string }[];
   /** Passwortaenderungen an Supabase Auth. */
   updateUserCalls: { password: string }[];
   /** Loest das Signal aus, das ein anderes Fenster gesendet haette. */
-  signalAbmeldung: () => void;
+  signalSignOut: () => void;
   /** Welcher Bereich beim Abmelden an Supabase uebergeben wurde. */
-  bereiche: string[];
-  betaAktivierungen: string[];
+  scopes: string[];
+  betaActivations: string[];
 }
 
-function sitzung(betaRegistrationCompleted = false): AuthSession {
+function session(betaRegistrationCompleted = false): AuthSession {
   return {
     access_token: 'token',
     refresh_token: 'refresh',
@@ -58,22 +58,22 @@ function sitzung(betaRegistrationCompleted = false): AuthSession {
   } as unknown as AuthSession;
 }
 
-function baueUmgebung(
-  getUserFehler: unknown = null,
-  betaAktivierungsfehler: readonly unknown[] = [],
-  reauthFehler: unknown = null,
-  passwordUpdateFehler: unknown = null,
+function buildEnvironment(
+  getUserError: unknown = null,
+  betaActivationErrors: readonly unknown[] = [],
+  reauthError: unknown = null,
+  passwordUpdateError: unknown = null,
   additionalProviders: Provider[] = [],
   signOutFailure: 'response' | 'throw' | null = null,
-): Umgebung {
-  const ziele: unknown[][] = [];
+): TestEnvironment {
+  const targets: unknown[][] = [];
   const cookie: string[] = [];
-  const bereiche: string[] = [];
-  const betaAktivierungen: string[] = [];
+  const scopes: string[] = [];
+  const betaActivations: string[] = [];
   const signInCalls: { email: string; password: string }[] = [];
   const updateUserCalls: { password: string }[] = [];
-  const verbleibendeBetaAktivierungsfehler = [...betaAktivierungsfehler];
-  let rueckruf: ((ereignis: AuthChangeEvent, sitzung: AuthSession | null) => void) | null = null;
+  const remainingBetaActivationErrors = [...betaActivationErrors];
+  let callback: ((event: AuthChangeEvent, session: AuthSession | null) => void) | null = null;
 
   const supabase = {
     client: {
@@ -86,10 +86,10 @@ function baueUmgebung(
       }),
       auth: {
         getSession: async () => ({ data: { session: null } }),
-        getUser: async () => ({ data: { user: null }, error: getUserFehler }),
-        signOut: async (optionen?: { scope?: string }) => {
-          bereiche.push(optionen?.scope ?? '(ohne Angabe)');
-          if (optionen?.scope === 'global' && signOutFailure) {
+        getUser: async () => ({ data: { user: null }, error: getUserError }),
+        signOut: async (options?: { scope?: string }) => {
+          scopes.push(options?.scope ?? '(ohne Angabe)');
+          if (options?.scope === 'global' && signOutFailure) {
             if (signOutFailure === 'throw') throw new Error('Auth server unavailable');
             return { error: new Error('Auth server unavailable') };
           }
@@ -97,39 +97,39 @@ function baueUmgebung(
         },
         signInWithPassword: async (credentials: { email: string; password: string }) => {
           signInCalls.push(credentials);
-          return reauthFehler
-            ? { data: { session: null, user: null }, error: reauthFehler }
-            : { data: { session: sitzung(), user: sitzung().user }, error: null };
+          return reauthError
+            ? { data: { session: null, user: null }, error: reauthError }
+            : { data: { session: session(), user: session().user }, error: null };
         },
         updateUser: async (payload: { password: string }) => {
           updateUserCalls.push(payload);
-          return passwordUpdateFehler
-            ? { data: { user: null }, error: passwordUpdateFehler }
-            : { data: { user: sitzung().user }, error: null };
+          return passwordUpdateError
+            ? { data: { user: null }, error: passwordUpdateError }
+            : { data: { user: session().user }, error: null };
         },
         onAuthStateChange: (cb: (e: AuthChangeEvent, s: AuthSession | null) => void) => {
-          rueckruf = cb;
+          callback = cb;
           return { data: { subscription: { unsubscribe: () => undefined } } };
         },
       },
       rpc: async (name: string) => {
-        betaAktivierungen.push(name);
-        return { data: [], error: verbleibendeBetaAktivierungsfehler.shift() ?? null };
+        betaActivations.push(name);
+        return { data: [], error: remainingBetaActivationErrors.shift() ?? null };
       },
     },
   } as unknown as SupabaseService;
 
-  const kanal: string[] = [];
-  let beiAbmeldung: (() => void) | null = null;
+  const channel: string[] = [];
+  let onSignedOut: (() => void) | null = null;
   const sessionChannel = {
-    verbinde: (nutzerId: string, _token: string, handler: () => void) => {
-      kanal.push(`verbinde:${nutzerId}`);
-      beiAbmeldung = handler;
+    connect: (userId: string, _token: string, handler: () => void) => {
+      channel.push(`verbinde:${userId}`);
+      onSignedOut = handler;
     },
-    sendeAbmeldung: async (nutzerId: string) => {
-      kanal.push(`sende:${nutzerId}`);
+    broadcastSignOut: async (userId: string) => {
+      channel.push(`sende:${userId}`);
     },
-    trenne: () => kanal.push('trenne'),
+    disconnect: () => channel.push('trenne'),
   } as unknown as SessionChannelService;
 
   const syncStatus = new SyncStatusService();
@@ -139,156 +139,156 @@ function baueUmgebung(
       { provide: SupabaseService, useValue: supabase },
       { provide: SyncStatusService, useValue: syncStatus },
       { provide: SessionChannelService, useValue: sessionChannel },
-      { provide: Router, useValue: { navigate: (befehle: unknown[]) => ziele.push(befehle) } },
+      { provide: Router, useValue: { navigate: (commands: unknown[]) => targets.push(commands) } },
       {
         provide: LandingHintService,
         useValue: {
-          anmelden: () => cookie.push('anmelden'),
-          abmelden: () => cookie.push('abmelden'),
+          setSignedInHint: () => cookie.push('anmelden'),
+          clearSignedInHint: () => cookie.push('abmelden'),
         },
       },
       ...additionalProviders,
     ],
   });
 
-  const dienst = runInInjectionContext(injector, () => new AuthService());
+  const service = runInInjectionContext(injector, () => new AuthService());
 
   return {
-    dienst,
-    ziele,
+    service,
+    targets,
     cookie,
-    kanal,
+    channel,
     signInCalls,
     updateUserCalls,
-    bereiche,
-    betaAktivierungen,
+    scopes,
+    betaActivations,
     syncStatus,
-    melde: (ereignis, s) => rueckruf?.(ereignis, s),
-    signalAbmeldung: () => beiAbmeldung?.(),
+    report: (event, s) => callback?.(event, s),
+    signalSignOut: () => onSignedOut?.(),
   };
 }
 
 describe('AuthService: Beta-Aktivierung', () => {
   it('übernimmt beim Teambeitritt das neue Profil und startet keine eigene Beta', async () => {
-    const { dienst, melde, betaAktivierungen } = baueUmgebung();
-    await dienst.sessionReady;
-    melde('SIGNED_IN', sitzung());
+    const { service, report, betaActivations } = buildEnvironment();
+    await service.sessionReady;
+    report('SIGNED_IN', session());
     await Promise.resolve();
-    expect(dienst.userName()).toBe('Profil nutzer-1');
-    const teamSession = sitzung(true);
+    expect(service.userName()).toBe('Profil nutzer-1');
+    const teamSession = session(true);
     teamSession.user.id = 'team-member';
     teamSession.user.user_metadata['team_invitation'] = 'true';
-    melde('SIGNED_IN', teamSession);
-    expect(dienst.profile()).toBeNull();
+    report('SIGNED_IN', teamSession);
+    expect(service.profile()).toBeNull();
     await Promise.resolve();
-    expect(dienst.userName()).toBe('Profil team-member');
-    expect(betaAktivierungen).toEqual([]);
+    expect(service.userName()).toBe('Profil team-member');
+    expect(betaActivations).toEqual([]);
   });
 
   it('verwirft eine verspätete Profilantwort nach der Abmeldung', async () => {
-    const { dienst, melde } = baueUmgebung();
-    await dienst.sessionReady;
-    melde('SIGNED_IN', sitzung());
-    melde('SIGNED_OUT', null);
+    const { service, report } = buildEnvironment();
+    await service.sessionReady;
+    report('SIGNED_IN', session());
+    report('SIGNED_OUT', null);
     await Promise.resolve();
-    expect(dienst.profile()).toBeNull();
+    expect(service.profile()).toBeNull();
   });
 
   it('startet einen ausstehenden Beta-Zugang ueber die Datenbankfunktion', async () => {
-    const umgebung = baueUmgebung();
+    const environment = buildEnvironment();
 
-    await umgebung.dienst.activatePendingBetaAccess();
+    await environment.service.activatePendingBetaAccess();
 
-    expect(umgebung.betaAktivierungen).toEqual(['activate_beta_access']);
+    expect(environment.betaActivations).toEqual(['activate_beta_access']);
   });
 
   it('versucht die Aktivierung nach abgeschlossener Registrierung je App-Start nur einmal', async () => {
-    const umgebung = baueUmgebung();
-    const registrierteSitzung = sitzung(true);
+    const environment = buildEnvironment();
+    const registeredSession = session(true);
 
-    umgebung.melde('SIGNED_IN', registrierteSitzung);
-    umgebung.melde('TOKEN_REFRESHED', registrierteSitzung);
+    environment.report('SIGNED_IN', registeredSession);
+    environment.report('TOKEN_REFRESHED', registeredSession);
     await Promise.resolve();
 
-    expect(umgebung.betaAktivierungen).toEqual(['activate_beta_access']);
+    expect(environment.betaActivations).toEqual(['activate_beta_access']);
   });
 
   it('versucht eine fehlgeschlagene Aktivierung bei einem spaeteren Sitzungsereignis erneut', async () => {
-    const umgebung = baueUmgebung(null, [{ message: 'Netzwerkfehler' }]);
-    const registrierteSitzung = sitzung(true);
+    const environment = buildEnvironment(null, [{ message: 'Netzwerkfehler' }]);
+    const registeredSession = session(true);
 
-    umgebung.melde('SIGNED_IN', registrierteSitzung);
+    environment.report('SIGNED_IN', registeredSession);
     await Promise.resolve();
     await Promise.resolve();
-    umgebung.melde('TOKEN_REFRESHED', registrierteSitzung);
+    environment.report('TOKEN_REFRESHED', registeredSession);
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(umgebung.betaAktivierungen).toEqual(['activate_beta_access', 'activate_beta_access']);
+    expect(environment.betaActivations).toEqual(['activate_beta_access', 'activate_beta_access']);
   });
 
   it('startet die Beta nicht allein durch das Oeffnen des Einladungslinks', async () => {
-    const umgebung = baueUmgebung();
+    const environment = buildEnvironment();
 
-    umgebung.melde('SIGNED_IN', sitzung(false));
+    environment.report('SIGNED_IN', session(false));
     await Promise.resolve();
 
-    expect(umgebung.betaAktivierungen).toEqual([]);
+    expect(environment.betaActivations).toEqual([]);
   });
 });
 
 describe('AuthService: Passwort ändern', () => {
   it('bestätigt zuerst das aktuelle Passwort und ändert danach das Passwort', async () => {
-    const umgebung = baueUmgebung();
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment();
+    environment.report('SIGNED_IN', session());
 
-    const result = await umgebung.dienst.changePassword('alt-passwort', 'neues-passwort-123');
+    const result = await environment.service.changePassword('alt-passwort', 'neues-passwort-123');
 
-    expect(umgebung.signInCalls).toEqual([{ email: 'test@test.de', password: 'alt-passwort' }]);
-    expect(umgebung.updateUserCalls).toEqual([
+    expect(environment.signInCalls).toEqual([{ email: 'test@test.de', password: 'alt-passwort' }]);
+    expect(environment.updateUserCalls).toEqual([
       { password: 'neues-passwort-123', current_password: 'alt-passwort' },
     ]);
     expect(result.error).toBeNull();
   });
 
   it('ändert bei falschem aktuellen Passwort nichts', async () => {
-    const umgebung = baueUmgebung(null, [], { message: 'Invalid login credentials' });
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment(null, [], { message: 'Invalid login credentials' });
+    environment.report('SIGNED_IN', session());
 
-    const result = await umgebung.dienst.changePassword('falsch', 'neues-passwort-123');
+    const result = await environment.service.changePassword('falsch', 'neues-passwort-123');
 
-    expect(umgebung.updateUserCalls).toEqual([]);
+    expect(environment.updateUserCalls).toEqual([]);
     expect(result.error?.message).toBe('Das aktuelle Passwort ist nicht korrekt.');
   });
 
   it('weist zu kurze neue Passwörter vor einem Supabase-Aufruf zurück', async () => {
-    const umgebung = baueUmgebung();
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment();
+    environment.report('SIGNED_IN', session());
 
-    const result = await umgebung.dienst.changePassword('alt-passwort', 'zu-kurz');
+    const result = await environment.service.changePassword('alt-passwort', 'zu-kurz');
 
-    expect(umgebung.signInCalls).toEqual([]);
-    expect(umgebung.updateUserCalls).toEqual([]);
+    expect(environment.signInCalls).toEqual([]);
+    expect(environment.updateUserCalls).toEqual([]);
     expect(result.error?.message).toContain('mindestens 10 Zeichen');
   });
 
   it('weist Passwortänderungen ohne angemeldeten Nutzer zurück', async () => {
-    const umgebung = baueUmgebung();
+    const environment = buildEnvironment();
 
-    const result = await umgebung.dienst.changePassword('alt-passwort', 'neues-passwort-123');
+    const result = await environment.service.changePassword('alt-passwort', 'neues-passwort-123');
 
-    expect(umgebung.signInCalls).toEqual([]);
+    expect(environment.signInCalls).toEqual([]);
     expect(result.error?.message).toBe('Nicht angemeldet');
   });
 
   it('meldet einen Fehler beim Setzen des neuen Passworts ohne Erfolg zurück', async () => {
-    const umgebung = baueUmgebung(null, [], null, { message: 'Password update failed' });
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment(null, [], null, { message: 'Password update failed' });
+    environment.report('SIGNED_IN', session());
 
-    const result = await umgebung.dienst.changePassword('alt-passwort', 'neues-passwort-123');
+    const result = await environment.service.changePassword('alt-passwort', 'neues-passwort-123');
 
-    expect(umgebung.signInCalls).toHaveLength(1);
-    expect(umgebung.updateUserCalls).toEqual([
+    expect(environment.signInCalls).toHaveLength(1);
+    expect(environment.updateUserCalls).toEqual([
       { password: 'neues-passwort-123', current_password: 'alt-passwort' },
     ]);
     expect(result.error?.message).toBe('Password update failed');
@@ -296,20 +296,20 @@ describe('AuthService: Passwort ändern', () => {
 });
 
 describe('AuthService: Sitzungsende bei offener App', () => {
-  let umgebung: Umgebung;
+  let environment: TestEnvironment;
 
   beforeEach(() => {
-    umgebung = baueUmgebung();
+    environment = buildEnvironment();
   });
 
   it('leitet auf die Anmeldeseite, wenn eine bestehende Sitzung endet', () => {
-    umgebung.melde('SIGNED_IN', sitzung());
-    expect(umgebung.dienst.isAuthenticated()).toBe(true);
+    environment.report('SIGNED_IN', session());
+    expect(environment.service.isAuthenticated()).toBe(true);
 
-    umgebung.melde('SIGNED_OUT', null);
+    environment.report('SIGNED_OUT', null);
 
-    expect(umgebung.dienst.isAuthenticated()).toBe(false);
-    expect(umgebung.ziele).toEqual([['/auth/login']]);
+    expect(environment.service.isAuthenticated()).toBe(false);
+    expect(environment.targets).toEqual([['/auth/login']]);
   });
 
   it('löscht den gespeicherten Stand der Übersicht, wenn eine Sitzung endet', () => {
@@ -320,9 +320,9 @@ describe('AuthService: Sitzungsende bei offener App', () => {
       removeItem: (key: string) => removed.push(key),
     });
     try {
-      umgebung.melde('SIGNED_IN', sitzung());
+      environment.report('SIGNED_IN', session());
       expect(removed).toEqual([]);
-      umgebung.melde('SIGNED_OUT', null);
+      environment.report('SIGNED_OUT', null);
       expect(removed).toEqual(['flipbase_last_overview:nutzer-1:default']);
     } finally {
       vi.unstubAllGlobals();
@@ -332,25 +332,25 @@ describe('AuthService: Sitzungsende bei offener App', () => {
   it('leitet nicht weiter, wenn beim Start ohnehin niemand angemeldet ist', () => {
     // Supabase meldet direkt nach dem Start INITIAL_SESSION mit null. Wer die
     // Anmeldeseite offen hat, darf davon nicht erneut dorthin geworfen werden.
-    umgebung.melde('INITIAL_SESSION', null);
+    environment.report('INITIAL_SESSION', null);
 
-    expect(umgebung.ziele).toEqual([]);
+    expect(environment.targets).toEqual([]);
   });
 
   it('leitet nicht weiter, solange die Sitzung erneuert wird', () => {
-    umgebung.melde('SIGNED_IN', sitzung());
-    umgebung.melde('TOKEN_REFRESHED', sitzung());
+    environment.report('SIGNED_IN', session());
+    environment.report('TOKEN_REFRESHED', session());
 
-    expect(umgebung.dienst.isAuthenticated()).toBe(true);
-    expect(umgebung.ziele).toEqual([]);
+    expect(environment.service.isAuthenticated()).toBe(true);
+    expect(environment.targets).toEqual([]);
   });
 
   it('setzt und entfernt dabei das Merk-Cookie der Landingpage', () => {
-    umgebung.melde('SIGNED_IN', sitzung());
-    expect(umgebung.cookie).toEqual(['anmelden']);
+    environment.report('SIGNED_IN', session());
+    expect(environment.cookie).toEqual(['anmelden']);
 
-    umgebung.melde('SIGNED_OUT', null);
-    expect(umgebung.cookie).toEqual(['anmelden', 'abmelden']);
+    environment.report('SIGNED_OUT', null);
+    expect(environment.cookie).toEqual(['anmelden', 'abmelden']);
   });
 });
 
@@ -365,48 +365,48 @@ describe('AuthService: Sitzungsende bei offener App', () => {
  */
 describe('AuthService: Rechte-Fehler als Hinweis auf eine tote Sitzung', () => {
   it('meldet ab, wenn die Nachfrage die Sitzung als widerrufen meldet', async () => {
-    const umgebung = baueUmgebung({ status: 403, message: 'Session not found' });
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment({ status: 403, message: 'Session not found' });
+    environment.report('SIGNED_IN', session());
 
-    umgebung.syncStatus.melde('Laden des Profils', { code: '42501' });
+    environment.syncStatus.report('Laden des Profils', { code: '42501' });
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(umgebung.ziele).toEqual([['/auth/login']]);
+    expect(environment.targets).toEqual([['/auth/login']]);
   });
 
   it('laesst die Anmeldung in Ruhe, wenn es ein echter Rechte-Fehler war', async () => {
-    const umgebung = baueUmgebung(null);
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment(null);
+    environment.report('SIGNED_IN', session());
 
-    umgebung.syncStatus.melde('Laden eines fremden Workspace', { code: '42501' });
+    environment.syncStatus.report('Laden eines fremden Workspace', { code: '42501' });
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(umgebung.dienst.isAuthenticated()).toBe(true);
-    expect(umgebung.ziele).toEqual([]);
+    expect(environment.service.isAuthenticated()).toBe(true);
+    expect(environment.targets).toEqual([]);
   });
 
   it('fragt bei einem abgelaufenen Token ebenfalls nach', async () => {
-    const umgebung = baueUmgebung({ status: 403, message: 'Session not found' });
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment({ status: 403, message: 'Session not found' });
+    environment.report('SIGNED_IN', session());
 
-    umgebung.syncStatus.melde('Laden des Kontos', { code: 'PGRST303' });
+    environment.syncStatus.report('Laden des Kontos', { code: 'PGRST303' });
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(umgebung.ziele).toEqual([['/auth/login']]);
+    expect(environment.targets).toEqual([['/auth/login']]);
   });
 
   it('fragt bei harmlosen Fehlern gar nicht erst nach', async () => {
-    const umgebung = baueUmgebung({ status: 403, message: 'Session not found' });
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment({ status: 403, message: 'Session not found' });
+    environment.report('SIGNED_IN', session());
 
-    umgebung.syncStatus.melde('Einkauf speichern', { code: '23505' });
+    environment.syncStatus.report('Einkauf speichern', { code: '23505' });
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(umgebung.ziele).toEqual([]);
+    expect(environment.targets).toEqual([]);
   });
 });
 
@@ -418,53 +418,53 @@ describe('AuthService: Rechte-Fehler als Hinweis auf eine tote Sitzung', () => {
  */
 describe('AuthService: Sitzungskanal', () => {
   it('hoert nach dem Anmelden auf dem eigenen Kanal mit', () => {
-    const umgebung = baueUmgebung();
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment();
+    environment.report('SIGNED_IN', session());
 
-    expect(umgebung.kanal).toContain('verbinde:nutzer-1');
+    expect(environment.channel).toContain('verbinde:nutzer-1');
   });
 
   it('schliesst den Kanal, wenn die Sitzung endet', () => {
-    const umgebung = baueUmgebung();
-    umgebung.melde('SIGNED_IN', sitzung());
-    umgebung.melde('SIGNED_OUT', null);
+    const environment = buildEnvironment();
+    environment.report('SIGNED_IN', session());
+    environment.report('SIGNED_OUT', null);
 
-    expect(umgebung.kanal).toContain('trenne');
+    expect(environment.channel).toContain('trenne');
   });
 
   it('sagt beim Abmelden auf allen Geraeten Bescheid, bevor es die Sitzung beendet', async () => {
-    const umgebung = baueUmgebung();
-    umgebung.melde('SIGNED_IN', sitzung());
-    umgebung.kanal.length = 0;
+    const environment = buildEnvironment();
+    environment.report('SIGNED_IN', session());
+    environment.channel.length = 0;
 
-    await umgebung.dienst.abmeldenUeberall();
+    await environment.service.signOutEverywhere();
 
     // Erst senden, dann trennen - danach duerfte nicht mehr gesendet werden.
-    expect(umgebung.kanal[0]).toBe('sende:nutzer-1');
-    expect(umgebung.kanal).toContain('trenne');
+    expect(environment.channel[0]).toBe('sende:nutzer-1');
+    expect(environment.channel).toContain('trenne');
   });
 
   it('meldet sich ab, wenn das Signal kommt und die Nachfrage es bestaetigt', async () => {
-    const umgebung = baueUmgebung({ status: 403, message: 'Session not found' });
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment({ status: 403, message: 'Session not found' });
+    environment.report('SIGNED_IN', session());
 
-    umgebung.signalAbmeldung();
+    environment.signalSignOut();
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(umgebung.ziele).toEqual([['/auth/login']]);
+    expect(environment.targets).toEqual([['/auth/login']]);
   });
 
   it('bleibt angemeldet, wenn das Signal kommt, die Sitzung aber noch gilt', async () => {
-    const umgebung = baueUmgebung(null);
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment(null);
+    environment.report('SIGNED_IN', session());
 
-    umgebung.signalAbmeldung();
+    environment.signalSignOut();
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(umgebung.dienst.isAuthenticated()).toBe(true);
-    expect(umgebung.ziele).toEqual([]);
+    expect(environment.service.isAuthenticated()).toBe(true);
+    expect(environment.targets).toEqual([]);
   });
 });
 
@@ -479,19 +479,19 @@ describe('AuthService: Reichweite des Abmeldens', () => {
       noteIdentity: vi.fn(),
       lock: vi.fn().mockRejectedValue(new Error('IndexedDB write failed')),
     };
-    const environment = baueUmgebung(null, [], null, null, [
+    const environment = buildEnvironment(null, [], null, null, [
       { provide: OfflinePurchaseDraftStore, useValue: offlineStore },
     ]);
-    await environment.dienst.sessionReady;
-    environment.melde('SIGNED_IN', sitzung());
+    await environment.service.sessionReady;
+    environment.report('SIGNED_IN', session());
 
-    await expect(environment.dienst.signOut()).resolves.toBeUndefined();
+    await expect(environment.service.signOut()).resolves.toBeUndefined();
 
     expect(offlineStore.lock).toHaveBeenCalled();
-    expect(environment.bereiche).toEqual(['local']);
-    expect(environment.dienst.currentUser()).toBeNull();
-    expect(environment.dienst.isLoading()).toBe(false);
-    expect(environment.ziele).toContainEqual(['/auth/login']);
+    expect(environment.scopes).toEqual(['local']);
+    expect(environment.service.currentUser()).toBeNull();
+    expect(environment.service.isLoading()).toBe(false);
+    expect(environment.targets).toContainEqual(['/auth/login']);
   });
 
   it('sperrt den Einkaufspuffer beim Abmelden ohne Exportdialog und bewahrt gespeicherte Inhalte', async () => {
@@ -504,64 +504,64 @@ describe('AuthService: Reichweite des Abmeldens', () => {
       delete: vi.fn(),
     };
     const question = vi.fn().mockResolvedValue(false);
-    const environment = baueUmgebung(null, [], null, null, [
+    const environment = buildEnvironment(null, [], null, null, [
       { provide: OfflinePurchaseDraftStore, useValue: offlineStore },
-      { provide: ConfirmDialogService, useValue: { frage: question } },
+      { provide: ConfirmDialogService, useValue: { ask: question } },
     ]);
-    environment.melde('SIGNED_IN', sitzung());
+    environment.report('SIGNED_IN', session());
 
-    await environment.dienst.signOut();
+    await environment.service.signOut();
 
     expect(question).not.toHaveBeenCalled();
     expect(offlineStore.exportCurrent).not.toHaveBeenCalled();
     expect(offlineStore.delete).not.toHaveBeenCalled();
     expect(offlineStore.lock).toHaveBeenCalled();
     expect(storedDrafts).toEqual([{ id: 'pending-purchase', state: 'queued' }]);
-    expect(environment.bereiche).toEqual(['local']);
-    expect(environment.dienst.isAuthenticated()).toBe(false);
-    expect(environment.ziele).toEqual([['/auth/login']]);
+    expect(environment.scopes).toEqual(['local']);
+    expect(environment.service.isAuthenticated()).toBe(false);
+    expect(environment.targets).toEqual([['/auth/login']]);
   });
   it('das normale Abmelden betrifft nur diesen Browser', async () => {
-    const umgebung = baueUmgebung();
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment();
+    environment.report('SIGNED_IN', session());
 
-    await umgebung.dienst.signOut();
+    await environment.service.signOut();
 
-    expect(umgebung.bereiche).toEqual(['local']);
+    expect(environment.scopes).toEqual(['local']);
   });
 
   it('fuer alle Geraete gibt es einen eigenen, benannten Weg', async () => {
-    const umgebung = baueUmgebung();
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment();
+    environment.report('SIGNED_IN', session());
 
-    await umgebung.dienst.abmeldenUeberall();
+    await environment.service.signOutEverywhere();
 
-    expect(umgebung.bereiche).toEqual(['global']);
+    expect(environment.scopes).toEqual(['global']);
   });
 
   it.each(['response', 'throw'] as const)(
     'beendet die SDK-Sitzung lokal, wenn die globale Abmeldung fehlschlaegt: %s',
     async (failure) => {
-      const environment = baueUmgebung(null, [], null, null, [], failure);
-      environment.melde('SIGNED_IN', sitzung());
+      const environment = buildEnvironment(null, [], null, null, [], failure);
+      environment.report('SIGNED_IN', session());
 
-      await environment.dienst.abmeldenUeberall();
+      await environment.service.signOutEverywhere();
 
-      expect(environment.bereiche).toEqual(['global', 'local']);
-      expect(environment.dienst.session()).toBeNull();
-      expect(environment.dienst.isAuthenticated()).toBe(false);
-      expect(environment.dienst.isLoading()).toBe(false);
-      expect(environment.ziele).toContainEqual(['/auth/login']);
+      expect(environment.scopes).toEqual(['global', 'local']);
+      expect(environment.service.session()).toBeNull();
+      expect(environment.service.isAuthenticated()).toBe(false);
+      expect(environment.service.isLoading()).toBe(false);
+      expect(environment.targets).toContainEqual(['/auth/login']);
     },
   );
 
   it('meldet in beiden Faellen lokal ab und fuehrt zur Anmeldeseite', async () => {
-    const umgebung = baueUmgebung();
-    umgebung.melde('SIGNED_IN', sitzung());
+    const environment = buildEnvironment();
+    environment.report('SIGNED_IN', session());
 
-    await umgebung.dienst.signOut();
+    await environment.service.signOut();
 
-    expect(umgebung.dienst.isAuthenticated()).toBe(false);
-    expect(umgebung.ziele).toContainEqual(['/auth/login']);
+    expect(environment.service.isAuthenticated()).toBe(false);
+    expect(environment.targets).toContainEqual(['/auth/login']);
   });
 });

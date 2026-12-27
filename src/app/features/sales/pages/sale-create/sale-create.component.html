@@ -16,7 +16,7 @@
       </app-button>
     }
     <app-button variant="primary" [loading]="isSaving()" [disabled]="!canSave()" (clicked)="save()">
-      {{ entryForm()?.absendeBeschriftung() ?? 'Verkauf abschließen' }}
+      {{ entryForm()?.submitLabel() ?? 'Verkauf abschließen' }}
     </app-button>
   </div>
   @if (draftLoading()) {

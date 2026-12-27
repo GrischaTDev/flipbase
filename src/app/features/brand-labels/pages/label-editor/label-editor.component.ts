@@ -379,14 +379,14 @@ export class LabelEditorComponent {
     if (
       (action === 'publish' || action === 'discard') &&
       !(await this.confirmAction({
-        titel:
+        title:
           action === 'publish'
             ? 'Geprüften Entwurf jetzt veröffentlichen?'
             : 'Entwurf endgültig verwerfen?',
         text: '',
-        bestaetigenText: action === 'publish' ? 'Veröffentlichen' : 'Entwurf verwerfen',
+        confirmLabel: action === 'publish' ? 'Veröffentlichen' : 'Entwurf verwerfen',
         keepEditingPrimary: action === 'discard',
-        gefahr: action === 'discard',
+        destructive: action === 'discard',
       }))
     )
       return;
@@ -411,14 +411,14 @@ export class LabelEditorComponent {
     if (
       !(await this.confirmAction(
         {
-          titel: reference.archived
+          title: reference.archived
             ? 'Referenz als Entwurf wiederherstellen?'
             : 'Referenz archivieren?',
           text: reference.archived
             ? 'Sie wird nicht automatisch veröffentlicht.'
             : 'Sie verschwindet aus der Leseransicht.',
-          bestaetigenText: reference.archived ? 'Wiederherstellen' : 'Archivieren',
-          gefahr: !reference.archived,
+          confirmLabel: reference.archived ? 'Wiederherstellen' : 'Archivieren',
+          destructive: !reference.archived,
         },
         this.hasUnsavedChanges(),
       ))
@@ -427,10 +427,10 @@ export class LabelEditorComponent {
     if (
       this.hasUnsavedChanges() &&
       !(await this.confirmAction({
-        titel: 'Nicht gespeicherte Eingaben verwerfen?',
+        title: 'Nicht gespeicherte Eingaben verwerfen?',
         text: '',
         keepEditingPrimary: true,
-        gefahr: true,
+        destructive: true,
       }))
     )
       return;
@@ -507,11 +507,11 @@ export class LabelEditorComponent {
     if (
       (this.hasUnsavedChanges() || this.view().pending) &&
       !(await this.confirmAction({
-        titel: 'Serverstand laden?',
+        title: 'Serverstand laden?',
         text: 'Deine lokalen Eingaben werden verworfen. Ein unbestätigter Auftrag kann bereits gespeichert worden sein.',
-        bestaetigenText: 'Serverstand laden',
+        confirmLabel: 'Serverstand laden',
         keepEditingPrimary: true,
-        gefahr: true,
+        destructive: true,
       }))
     )
       return;

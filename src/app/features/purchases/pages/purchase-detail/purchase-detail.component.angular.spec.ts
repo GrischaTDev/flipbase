@@ -163,7 +163,7 @@ describe('PurchaseDetailComponent', () => {
           isSaving: () => false,
           resetToPurchase,
         }),
-        dialog: { frage: async () => confirmed },
+        dialog: { ask: async () => confirmed },
       });
       component.editPurchase('purchase-1');
       await component.discardEdits();
@@ -194,7 +194,7 @@ describe('PurchaseDetailComponent', () => {
       const component = workspace();
       Object.assign(component, {
         entryForm: () => ({ hasUnsavedChanges: () => true, isSaving: () => true }),
-        dialog: { frage: async () => true },
+        dialog: { ask: async () => true },
       });
       component.editPurchase('purchase-1');
       await component.discardEdits();
@@ -239,7 +239,7 @@ describe('PurchaseDetailComponent', () => {
   });
 
   describe('Aktionsmeldungen', () => {
-    const einkauf: Purchase = {
+    const purchase: Purchase = {
       id: '33333333-3333-4333-8333-333333333333',
       workspace_id: '11111111-1111-4111-8111-111111111111',
       type: 'mystery_pack',
@@ -253,10 +253,10 @@ describe('PurchaseDetailComponent', () => {
       created_at: '2026-08-24T10:00:00.000Z',
     };
 
-    const mengenposition: PurchaseLine = {
+    const quantityLine: PurchaseLine = {
       id: 'line-1',
-      workspace_id: einkauf.workspace_id,
-      purchase_id: einkauf.id,
+      workspace_id: purchase.workspace_id,
+      purchase_id: purchase.id,
       catalog_product_id: 'product-1',
       title_snapshot: 'LED-Lampe',
       line_kind: 'quantity',
@@ -270,21 +270,21 @@ describe('PurchaseDetailComponent', () => {
       const component = Object.create(PurchaseDetailComponent.prototype) as PurchaseDetailComponent;
       expect(
         component.purchaseTotalCost({
-          ...einkauf,
+          ...purchase,
           purchase_price: 100,
           discount_amount: 10,
           shipping_cost: 5,
         }),
       ).toBe(95);
       expect(
-        component.purchaseTotalCost({ ...einkauf, purchase_price: null, discount_amount: 10 }),
+        component.purchaseTotalCost({ ...purchase, purchase_price: null, discount_amount: 10 }),
       ).toBeNull();
     });
 
-    const einzelposition: PurchaseLine = {
+    const singleLine: PurchaseLine = {
       id: 'line-individual-1',
-      workspace_id: einkauf.workspace_id,
-      purchase_id: einkauf.id,
+      workspace_id: purchase.workspace_id,
+      purchase_id: purchase.id,
       catalog_product_id: null,
       title_snapshot: 'Mystery-Fundstück',
       line_kind: 'individual',
@@ -294,47 +294,47 @@ describe('PurchaseDetailComponent', () => {
       line_total: 12.5,
     };
 
-    function erstelleKomponente(
-      ergebnis: { data: null; error: Error | null } = {
+    function createComponent(
+      result: { data: null; error: Error | null } = {
         data: null,
         error: null,
       },
     ) {
       const toast = new ToastService();
-      const addItemToPurchase = vi.fn(async () => ergebnis);
+      const addItemToPurchase = vi.fn(async () => result);
       const receivePurchaseLines = vi.fn(async () => ({
-        data: { purchaseLines: [mengenposition], stockLots: [] },
+        data: { purchaseLines: [quantityLine], stockLots: [] },
         error: null as Error | null,
         reportedBySyncStatus: false,
       }));
       const receiveIndividualPurchaseLine = vi.fn(async () => ({
-        data: { purchaseLine: einzelposition, inventoryItem: null },
+        data: { purchaseLine: singleLine, inventoryItem: null },
         error: null as Error | null,
         reportedBySyncStatus: false,
       }));
       const deletePurchase = vi.fn(async () => ({ error: null as Error | null }));
-      const dialog = { frage: vi.fn(async () => true) };
+      const dialog = { ask: vi.fn(async () => true) };
       const router = { navigate: vi.fn(async () => true) };
       const receivingQuantities = signal<Record<string, number>>({ 'line-1': 5 });
       const purchaseService = {
-        selectedPurchase: signal<Purchase | null>(einkauf),
-        purchaseLines: signal<PurchaseLine[]>([mengenposition]),
+        selectedPurchase: signal<Purchase | null>(purchase),
+        purchaseLines: signal<PurchaseLine[]>([quantityLine]),
         purchaseItems: signal([]),
         addItemToPurchase,
         receivePurchaseLines,
         receiveIndividualPurchaseLine,
         deletePurchase,
         markIndividualPurchaseLineReceived: vi.fn(async () => ({
-          data: einzelposition,
+          data: singleLine,
           error: null as Error | null,
           reportedBySyncStatus: false,
         })),
-        getPurchaseById: vi.fn(async () => einkauf),
+        getPurchaseById: vi.fn(async () => purchase),
         refreshAfterCostingChange: vi.fn(async () => null),
         redistributeCosts: vi.fn(async () => ({ error: null as Error | null })),
         updateCostAllocationMode: vi.fn(async () => ({ error: null as Error | null })),
         updatePurchaseTracking: vi.fn(async () => ({
-          data: einkauf as Purchase | null,
+          data: purchase as Purchase | null,
           error: null as Error | null,
         })),
         setPurchaseWorkflowStatus: vi.fn(async () => ({ error: null as Error | null })),
@@ -343,11 +343,9 @@ describe('PurchaseDetailComponent', () => {
           error: null as Error | null,
         })),
       };
-      const komponente = Object.create(
-        PurchaseDetailComponent.prototype,
-      ) as PurchaseDetailComponent;
+      const component = Object.create(PurchaseDetailComponent.prototype) as PurchaseDetailComponent;
 
-      Object.assign(komponente, {
+      Object.assign(component, {
         purchaseService,
         dialog,
         router,
@@ -363,7 +361,7 @@ describe('PurchaseDetailComponent', () => {
         purchaseCostingService: {
           reopenPurchase: vi.fn(async () => ({
             data: {
-              purchaseId: einkauf.id,
+              purchaseId: purchase.id,
               totalPurchaseCost: 31.98,
               allocatedTotalCost: 31.98,
               entryStatus: 'capturing' as const,
@@ -384,11 +382,11 @@ describe('PurchaseDetailComponent', () => {
           purchaseService,
           toast,
           syncStatus: new SyncStatusService(),
-          stockService: komponente.stockService,
-          historyRevision: komponente.historyRevision,
-          isLifecycleSubmitting: komponente.isLifecycleSubmitting,
+          stockService: component.stockService,
+          historyRevision: component.historyRevision,
+          isLifecycleSubmitting: component.isLifecycleSubmitting,
           hasOpenPricesForStock: () => false,
-          editsPending: () => komponente.hasUnsavedChanges() || komponente.isSaving(),
+          editsPending: () => component.hasUnsavedChanges() || component.isSaving(),
           itemForm: new FormGroup({
             title: new FormControl('Neuer Artikel', {
               nonNullable: true,
@@ -429,10 +427,10 @@ describe('PurchaseDetailComponent', () => {
           logger: { warn: vi.fn() },
         },
       );
-      Object.assign(komponente, { delivery });
+      Object.assign(component, { delivery });
 
       return {
-        komponente,
+        component,
         toast,
         addItemToPurchase,
         receivePurchaseLines,
@@ -449,15 +447,15 @@ describe('PurchaseDetailComponent', () => {
       afterEach(() => vi.useRealTimers());
 
       it('behält Formular und Eingaben bei einem Speicherfehler geöffnet', async () => {
-        const { komponente, toast } = erstelleKomponente({
+        const { component, toast } = createComponent({
           data: null,
           error: new Error('Speichern fehlgeschlagen'),
         });
 
-        await komponente.delivery.onAddItem();
+        await component.delivery.onAddItem();
 
-        expect(komponente.delivery.isAddingItem()).toBe(true);
-        expect(komponente.delivery.itemForm.controls.title.value).toBe('Neuer Artikel');
+        expect(component.delivery.isAddingItem()).toBe(true);
+        expect(component.delivery.itemForm.controls.title.value).toBe('Neuer Artikel');
         expect(toast.toasts()[0]).toMatchObject({
           type: 'error',
           title: 'Artikel konnte nicht gespeichert werden.',
@@ -467,12 +465,12 @@ describe('PurchaseDetailComponent', () => {
       });
 
       it('schließt das Formular erst nach erfolgreichem Anlegen und bestätigt die Aktion', async () => {
-        const { komponente, toast } = erstelleKomponente({ data: null, error: null });
+        const { component, toast } = createComponent({ data: null, error: null });
 
-        await komponente.delivery.onAddItem();
+        await component.delivery.onAddItem();
 
-        expect(komponente.delivery.isAddingItem()).toBe(false);
-        expect(komponente.delivery.itemForm.controls.title.value).toBe('');
+        expect(component.delivery.isAddingItem()).toBe(false);
+        expect(component.delivery.itemForm.controls.title.value).toBe('');
         expect(toast.toasts()[0]).toMatchObject({
           type: 'success',
           title: 'Artikel wurde angelegt.',
@@ -480,21 +478,21 @@ describe('PurchaseDetailComponent', () => {
       });
 
       it('schließt die Tracking-Bearbeitung erst nach Erfolg', async () => {
-        const erfolg = erstelleKomponente();
-        await erfolg.komponente.delivery.saveTracking();
-        expect(erfolg.komponente.delivery.isEditingTracking()).toBe(false);
-        expect(erfolg.komponente.historyRevision()).toBe(1);
-        expect(erfolg.toast.toasts()[0].title).toBe('Sendungsverfolgung wurde gespeichert.');
+        const success = createComponent();
+        await success.component.delivery.saveTracking();
+        expect(success.component.delivery.isEditingTracking()).toBe(false);
+        expect(success.component.historyRevision()).toBe(1);
+        expect(success.toast.toasts()[0].title).toBe('Sendungsverfolgung wurde gespeichert.');
 
-        const fehler = erstelleKomponente();
-        fehler.purchaseService.updatePurchaseTracking.mockResolvedValue({
+        const failure = createComponent();
+        failure.purchaseService.updatePurchaseTracking.mockResolvedValue({
           data: null,
           error: new Error('Einkauf nicht gefunden'),
         });
-        await fehler.komponente.delivery.saveTracking();
-        expect(fehler.komponente.delivery.isEditingTracking()).toBe(true);
-        expect(fehler.komponente.historyRevision()).toBe(0);
-        expect(fehler.toast.toasts()[0]).toMatchObject({
+        await failure.component.delivery.saveTracking();
+        expect(failure.component.delivery.isEditingTracking()).toBe(true);
+        expect(failure.component.historyRevision()).toBe(0);
+        expect(failure.toast.toasts()[0]).toMatchObject({
           type: 'error',
           title: 'Sendungsverfolgung konnte nicht gespeichert werden.',
           persistent: true,
@@ -502,14 +500,14 @@ describe('PurchaseDetailComponent', () => {
       });
 
       it('behält die Tracking-Bearbeitung bei einer geworfenen Ausnahme geöffnet', async () => {
-        const { komponente, toast, purchaseService } = erstelleKomponente();
+        const { component, toast, purchaseService } = createComponent();
         purchaseService.updatePurchaseTracking.mockRejectedValue(
           new Error('Dienst nicht erreichbar'),
         );
 
-        await komponente.delivery.saveTracking();
+        await component.delivery.saveTracking();
 
-        expect(komponente.delivery.isEditingTracking()).toBe(true);
+        expect(component.delivery.isEditingTracking()).toBe(true);
         expect(toast.toasts()[0]).toMatchObject({
           type: 'error',
           title: 'Sendungsverfolgung konnte nicht gespeichert werden.',
@@ -519,35 +517,35 @@ describe('PurchaseDetailComponent', () => {
       });
 
       it('entfernt eine freiwillige Sendungsverfolgung bei leerer Nummer', async () => {
-        const { komponente, toast, purchaseService } = erstelleKomponente();
-        komponente.delivery.trackingNumberDraft.set('');
-        komponente.delivery.trackingCarrierDraft.set(null);
+        const { component, toast, purchaseService } = createComponent();
+        component.delivery.trackingNumberDraft.set('');
+        component.delivery.trackingCarrierDraft.set(null);
 
-        await komponente.delivery.saveTracking();
+        await component.delivery.saveTracking();
 
         expect(purchaseService.updatePurchaseTracking).toHaveBeenCalledWith(
-          einkauf.id,
+          purchase.id,
           null,
           null,
           'pending',
         );
-        expect(komponente.delivery.isEditingTracking()).toBe(false);
+        expect(component.delivery.isEditingTracking()).toBe(false);
         expect(toast.toasts()[0].title).toBe('Sendungsverfolgung wurde entfernt.');
       });
 
       it('bestätigt das Zustellen nur nach vollständig erfolgreichem Service-Aufruf', async () => {
-        const erfolg = erstelleKomponente();
-        await erfolg.komponente.delivery.markDeliveredAndSync();
-        expect(erfolg.komponente.delivery.isMarkingDelivered()).toBe(false);
-        expect(erfolg.toast.toasts()[0].title).toBe('Einkauf wurde als zugestellt markiert.');
+        const success = createComponent();
+        await success.component.delivery.markDeliveredAndSync();
+        expect(success.component.delivery.isMarkingDelivered()).toBe(false);
+        expect(success.toast.toasts()[0].title).toBe('Einkauf wurde als zugestellt markiert.');
 
-        const fehler = erstelleKomponente();
-        fehler.purchaseService.markPurchaseDeliveredAndSyncItems.mockResolvedValue({
+        const failure = createComponent();
+        failure.purchaseService.markPurchaseDeliveredAndSyncItems.mockResolvedValue({
           updatedCount: 0,
           error: new Error('Einkauf nicht gefunden'),
         });
-        await fehler.komponente.delivery.markDeliveredAndSync();
-        expect(fehler.toast.toasts()[0]).toMatchObject({
+        await failure.component.delivery.markDeliveredAndSync();
+        expect(failure.toast.toasts()[0]).toMatchObject({
           type: 'error',
           title: 'Einkauf konnte nicht als zugestellt markiert werden.',
           persistent: true,
@@ -555,58 +553,58 @@ describe('PurchaseDetailComponent', () => {
       });
 
       it('bucht fünf Mengenartikel als eine Einkaufsposition statt fünf Inventarartikel', async () => {
-        const { komponente, purchaseService, receivePurchaseLines, addItemToPurchase } =
-          erstelleKomponente();
+        const { component, purchaseService, receivePurchaseLines, addItemToPurchase } =
+          createComponent();
 
-        await komponente.delivery.receivePurchaseLine(mengenposition);
+        await component.delivery.receivePurchaseLine(quantityLine);
 
-        expect(receivePurchaseLines).toHaveBeenCalledWith(einkauf.id, [
+        expect(receivePurchaseLines).toHaveBeenCalledWith(purchase.id, [
           { purchaseLineId: 'line-1', receivedQuantity: 5 },
         ]);
         expect(addItemToPurchase).not.toHaveBeenCalled();
-        expect(purchaseService.getPurchaseById).toHaveBeenCalledWith(einkauf.id);
-        expect(komponente.stockService.loadPositions).toHaveBeenCalledWith(einkauf.workspace_id);
+        expect(purchaseService.getPurchaseById).toHaveBeenCalledWith(purchase.id);
+        expect(component.stockService.loadPositions).toHaveBeenCalledWith(purchase.workspace_id);
       });
 
       it('bucht alle ausgewählten Mengenpositionen gemeinsam', async () => {
-        const { komponente, purchaseService, receivePurchaseLines } = erstelleKomponente();
-        const zweitePosition = {
-          ...mengenposition,
+        const { component, purchaseService, receivePurchaseLines } = createComponent();
+        const secondLine = {
+          ...quantityLine,
           id: 'line-2',
           title_snapshot: 'Kabel',
           ordered_quantity: 3,
         };
-        purchaseService.purchaseLines.set([mengenposition, zweitePosition]);
-        komponente.delivery.receivingQuantities.set({ 'line-1': 5, 'line-2': 2 });
+        purchaseService.purchaseLines.set([quantityLine, secondLine]);
+        component.delivery.receivingQuantities.set({ 'line-1': 5, 'line-2': 2 });
 
-        await komponente.delivery.receiveSelectedPurchaseLines();
+        await component.delivery.receiveSelectedPurchaseLines();
 
-        expect(receivePurchaseLines).toHaveBeenCalledWith(einkauf.id, [
+        expect(receivePurchaseLines).toHaveBeenCalledWith(purchase.id, [
           { purchaseLineId: 'line-1', receivedQuantity: 5 },
           { purchaseLineId: 'line-2', receivedQuantity: 2 },
         ]);
-        expect(komponente.delivery.isReceivingLines()).toBe(false);
+        expect(component.delivery.isReceivingLines()).toBe(false);
       });
 
       it('öffnet keinen leeren Wareneingang, wenn alle Positionen vollständig erfasst sind', () => {
-        const { komponente, purchaseService } = erstelleKomponente();
+        const { component, purchaseService } = createComponent();
         purchaseService.purchaseLines.set([
-          { ...mengenposition, received_quantity: mengenposition.ordered_quantity },
+          { ...quantityLine, received_quantity: quantityLine.ordered_quantity },
         ]);
-        komponente.delivery.isReceivingLines.set(false);
+        component.delivery.isReceivingLines.set(false);
 
-        komponente.delivery.startReceivingLines();
+        component.delivery.startReceivingLines();
 
-        expect(komponente.delivery.isReceivingLines()).toBe(false);
+        expect(component.delivery.isReceivingLines()).toBe(false);
       });
 
       it('bucht einen Einzelartikel atomar ohne nachgelagerte Inventar- oder Positionsmutation', async () => {
-        const { komponente, addItemToPurchase, purchaseService, receiveIndividualPurchaseLine } =
-          erstelleKomponente();
+        const { component, addItemToPurchase, purchaseService, receiveIndividualPurchaseLine } =
+          createComponent();
 
-        await komponente.delivery.captureIndividualItem(einzelposition);
+        await component.delivery.captureIndividualItem(singleLine);
 
-        expect(receiveIndividualPurchaseLine).toHaveBeenCalledWith(einkauf.id, einzelposition.id, {
+        expect(receiveIndividualPurchaseLine).toHaveBeenCalledWith(purchase.id, singleLine.id, {
           title: 'Mystery-Fundstück',
           condition: 'used',
         });
@@ -617,69 +615,69 @@ describe('PurchaseDetailComponent', () => {
 
     describe('Einkauf löschen', () => {
       it('verwendet die Belegnummer im Löschdialog, wenn kein Titel gepflegt ist', async () => {
-        const { komponente, dialog, purchaseService } = erstelleKomponente();
+        const { component, dialog, purchaseService } = createComponent();
         purchaseService.selectedPurchase.set({
-          ...einkauf,
+          ...purchase,
           entry_status: 'draft',
           record_number: 'PO-0042',
           title: '',
         });
 
-        await komponente.onDeletePurchase();
+        await component.onDeletePurchase();
 
-        expect(dialog.frage).toHaveBeenCalledWith(
+        expect(dialog.ask).toHaveBeenCalledWith(
           expect.objectContaining({
-            titel: 'Einkauf löschen?',
+            title: 'Einkauf löschen?',
             text: '„PO-0042“ wird gelöscht, zusammen mit allen zugeordneten Artikeln und Nebenkosten. Das lässt sich nicht rückgängig machen.',
           }),
         );
       });
 
       it('verwendet neutralen Text im Löschdialog, wenn weder Belegnummer noch Titel vorhanden sind', async () => {
-        const { komponente, dialog, purchaseService } = erstelleKomponente();
+        const { component, dialog, purchaseService } = createComponent();
         purchaseService.selectedPurchase.set({
-          ...einkauf,
+          ...purchase,
           entry_status: 'draft',
           record_number: '',
           title: '',
           supplier: undefined,
         });
 
-        await komponente.onDeletePurchase();
+        await component.onDeletePurchase();
 
-        expect(dialog.frage).toHaveBeenCalledWith(
+        expect(dialog.ask).toHaveBeenCalledWith(
           expect.objectContaining({
-            titel: 'Einkauf löschen?',
+            title: 'Einkauf löschen?',
             text: 'Dieser Einkauf wird gelöscht, zusammen mit allen zugeordneten Artikeln und Nebenkosten. Das lässt sich nicht rückgängig machen.',
           }),
         );
       });
 
       it('löscht den Entwurf nach Bestätigung und navigiert zurück', async () => {
-        const { komponente, deletePurchase, toast, router, purchaseService } = erstelleKomponente();
+        const { component, deletePurchase, toast, router, purchaseService } = createComponent();
         purchaseService.selectedPurchase.set({
-          ...einkauf,
+          ...purchase,
           entry_status: 'draft',
           record_number: 'PO-0042',
         });
 
-        await komponente.onDeletePurchase();
+        await component.onDeletePurchase();
 
-        expect(deletePurchase).toHaveBeenCalledWith(einkauf.id, einkauf.workspace_id);
+        expect(deletePurchase).toHaveBeenCalledWith(purchase.id, purchase.workspace_id);
         expect(toast.toasts()[0].title).toBe('Einkauf wurde gelöscht.');
         expect(router.navigate).toHaveBeenCalledWith(['/purchases']);
       });
 
       it('bricht den Löschvorgang ab, wenn im Dialog abgebrochen wird', async () => {
-        const { komponente, dialog, deletePurchase, purchaseService } = erstelleKomponente();
-        dialog.frage.mockResolvedValue(false);
+        const { component, dialog, deletePurchase, purchaseService } = createComponent();
+        dialog.ask.mockResolvedValue(false);
         purchaseService.selectedPurchase.set({
-          ...einkauf,
+          ...purchase,
           entry_status: 'draft',
           record_number: 'PO-0042',
         });
 
-        await komponente.onDeletePurchase();
+        await component.onDeletePurchase();
 
         expect(deletePurchase).not.toHaveBeenCalled();
       });
@@ -687,27 +685,27 @@ describe('PurchaseDetailComponent', () => {
 
     describe('Einkauf wieder öffnen', () => {
       it('übernimmt den bestätigten Status und wechselt direkt in die Erfassungsmaske', async () => {
-        const { komponente, purchaseService } = erstelleKomponente();
-        purchaseService.selectedPurchase.set({ ...einkauf, entry_status: 'finalized' });
+        const { component, purchaseService } = createComponent();
+        purchaseService.selectedPurchase.set({ ...purchase, entry_status: 'finalized' });
         purchaseService.refreshAfterCostingChange.mockImplementation(async () => {
           purchaseService.selectedPurchase.set({
-            ...einkauf,
+            ...purchase,
             entry_status: 'capturing',
             purchase_price: null,
           });
           return null;
         });
 
-        await komponente.reopenPurchase();
+        await component.reopenPurchase();
 
         expect(purchaseService.refreshAfterCostingChange).toHaveBeenCalledWith(
-          einkauf.workspace_id,
-          einkauf.id,
+          purchase.workspace_id,
+          purchase.id,
           expect.objectContaining({ entryStatus: 'capturing' }),
         );
-        expect(komponente.isEditing()).toBe(true);
-        expect(komponente.editingPurchase()).toEqual(
-          expect.objectContaining({ id: einkauf.id, entry_status: 'capturing' }),
+        expect(component.isEditing()).toBe(true);
+        expect(component.editingPurchase()).toEqual(
+          expect.objectContaining({ id: purchase.id, entry_status: 'capturing' }),
         );
       });
     });

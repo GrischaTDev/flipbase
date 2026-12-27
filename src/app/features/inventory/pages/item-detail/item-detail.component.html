@@ -557,7 +557,7 @@
               >
                 <app-custom-select
                   ariaLabel="Kostenart"
-                  [options]="kostenartOptionen"
+                  [options]="costTypeOptions"
                   formControlName="type"
                   size="sm"
                 />
@@ -707,10 +707,10 @@
     ></app-inventory-label-modal>
   }
 
-  @if (isEditModalOpen() && currentItem(); as artikel) {
-    @if (!isMutationLocked(artikel)) {
+  @if (isEditModalOpen() && currentItem(); as item) {
+    @if (!isMutationLocked(item)) {
       <app-item-create-modal
-        [item]="artikel"
+        [item]="item"
         (closed)="isEditModalOpen.set(false)"
         (created)="isEditModalOpen.set(false)"
       ></app-item-create-modal>

@@ -79,14 +79,14 @@ describe('ReturnService & Credit Note Engine (Chapter 25)', () => {
   function connectReturn(response: { data: unknown; error: Error | null }) {
     const eq = vi.fn(() => query);
     const query = { select: () => query, eq, maybeSingle: async () => response };
-    const melde = vi.fn();
+    const report = vi.fn();
     let workspaceId = 'ws-1';
     Object.assign(service, {
       supabase: { client: { from: () => query } },
       workspaceService: { currentWorkspace: () => ({ id: workspaceId }) },
-      syncStatus: { melde },
+      syncStatus: { report },
     });
-    return { eq, melde, switchWorkspace: () => (workspaceId = 'ws-2') };
+    return { eq, report, switchWorkspace: () => (workspaceId = 'ws-2') };
   }
 
   it('liest genau die gewünschte Retoure mit ihren Gutschriftdaten', async () => {
@@ -106,13 +106,13 @@ describe('ReturnService & Credit Note Engine (Chapter 25)', () => {
   it('meldet eine nicht lesbare Retoure und verwirft Antworten nach einem Kontowechsel', async () => {
     const failed = connectReturn({ data: null, error: new Error('offline') });
     expect(await service.loadReturn('return-1')).toBeNull();
-    expect(failed.melde).toHaveBeenCalledOnce();
+    expect(failed.report).toHaveBeenCalledOnce();
 
     const switched = connectReturn({ data: sampleReturn, error: null });
     const pending = service.loadReturn('return-1');
     switched.switchWorkspace();
     expect(await pending).toBeNull();
-    expect(switched.melde).not.toHaveBeenCalled();
+    expect(switched.report).not.toHaveBeenCalled();
   });
 
   it('übernimmt eine verspätete Retourenbuchung nicht in den neuen Workspace', async () => {

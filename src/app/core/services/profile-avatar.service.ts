@@ -62,7 +62,7 @@ export class ProfileAvatarService {
         return this.failure('Die Anmeldung hat sich geändert.');
       }
 
-      const result = await this.auth.aktualisiereProfil(fullName, path);
+      const result = await this.auth.updateProfile(fullName, path);
       if (result.error) {
         await this.removeUnusedAvatar(path);
         return result;
