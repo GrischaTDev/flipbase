@@ -34,7 +34,10 @@ import { PageHeaderComponent } from '../../../../shared/components/page-header/p
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
 import { TableColumnMenuComponent } from '../../../../shared/components/table-column-menu/table-column-menu.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
-import { EbayAccountApiService } from '../../services/ebay-account-api.service';
+import {
+  EbayAccountApiService,
+  EbayAccountRequestError,
+} from '../../services/ebay-account-api.service';
 import { EbayOrderImportApiService } from '../../services/ebay-order-import-api.service';
 import { CatalogService } from '../../../../core/services/catalog.service';
 import { InventoryService } from '../../../../core/services/inventory.service';
@@ -682,6 +685,50 @@ describe('Persönliche eBay-Oberfläche', () => {
     fixture.detectChanges();
     expect(element.querySelector('app-ebay-traffic-overview')).toBeNull();
   });
+  it.each([
+    ['connection_busy_or_unavailable', true],
+    ['needs_login', false],
+  ] as const)(
+    'behält bekannte Statistikwerte nach „%s“ nur bei einer vorübergehenden Störung',
+    async (code, kept) => {
+      api.loadStatus.mockResolvedValue({
+        configured: true,
+        listingManagementAvailable: true,
+        connection,
+      });
+      const first = await render('statistics');
+      await vi.waitFor(() => {
+        first.detectChanges();
+        expect(first.nativeElement.textContent).toContain('Eigene Auktion');
+      });
+      first.destroy();
+      const failure = new EbayAccountRequestError(code, 'Abruf fehlgeschlagen.');
+      api.loadTrafficOverview.mockRejectedValue(failure);
+      api.loadListingPerformance.mockRejectedValue(failure);
+
+      const second = await render('statistics');
+      const element = second.nativeElement as HTMLElement;
+      const settle = () =>
+        vi.waitFor(() => {
+          second.detectChanges();
+          expect(element.querySelector('[aria-busy="true"]:not([role="img"])')).toBeNull();
+          expect(element.textContent).toContain('Abruf fehlgeschlagen.');
+        });
+      await settle();
+      expect(element.textContent?.includes('Konversionsrate (Käufe)')).toBe(kept);
+      expect(element.textContent?.includes('Eigene Auktion')).toBe(kept);
+      expect(element.textContent).toContain(
+        kept ? 'Trafficdaten nicht aktualisiert' : 'Trafficdaten nicht verfügbar',
+      );
+      if (!kept) return;
+      Array.from(element.querySelectorAll('button'))
+        .find((button) => button.textContent?.trim() === 'Aktualisieren')
+        ?.click();
+      await vi.waitFor(() => expect(api.loadTrafficOverview).toHaveBeenCalledTimes(3));
+      await settle();
+      expect(element.textContent).toContain('Eigene Auktion');
+    },
+  );
   it('zeigt Artikelwerte und echte Werbedaten erst nach erfolgreicher Berichtserstellung', async () => {
     api.loadStatus.mockResolvedValue({
       configured: true,
