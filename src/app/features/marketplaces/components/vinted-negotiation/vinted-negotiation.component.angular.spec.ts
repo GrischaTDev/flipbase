@@ -304,6 +304,20 @@ describe('Verhandlungseinstellungen', () => {
     expect(api.save.mock.calls[0][1]).toBe(false);
     expect(api.save.mock.calls[0][2].purchaseEnabled).toBe(true);
   });
+  it('nennt je Schritt den tatsächlichen Rabatt statt des Anteils am Nachlass', async () => {
+    const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
+    await settle();
+    const labels = () => component.stageDiscountLabels().map((label) => label.replace(/\s/g, ' '));
+    component.form.controls.discountType.setValue('percentage');
+    component.form.controls.discountValue.setValue(10);
+    component.form.controls.stages.at(0).setValue(10);
+    expect(labels()).toEqual(['1 % vom Preis', '8 % vom Preis', '10 % vom Preis']);
+    component.previewPrice.setValue(40);
+    component.form.controls.discountType.setValue('amount');
+    expect(labels()).toEqual(['2,5 % bei 40,00 €', '20 % bei 40,00 €', '25 % bei 40,00 €']);
+    component.form.controls.stages.at(2).setValue(null);
+    expect(labels()).toEqual([]);
+  });
 });
 
 describe('Gerenderter Verhandlungsverlauf', () => {
