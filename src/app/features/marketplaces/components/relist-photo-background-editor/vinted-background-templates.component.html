@@ -14,13 +14,14 @@
       size="slim"
       variant="secondary"
       [icon]="saveIcon"
+      [ariaLabel]="'Als Vorlage speichern'"
       [ariaExpanded]="saveOpen()"
       [ariaControls]="saveOpen() ? 'vinted-background-template-save' : ''"
       [disabled]="
         locked() || saving() || (!saveOpen() && (!workspaceId() || !settings() || loading()))
       "
       (clicked)="toggleSave()"
-      >Als Vorlage speichern</app-button
+      >Speichern</app-button
     >
   </div>
 

@@ -29,7 +29,7 @@
           [fullWidth]="true"
           [ariaPressed]="mode() === 'template'"
           (clicked)="mode.set('template')"
-          >Vorlage nutzen ({{ templates().length }})</app-button
+          >Vorlagen ({{ templates().length }})</app-button
         >
       </div>
 
@@ -131,7 +131,7 @@
               speichere ein neu erstelltes Tragebild als Vorlage.
             </p>
           } @else {
-            <ul class="grid gap-2 sm:grid-cols-2" aria-label="Tragebild-Vorlagen">
+            <ul class="space-y-2" aria-label="Tragebild-Vorlagen">
               @for (template of templates(); track template.id) {
                 <li
                   class="relative rounded-lg border p-2 transition-colors"
@@ -208,21 +208,18 @@
       />
 
       <div class="space-y-2 border-t border-fb-line pt-3">
-        <app-ai-feature-band>
-          <app-button
-            data-tryon-generate
-            variant="ai-feature"
-            size="md"
-            [fullWidth]="true"
-            [wrapLabel]="true"
-            [icon]="icons.generate"
-            [disabled]="!canGenerate()"
-            (clicked)="generate()"
-            >{{
-              mode() === 'template' ? 'Artikel in Vorlage einsetzen' : 'KI-Tragebild erstellen'
-            }}</app-button
-          >
-        </app-ai-feature-band>
+        <app-button
+          data-tryon-generate
+          variant="ai-action"
+          size="comfortable"
+          [fullWidth]="true"
+          [icon]="icons.generate"
+          [disabled]="!canGenerate()"
+          (clicked)="generate()"
+          >{{
+            mode() === 'template' ? 'Artikel in Vorlage einsetzen' : 'KI-Tragebild erstellen'
+          }}</app-button
+        >
         <p class="text-center text-caption text-fb-text-secondary">10 Credits pro Tragebild</p>
       </div>
 

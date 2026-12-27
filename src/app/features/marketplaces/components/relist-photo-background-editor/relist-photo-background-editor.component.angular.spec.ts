@@ -98,8 +98,8 @@ it('ordnet den Fotoumfang von allen Artikelfotos bis zum Einzelfoto an', () => {
     'div[aria-labelledby="vinted-studio-background-scope"] button',
   );
   expect(Array.from(buttons, (button) => button.textContent?.trim())).toEqual([
-    'Alle Artikelfotos',
-    'Fotos auswählen',
+    'Alle',
+    'Auswählen',
     'Dieses Foto',
   ]);
 });
@@ -108,7 +108,7 @@ it('wählt alle Artikelfotos beim Öffnen voraus und lädt sie erst beim Erstell
   const { ui, click, generate, prepare, creditEstimate } = openEditor({
     hasTitleReplacement: false,
   });
-  expect(ui.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Alle Artikelfotos');
+  expect(ui.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Alle');
   expect(creditEstimate()).toBe('Bis zu 60 Credits · 3 Fotos');
   expect(prepare).not.toHaveBeenCalled();
   generate.mockResolvedValue(new Blob(['edited']));
@@ -119,7 +119,7 @@ it('wählt alle Artikelfotos beim Öffnen voraus und lädt sie erst beim Erstell
 
 it('erlaubt bei nur einem Artikelfoto einen neuen Hintergrund trotz vorhandener Bearbeitung', async () => {
   const { ui, click, generate, prepare, creditEstimate } = openEditor({ photoCount: 1 });
-  expect(ui.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Alle Artikelfotos');
+  expect(ui.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Alle');
   expect(creditEstimate()).toBe('Bis zu 20 Credits · 1 Foto');
   generate.mockResolvedValue(new Blob(['edited']));
   await click('KI-Hintergrund erstellen');
@@ -196,7 +196,7 @@ it('behält eine vor dem Umfangwechsel eingegebene Beschreibung bei und erstellt
   field.value = 'Mattgrüne Studiofläche';
   field.dispatchEvent(new Event('input'));
   fixture.detectChanges();
-  await click('Alle Artikelfotos');
+  await click('Alle');
   generate.mockResolvedValue(new Blob(['result']));
   await click('KI-Hintergrund erstellen');
   expect(loadTitle).not.toHaveBeenCalled();
@@ -248,7 +248,7 @@ it('berechnet und übernimmt nur die ausgewählten Details mit einem Titelbild a
   } = openEditor();
   fixture.componentRef.setInput('photoKey', '1');
   fixture.detectChanges();
-  await click('Fotos auswählen');
+  await click('Auswählen');
   expect(creditEstimate()).toBe('Bis zu 20 Credits · 1 Foto');
   fixture.componentInstance.togglePhoto('2');
   fixture.componentInstance.togglePhoto('tryon');
@@ -272,7 +272,7 @@ it('berechnet und übernimmt nur die ausgewählten Details mit einem Titelbild a
 it('lässt einzelne fertige Bilder vor der Übernahme abwählen und wieder einbeziehen', async () => {
   const { click, originals, generate, accepted } = openEditor();
   generate.mockResolvedValue(new Blob(['edited']));
-  await click('Alle Artikelfotos');
+  await click('Alle');
   await click('KI-Hintergrund erstellen');
   await click('Foto 2 von der Übernahme ausschließen');
   await click('Hintergrund übernehmen');
@@ -286,7 +286,7 @@ it('wiederholt auf Wunsch nur das gewählte fehlgeschlagene Detailfoto', async (
     .mockRejectedValueOnce(new Error('Zuordnung unsicher.'))
     .mockRejectedValueOnce(new Error('Zuordnung unsicher.'))
     .mockResolvedValueOnce(new Blob(['fertig']));
-  await click('Alle Artikelfotos');
+  await click('Alle');
   await click('KI-Hintergrund erstellen');
   await click('Foto 3 wiederholen');
   expect(generate.mock.calls.map((call) => call[1])).toEqual([

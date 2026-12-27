@@ -10,6 +10,7 @@ export type ButtonVariant =
   | 'discord'
   | 'secondary'
   | 'ai-feature'
+  | 'ai-action'
   | 'segment'
   | 'brand-hover'
   | 'favorite'
@@ -115,6 +116,7 @@ export class ButtonComponent {
           : 'linear-btn-secondary',
       // Füllt die Zeilenhöhe, damit nebeneinanderliegende KI-Aktionen gleich hoch bleiben.
       'ai-feature': 'fb-button-ai-feature h-full font-semibold',
+      'ai-action': 'fb-button-ai-action font-semibold',
       segment: this.ariaPressed()
         ? 'bg-fb-surface text-fb-text-primary shadow-sm font-medium'
         : 'bg-transparent text-fb-text-secondary hover:bg-fb-surface-hover font-medium',
@@ -261,9 +263,13 @@ export class ButtonComponent {
               : 'min-h-18 rounded-lg py-3 text-sm gap-2'
           : this.shape() === 'circle' || this.shape() === 'capsule'
             ? sizeClasses.replace('rounded-lg', 'rounded-full')
-            : ['table-action', 'thumbnail-remove', 'image-overlay', 'ai-feature'].includes(
-                  this.variant(),
-                )
+            : [
+                  'table-action',
+                  'thumbnail-remove',
+                  'image-overlay',
+                  'ai-feature',
+                  'ai-action',
+                ].includes(this.variant())
               ? sizeClasses
               : sizeClasses.replace('rounded-lg', 'rounded-md'),
       horizontalPadding,
@@ -274,7 +280,10 @@ export class ButtonComponent {
 
   protected readonly iconClasses = computed(() => {
     if (this.variant() === 'image-tool') return 'h-3.5 w-3.5 shrink-0';
-    const tint = this.variant() === 'ai-feature' ? ' text-[color:var(--fb-ai-button-icon)]' : '';
+    const tint =
+      this.variant() === 'ai-feature' || this.variant() === 'ai-action'
+        ? ' text-[color:var(--fb-ai-button-icon)]'
+        : '';
     const filled =
       (this.variant() === 'favorite' || this.variant() === 'image-overlay') && this.ariaPressed()
         ? ' fill-current'
