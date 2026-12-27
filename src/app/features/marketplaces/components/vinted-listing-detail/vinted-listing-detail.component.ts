@@ -1,6 +1,7 @@
 import { vintedAccountBanBadge } from '../../models/marketplace-presentation';
 import { CategoryPickerComponent } from '../../../../shared/components/category-picker/category-picker.component';
 import { VintedListingCategoryService } from '../../services/vinted-listing-category.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { VintedListingBrandDialogComponent } from '../vinted-listing-brand-dialog/vinted-listing-brand-dialog.component';
 import { emptyVintedListingContent } from '../../models/vinted-listing-content';
@@ -62,6 +63,7 @@ import {
   type ListingFavoriteDiscount,
 } from '../../models/vinted-favorite-messages';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
+import { vintedPreparedReadKeys } from '../../services/vinted-prepared-read-keys';
 import { VintedFavoriteDiscountFieldComponent } from '../vinted-favorite-discount-field/vinted-favorite-discount-field.component';
 import { VintedListingExtraFieldsComponent } from '../vinted-listing-extra-fields/vinted-listing-extra-fields.component';
 import { VintedListingEditForm } from './vinted-listing-edit-form';
@@ -112,6 +114,7 @@ export class VintedListingDetailComponent {
   private readonly toast = inject(ToastService);
 
   private readonly favoriteMessages = inject(VintedFavoriteMessageApiService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly workspace = inject(WorkspaceService);
   private readonly photoSource = inject(VintedListingPhotoSourceService);
   private readonly listingImages = inject(VintedListingImageService);
@@ -534,9 +537,11 @@ export class VintedListingDetailComponent {
     const version = this.requestVersion;
     if (this.preparingEditVersion === version) return;
     this.preparingEditVersion = version;
-    await this.fields.categoryFields
-      .load(this.connectionId(), entry.listingContent?.categoryId)
-      .catch(() => null);
+    const { categoryFields } = this.fields;
+    const connectionId = this.connectionId();
+    const categoryId = entry.listingContent?.categoryId;
+    const loading = categoryFields.load(connectionId, categoryId).catch(() => null);
+    if (!categoryFields.fields(connectionId, categoryId)) await loading;
     if (this.preparingEditVersion === version) this.preparingEditVersion = null;
     // Der Kontoabgleich kann das Objekt austauschen, während dasselbe Inserat geöffnet bleibt.
     if (!this.isCurrent(version) || this.entry()?.id !== entry.id || !this.editRequested()) return;
@@ -663,13 +668,19 @@ export class VintedListingDetailComponent {
       entry.publicationState === 'draft'
     )
       return;
+    const { externalId } = entry;
     const version = this.requestVersion;
     const isCurrentEdit = () =>
       this.isCurrent(version) && this.editing() && this.entry()?.id === entry.id;
     this.favoriteDiscountLoading.set(true);
     this.favoriteDiscountError.set(null);
     try {
-      const discount = await this.favoriteMessages.readListingDiscount(entry, entry.externalId);
+      const key = vintedPreparedReadKeys.listingDiscount(entry.connectionId, externalId);
+      const discount =
+        this.preparedReads.take<ListingFavoriteDiscount>(key)?.value ??
+        (await this.preparedReads.read(key, () =>
+          this.favoriteMessages.readListingDiscount(entry, externalId),
+        ));
       if (!isCurrentEdit()) return;
       this.favoriteDiscount.set(discount);
       this.favoriteDiscountPercent.set(discount.discountPercent);

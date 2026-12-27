@@ -1,5 +1,16 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-27 - Juna - Seiten erst zeigen, wenn sie vollständig sind
+
+- Alle Seiten der App samt Formularen, Detailseiten, Einstellungen und Adminbereich erscheinen erst, wenn ihre Werte und Bilder bereitliegen. Die Frist beträgt 0,7 s beim Klick und 1,5 s beim Neuladen; danach erscheint die Seite wie bisher mit Ladezustand (`src/app/layout/prepared-page.resolver.ts`).
+- Guthaben, Zusatzzahlen, Versandscheine, Statistik, Rabattknopf und Cloud-Freigabe stehen beim erneuten Öffnen sofort da. `LastKnownValuesService` bindet diese Werte an Person, Konto, Rolle und Rechte. Tarifanzeige, Cloud-Freigabe und erkannte QR-Codes bleiben bis zu sieben Tage auf dem Gerät und werden beim Abmelden gelöscht.
+- Zugeschnittene Fotos verschwinden bei einer Aktualisierung nicht mehr kurz, weil der fertige Ausschnitt erhalten bleibt.
+- „Offene Entwürfe“ unter Verkäufe wechselte ohne Entwürfe alle 30 Sekunden kurz auf „…“. Der Stand bleibt jetzt während der Abfrage stehen.
+- Jede Route bereitet nur vor, was die Seite beim Öffnen selbst liest. `PreparedReadService` reicht die Antwort genau einmal weiter; nach zehn Sekunden oder einem Wechsel von Konto, Rolle oder Betreiberrecht verfällt sie. Abrufe, die der Server als gelesen vermerkt, stellt weiterhin erst die geöffnete Seite.
+- Lade- und Sperrzustände von „Aktualisieren“-Knöpfen erscheinen nur noch nach einem eigenen Klick, nicht bei automatischen Abfragen (`requestedLoading`).
+- Das eBay-Logo wurde doppelt geladen, weil die Seitenleiste dieselbe Datei als Maske nutzte. Sie hat jetzt eine eigene Datei.
+- Messwerte, Grenzen und bewusste Ausnahmen stehen als Etappe 7 im Plan `docs/implementation/app-start-and-public-pages-plan.md`.
+
 ## 2026-12-27 - Juna - Vinted Sniper neu gestaltet, schwebende Drawer und Kategorie-Zielgruppe
 
 - Der bisherige Feed-Bot heißt einheitlich **Vinted Sniper** (Navigation: `Vinted Sniper` mit `Live-Feeds` und `Favoriten`). Die Seite nutzt standardmäßig die volle Bildschirmbreite über `PageLayoutService.setForceFullWidth(true)` ohne 88rem-Begrenzung.

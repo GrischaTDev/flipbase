@@ -1,11 +1,14 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import type { PartnerReport } from '../models/partner-report';
+import { PARTNER_REPORT_KEY } from './platform-page-reads';
 
 @Injectable()
 export class PartnerManagementService {
   private readonly client = inject(SupabaseService).client;
+  private readonly prepared = inject(PreparedReadService);
   private readonly toast = inject(ToastService);
   readonly report = signal<PartnerReport | null>(null);
   readonly busy = signal(false);
@@ -37,11 +40,22 @@ export class PartnerManagementService {
     }
     return data;
   }
+  loadReport() {
+    return this.request<PartnerReport>({ operation: 'report' });
+  }
   async reload() {
     if (this.busy()) return;
+    const opening = !this.report();
+    const prepared = opening ? this.prepared.take<PartnerReport>(PARTNER_REPORT_KEY) : null;
+    if (prepared) {
+      this.report.set(prepared.value);
+      this.error.set('');
+      return;
+    }
     this.busy.set(true);
     try {
-      this.report.set(await this.request<PartnerReport>({ operation: 'report' }));
+      const read = () => this.loadReport();
+      this.report.set(await (opening ? this.prepared.read(PARTNER_REPORT_KEY, read) : read()));
       this.error.set('');
     } catch (error) {
       this.error.set(

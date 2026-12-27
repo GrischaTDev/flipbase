@@ -23,6 +23,7 @@ import {
   LucideShieldCheck,
 } from '@lucide/angular';
 import { AuthService } from '../../core/services/auth.service';
+import { PreparedReadService } from '../../core/services/prepared-read.service';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { CardComponent } from '../../shared/components/card/card.component';
@@ -37,6 +38,7 @@ import { ToastService } from '../../shared/components/toast/toast.service';
 import { CommunityChatComponent } from './chat/community-chat.component';
 import { CommunityModerationComponent } from './chat/community-moderation.component';
 import { CommunityApiService, type CommunityOverview } from './community-api.service';
+import { communityReadKey } from './community-page-reads';
 import { validateCommunityName } from './community-profile';
 import { CommunityFeedbackComponent } from './feedback/community-feedback.component';
 import { FeedbackSupportDeskComponent } from './feedback/feedback-support-desk.component';
@@ -70,6 +72,7 @@ export class CommunityComponent {
   private readonly auth = inject(AuthService);
   protected readonly account = computed(() => this.auth.currentUser()?.id);
   private readonly api = inject(CommunityApiService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly toast = inject(ToastService);
   private readonly destroy = inject(DestroyRef);
   private readonly params = toSignal(this.route.paramMap, { requireSync: true });
@@ -210,32 +213,36 @@ export class CommunityComponent {
 
   protected async reload() {
     const seq = ++this.sequence;
+    const payload = { admin: this.admin };
+    const key = communityReadKey('overview', payload);
+    const prepared = this.prepared.take<CommunityOverview>(key);
+    if (prepared) {
+      this.show(prepared.value);
+      return;
+    }
     try {
-      const next = await this.api.request<CommunityOverview>('overview', { admin: this.admin });
-      if (this.destroy.destroyed || seq !== this.sequence) return;
-      if (this.admin && !next.staff) {
-        this.state.set(null);
-        void this.router.navigateByUrl('/team');
-        return;
-      }
-      if (
-        this.admin &&
-        this.state() &&
-        this.state()?.permissions?.join() !== next.permissions?.join()
-      ) {
-        this.state.set(null);
-        void this.router.navigateByUrl('/team');
-        return;
-      }
-      this.api.profile.set(next.profile);
-      this.state.set(next);
-      this.failed.set(false);
+      const next = await this.prepared.read(key, () =>
+        this.api.request<CommunityOverview>('overview', payload),
+      );
+      if (!this.destroy.destroyed && seq === this.sequence) this.show(next);
     } catch {
       if (seq === this.sequence && !this.destroy.destroyed) {
         if (this.admin) this.state.set(null);
         this.failed.set(true);
       }
     }
+  }
+  private show(next: CommunityOverview) {
+    const permissions = this.state()?.permissions;
+    const changed = !!this.state() && permissions?.join() !== next.permissions?.join();
+    if (this.admin && (!next.staff || changed)) {
+      this.state.set(null);
+      void this.router.navigateByUrl('/team');
+      return;
+    }
+    this.api.profile.set(next.profile);
+    this.state.set(next);
+    this.failed.set(false);
   }
   protected openChat(peer: string | null) {
     void this.router.navigate([this.base, 'chat'], {

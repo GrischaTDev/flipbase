@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { signal } from '@angular/core';
+import { Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
@@ -7,11 +7,13 @@ import axe from 'axe-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../e2e/support/marketplace-rendering';
 import { AuthService } from '../../../core/services/auth.service';
+import { PlatformOperatorService } from '../../../core/services/platform-operator.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { CommunityApiService } from '../community-api.service';
 import type { SupportTicket, TicketDetail } from '../community-contracts';
 import { EmojiPickerComponent } from '../emoji-picker.component';
 import { SupportFaqService } from '../faq/support-faq.service';
+import { preloadCommunity } from '../preload-community-page';
 import { CommunityTicketsComponent } from './community-tickets.component';
 import { TicketConversationComponent } from './ticket-conversation.component';
 import { TicketMessageService } from './ticket-message.service';
@@ -60,6 +62,7 @@ describe('Private Support-Tickets', () => {
     admin = false,
     getTicket: (id: number, before?: number) => Promise<TicketDetail> = (id) =>
       Promise.resolve(detail(id)),
+    prepared = false,
   ) {
     const solved = new Set<number>();
     const request = vi.fn(
@@ -83,32 +86,66 @@ describe('Private Support-Tickets', () => {
       },
     );
     const markRead = vi.fn(async () => undefined);
+    const revision = signal(0);
     await TestBed.configureTestingModule({
       imports: [CommunityTicketsComponent],
       providers: [
         provideRouter([]),
         { provide: SupportFaqService, useValue: { list: async () => [] } },
         { provide: AuthService, useValue: { currentUser: signal({ id: 'ticket-user' }) } },
-        { provide: CommunityApiService, useValue: { request, markRead, revision: signal(0) } },
+        { provide: CommunityApiService, useValue: { request, markRead, revision } },
+        { provide: PlatformOperatorService, useValue: { operator: signal(true) } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],
     }).compileComponents();
+    if (prepared)
+      await preloadCommunity('/admin/community')(TestBed.inject(Injector), {
+        withImages: true,
+        isCurrent: () => true,
+        params: { area: 'tickets' },
+      });
     const fixture = TestBed.createComponent(CommunityTicketsComponent);
     fixture.componentRef.setInput('admin', admin);
-    fixture.componentRef.setInput('target', '2');
+    fixture.componentRef.setInput('target', prepared ? '' : '2');
     const settle = async () => {
       fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
     };
-    await settle();
+    if (prepared) fixture.detectChanges();
+    else await settle();
     const element = fixture.nativeElement as HTMLElement;
     const button = (label: string) =>
       Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
         button.textContent?.includes(label),
       );
-    return { fixture, element, settle, request, markRead, button };
+    return { fixture, element, settle, request, markRead, button, revision };
   }
+
+  it('zeigt vorbereitete Tickets sofort und gleicht sie ohne Ladekreis ab', async () => {
+    const { element, request, markRead, revision, settle } = await render(
+      true,
+      (id) => Promise.resolve(detail(id)),
+      true,
+    );
+    // Noch vor jeder Antwort: Liste und erstes Ticket stehen, nichts wurde doppelt gelesen.
+    expect(element.textContent).toContain('Testanfrage 2');
+    expect(element.querySelector('[role=log]')?.textContent).toContain('Frage zu Konto 1');
+    expect(element.querySelector('app-loading-indicator')).toBeNull();
+    expect(request.mock.calls.map(([action]) => action).sort()).toEqual([
+      'overview',
+      'ticket_get',
+      'ticket_list',
+    ]);
+    expect(markRead).toHaveBeenCalledExactlyOnceWith('team', '1');
+    await settle();
+
+    revision.set(1);
+    await settle();
+    expect(request.mock.calls.filter(([action]) => action === 'ticket_list')).toHaveLength(2);
+    expect(element.querySelector('[aria-busy=true]')).toBeNull();
+    expect(element.querySelector('app-loading-indicator')).toBeNull();
+  });
 
   it('zeigt ohne Ziel die Hilfe und öffnet ein Ticket erst nach Auswahl', async () => {
     const { fixture, element, settle, button } = await render();

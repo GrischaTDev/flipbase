@@ -34,16 +34,22 @@ import {
   profiles,
   savedProfile,
 } from '../../components/ai-access-editor/ai-access-editor';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
-import { AiConnectionService, type AiConnection } from '../../services/ai-connection.service';
+import { aiAppLogos, flipbaseLogoMark } from '../../models/ai-app-logos';
+import {
+  AiConnectionService,
+  aiConnectionsKey,
+  type AiConnection,
+} from '../../services/ai-connection.service';
 
 const providers = [
   {
     name: 'ChatGPT',
-    image: 'chatgpt.svg',
+    image: aiAppLogos.chatGpt,
     hint: 'Über die Plugins in ChatGPT',
     path: 'Öffne in ChatGPT „Plugins“. Klicke auf + und wähle „Benutzerdefinierten MCP-Server hinzufügen“.',
     entry:
@@ -51,7 +57,7 @@ const providers = [
   },
   {
     name: 'Claude',
-    image: 'claude.png',
+    image: aiAppLogos.claude,
     hint: 'Über die Konnektoren in Claude',
     path: 'Öffne in Claude „Konnektoren“. Wähle unter „+ Hinzufügen“ einen eigenen Konnektor.',
     entry:
@@ -59,7 +65,7 @@ const providers = [
   },
   {
     name: 'Gemini',
-    image: 'gemini.png',
+    image: aiAppLogos.gemini,
     hint: 'Eigene Apps · derzeit nur in den USA',
     path: 'Öffne Gemini im Browser. Gehe zu „Settings → Connected Apps“ und dort zu „Custom apps“.',
     entry: 'Füge die Adresse unter „Custom apps“ ein und wähle „Next“.',
@@ -117,7 +123,10 @@ export class AiConnectionsComponent {
     check: LucideCheck,
   };
   readonly providers = providers;
+  readonly chatGptLogo = aiAppLogos.chatGpt;
+  readonly flipbaseLogoMark = flipbaseLogoMark;
   readonly connections = inject(AiConnectionService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly toast = inject(ToastService);
   private feedback?: number;
   readonly workspace = inject(WorkspaceService);
@@ -255,10 +264,13 @@ export class AiConnectionsComponent {
     if (this.lastWorkspace !== workspaceId) this.items.set([]);
     this.lastWorkspace = workspaceId;
     this.error.set('');
-    this.busy.set(!!workspaceId);
-    if (!workspaceId) return;
+    const key = aiConnectionsKey(workspaceId ?? '');
+    const prepared = this.preparedReads.take<readonly AiConnection[]>(key);
+    if (prepared) this.items.set(prepared.value);
+    this.busy.set(!!workspaceId && !prepared);
+    if (!workspaceId || prepared) return;
     try {
-      const items = await this.connections.list(workspaceId);
+      const items = await this.preparedReads.read(key, () => this.connections.list(workspaceId));
       if (version === this.loadVersion) this.items.set(items);
     } catch {
       if (version === this.loadVersion) {

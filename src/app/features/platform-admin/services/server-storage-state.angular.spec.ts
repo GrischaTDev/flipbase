@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
+import { SERVER_STORAGE_KEY } from './platform-page-reads';
 import { ServerStorageState } from './server-storage-state';
 import { ServerStorageService, ServerStorageStatus } from './server-storage.service';
 
@@ -26,6 +28,20 @@ describe('ServerStorageState', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.useRealTimers();
+  });
+
+  it('übernimmt den vorbereiteten Stand und fragt erst nach einer Minute neu', async () => {
+    await TestBed.inject(PreparedReadService).prepare(
+      SERVER_STORAGE_KEY,
+      () => service.load(),
+      () => true,
+    );
+    const state = TestBed.inject(ServerStorageState);
+    expect(state.snapshot()).toEqual(measuredStorage);
+    expect(state.loading()).toBe(false);
+    expect(service.load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(service.load).toHaveBeenCalledTimes(2);
   });
 
   it('berechnet verfügbare und reservierte GiB sowie den Prozentwert wie df', async () => {

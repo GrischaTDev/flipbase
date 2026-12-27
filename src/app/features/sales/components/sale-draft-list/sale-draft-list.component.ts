@@ -47,7 +47,7 @@ export class SaleDraftListComponent {
   readonly chevron = LucideChevronDown;
   readonly pending = computed(
     () =>
-      this.ebay.loading() ||
+      (this.ebay.loading() && !this.ebay.checked()) ||
       this.drafts.loadedWorkspaceId() !== this.workspace.currentWorkspace()?.id,
   );
   readonly editIcon = LucidePencil;

@@ -1,7 +1,10 @@
 import '@angular/compiler';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import { WorkspaceService } from '../../../core/services/workspace.service';
 import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 import { createMarketplaceFixtures } from '../testing/marketplace-fixtures';
 
@@ -36,9 +39,14 @@ describe('VintedWorkspaceCacheService', () => {
     let notifyAuth:
       ((event: string, session: { user?: { id?: string } } | null) => void) | undefined;
     const unsubscribe = vi.fn();
+    const currentUser = signal<{ id: string } | null>({ id: 'user-1' });
+    const readContext = signal<object | null>({ workspaceId: 'ws-1' });
+    localStorage.clear();
 
     TestBed.configureTestingModule({
       providers: [
+        { provide: AuthService, useValue: { currentUser } },
+        { provide: WorkspaceService, useValue: { readContext } },
         {
           provide: SupabaseService,
           useValue: {
@@ -85,6 +93,8 @@ describe('VintedWorkspaceCacheService', () => {
 
     // Abmeldung leert alle gecachten Ansichten.
     notifyAuth?.('SIGNED_OUT', null);
+    currentUser.set(null);
+    readContext.set(null);
     expect(cache.getCloudCapacity('user-1', 'ws-1')).toBeNull();
     expect(cache.getCloudCapacity('user-1', 'ws-2')).toBeNull();
     expect(cache.getCloudSetupAvailability(contextB)).toBeNull();

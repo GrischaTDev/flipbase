@@ -331,6 +331,16 @@ describe('CompanyProfileService', () => {
     expect(service.logoUrl()).toBe('https://signed.example/logo');
   });
 
+  it('beendet das Warten auf das Logo auch nach einem Fehler', async () => {
+    const { service, rpc, createSignedUrl } = createService();
+    const path = `${workspaceA}/logos/test.webp`;
+    rpc.mockResolvedValueOnce({ data: state(workspaceA, { logo_path: path }), error: null });
+    createSignedUrl.mockRejectedValueOnce(new Error('offline'));
+    await service.load(workspaceA);
+    await expect(service.logoSettled()).resolves.toBeUndefined();
+    expect(service.logoUrl()).toBeNull();
+  });
+
   it('lädt eine signierte Vorschau nur für den bestätigten Logo-Pfad des Workspace', async () => {
     const { service, rpc, createSignedUrl } = createService();
     const logoPath = `${workspaceA}/logos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp`;

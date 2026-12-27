@@ -69,6 +69,12 @@ export class KleinanzeigenWorkspaceComponent {
       if (userId && workspace && !workspace.archived_at)
         untracked(() => void this.reloadListings());
     });
+    if (this.page === 'listings')
+      effect(() => {
+        for (const account of this.accounts())
+          if (!this.store.section(account)?.expanded)
+            untracked(() => void this.store.expand(account));
+      });
     // Die Erweiterung aktualisiert den Anbieterbestand; hier werden nur gespeicherte Stände gelesen.
     const refresh = () => {
       if (
@@ -116,13 +122,6 @@ export class KleinanzeigenWorkspaceComponent {
           )
       )
         this.managing.set(null);
-      await Promise.all(
-        this.store
-          .platforms()
-          .flatMap((group) => group.accounts)
-          .filter((account) => this.page === 'listings' && !this.store.section(account)?.expanded)
-          .map((account) => this.store.expand(account)),
-      );
     } finally {
       if (this.refreshContext === context) this.refreshContext = null;
     }

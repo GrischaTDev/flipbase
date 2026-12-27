@@ -1,3 +1,4 @@
+import type { ParamMap } from '@angular/router';
 import type { LabelInterval, LabelReadFilter } from './brand-label.models';
 import { LABEL_LIMITS } from './brand-label-limits';
 
@@ -69,6 +70,21 @@ export function normalizeLabelFilters(
     decade,
     kind: kind === 'neck-label' || kind === 'care-size-label' ? kind : null,
   };
+}
+
+export function labelFiltersFromQueryParams(
+  params: ParamMap,
+  currentYear: number,
+): LabelReadFilter {
+  return normalizeLabelFilters(
+    {
+      brand: params.get('brand') ?? undefined,
+      q: params.get('q') ?? undefined,
+      decade: params.get('decade') ?? undefined,
+      kind: params.get('kind') ?? undefined,
+    },
+    currentYear,
+  );
 }
 
 /** Werte an den Router/URLSearchParams geben; keine Abfragesprache daraus bauen. */

@@ -4,6 +4,8 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 
 export type SupportFaq = Tables<'support_faqs'>;
 
+export const SUPPORT_FAQ_KEY = 'support-faq';
+
 @Injectable({ providedIn: 'root' })
 export class SupportFaqService {
   private readonly db = inject(SupabaseService).client;

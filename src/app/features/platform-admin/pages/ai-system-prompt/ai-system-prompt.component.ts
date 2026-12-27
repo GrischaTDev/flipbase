@@ -16,6 +16,7 @@ import {
 } from '@lucide/angular';
 import { map } from 'rxjs';
 import { aiSystemPromptPageBySlug } from '../../../../core/config/ai-system-prompt-pages';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -28,6 +29,7 @@ import {
   AiSystemPrompt,
   AiSystemPromptService,
 } from '../../services/ai-system-prompt.service';
+import { SYSTEM_PROMPTS_KEY } from '../../services/platform-page-reads';
 
 /** Bearbeitet einen KI-Systemprompt; ohne eigene Fassung gilt der Standard aus dem Code. */
 @Component({
@@ -45,6 +47,7 @@ import {
 })
 export class AiSystemPromptComponent {
   private readonly prompts = inject(AiSystemPromptService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly toast = inject(ToastService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly slug = toSignal(
@@ -79,7 +82,9 @@ export class AiSystemPromptComponent {
   );
 
   constructor() {
-    void this.load();
+    const prepared = this.prepared.take<AiSystemPrompt[]>(SYSTEM_PROMPTS_KEY);
+    if (prepared) this.entries.set(prepared.value);
+    else void this.load();
     // Beim Wechsel zwischen den Unterpunkten den Text des neuen Prompts zeigen.
     effect(() => this.draft.set(this.storedText()));
   }
@@ -88,7 +93,7 @@ export class AiSystemPromptComponent {
     this.loading.set(true);
     this.error.set(null);
     try {
-      this.entries.set(await this.prompts.list());
+      this.entries.set(await this.prepared.read(SYSTEM_PROMPTS_KEY, () => this.prompts.list()));
     } catch {
       this.error.set('Die Systemprompts konnten nicht geladen werden.');
     } finally {

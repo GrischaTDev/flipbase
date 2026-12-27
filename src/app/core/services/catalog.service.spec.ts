@@ -729,3 +729,55 @@ it('überspringt Katalogabfragen bei ausgeschaltetem Shop und verwirft veraltete
   expect(service.loadedWorkspaceId()).toBeNull();
   expect(service.isLoading()).toBe(false);
 });
+
+describe('CatalogService: Vorbereitung einer Seite', () => {
+  function createPreparedCatalog() {
+    const readList = vi.fn<() => { data: readonly CatalogProduct[] | null; error: Error | null }>(
+      () => ({ data: [product], error: null }),
+    );
+    const service = Object.create(CatalogService.prototype) as CatalogService;
+    Object.assign(service, {
+      products: signal<CatalogProduct[]>([]),
+      isLoading: signal(false),
+      loadError: signal<Error | null>(null),
+      loadedWorkspaceId: signal<string | null>(null),
+      loadRequestId: 0,
+      workspace: { currentWorkspace: () => ({ id: product.workspace_id, shop_enabled: true }) },
+      syncStatus: new SyncStatusService(),
+      supabase: {
+        client: {
+          from: () => listQuery(readList),
+          rpc: async () => ({ data: 1, error: null }),
+        },
+      },
+    });
+    return { service, readList };
+  }
+
+  it('liest für die geöffnete Seite nicht ein zweites Mal', async () => {
+    const { service, readList } = createPreparedCatalog();
+    await service.prepareProducts(product.workspace_id);
+    expect(service.products()).toHaveLength(1);
+    readList.mockClear();
+
+    await service.loadProducts(product.workspace_id);
+    expect(readList).not.toHaveBeenCalled();
+    await service.loadProducts(product.workspace_id);
+    expect(readList).toHaveBeenCalled();
+  });
+
+  it('liest nach einer Änderung oder einem Fehler neu', async () => {
+    const { service, readList } = createPreparedCatalog();
+    await service.prepareProducts(product.workspace_id);
+    service.updateProductPrimaryMedia(product.id, product.workspace_id, 'neu.webp');
+    readList.mockClear();
+    await service.loadProducts(product.workspace_id);
+    expect(readList).toHaveBeenCalled();
+
+    readList.mockReturnValueOnce({ data: null, error: new Error('Offline') });
+    await service.prepareProducts(product.workspace_id);
+    expect(service.loadError()).not.toBeNull();
+    await service.loadProducts(product.workspace_id);
+    expect(service.loadError()).toBeNull();
+  });
+});

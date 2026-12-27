@@ -12,7 +12,11 @@ import {
   type SelectOption,
 } from '../../../../shared/components/custom-select/custom-select.component';
 import { LabelImageComponent } from '../../components/label-image/label-image.component';
-import { normalizeLabelFilters, labelFiltersToQueryParams } from '../../models/brand-label-filters';
+import {
+  labelFiltersFromQueryParams,
+  labelFiltersToQueryParams,
+  normalizeLabelFilters,
+} from '../../models/brand-label-filters';
 import type { LabelCard } from '../../models/brand-label.models';
 import { BrandLabelReaderState } from '../../services/brand-label-reader-state';
 
@@ -66,15 +70,7 @@ export class LabelLibraryComponent {
 
   constructor() {
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
-      const filter = normalizeLabelFilters(
-        {
-          brand: params.get('brand') ?? undefined,
-          q: params.get('q') ?? undefined,
-          decade: params.get('decade') ?? undefined,
-          kind: params.get('kind') ?? undefined,
-        },
-        this.currentYear,
-      );
+      const filter = labelFiltersFromQueryParams(params, this.currentYear);
       this.form.setValue(
         {
           brand: filter.brandSlug ?? '',

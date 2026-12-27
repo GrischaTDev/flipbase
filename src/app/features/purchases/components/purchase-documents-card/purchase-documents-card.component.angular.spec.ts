@@ -313,7 +313,7 @@ describe('PurchaseDocumentsCardComponent', () => {
   it('lädt die Belege des gezeigten Einkaufs', () => {
     createCard().ngOnInit();
 
-    expect(loadForPurchase).toHaveBeenCalledWith('purchase-1');
+    expect(loadForPurchase).toHaveBeenCalledWith('purchase-1', expect.any(Function));
   });
 
   it('lädt eine ausgewählte Datei mit der gewählten Belegart hoch', async () => {

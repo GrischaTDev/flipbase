@@ -83,7 +83,7 @@
       </dl>
     </app-card>
   </div>
-  @if (loading()) {
+  @if (loading() && !report()) {
     <app-card
       ><p role="status" class="text-sm text-fb-text-muted">
         Deine Trafficdaten werden geladen …

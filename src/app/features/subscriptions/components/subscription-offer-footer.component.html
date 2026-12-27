@@ -17,12 +17,14 @@
       aria-label="Mögliche Zahlungsarten"
       class="flex flex-wrap items-center justify-center gap-1.5"
     >
-      @for (method of paymentMethods; track method.icon) {
+      @for (method of paymentMethods; track method.logo) {
         <li>
           <img
-            [ngSrc]="'/images/payment-methods/' + method.icon + '.svg'"
+            [ngSrc]="method.logo"
             width="38"
             height="24"
+            loading="eager"
+            decoding="sync"
             [alt]="method.label"
             [title]="method.label"
           />

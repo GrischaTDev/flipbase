@@ -8,6 +8,7 @@ import {
   BusinessEventPage,
 } from '../../../../core/models/business-event.models';
 import { RecordHistoryContainer } from './record-history.container';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { AuthService } from '../../../../core/services/auth.service';
 import { BusinessEventService } from '../../../../core/services/business-event.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
@@ -155,6 +156,7 @@ function createContainer(listEntityEvents: (filter: unknown) => Promise<Business
     refreshKey: signal(0),
     workspaceService: { currentWorkspace: signal({ id: 'workspace-1' }) },
     businessEventService: { listEntityEvents },
+    preparedReads: new PreparedReadService(),
     requestVersion: 0,
     events: signal<readonly BusinessEvent[]>([oldEvent]),
     nextCursor: signal<string | null>('old-cursor'),

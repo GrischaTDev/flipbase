@@ -140,9 +140,9 @@
       <app-button
         type="button"
         variant="secondary"
-        [loading]="loading()"
-        [disabled]="loading()"
-        (clicked)="load()"
+        [loading]="measuring()"
+        [disabled]="measuring()"
+        (clicked)="measure()"
       >
         Jetzt messen
       </app-button>

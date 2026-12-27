@@ -12,7 +12,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { ConfirmDialogService } from '../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
-import { PrivacyRequestService, requestError } from '../privacy-request.service';
+import { PrivacyRequestService, privacyReadKey, requestError } from '../privacy-request.service';
 import { PrivacyListComponent } from '../privacy-list.component';
 import { PrivacyPages } from '../privacy-pages';
 import { PrivacyCaseLink } from '../privacy-case-link';
@@ -35,8 +35,10 @@ export class PrivacyHoldsComponent {
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
   protected readonly request = new PrivacyCaseLink();
   protected readonly archiveId = () => positiveId(this.params().get('archive'));
-  protected readonly list = new PrivacyPages<PrivacyHold>((offset) =>
-    this.api.request('holds', { offset }),
+  protected readonly list = new PrivacyPages<PrivacyHold>(
+    (offset) => this.api.request('holds', { offset }),
+    undefined,
+    privacyReadKey('holds'),
   );
   protected readonly busy = signal<number | null>(null);
   protected readonly targets = holdTargets;

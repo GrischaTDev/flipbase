@@ -12,12 +12,13 @@ import {
 import { ActivatedRoute, Router } from '@angular/router';
 import type { Sale } from '../../../../core/models/flipbase.models';
 import type { SaleTargetRouteState } from '../../../../core/models/sale-target.models';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { EntryPageLayoutComponent } from '../../../../shared/components/entry-page-layout/entry-page-layout.component';
 import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import { SaleCreateModalComponent } from '../../components/sale-create-modal/sale-create-modal.component';
-import type { SaleDraft } from '../../models/sale-draft.models';
+import { saleDraftKey, type SaleDraft } from '../../models/sale-draft.models';
 import { SaleDraftService } from '../../services/sale-draft.service';
 
 @Component({
@@ -63,10 +64,20 @@ export class SaleCreateComponent {
   }
 
   private async loadDraft(workspaceId: string, draftId: string): Promise<void> {
+    const reads = this.injector.get(PreparedReadService);
+    const key = saleDraftKey(draftId);
+    const prepared = reads.take<SaleDraft | null>(key)?.value;
+    if (prepared) {
+      this.draft.set(prepared);
+      this.draftLoading.set(false);
+      return;
+    }
     this.draftLoading.set(true);
     this.draftError.set(null);
     try {
-      const draft = await this.injector.get(SaleDraftService).get(workspaceId, draftId);
+      const draft = await reads.read(key, () =>
+        this.injector.get(SaleDraftService).get(workspaceId, draftId),
+      );
       if (!draft) this.draftError.set('Dieser Verkaufsentwurf ist nicht mehr vorhanden.');
       this.draft.set(draft);
     } catch (cause: unknown) {

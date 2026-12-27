@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../shared/components/custom-select/custom-select.component';
-import { PrivacyRequestService } from '../privacy-request.service';
+import { PrivacyRequestService, privacyReadKey } from '../privacy-request.service';
 import { PrivacyPages } from '../privacy-pages';
 import { PrivacyListComponent } from '../privacy-list.component';
 import { positiveId, rights, statuses, type PrivacyCase } from '../privacy-contracts';
@@ -49,6 +49,7 @@ export class PrivacyInboxComponent {
         offset,
       }),
     this.filter,
+    privacyReadKey('list', this.api.admin),
   );
   protected open(target: number | null) {
     void this.router.navigate([], {

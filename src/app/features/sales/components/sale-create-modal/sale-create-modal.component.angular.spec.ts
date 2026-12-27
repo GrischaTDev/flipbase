@@ -6,7 +6,7 @@ import { ProductThumbnailComponent } from '../../../../shared/components/product
 import '@angular/compiler';
 import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
-import { LOCALE_ID, signal, ɵresolveComponentResources } from '@angular/core';
+import { LOCALE_ID, signal, type WritableSignal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { FormArray, FormControl, FormGroup, Validators } from '@angular/forms';
@@ -2124,5 +2124,16 @@ describe('Geprüfte externe Verkaufserfassung', () => {
     expect(component.canSave()).toBe(true);
     expect(component.isPersisted()).toBe(false);
     expect(created).not.toHaveBeenCalled();
+  });
+  it('lässt bestätigten Bestand beim Nachladen stehen und sperrt nur das Speichern', () => {
+    confirmCosts();
+    expect(component.canSave()).toBe(true);
+    const inventory = TestBed.inject(InventoryService);
+    inventory.isLoading.set(true);
+    expect(component.selectionPending()).toBe(false);
+    expect(component.canSave()).toBe(false);
+
+    (inventory.loadedWorkspaceId as WritableSignal<string | null>).set('workspace-2');
+    expect(component.selectionPending()).toBe(true);
   });
 });

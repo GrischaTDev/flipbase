@@ -1,5 +1,7 @@
 import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import { kleinanzeigenAccountsReadKey } from '../../models/marketplace-overview-read-key';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -124,6 +126,26 @@ describe('Kleinanzeigen-Kontenoberfläche', () => {
     fixture.detectChanges();
     return fixture;
   }
+  it('zeigt vorbereitete Konten beim ersten Zeichnen und urteilt erst nach der Prüfung über die Freigabe', async () => {
+    await TestBed.inject(PreparedReadService).prepare(
+      kleinanzeigenAccountsReadKey(workspace),
+      async () => ({ workspaceId: workspace, canManage: true, accounts: [first] }),
+      () => true,
+    );
+    bridge.status.mockResolvedValue(null);
+    const fixture = TestBed.createComponent(KleinanzeigenAccountsComponent);
+    fixture.componentRef.setInput('workspaceId', workspace);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.textContent).toContain(first.displayName);
+    expect(element.textContent).not.toContain('Konten werden geladen');
+    expect(element.textContent).not.toContain('Freigabe vorhanden');
+    expect(api.readAccounts).not.toHaveBeenCalled();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.textContent).toContain('keine gültige Freigabe vorhanden');
+  });
   it('zeigt beim Hinzufügen keine zweite Kontenliste und verlangt zunächst das Entfernen der bestehenden Bindung', async () => {
     const fixture = await create();
     fixture.componentRef.setInput('setupOnly', true);

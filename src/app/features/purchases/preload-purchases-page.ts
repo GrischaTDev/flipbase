@@ -1,4 +1,5 @@
 import { Injector } from '@angular/core';
+import type { PagePreparation } from '../../layout/page-preload.service';
 import type {
   PurchasesColumnId,
   PurchasesSortField,
@@ -9,7 +10,10 @@ import { WorkspaceService } from '../../core/services/workspace.service';
 import { PurchasesListStore } from './services/purchases-list.store';
 
 /** Liest die erste Seite der Einkäufe so, wie die Ansicht sie ohne Filter öffnet. */
-export async function preloadPurchasesPage(parent: Injector, withImages: boolean): Promise<void> {
+export async function preloadPurchasesPage(
+  parent: Injector,
+  { withImages }: PagePreparation,
+): Promise<void> {
   const workspaceId = parent.get(WorkspaceService).currentWorkspace()?.id;
   if (!workspaceId) return;
   const preferences = parent

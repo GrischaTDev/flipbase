@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import {
   LucideChartGantt,
@@ -20,6 +21,7 @@ import {
   LucideUsers,
   LucideZap,
 } from '@lucide/angular';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -50,6 +52,12 @@ import {
   type VintedRequestSummary,
 } from '../../models/vinted-request-runs';
 import {
+  REQUEST_RUNS_START_QUERY,
+  loadRequestRuns,
+  requestRunsKey,
+  type RequestRunsSnapshot,
+} from '../../services/platform-page-reads';
+import {
   VintedRequestRunsService,
   type VintedRequestRunQuery,
 } from '../../services/vinted-request-runs.service';
@@ -62,6 +70,9 @@ const STALE_AFTER_MS = 90_000;
 const LIVE_REFRESH_DELAY_MS = 300;
 /** Direkte Abgleiche dauern nur Sekunden; solange einer ansteht, wird der Kontostand öfter gelesen. */
 const ACTIVE_ACCOUNT_INTERVAL_MS = 3_000;
+
+/** So lange gilt ein beim Öffnen gelesener Stand ohne Verbindung noch als aktuell. */
+const CONNECTING_MS = 5_000;
 
 const PERCENT = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 
@@ -95,6 +106,7 @@ function share(part: number, total: number): string {
 })
 export class VintedRequestRunsComponent {
   private readonly service = inject(VintedRequestRunsService);
+  private readonly prepared = inject(PreparedReadService);
   private revision = 0;
   private accountRevision = 0;
   private lastAttemptAt = 0;
@@ -138,10 +150,10 @@ export class VintedRequestRunsComponent {
   readonly tab = signal('overview');
   readonly method = signal('all');
   readonly resultFilter = signal('all');
-  readonly range = signal('24');
+  readonly range = signal(String(REQUEST_RUNS_START_QUERY.hours));
   readonly account = signal('');
   readonly page = signal(1);
-  readonly pageSize = 25;
+  readonly pageSize = REQUEST_RUNS_START_QUERY.pageSize;
   readonly expanded = signal<number | null>(null);
   readonly runs = signal<readonly VintedRequestRun[]>([]);
   readonly total = signal(0);
@@ -155,10 +167,12 @@ export class VintedRequestRunsComponent {
   readonly now = signal(Date.now());
   readonly updatedAt = signal(0);
   private readonly connected = signal(false);
+  private readonly connectingUntil = signal(0);
   readonly liveStatus = computed(() => {
     if (this.error() || (this.updatedAt() && this.now() - this.updatedAt() > STALE_AFTER_MS))
       return 'Veraltet';
-    if (this.connected() && this.updatedAt()) return 'Live';
+    if (this.updatedAt() && (this.connected() || this.now() < this.connectingUntil()))
+      return 'Live';
     return this.updatedAt() ? 'Pausiert' : 'Verbinde';
   });
 
@@ -266,13 +280,17 @@ export class VintedRequestRunsComponent {
   });
 
   constructor() {
-    effect(() => void this.load(this.query()));
+    effect(() => {
+      const query = this.query();
+      untracked(() => void this.load(query));
+    });
     const disconnect = this.service.connect(
       () => this.scheduleLiveRefresh(),
       (online) => {
         this.connected.set(online);
         // Während einer Unterbrechung können Hinweise verloren gegangen sein.
         if (online) this.scheduleLiveRefresh();
+        else this.connectingUntil.set(0);
       },
     );
     const resume = () => {
@@ -349,30 +367,42 @@ export class VintedRequestRunsComponent {
     const revision = ++this.revision;
     this.accountRevision++;
     this.lastAttemptAt = this.lastAccountAttemptAt = Date.now();
+    const key = requestRunsKey(query);
+    const opening = !this.loaded();
+    const prepared = opening ? this.prepared.take<RequestRunsSnapshot>(key) : null;
+    if (prepared) {
+      this.connectingUntil.set(Date.now() + CONNECTING_MS);
+      this.show(prepared.value, prepared.readAt, background);
+      return;
+    }
     if (!background) this.loading.set(true);
     try {
-      const [list, summary, accounts] = await Promise.all([
-        this.service.list(query),
-        this.service.summary(query.hours),
-        this.service.accounts(),
-      ]);
-      if (revision !== this.revision) return;
-      const newest = Math.max(0, ...this.runs().map((run) => run.id));
-      if (!background) this.freshAfterId.set(Number.POSITIVE_INFINITY);
-      else if (newest && list.runs.some((run) => run.id > newest)) this.freshAfterId.set(newest);
-      this.runs.set(list.runs);
-      this.accounts.set(accounts);
-      this.total.set(list.total);
-      this.summary.set(summary);
-      this.loaded.set(true);
-      this.now.set(Date.now());
-      this.updatedAt.set(Date.now());
-      this.error.set(null);
+      const read = () => loadRequestRuns(this.service, query);
+      const snapshot = await (opening ? this.prepared.read(key, read) : read());
+      if (revision === this.revision) this.show(snapshot, Date.now(), background);
     } catch {
       if (revision === this.revision)
         this.error.set('Die Vinted-Abrufe konnten nicht geladen werden.');
     } finally {
       if (revision === this.revision) this.loading.set(false);
     }
+  }
+
+  private show(
+    { list, summary, accounts }: RequestRunsSnapshot,
+    readAt: number,
+    background: boolean,
+  ): void {
+    const newest = Math.max(0, ...this.runs().map((run) => run.id));
+    if (!background) this.freshAfterId.set(Number.POSITIVE_INFINITY);
+    else if (newest && list.runs.some((run) => run.id > newest)) this.freshAfterId.set(newest);
+    this.runs.set(list.runs);
+    this.accounts.set(accounts);
+    this.total.set(list.total);
+    this.summary.set(summary);
+    this.loaded.set(true);
+    this.now.set(Date.now());
+    this.updatedAt.set(readAt);
+    this.error.set(null);
   }
 }

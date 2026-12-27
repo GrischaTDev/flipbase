@@ -20,7 +20,9 @@
     }
   </app-page-header>
 
-  @if (favoritesService.loading()) {
+  @if (
+    favoritesService.loading() && (!favoritesService.ready() || favoritesService.error() !== null)
+  ) {
     <p role="status" class="text-sm">Favoriten werden abgeglichen …</p>
   }
   @if (favoritesService.error(); as message) {

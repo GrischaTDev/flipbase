@@ -8,8 +8,8 @@
         [icon]="icons.refresh"
         [iconOnly]="true"
         ariaLabel="Bestand aktualisieren"
-        [loading]="loading()"
-        (clicked)="load()"
+        [loading]="refreshing()"
+        (clicked)="refresh()"
       />
       <app-button [icon]="icons.history" (clicked)="open('history')">Verlauf</app-button>
       <app-button
@@ -151,7 +151,9 @@
               </button>
             } @empty {
               <p class="grid min-h-44 place-items-center text-fb-text-secondary">
-                {{ loading() ? 'Bestand wird geladen …' : 'Keine passenden Proxy-IPs' }}
+                {{
+                  loading() && !loaded() ? 'Bestand wird geladen …' : 'Keine passenden Proxy-IPs'
+                }}
               </p>
             }
           </div>

@@ -6,7 +6,7 @@ type ResolvedPurchaseSaleHistoryState = Extract<
   'recorded' | 'review_required' | 'none'
 >;
 
-interface PurchaseSaleHistoryOutcome {
+export interface PurchaseSaleHistoryOutcome {
   readonly state: ResolvedPurchaseSaleHistoryState;
   readonly reviewInventoryItemId: string | null;
 }

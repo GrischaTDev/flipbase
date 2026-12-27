@@ -95,6 +95,7 @@ export class CatalogService {
     workspaceId: string,
     primaryMediaPath: string | null,
   ): void {
+    this.pendingList?.invalidate();
     if (this.workspace.currentWorkspace()?.id !== workspaceId) return;
     const groupId =
       this.products().find((product) => product.id === productId)?.variant_group_id ?? productId;
@@ -136,6 +137,16 @@ export class CatalogService {
     this.pendingList ??= new PendingRead<void>();
     if (afterMutation) this.pendingList.invalidate();
     return this.pendingList.run(context, () => this.fetchProducts(workspaceId, context));
+  }
+
+  /** Liest alle Artikel vor dem Öffnen einer Seite, die danach `loadProducts` aufruft. */
+  async prepareProducts(workspaceId: string): Promise<void> {
+    const context = readContext(this.workspace);
+    if (this.workspace.currentWorkspace()?.id !== workspaceId) return;
+    this.pendingList ??= new PendingRead<void>();
+    await this.pendingList.prepare(context, () => this.fetchProducts(workspaceId, context));
+    // Nach einem Fehler liest die geöffnete Seite selbst noch einmal.
+    if (this.loadError()) this.pendingList.invalidate();
   }
 
   private async fetchProducts(
@@ -430,6 +441,7 @@ export class CatalogService {
         .single();
       if (error || !data)
         throw error ?? new Error('Artikel wurde nicht gefunden oder ist nicht zugänglich.');
+      this.pendingList?.invalidate();
       const product = this.mapProduct(data);
       if (
         this.workspace.currentWorkspace()?.id === input.workspaceId &&
@@ -527,6 +539,7 @@ export class CatalogService {
   }
 
   private includeCreatedProduct(product: CatalogProduct): void {
+    this.pendingList?.invalidate();
     if (this.workspace && this.workspace.currentWorkspace()?.id !== product.workspace_id) return;
     if (this.requestedWorkspaceId && this.requestedWorkspaceId !== product.workspace_id) return;
     this.products.update((products) => [

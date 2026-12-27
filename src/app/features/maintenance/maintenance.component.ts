@@ -5,6 +5,9 @@ import { PlatformFeatureSwitchService } from '../../core/services/platform-featu
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { CardComponent } from '../../shared/components/card/card.component';
 
+/** Der Stand, den die Vorbereitung gerade gelesen hat, genügt beim Öffnen. */
+const OPENING_MAX_AGE_MS = 2_000;
+
 /** Seite für einen Bereich, den der Betreiber vorübergehend geschlossen hat. */
 @Component({
   selector: 'app-maintenance',
@@ -29,6 +32,6 @@ export class MaintenanceComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    void this.switches.refresh(0).catch(() => undefined);
+    void this.switches.refresh(OPENING_MAX_AGE_MS).catch(() => undefined);
   }
 }

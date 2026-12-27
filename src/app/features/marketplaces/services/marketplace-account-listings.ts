@@ -2,6 +2,7 @@ import { computed, inject, signal } from '@angular/core';
 import type { VintedListingPhotoArrangement } from '../models/vinted-listing-edit-form';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import type { AccountScope, MarketplaceMetrics } from '../models/marketplace.models';
 import type { VintedListingDescription } from '../models/vinted-listing-description';
 import type {
@@ -17,6 +18,7 @@ import type { MarketplaceEntry, MarketplaceSnapshot } from '../models/marketplac
 import { VintedListingClockService } from './vinted-listing-clock.service';
 import { VintedListFirstPageCacheService } from './vinted-list-first-pages';
 import { MarketplaceApiService } from './marketplace-api.service';
+import { vintedPreparedReadKeys } from './vinted-prepared-read-keys';
 import {
   VintedCloudBrowserApiService,
   VintedListingPriceChangedError,
@@ -31,6 +33,7 @@ export class MarketplaceAccountListings {
   private readonly browserApi = inject(VintedCloudBrowserApiService);
   private readonly listingClock = inject(VintedListingClockService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   readonly vintedListFirstPages = inject(VintedListFirstPageCacheService).pages;
@@ -72,7 +75,12 @@ export class MarketplaceAccountListings {
     if (known) return known;
     let entry: MarketplaceEntry | null;
     try {
-      entry = await this.api.readPublication(this.selection.scope(connection), entryId);
+      const preparedKey = vintedPreparedReadKeys.publication(connectionId, entryId);
+      entry =
+        this.preparedReads.take<MarketplaceEntry | null>(preparedKey)?.value ??
+        (await this.preparedReads.read(preparedKey, () =>
+          this.api.readPublication(this.selection.scope(connection), entryId),
+        ));
     } catch (error) {
       if (this.selection.isCurrent(key) && selection === this.selection.revision)
         this.handleError(error);

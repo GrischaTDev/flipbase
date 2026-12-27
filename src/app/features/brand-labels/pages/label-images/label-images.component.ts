@@ -13,6 +13,7 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { LucidePencil, LucideUpload, LucideShieldOff, LucideCheck } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
@@ -22,6 +23,7 @@ import { CardComponent } from '../../../../shared/components/card/card.component
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { LabelImageComponent } from '../../components/label-image/label-image.component';
+import { LABEL_IMAGES_KEY } from '../../services/label-page-reads';
 import {
   LabelMediaService,
   type LabelAdminImage,
@@ -54,6 +56,7 @@ type MediaCommand =
 })
 export class LabelImagesComponent {
   private readonly service = inject(LabelMediaService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly operator = inject(PlatformOperatorService);
@@ -131,13 +134,15 @@ export class LabelImagesComponent {
   async load(scope = this.scope()): Promise<void> {
     if (!scope) return;
     const generation = ++this.generation;
+    const prepared = this.prepared.take<readonly LabelAdminImage[]>(LABEL_IMAGES_KEY);
+    if (prepared) {
+      this.show(scope, prepared.value);
+      return;
+    }
     this.loading.set(true);
     try {
-      const images = await this.service.list();
-      if (this.current(generation, scope)) {
-        this.response.set({ scope, images });
-        this.form.enable();
-      }
+      const images = await this.prepared.read(LABEL_IMAGES_KEY, () => this.service.list());
+      if (this.current(generation, scope)) this.show(scope, images);
     } catch (error) {
       if (this.current(generation, scope)) {
         this.response.set(null);
@@ -147,6 +152,10 @@ export class LabelImagesComponent {
     } finally {
       if (this.current(generation, scope)) this.loading.set(false);
     }
+  }
+  private show(scope: string, images: readonly LabelAdminImage[]): void {
+    this.response.set({ scope, images });
+    this.form.enable();
   }
   choose(event: Event): void {
     if (!this.scope() || this.busy() || this.pending()) return;

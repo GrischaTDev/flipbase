@@ -9,18 +9,22 @@ import {
 } from '@angular/core';
 import { PrintActionsComponent } from '../../../../shared/components/print-actions/print-actions.component';
 import { ActivatedRoute } from '@angular/router';
-import { BusinessEntityType, BusinessEvent } from '../../../../core/models/business-event.models';
+import { BusinessEvent } from '../../../../core/models/business-event.models';
 import {
   BusinessEventService,
   redactBusinessEventValue,
 } from '../../../../core/services/business-event.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceMemberService } from '../../../../core/services/workspace-member.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
+import { auditFiltersFromQueryParams } from '../data-and-audit/data-and-audit.component';
 import {
-  auditFiltersFromQueryParams,
-  canExportAuditData,
-  toBusinessEventFilter,
-} from '../data-and-audit/data-and-audit.component';
+  auditPrintKey,
+  auditPrintSelection,
+  mayPrintAudit,
+  type PrintedAuditEvents,
+  readPrintedAuditEvents,
+} from './printed-audit-events';
 
 export interface PrintableAuditEvent {
   readonly id: string;
@@ -63,6 +67,7 @@ export class AuditPrintComponent {
   private readonly workspaceService = inject(WorkspaceService);
   private readonly memberService = inject(WorkspaceMemberService);
   private readonly eventsService = inject(BusinessEventService);
+  private readonly preparedReads = inject(PreparedReadService);
 
   readonly generatedAt = signal(new Date().toISOString());
   readonly events = signal<readonly PrintableAuditEvent[]>([]);
@@ -75,7 +80,13 @@ export class AuditPrintComponent {
   constructor() {
     effect(() => {
       const workspaceId = this.workspaceService.currentWorkspace()?.id;
-      if (workspaceId) void this.load(workspaceId);
+      if (!workspaceId) return;
+      // Vor den Mitgliedern steht die Rolle nicht fest; sonst erschiene kurz eine falsche Sperre.
+      if (!this.memberService.isCurrentWorkspaceLoaded()) {
+        this.isLoading.set(true);
+        return;
+      }
+      void this.load(workspaceId);
     });
   }
 
@@ -95,54 +106,35 @@ export class AuditPrintComponent {
 
   private async load(workspaceId: string): Promise<void> {
     const sequence = ++this.loadSequence;
-    const entityType = this.route.snapshot.queryParamMap.get(
-      'entityType',
-    ) as BusinessEntityType | null;
-    const entityId = this.route.snapshot.queryParamMap.get('entityId');
-    const isEntityPrint = !!entityType && !!entityId;
-    if (!isEntityPrint && !canExportAuditData(this.memberService.currentUserRole())) {
+    const selection = auditPrintSelection(this.route.snapshot.queryParamMap);
+    if (!mayPrintAudit(selection, this.memberService.currentUserRole())) {
+      this.isLoading.set(false);
       this.error.set(
         'Für die globale Druckansicht ist eine Inhaber-, Admin- oder Buchhaltungsrolle erforderlich.',
       );
       this.events.set([]);
       return;
     }
-    this.isLoading.set(true);
     this.error.set(null);
-    const collected: BusinessEvent[] = [];
+    const key = auditPrintKey(workspaceId, selection);
+    const prepared = this.preparedReads.take<PrintedAuditEvents>(key);
+    if (prepared) {
+      this.isLoading.set(false);
+      this.show(prepared.value);
+      return;
+    }
+    this.isLoading.set(true);
     try {
-      let cursor: string | undefined;
-      do {
-        const page =
-          entityType && entityId
-            ? await this.eventsService.listEntityEvents({
-                workspaceId,
-                entityType,
-                entityId,
-                cursor,
-                pageSize: 100,
-              })
-            : await this.eventsService.listEvents({
-                ...toBusinessEventFilter(workspaceId, this.filters, cursor),
-                pageSize: 100,
-              });
-        collected.push(...page.events);
-        cursor = page.nextCursor ?? undefined;
-        if (collected.length >= 5000) {
-          cursor = undefined;
-          this.error.set(
-            'Die Druckansicht ist auf 5.000 Vorgänge begrenzt. Nutze für vollständige Daten das ZIP-Archiv.',
-          );
-        }
-      } while (cursor);
+      const printed = await this.preparedReads.read(key, () =>
+        readPrintedAuditEvents(this.eventsService, workspaceId, selection),
+      );
       if (
         sequence !== this.loadSequence ||
         this.workspaceService.currentWorkspace()?.id !== workspaceId
       ) {
         return;
       }
-      this.events.set(collected.map(summarizeAuditEvent));
-      this.generatedAt.set(new Date().toISOString());
+      this.show(printed);
     } catch (error) {
       if (sequence !== this.loadSequence) return;
       this.error.set(
@@ -152,5 +144,14 @@ export class AuditPrintComponent {
     } finally {
       if (sequence === this.loadSequence) this.isLoading.set(false);
     }
+  }
+
+  private show({ events, truncated }: PrintedAuditEvents): void {
+    if (truncated)
+      this.error.set(
+        'Die Druckansicht ist auf 5.000 Vorgänge begrenzt. Nutze für vollständige Daten das ZIP-Archiv.',
+      );
+    this.events.set(events.map(summarizeAuditEvent));
+    this.generatedAt.set(new Date().toISOString());
   }
 }

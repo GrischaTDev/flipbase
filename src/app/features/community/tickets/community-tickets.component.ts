@@ -29,6 +29,7 @@ import { LoadingIndicatorComponent } from '../../../shared/components/loading-in
 import type { SupportTicket } from '../community-contracts';
 import { SupportFaqListComponent } from '../faq/support-faq-list.component';
 import { CommunityList } from '../community-list';
+import { TICKET_START_FILTER, compactTicketsViewport } from '../community-page-reads';
 import { CreateTicketDialogComponent } from './create-ticket-dialog.component';
 import { TicketDrafts } from './ticket-reply.component';
 import { TicketMessageService } from './ticket-message.service';
@@ -85,8 +86,8 @@ export class CommunityTicketsComponent {
       : [{ value: 'active', label: 'Aktiv' }]),
     { value: 'solved', label: 'Gelöst' },
   ]);
-  protected readonly query = signal('');
-  protected readonly filter = signal('all');
+  protected readonly query = signal(TICKET_START_FILTER.query);
+  protected readonly filter = signal(TICKET_START_FILTER.filter);
   protected readonly list = new CommunityList<SupportTicket>(
     'ticket_list',
     computed(() => ({ admin: this.admin(), query: this.query().trim(), filter: this.filter() })),
@@ -98,8 +99,7 @@ export class CommunityTicketsComponent {
     this.list.items().filter((ticket) => ticket.status === 'solved'),
   );
   protected readonly creating = signal(false);
-  private readonly viewport =
-    typeof matchMedia === 'function' ? matchMedia('(max-width: 1023px)') : null;
+  private readonly viewport = compactTicketsViewport();
   protected readonly compact = signal(this.viewport?.matches ?? false);
   private readonly selected = signal<number | null>(null);
   protected readonly current = computed(

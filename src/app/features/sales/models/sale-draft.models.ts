@@ -56,3 +56,7 @@ export function readSaleDraftSnapshot(value: unknown): SaleDraftSnapshot | null 
     return null;
   return draft as SaleDraftSnapshot;
 }
+
+export function saleDraftKey(draftId: string): string {
+  return `sale-draft:${draftId}`;
+}

@@ -7,8 +7,10 @@ import {
   LucideSend,
   LucideServer,
 } from '@lucide/angular';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import { PlatformSystemService } from './platform-system.service';
 import { PlatformDashboardService } from './platform-dashboard.service';
+import { PLATFORM_HEALTH_KEY } from './platform-page-reads';
 import {
   PlatformSystemHealth,
   cloudIpStatus,
@@ -34,6 +36,7 @@ function capacity(bytes: number) {
 @Injectable()
 export class PlatformHealthMonitor {
   private readonly system = inject(PlatformSystemService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly dashboard = inject(PlatformDashboardService);
   private readonly destroy = inject(DestroyRef);
   private readonly last = signal(0);
@@ -47,6 +50,8 @@ export class PlatformHealthMonitor {
       !navigator.onLine ||
       this.dashboard.now() - this.last() > 60000,
   );
+  /** Während eines Abrufs ist nur ein bereits gemeldeter Fehler ein Problem. */
+  readonly problem = computed(() => this.stale() && (this.failed() || !this.loading()));
   readonly cards = computed(() => {
     const health = this.health();
     if (!health || this.dashboard.revoked()) return [];
@@ -168,21 +173,29 @@ export class PlatformHealthMonitor {
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('online', resume);
     });
-    void this.load();
+    const prepared = this.dashboard.revoked()
+      ? null
+      : this.prepared.take<PlatformSystemHealth>(PLATFORM_HEALTH_KEY);
+    if (prepared) this.apply(prepared.value, prepared.readAt);
+    else void this.load();
   }
   async load() {
     if (this.loading() || this.dashboard.revoked()) return;
     this.loading.set(true);
     try {
-      const health = await this.system.health();
+      const read = () => this.system.health();
+      const health = await (this.last() ? read() : this.prepared.read(PLATFORM_HEALTH_KEY, read));
       if (this.destroy.destroyed || this.dashboard.revoked()) return;
-      this.health.set(health);
-      this.last.set(Date.now());
-      this.failed.set(!health);
+      this.apply(health, Date.now());
     } catch {
       this.failed.set(true);
     } finally {
       this.loading.set(false);
     }
+  }
+  private apply(health: PlatformSystemHealth, readAt: number) {
+    this.health.set(health);
+    this.last.set(readAt);
+    this.failed.set(!health);
   }
 }

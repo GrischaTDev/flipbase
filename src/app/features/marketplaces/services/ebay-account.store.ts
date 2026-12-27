@@ -1,4 +1,6 @@
 import { AuthService } from '../../../core/services/auth.service';
+import { readContext } from '../../../core/services/pending-read';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import type { EbayCacheSync } from '../../../../../supabase/functions/_shared/ebay-cache-contracts';
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -10,6 +12,7 @@ import type {
   EbayPage,
 } from '../../../../../supabase/functions/_shared/ebay-contracts';
 import { EbayAccountApiService, EbayAccountRequestError } from './ebay-account-api.service';
+import { ebayReadKey } from '../models/ebay-read-key';
 import type { EbayOrderBooking } from '../../../../../supabase/functions/_shared/ebay-order-import-contracts';
 
 @Injectable({ providedIn: 'root' })
@@ -29,7 +32,9 @@ export class EbayAccountStore {
   private readonly api = inject(EbayAccountApiService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly prepared = inject(PreparedReadService);
   private userId: string | null = null;
+  private access: unknown = null;
   private readonly scopeContext = signal<{ userId: string | null; workspaceId: string | null }>({
     userId: null,
     workspaceId: null,
@@ -89,6 +94,9 @@ export class EbayAccountStore {
   private readonly connectionData = signal<EbayConnection | null>(null);
   readonly connection = computed(() => (this.contextMatches() ? this.connectionData() : null));
   readonly isLoading = signal(false);
+  private readonly statusConfirmed = signal(false);
+  /** Ein bestätigter Status bleibt stehen, während er im Hintergrund neu gelesen wird. */
+  readonly checkingStatus = computed(() => this.isLoading() && !this.statusConfirmed());
   readonly isReading = signal(false);
   readonly error = signal<string | null>(null);
   readonly dataError = signal<string | null>(null);
@@ -118,6 +126,8 @@ export class EbayAccountStore {
   reset(workspaceId: string | null): number {
     this.workspaceId = workspaceId;
     this.userId = this.auth.currentUser()?.id ?? null;
+    this.access = readContext(this.workspace);
+    this.statusConfirmed.set(false);
     this.scopeContext.set({ userId: this.userId, workspaceId });
     this.revision += 1;
     this.isConfigured.set(false);
@@ -173,17 +183,22 @@ export class EbayAccountStore {
   ): Promise<void> {
     const userId = this.auth.currentUser()?.id ?? null;
     const previous = this.connection();
-    const retained =
+    const sameAccess =
       userId !== null &&
       this.userId === userId &&
       this.workspaceId === workspaceId &&
+      this.access === readContext(this.workspace) &&
+      this.statusConfirmed();
+    const retained =
+      sameAccess &&
       previous?.status === 'connected' &&
       Number.isSafeInteger(previous.authorizationVersion);
     this.rememberPage();
-    const revision = retained ? ++this.revision : this.reset(workspaceId);
+    const revision = sameAccess ? ++this.revision : this.reset(workspaceId);
     this.section.set(section);
-    if (retained) {
-      this.restorePage();
+    if (sameAccess && !retained) this.clearData();
+    if (retained) this.restorePage();
+    if (sameAccess) {
       this.isReading.set(false);
       this.trafficRevision++;
       this.trafficLoading.set(false);
@@ -193,7 +208,10 @@ export class EbayAccountStore {
     if (!workspaceId) return;
     this.isLoading.set(true);
     try {
-      const status = await this.api.loadStatus(workspaceId);
+      const statusKey = ebayReadKey('status', { workspaceId });
+      const status =
+        this.prepared.take<Awaited<ReturnType<EbayAccountApiService['loadStatus']>>>(statusKey)
+          ?.value ?? (await this.prepared.read(statusKey, () => this.api.loadStatus(workspaceId)));
       if (!this.isCurrent(revision)) return;
       const current = status.connection;
       if (
@@ -210,12 +228,15 @@ export class EbayAccountStore {
       this.importAvailable.set(status.importAvailable === true);
       this.listingManagementAvailable.set(status.listingManagementAvailable === true);
       this.connectionData.set(status.connection);
+      this.statusConfirmed.set(true);
+      this.error.set(null);
       this.isLoading.set(false);
       if (read && status.configured && status.connection?.status === 'connected')
         await this.read(false);
     } catch (error) {
       if (this.isCurrent(revision)) {
-        this.discardRevokedAccess(error);
+        if (retained) this.discardRevokedAccess(error);
+        else this.reset(workspaceId);
         this.error.set(this.message(error));
       }
     } finally {
@@ -284,8 +305,6 @@ export class EbayAccountStore {
       !connection ||
       connection.status !== 'connected' ||
       this.isLoading() ||
-      this.isReading() ||
-      this.trafficLoading() ||
       this.refreshStatus()
     )
       return;
@@ -335,32 +354,40 @@ export class EbayAccountStore {
 
     let shouldReadTraffic = false;
     try {
+      const opening = page === 1 && pagesToRead === 1;
+      const readKey = ebayReadKey(section, connection);
       if (section === 'listings') {
-        const result = await this.loadCachedPages(
-          (pageNumber) => this.api.loadListings(connection, pageNumber),
-          page,
-          pagesToRead,
-          revision,
-        );
+        const ready = opening ? this.prepared.take<EbayPage<EbayListing>>(readKey)?.value : null;
+        const result = ready
+          ? { ...ready, pagesRead: 1 }
+          : await this.loadCachedPages(
+              (pageNumber) =>
+                opening
+                  ? this.prepared.read(readKey, () => this.api.loadListings(connection, pageNumber))
+                  : this.api.loadListings(connection, pageNumber),
+              page,
+              pagesToRead,
+              revision,
+            );
         if (!result) return;
         this.listingRows.update((items) => this.mergePageRows(items, result.items, append));
-        this.loadedPageCounts.set(section, (append ? previousPageCount : 0) + result.pagesRead);
-        this.total.set(result.total);
-        this.nextPage.set(result.nextPage);
-        this.sync.set(result.sync ?? null);
+        this.applyPageState(section, result, append);
       } else {
-        const result = await this.loadCachedPages(
-          (pageNumber) => this.api.loadOrders(connection, pageNumber),
-          page,
-          pagesToRead,
-          revision,
-        );
+        const ready = opening ? this.prepared.take<EbayPage<EbayOrder>>(readKey)?.value : null;
+        const result = ready
+          ? { ...ready, pagesRead: 1 }
+          : await this.loadCachedPages(
+              (pageNumber) =>
+                opening
+                  ? this.prepared.read(readKey, () => this.api.loadOrders(connection, pageNumber))
+                  : this.api.loadOrders(connection, pageNumber),
+              page,
+              pagesToRead,
+              revision,
+            );
         if (!result) return;
         this.orderRows.update((items) => this.mergePageRows(items, result.items, append));
-        this.loadedPageCounts.set(section, (append ? previousPageCount : 0) + result.pagesRead);
-        this.total.set(result.total);
-        this.nextPage.set(result.nextPage);
-        this.sync.set(result.sync ?? null);
+        this.applyPageState(section, result, append);
       }
       const requested = this.refreshRequests()[section];
       if (
@@ -407,6 +434,17 @@ export class EbayAccountStore {
       if (this.isCurrent(revision)) this.isReading.set(false);
     }
     if (shouldReadTraffic && this.isCurrent(revision)) await this.readTraffic();
+  }
+  private applyPageState(
+    section: 'listings' | 'orders',
+    { total, nextPage, sync, pagesRead }: EbayPage<unknown> & { pagesRead: number },
+    append: boolean,
+  ): void {
+    const previous = append ? (this.loadedPageCounts.get(section) ?? 0) : 0;
+    this.loadedPageCounts.set(section, previous + pagesRead);
+    this.total.set(total);
+    this.nextPage.set(nextPage);
+    this.sync.set(sync ?? null);
   }
   private async loadCachedPages<T>(
     loadPage: (page: number) => Promise<EbayPage<T>>,
@@ -472,26 +510,38 @@ export class EbayAccountStore {
     const ids = this.listings().map((listing) => listing.id);
     this.trafficLoading.set(true);
     this.trafficError.set(null);
-    this.traffic.set({});
-    this.trafficPeriod.set(null);
+    let current: Readonly<Record<string, EbayListingTraffic>> = {};
+    let period: ReturnType<typeof this.trafficPeriod> = null;
     try {
       for (let offset = 0; offset < ids.length; offset += 50) {
-        const report = await this.api.loadTraffic(connection, ids.slice(offset, offset + 50));
+        const chunk = ids.slice(offset, offset + 50);
+        const preparedKey = ebayReadKey('listing-traffic', connection, ...chunk);
+        const report =
+          this.prepared.take<Awaited<ReturnType<EbayAccountApiService['loadTraffic']>>>(preparedKey)
+            ?.value ??
+          (await this.prepared.read(preparedKey, () => this.api.loadTraffic(connection, chunk)));
         if (revision !== this.trafficRevision) return;
-        this.traffic.update((previous) => ({
-          ...previous,
+        current = {
+          ...current,
           ...Object.fromEntries(report.items.map((item) => [item.listingId, item])),
-        }));
-        this.trafficPeriod.set({
+        };
+        // Bisherige Aufrufe bleiben stehen, bis alle Inserate neu gelesen sind.
+        this.traffic.update((previous) => ({ ...previous, ...current }));
+        period = {
           startDate: report.startDate,
           endDate: report.endDate,
           lastUpdatedDate: report.lastUpdatedDate,
-        });
+        };
+        this.trafficPeriod.set(period);
       }
     } catch (error) {
       if (revision === this.trafficRevision) this.trafficError.set(this.message(error));
     } finally {
-      if (revision === this.trafficRevision) this.trafficLoading.set(false);
+      if (revision === this.trafficRevision) {
+        this.traffic.set(current);
+        this.trafficPeriod.set(period);
+        this.trafficLoading.set(false);
+      }
     }
   }
   private async readBookingStatuses(connection: EbayConnection): Promise<void> {
@@ -504,7 +554,12 @@ export class EbayAccountStore {
       while (revision === this.bookingRevision && next < orders.length) {
         const order = orders[next++];
         try {
-          const booking = await this.api.loadOrderStatus(connection, order.id);
+          const preparedKey = ebayReadKey('order-status', connection, order.id);
+          const booking =
+            this.prepared.take<EbayOrderBooking>(preparedKey)?.value ??
+            (await this.prepared.read(preparedKey, () =>
+              this.api.loadOrderStatus(connection, order.id),
+            ));
           if (revision === this.bookingRevision)
             this.orderBookings.update((items) => ({ ...items, [order.id]: booking }));
         } catch {

@@ -5,10 +5,13 @@ import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CatalogProductMedia } from '../../../../core/models/flipbase.models';
 import { SellableItemRef } from '../../../../core/models/store.models';
+import { AuthService } from '../../../../core/services/auth.service';
+import { LastKnownValuesService } from '../../../../core/services/last-known-values.service';
 import { MediaService } from '../../../../core/services/media.service';
 import { StoreService } from '../../../../core/services/store.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ProductPageSeoService } from '../../services/product-page-seo.service';
+import { storeProductPhotosKey } from '../../services/store-product-photos';
 import { StoreItemDetailComponent } from './store-item-detail.component';
 
 describe('Shop-Produktdetail', () => {
@@ -63,6 +66,7 @@ describe('Shop-Produktdetail', () => {
         },
         { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
         { provide: MediaService, useValue: media },
+        { provide: AuthService, useValue: { currentUser: signal({ id: 'user-1' }) } },
         { provide: Router, useValue: { navigate } },
         {
           provide: ActivatedRoute,
@@ -86,6 +90,16 @@ describe('Shop-Produktdetail', () => {
     component.onBuyNow(product);
     expect(navigate).toHaveBeenCalledWith(['/shop/checkout']);
     expect(component.getItemPrice(product)).toBe(95);
+  });
+
+  it('zeigt vorbereitete Bilder sofort und erneuert sie im Hintergrund', async () => {
+    const photos = [{ id: photo.id, path: photo.storage_path }];
+    TestBed.inject(LastKnownValuesService).store(storeProductPhotosKey(product), photos);
+    media.loadProductMedia.mockResolvedValue([{ ...photo, storage_path: 'new.webp' }]);
+    TestBed.tick();
+    expect(component.activeImageUrl()).toBe('signed:private/path.webp');
+    expect(component.imagesLoading()).toBe(false);
+    await vi.waitFor(() => expect(component.activeImageUrl()).toBe('signed:new.webp'));
   });
 
   it('zeigt Variantenbilder und greift ohne eigene Bilder auf die Hauptartikelbilder zurück', async () => {

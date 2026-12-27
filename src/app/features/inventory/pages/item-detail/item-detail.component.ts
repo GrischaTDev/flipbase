@@ -36,7 +36,8 @@ import {
   LucideStore as Store,
   LucidePrinter as Printer,
 } from '@lucide/angular';
-import { InventoryService } from '../../../../core/services/inventory.service';
+import { InventoryService, type ItemDetailRead } from '../../../../core/services/inventory.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { MediaService } from '../../../../core/services/media.service';
 import { InventoryLabelModalComponent } from '../../components/inventory-label-modal/inventory-label-modal.component';
 import { InventoryItem, ItemMedia, ItemStatus } from '../../../../core/models/flipbase.models';
@@ -67,6 +68,7 @@ import {
   buildInventoryPresentation,
   InventorySourceState,
 } from '../../utils/inventory-presentation';
+import { itemDetailKey, itemMediaKey } from '../../item-detail-keys';
 import { editableItemStatusOptions } from '../../models/item-status-options';
 import { RecordHistoryContainer } from '../../../audit/components/record-history/record-history.container';
 
@@ -155,6 +157,7 @@ export class ItemDetailComponent {
   private readonly toast = inject(ToastService);
   readonly salesService = inject(SalesService);
   private readonly workspaceService = inject(WorkspaceService);
+  private readonly preparedReads = inject(PreparedReadService);
 
   readonly currentItem = computed<InventoryItem | null>(() => {
     const item = this.inventoryService.selectedItem();
@@ -270,10 +273,12 @@ export class ItemDetailComponent {
     this.salesService.keepAllLoaded();
     effect(() => {
       const itemId = this.id();
+      // Eine gespeicherte Änderung am Bestand liest den geöffneten Artikel neu.
+      this.inventoryService.items();
       this.resetRouteLocalState();
       if (itemId) {
-        this.inventoryService.getItemById(itemId);
-        this.loadMedia(itemId);
+        this.openItem(itemId);
+        void this.loadMedia(itemId);
       }
     });
     effect(() => {
@@ -286,10 +291,24 @@ export class ItemDetailComponent {
     });
   }
 
+  private openItem(itemId: string): void {
+    const key = itemDetailKey(itemId);
+    const prepared = this.preparedReads.take<ItemDetailRead | null>(key)?.value;
+    if (prepared) this.inventoryService.showItemDetail(prepared);
+    else
+      void this.inventoryService.getItemById(
+        itemId,
+        this.preparedReads.read<ItemDetailRead | null>(key, async () => null),
+      );
+  }
+
   async loadMedia(itemId: string): Promise<void> {
     if (this.id() !== itemId) return;
     this.mediaList.set([]);
-    const list = await this.mediaService.loadItemMedia(itemId);
+    const key = itemMediaKey(itemId);
+    const list =
+      this.preparedReads.take<ItemMedia[]>(key)?.value ??
+      (await this.preparedReads.read(key, () => this.mediaService.loadItemMedia(itemId)));
     if (this.id() !== itemId) return;
     this.mediaList.set(list.filter((medium) => medium.inventory_item_id === itemId));
   }

@@ -102,6 +102,7 @@ beforeEach(async () => {
           open,
           download,
           hasQrCode,
+          isKnownQrCode: () => false,
         },
       },
     ],

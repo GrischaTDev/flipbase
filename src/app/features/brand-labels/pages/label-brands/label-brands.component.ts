@@ -11,6 +11,7 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { LucidePencil, LucidePlus, LucideArchive, LucideRotateCcw } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
@@ -21,6 +22,7 @@ import { BadgeComponent } from '../../../../shared/components/badge/badge.compon
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { BrandLabelAdminBrandsService } from '../../services/brand-label-admin-brands.service';
+import { LABEL_BRANDS_KEY } from '../../services/label-page-reads';
 import {
   LabelBrandAdminError,
   prepareLabelBrandArchive,
@@ -88,6 +90,7 @@ const emptyView = (scope: string | null): BrandAdminView => ({
 })
 export class LabelBrandsComponent {
   private readonly service = inject(BrandLabelAdminBrandsService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly operator = inject(PlatformOperatorService);
@@ -410,8 +413,13 @@ export class LabelBrandsComponent {
     const generation = ++this.generation;
     this.state.set(emptyView(scope));
     if (!scope) return;
+    const prepared = this.prepared.take<readonly LabelAdminBrand[]>(LABEL_BRANDS_KEY);
+    if (prepared) {
+      this.state.set({ ...emptyView(scope), phase: 'ready', brands: prepared.value });
+      return;
+    }
     try {
-      const brands = await this.service.list();
+      const brands = await this.prepared.read(LABEL_BRANDS_KEY, () => this.service.list());
       if (this.current(scope, generation))
         this.state.set({ ...emptyView(scope), phase: 'ready', brands });
     } catch (error) {

@@ -1,10 +1,12 @@
 import '@angular/compiler';
-import { signal } from '@angular/core';
+import { Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CatalogProduct, CatalogProductMedia } from '../../../../core/models/flipbase.models';
+import { BrandService } from '../../../../core/services/brand.service';
+import { ProductCategoryService } from '../../../../core/services/product-category.service';
 import { CatalogService } from '../../../../core/services/catalog.service';
 import { BarcodeLookupService } from '../../../../core/services/barcode-lookup.service';
 import { BarcodeAiLookupService } from '../../services/barcode-ai-lookup.service';
@@ -13,6 +15,7 @@ import { PlatformOperatorService } from '../../../../core/services/platform-oper
 import { StockService } from '../../../../core/services/stock.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { canLeaveUnsavedEntry } from '../../../../core/guards/unsaved-entry.guard';
+import { preloadProductPage } from '../../preload-product-page';
 import { ProductDetailComponent } from './product-detail.component';
 import { ProductSearchPhotoService } from '../../services/product-search-photo.service';
 
@@ -918,5 +921,28 @@ describe('ProductDetailComponent', () => {
       null,
     );
     expect(component.product()?.primary_media_path).toBeNull();
+  });
+
+  it('zeigt einen vorbereiteten Artikel sofort und lässt danach Eingaben stehen', async () => {
+    vi.spyOn(TestBed.inject(ProductCategoryService), 'getById').mockResolvedValue(null);
+    vi.spyOn(TestBed.inject(BrandService), 'ensureLoaded').mockResolvedValue();
+    const next = { ...original, id: 'product-2', title: 'Vorbereitet' };
+    catalog.products.set([original, next]);
+    await preloadProductPage(TestBed.inject(Injector), {
+      params: { id: next.id },
+      withImages: false,
+      isCurrent: () => true,
+    });
+    catalog.loadProduct.mockClear();
+
+    params.next(convertToParamMap({ id: next.id }));
+    TestBed.tick();
+    expect(component.product()?.id).toBe(next.id);
+    expect(component.form.controls.title.value).toBe('Vorbereitet');
+
+    component.form.controls.title.setValue('Eingabe');
+    await Promise.resolve();
+    expect(component.form.controls.title.value).toBe('Eingabe');
+    expect(catalog.loadProduct).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import {
@@ -8,6 +8,7 @@ import {
   LucideVolumeX,
   LucideX,
 } from '@lucide/angular';
+import { requestedLoading } from '../../../../core/utils/requested-loading';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
@@ -27,6 +28,7 @@ export class PlatformDashboardHeaderComponent {
   readonly busy = input(false);
   readonly stale = input(false);
   readonly refresh = output<void>();
+  readonly refreshing = requestedLoading(computed(() => this.busy() || this.dashboard.loading()));
   readonly icons = {
     on: LucideVolume2,
     off: LucideVolumeX,
@@ -37,5 +39,6 @@ export class PlatformDashboardHeaderComponent {
   update() {
     void this.dashboard.refresh();
     this.refresh.emit();
+    this.refreshing.start();
   }
 }

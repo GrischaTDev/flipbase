@@ -53,7 +53,7 @@ export class SubscriptionSettingsComponent {
   });
   constructor() {
     this.billing.message.set('');
-    this.billing.state.reload();
+    this.billing.refreshOnOpen();
     effect((onCleanup) => {
       if (
         (!this.awaitingPayment() && !this.awaitingCancellation()) ||
@@ -69,6 +69,8 @@ export class SubscriptionSettingsComponent {
     });
   }
   readonly status = computed(() =>
-    this.billing.state.isLoading() ? 'Abodaten werden geladen …' : '',
+    this.billing.state.isLoading() && !this.billing.subscription()
+      ? 'Abodaten werden geladen …'
+      : '',
   );
 }

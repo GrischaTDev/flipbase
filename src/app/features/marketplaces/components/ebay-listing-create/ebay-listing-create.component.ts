@@ -11,6 +11,7 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { LucideCheck, LucideExternalLink, LucideSearch, LucideSend } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -29,6 +30,8 @@ import {
   EbayAccountApiService,
   EbayAccountRequestError,
 } from '../../services/ebay-account-api.service';
+import { ebayReadKey } from '../../models/ebay-read-key';
+import { pendingEbayListingKey, readPendingEbayListing } from '../../models/pending-ebay-listing';
 import type { AccountScope } from '../../models/marketplace.models';
 import type {
   EbayCategoryDetails,
@@ -65,6 +68,7 @@ type Review = EbayListingCheck & { readonly reviewHash: string; readonly draft: 
 })
 export class EbayListingCreateComponent {
   private readonly api = inject(EbayAccountApiService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly dialog = inject(ConfirmDialogService);
@@ -189,22 +193,29 @@ export class EbayListingCreateComponent {
   private async load(userId: string, workspaceId: string, revision: number): Promise<void> {
     this.loading.set(true);
     try {
-      const status = await this.api.loadStatus(workspaceId);
+      const statusKey = ebayReadKey('status', { workspaceId });
+      const status =
+        this.prepared.take<Awaited<ReturnType<EbayAccountApiService['loadStatus']>>>(statusKey)
+          ?.value ?? (await this.prepared.read(statusKey, () => this.api.loadStatus(workspaceId)));
       if (revision !== this.revision) return;
       if (status.connection?.status !== 'connected')
         throw new Error('Verbinde Dein eBay-Konto, bevor Du ein Inserat erstellst.');
       if (status.listingCreationAvailable !== true)
         throw new Error('Die Inseraterstellung ist auf dem Server noch nicht verfügbar.');
-      this.scope = { workspaceId, connectionId: status.connection.connectionId };
+      const scope = { workspaceId, connectionId: status.connection.connectionId };
+      this.scope = scope;
       this.sandbox.set(status.connection.environment === 'sandbox');
-      this.storageKey = `flipbase.ebay.pending-listing:${userId}:${workspaceId}:${status.connection.connectionId}`;
-      const previous = sessionStorage.getItem(this.storageKey);
-      if (previous && /^[a-f0-9]{32}$/.test(previous)) {
+      this.storageKey = pendingEbayListingKey(userId, scope);
+      const previous = readPendingEbayListing(this.storageKey);
+      if (previous) {
         this.key = previous;
         this.pending.set(true);
         return;
       }
-      const settings = await this.api.loadListingSettings(this.scope);
+      const preparedKey = ebayReadKey('listing-settings', status.connection);
+      const settings =
+        this.prepared.take<EbayListingSettings>(preparedKey)?.value ??
+        (await this.prepared.read(preparedKey, () => this.api.loadListingSettings(scope)));
       if (revision === this.revision) this.settings.set(settings);
     } catch (error) {
       if (revision === this.revision) this.error.set(this.failure(error));

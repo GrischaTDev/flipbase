@@ -674,6 +674,36 @@ describe('PurchaseLineEditorComponent', () => {
     ]);
   });
 
+  it('meldet das Laden nur, solange kein bestätigter Artikelstamm vorliegt', () => {
+    TestBed.resetTestingModule();
+    const loadedWorkspaceId = signal<string | null>(workspaceOne.id);
+    const fixture = TestBed.configureTestingModule({
+      imports: [PurchaseLineEditorComponent],
+      providers: [
+        {
+          provide: CatalogService,
+          useValue: {
+            imageUrls: () => ({}),
+            products: signal([ledProduct]),
+            isLoading: signal(true),
+            loadError: signal(null),
+            loadedWorkspaceId,
+            loadProducts: vi.fn(),
+          },
+        },
+        { provide: WorkspaceService, useValue: { currentWorkspace: signal(workspaceOne) } },
+      ],
+    }).createComponent(PurchaseLineEditorComponent);
+    Object.assign(fixture.componentInstance, { purchaseType: signal<PurchaseType>('single') });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).not.toContain('Artikelstamm wird geladen');
+
+    loadedWorkspaceId.set(null);
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Artikelstamm wird geladen');
+  });
+
   it('sperrt nach fehlgeschlagenem Laden fremde gecachte Workspace-Produkte', async () => {
     TestBed.resetTestingModule();
     const products = signal<CatalogProduct[]>([

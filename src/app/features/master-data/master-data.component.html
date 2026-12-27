@@ -10,7 +10,7 @@
           variant="primary"
           size="md"
           [icon]="plusIcon"
-          [disabled]="loading() || isSaving()"
+          [disabled]="awaitingEntries() || isSaving()"
           (clicked)="create()"
         >
           {{ currentSection.createLabel }}

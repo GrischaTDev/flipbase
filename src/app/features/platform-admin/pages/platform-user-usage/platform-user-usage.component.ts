@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { LucideChartNoAxesCombined as ChartNoAxesCombined } from '@lucide/angular';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import {
@@ -9,6 +10,7 @@ import {
   PlatformUserActionType,
   PlatformUserRecentAction,
 } from '../../models/platform-user.model';
+import { loadUserUsage, userUsageKey, type UserUsage } from '../../services/platform-page-reads';
 import { PlatformUserService } from '../../services/platform-user.service';
 
 @Component({
@@ -20,6 +22,7 @@ import { PlatformUserService } from '../../services/platform-user.service';
 export class PlatformUserUsageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly service = inject(PlatformUserService);
+  private readonly prepared = inject(PreparedReadService);
 
   readonly usageIcon = ChartNoAxesCombined;
   readonly user = signal<PlatformUser | null>(null);
@@ -50,18 +53,28 @@ export class PlatformUserUsageComponent implements OnInit {
       return;
     }
 
+    const key = userUsageKey(userId);
+    const prepared = this.prepared.take<UserUsage | null>(key);
+    if (prepared) {
+      this.show(prepared.value);
+      this.loading.set(false);
+      return;
+    }
     try {
-      const user = (await this.service.list()).find((entry) => entry.userId === userId);
-      if (!user) {
-        this.error.set('Nutzer nicht gefunden.');
-        return;
-      }
-      this.user.set(user);
-      this.actions.set(await this.service.listRecentActions(userId));
+      this.show(await this.prepared.read(key, () => loadUserUsage(this.service, userId)));
     } catch (error) {
       this.error.set(error instanceof Error ? error.message : String(error));
     } finally {
       this.loading.set(false);
     }
+  }
+
+  private show(usage: UserUsage | null): void {
+    if (!usage) {
+      this.error.set('Nutzer nicht gefunden.');
+      return;
+    }
+    this.user.set(usage.user);
+    this.actions.set(usage.actions);
   }
 }

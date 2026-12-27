@@ -19,6 +19,8 @@ import {
   PurchaseDocumentType,
   validatePurchaseDocumentFile,
 } from '../../../../core/models/purchase-document.models';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import { openPurchaseDocuments } from '../../prepared-purchase';
 import { PurchaseDocumentService } from '../../services/purchase-document.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -53,6 +55,7 @@ interface PurchaseDocumentRow {
 })
 export class PurchaseDocumentsCardComponent implements OnInit {
   private readonly documentService = inject(PurchaseDocumentService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly toast = inject(ToastService);
   private readonly dialog = inject(ConfirmDialogService);
 
@@ -92,7 +95,7 @@ export class PurchaseDocumentsCardComponent implements OnInit {
 
   ngOnInit(): void {
     const purchase = this.purchase();
-    if (purchase) void this.documentService.loadForPurchase(purchase.id);
+    if (purchase) void openPurchaseDocuments(this.documentService, this.preparedReads, purchase.id);
   }
 
   async onFileSelected(event: Event): Promise<void> {

@@ -51,6 +51,7 @@
     [searchValue]="search()"
     (searchValueChange)="search.set($event)"
     [loading]="loading()"
+    [confirmed]="!!report()"
     [errorMessage]="error()"
     [hasRows]="rows().length > 0"
     loadingText="Deine Artikelauswertung wird geladen ."

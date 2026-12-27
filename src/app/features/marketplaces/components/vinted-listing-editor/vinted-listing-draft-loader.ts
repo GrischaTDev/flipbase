@@ -1,4 +1,5 @@
 import { inject } from '@angular/core';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import type { VintedListingJob } from '../../models/vinted-listing-job';
 import { VintedListingJobService } from '../../services/vinted-listing-job.service';
@@ -13,6 +14,11 @@ import type { MarketplaceEntry } from '../../models/marketplace-read.models';
 import { MarketplaceApiService } from '../../services/marketplace-api.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedListingDraftService } from '../../services/vinted-listing-draft.service';
+import {
+  readVintedEditableDraft,
+  type VintedEditableDraft,
+} from '../../services/vinted-editable-draft';
+import { vintedPreparedReadKeys } from '../../services/vinted-prepared-read-keys';
 import type { VintedListingEditorSession } from './vinted-listing-editor-session';
 import type { VintedListingDraftFields } from './vinted-listing-draft-fields';
 import type { VintedListingDraftPhotos } from './vinted-listing-draft-photos';
@@ -25,6 +31,7 @@ export class VintedListingDraftLoader {
   private readonly store = inject(MarketplaceAccountStore);
   private readonly toast = inject(ToastService);
   private readonly api = inject(VintedListingDraftService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly marketplaceApi = inject(MarketplaceApiService);
   private readonly originals = inject(VintedListingOriginalPhotoService);
   private readonly soldItems = inject(VintedSoldItemCopyService);
@@ -85,7 +92,15 @@ export class VintedListingDraftLoader {
       } else if (!id && this.session.startedFromListing()) {
         await this.loadSourceListing(workspaceId, generation, context);
       } else if (id) {
-        await this.loadDraft(id, !!plan, workspaceId, generation, context);
+        const key = vintedPreparedReadKeys.listingDraft(workspaceId, id);
+        const read = () => readVintedEditableDraft(this.api, this.photos.imageApi, workspaceId, id);
+        // Nach dem Speichern oder bei einem Konflikt zählt nur der neu gelesene Stand.
+        const editable = idOverride
+          ? await read()
+          : (this.preparedReads.take<VintedEditableDraft>(key)?.value ??
+            (await this.preparedReads.read(key, read)));
+        if (!this.session.current(generation, context)) return;
+        this.applyDraft(editable, !!plan);
       } else {
         this.selectInitialAccount(workspaceId);
         const staged = this.studio.mediaLibrary.consumeStagedForNewListing();
@@ -211,9 +226,13 @@ export class VintedListingDraftLoader {
       matches(navigation.entry);
     const entry = fromNavigation
       ? navigation.entry
-      : await this.marketplaceApi.readPublication(
-          { workspaceId, connectionId: account.connectionId },
-          entryId,
+      : await this.preparedReads.read(
+          vintedPreparedReadKeys.publication(account.connectionId, entryId),
+          () =>
+            this.marketplaceApi.readPublication(
+              { workspaceId, connectionId: account.connectionId },
+              entryId,
+            ),
         );
     if (!this.session.current(generation, context)) return;
     if (!entry || !matches(entry) || entry.publicationState === 'draft')
@@ -242,17 +261,7 @@ export class VintedListingDraftLoader {
     else this.photos.setListingSourcePhotos(this.photos.entryPhotos(entry));
   }
 
-  private async loadDraft(
-    id: string,
-    editingPlan: boolean,
-    workspaceId: string,
-    generation: number,
-    context: string,
-  ): Promise<void> {
-    const draft = await this.api.load(workspaceId, id);
-    if (!this.session.current(generation, context)) return;
-    const images = await this.photos.imageApi.previews(draft);
-    if (!this.session.current(generation, context)) return;
+  private applyDraft({ draft, images }: VintedEditableDraft, editingPlan: boolean): void {
     this.session.draft.set(draft);
     this.discount.favoriteDiscountOverride.set(draft.favoriteDiscountPercent);
     this.fields.referenceContent.set(draft.content);
@@ -297,14 +306,14 @@ export class VintedListingDraftLoader {
     generation: number,
     context: string,
   ): Promise<void> {
-    if (!entry.externalId) return;
+    const { workspaceId, connectionId, externalId } = entry;
+    if (!externalId) return;
     const revision = this.session.changed();
     this.session.preparingSourcePhotos.set(true);
     try {
-      const source = await this.originals.readSource(
-        { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
-        entry.externalId,
-        true,
+      const source = await this.preparedReads.read(
+        vintedPreparedReadKeys.listingPhotoSource(connectionId, externalId),
+        () => this.originals.readSource({ workspaceId, connectionId }, externalId, true),
       );
       if (!this.session.current(generation, context)) return;
       if (!source) {

@@ -178,6 +178,7 @@ beforeEach(async () => {
           selectedItem: signal<InventoryItem | null>(item),
           itemCosts: signal([]),
           activityLogs: signal([]),
+          items: signal([]),
           getItemById: vi.fn(async () => item),
         },
       },

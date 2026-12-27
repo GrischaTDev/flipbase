@@ -1,4 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
+import { SERVER_STORAGE_KEY } from './platform-page-reads';
 import { ServerStorageService, ServerStorageStatus } from './server-storage.service';
 
 const GIBIBYTE = 1024 ** 3;
@@ -6,6 +8,7 @@ const GIBIBYTE = 1024 ** 3;
 @Injectable()
 export class ServerStorageState {
   private readonly service = inject(ServerStorageService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly destroyRef = inject(DestroyRef);
   private timer?: ReturnType<typeof setTimeout>;
   private pending: Promise<void> | null = null;
@@ -49,7 +52,11 @@ export class ServerStorageState {
       clearInterval(this.clock);
       clearTimeout(this.timer);
     });
-    void this.refresh();
+    const prepared = this.prepared.take<ServerStorageStatus | null>(SERVER_STORAGE_KEY);
+    if (prepared) {
+      this.show(prepared.value);
+      this.scheduleRefresh();
+    } else void this.refresh();
   }
 
   refresh(): Promise<void> {
@@ -58,20 +65,31 @@ export class ServerStorageState {
     clearTimeout(this.timer);
     this.pending = this.load().finally(() => {
       this.pending = null;
-      if (!this.destroyRef.destroyed) this.timer = setTimeout(() => void this.refresh(), 60_000);
+      if (!this.destroyRef.destroyed) this.scheduleRefresh();
     });
     return this.pending;
+  }
+
+  private scheduleRefresh(): void {
+    this.timer = setTimeout(() => void this.refresh(), 60_000);
+  }
+
+  private show(snapshot: ServerStorageStatus | null): void {
+    this.snapshot.set(snapshot);
+    this.loaded.set(true);
+    this.error.set(null);
   }
 
   private async load(): Promise<void> {
     this.loading.set(true);
     this.now.set(Date.now());
     try {
-      const snapshot = await this.service.load();
+      const read = () => this.service.load();
+      const snapshot = await (this.loaded()
+        ? read()
+        : this.prepared.read(SERVER_STORAGE_KEY, read));
       if (this.destroyRef.destroyed) return;
-      this.snapshot.set(snapshot);
-      this.loaded.set(true);
-      this.error.set(null);
+      this.show(snapshot);
     } catch {
       if (!this.destroyRef.destroyed)
         this.error.set('Der Speicherstand konnte nicht geladen werden.');

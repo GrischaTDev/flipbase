@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { PendingRead, workspaceValue } from '../../../core/services/pending-read';
+import { LastKnownValuesService } from '../../../core/services/last-known-values.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
@@ -15,9 +16,22 @@ import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service
 
 const signedUrlSeconds = 120;
 const workspacePageSize = 100;
+const QR_CODES = 'vinted-shipping-qr-codes';
+const MAX_QR_CODES = 200;
 interface ShippingLabelScope {
   workspaceId: string;
   connectionId?: string;
+}
+
+/** Der Server erlaubt das Lesen nicht mehr; bereits gezeigte Scheine müssen verschwinden. */
+class ShippingLabelAccessError extends Error {}
+
+function fileKey({ workspaceId, storagePath, fetchedAt }: VintedShippingLabel): string {
+  return JSON.stringify([workspaceId, storagePath, fetchedAt]);
+}
+
+function labelsKey({ workspaceId, connectionId }: ShippingLabelScope): string {
+  return `vinted-shipping-labels:${workspaceId}:${connectionId ?? ''}`;
 }
 
 /** Gespeicherte Vinted-Versandscheine im Workspace oder in einem einzelnen Konto. */
@@ -29,18 +43,35 @@ export class VintedShippingLabelStore {
   private readonly toast = inject(ToastService);
   private readonly workspace = inject(WorkspaceService);
   private readonly pending = new PendingRead<void>();
+  private readonly lastKnown = inject(LastKnownValuesService);
   private readonly scope = workspaceValue<ShippingLabelScope | null>(this.workspace, null);
   private revision = 0;
   private readonly pdfChecks = new Map<string, Promise<boolean>>();
 
+  /** Schon früher geprüft; eine gespeicherte Datei ändert ihren Inhalt nicht. */
+  isKnownQrCode(label: VintedShippingLabel): boolean {
+    return !!this.lastKnown.readFromDevice<readonly string[]>(QR_CODES)?.includes(fileKey(label));
+  }
+
+  private rememberQrCode(key: string): void {
+    const known = this.lastKnown.readFromDevice<readonly string[]>(QR_CODES) ?? [];
+    if (!known.includes(key))
+      this.lastKnown.storeOnDevice(QR_CODES, [key, ...known].slice(0, MAX_QR_CODES));
+  }
+
   hasQrCode(label: VintedShippingLabel): Promise<boolean> {
-    const key = JSON.stringify([label.workspaceId, label.storagePath, label.fetchedAt]);
+    const key = fileKey(label);
     const cached = this.pdfChecks.get(key);
     if (cached) return cached;
-    const check = this.checkPdf(label).catch(() => {
-      this.pdfChecks.delete(key);
-      return false;
-    });
+    const check = this.checkPdf(label)
+      .then((qrCode) => {
+        if (qrCode) this.rememberQrCode(key);
+        return qrCode;
+      })
+      .catch(() => {
+        this.pdfChecks.delete(key);
+        return false;
+      });
     if (this.pdfChecks.size >= 100) this.pdfChecks.clear();
     this.pdfChecks.set(key, check);
     return check;
@@ -83,58 +114,81 @@ export class VintedShippingLabelStore {
       previous.connectionId !== scope.connectionId
     ) {
       this.scope.set({ ...scope });
-      this.labels.set([]);
-      this.confirmed.set(false);
+      const known = this.lastKnown.read<readonly VintedShippingLabel[]>(labelsKey(scope));
+      this.labels.set(known ?? []);
+      this.confirmed.set(!!known);
     }
     const current = this.scope()!;
     return this.pending.run(current, () => this.fetchLabels(current));
   }
 
+  /** Liest für das nächste Öffnen; die gerade gezeigte Auswahl bleibt unberührt. */
+  async preload(scope: ShippingLabelScope): Promise<void> {
+    const key = labelsKey(scope);
+    if (this.lastKnown.read(key)) return;
+    const context = this.lastKnown.currentContext();
+    const labels = await this.readLabels(scope, () => context === this.lastKnown.currentContext());
+    if (labels) this.lastKnown.store(key, labels, context);
+  }
+
   private async fetchLabels(scope: ShippingLabelScope): Promise<void> {
     const revision = ++this.revision;
+    const context = this.lastKnown.currentContext();
     const current = () => revision === this.revision && this.scope() === scope;
     this.loading.set(true);
     this.loadError.set(null);
     try {
-      const labels: VintedShippingLabel[] = [];
-      let beforeId: number | null = null;
-      do {
-        const { data, error, status } = await this.readPage(scope, beforeId);
-        if (!current()) return;
-        if (error) {
-          if (
-            status === 401 ||
-            status === 403 ||
-            error.code === '42501' ||
-            error.code?.startsWith('PGRST3')
-          ) {
-            this.labels.set([]);
-            this.confirmed.set(false);
-          }
-          throw error;
-        }
-        const page = (data ?? []).flatMap((row) => {
-          const label = parseVintedShippingLabelRow(row);
-          return label ? [label] : [];
-        });
-        labels.push(
-          ...(scope.connectionId ? page : await this.withSalePhotos(scope.workspaceId, page)),
-        );
-        if (!current()) return;
-        beforeId =
-          !scope.connectionId && data?.length === workspacePageSize
-            ? (data.at(-1)?.id ?? null)
-            : null;
-      } while (beforeId !== null);
-      this.labels.set(labels.sort((a, b) => Date.parse(b.fetchedAt) - Date.parse(a.fetchedAt)));
+      const labels = await this.readLabels(scope, current);
+      if (!labels) return;
+      this.lastKnown.store(labelsKey(scope), labels, context);
+      this.labels.set(labels);
       this.confirmed.set(true);
-    } catch {
+    } catch (error: unknown) {
       if (current()) {
+        if (error instanceof ShippingLabelAccessError) {
+          this.labels.set([]);
+          this.confirmed.set(false);
+          this.lastKnown.forget(labelsKey(scope));
+        }
         this.loadError.set('Die Versandscheine konnten nicht geladen werden.');
       }
     } finally {
       if (current()) this.loading.set(false);
     }
+  }
+
+  /** `null`, wenn sich Konto oder Auswahl während des Lesens geändert haben. */
+  private async readLabels(
+    scope: ShippingLabelScope,
+    current: () => boolean,
+  ): Promise<readonly VintedShippingLabel[] | null> {
+    const labels: VintedShippingLabel[] = [];
+    let beforeId: number | null = null;
+    do {
+      const { data, error, status } = await this.readPage(scope, beforeId);
+      if (!current()) return null;
+      if (error) {
+        const denied =
+          status === 401 ||
+          status === 403 ||
+          error.code === '42501' ||
+          error.code?.startsWith('PGRST3');
+        throw denied ? new ShippingLabelAccessError() : error;
+      }
+      const page = (data ?? []).flatMap((row) => {
+        const label = parseVintedShippingLabelRow(row);
+        return label ? [label] : [];
+      });
+      labels.push(
+        ...(scope.connectionId ? page : await this.withSalePhotos(scope.workspaceId, page)),
+      );
+      if (!current()) return null;
+      beforeId =
+        !scope.connectionId && data?.length === workspacePageSize
+          ? (data.at(-1)?.id ?? null)
+          : null;
+    } while (beforeId !== null);
+    return labels.sort((a, b) => Date.parse(b.fetchedAt) - Date.parse(a.fetchedAt));
   }
 
   private async readPage(scope: ShippingLabelScope, beforeId: number | null) {

@@ -5,12 +5,12 @@
   @if (notice(); as message) {
     <app-notice-banner>{{ message }}</app-notice-banner>
   }
-  @if (loading()) {
+  @if (loading() && accountsState() === 'none') {
     <p class="flex items-center gap-2 text-sm text-fb-text-secondary" role="status">
       <app-loading-indicator />Konten werden geladen …
     </p>
   }
-  @if (!loading() && !canManage() && !error()) {
+  @if (accountsState() !== 'none' && !canManage() && !error()) {
     <app-notice-banner
       >Du brauchst Verwaltungszugriff auf die Marktplätze dieses Kontos.</app-notice-banner
     >
@@ -23,7 +23,7 @@
         [class.p-4]="!setupOnly()"
       >
         @if (extension.checking()) {
-          <p class="text-sm text-fb-text-secondary" role="status">Erweiterung wird geprüft …</p>
+          <p class="sr-only" role="status">Erweiterung wird geprüft …</p>
         }
         @if (!extension.checking() && !extension.capabilities().accounts) {
           <app-notice-banner class="mb-4"
@@ -69,7 +69,7 @@
         }
       </div>
     }
-    @if (!setupOnly() && !visibleAccounts().length && !loading()) {
+    @if (!setupOnly() && !visibleAccounts().length) {
       <app-notice-banner>
         <p class="text-sm text-fb-text-secondary">
           @if (connectionId()) {
@@ -163,7 +163,7 @@
                 Abgleich angefordert. Bereits geprüfte Seiten: {{ account.sync.pageCount }}.
               </p>
             }
-            @if (!isBound(account)) {
+            @if (!checkingBinding() && !isBound(account)) {
               <p class="text-xs text-fb-text-secondary">
                 {{ bindingNotice(account) }}
               </p>
@@ -177,9 +177,7 @@
                   (clicked)="disconnecting.set(account)"
                   >Konto entfernen</app-button
                 >
-                @if (
-                  !isBound(account) || !account.localGrant?.active || !account.localGrant.canPublish
-                ) {
+                @if (needsRenewal(account)) {
                   <app-button
                     [variant]="canSync(account) ? 'secondary' : 'primary'"
                     [disabled]="busy() || !extension.capabilities().accounts"
@@ -253,7 +251,7 @@
       (clicked)="disconnecting.set(account)"
       >Konto entfernen</app-button
     >
-    @if (!isBound(account) || !account.localGrant?.active || !account.localGrant.canPublish) {
+    @if (needsRenewal(account)) {
       <app-button
         [variant]="canSync(account) ? 'secondary' : 'primary'"
         [disabled]="busy() || !extension.capabilities().accounts"

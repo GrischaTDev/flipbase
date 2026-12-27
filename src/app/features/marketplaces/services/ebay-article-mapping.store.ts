@@ -4,11 +4,16 @@ import type {
   EbayArticleMapping,
   EbaySaleTarget,
 } from '../../../../../supabase/functions/_shared/ebay-order-import-contracts';
+import { LastKnownValuesService } from '../../../core/services/last-known-values.service';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
+import { ebayReadKey, lastEbayReadKey } from '../models/ebay-read-key';
 import { EbayOrderImportApiService } from './ebay-order-import-api.service';
 
 @Injectable()
 export class EbayArticleMappingStore {
   private readonly api = inject(EbayOrderImportApiService);
+  private readonly lastKnown = inject(LastKnownValuesService);
+  private readonly prepared = inject(PreparedReadService);
   private scope: AccountScope | null = null;
   private revision = 0;
   readonly mappings = signal<readonly EbayArticleMapping[]>([]);
@@ -36,10 +41,18 @@ export class EbayArticleMappingStore {
     this.clear();
     this.scope = { ...scope };
     const revision = this.revision;
+    const context = this.lastKnown.currentContext();
+    const knownKey = lastEbayReadKey('article-mappings', scope);
+    const preparedKey = ebayReadKey('article-mappings', scope);
+    this.mappings.set(this.lastKnown.read<readonly EbayArticleMapping[]>(knownKey) ?? []);
     this.loading.set(true);
     try {
-      const mappings = await this.api.loadMappings(scope);
-      if (revision === this.revision) this.mappings.set(mappings);
+      const mappings =
+        this.prepared.take<readonly EbayArticleMapping[]>(preparedKey)?.value ??
+        (await this.prepared.read(preparedKey, () => this.api.loadMappings(scope)));
+      if (revision !== this.revision) return;
+      this.mappings.set(mappings);
+      this.lastKnown.store(knownKey, mappings, context);
     } catch (error) {
       if (revision === this.revision) this.error.set(this.message(error));
     } finally {

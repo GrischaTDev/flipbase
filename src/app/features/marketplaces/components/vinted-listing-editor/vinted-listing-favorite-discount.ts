@@ -1,5 +1,7 @@
 import { computed, effect, inject, signal } from '@angular/core';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
+import { vintedPreparedReadKeys } from '../../services/vinted-prepared-read-keys';
 import { parseVintedListingPrice } from '../../models/vinted-listing-content';
 import {
   validateFavoriteOffer,
@@ -10,6 +12,7 @@ import type { VintedListingDraftFields } from './vinted-listing-draft-fields';
 
 export class VintedListingFavoriteDiscount {
   private readonly favoriteMessageApi = inject(VintedFavoriteMessageApiService);
+  private readonly preparedReads = inject(PreparedReadService);
 
   constructor(
     private readonly session: VintedListingEditorSession,
@@ -108,8 +111,13 @@ export class VintedListingFavoriteDiscount {
       onCleanup(() => {
         isCurrent = false;
       });
-      this.favoriteDiscountSettings.set(null);
-      void this.favoriteMessageApi.readListingDiscount({ workspaceId, connectionId }, itemId).then(
+      const key = vintedPreparedReadKeys.listingDiscount(connectionId, itemId);
+      const prepared = this.preparedReads.take<ListingFavoriteDiscount>(key)?.value;
+      this.favoriteDiscountSettings.set(prepared ? { ...prepared, scopeKey } : null);
+      if (prepared) return;
+      const read = () =>
+        this.favoriteMessageApi.readListingDiscount({ workspaceId, connectionId }, itemId);
+      void this.preparedReads.read(key, read).then(
         (settings) => {
           if (isCurrent && this.favoriteDiscountScopeKey() === scopeKey)
             this.favoriteDiscountSettings.set({ ...settings, scopeKey });

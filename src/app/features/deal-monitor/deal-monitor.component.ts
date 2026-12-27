@@ -25,8 +25,10 @@ import {
   LucideSquare,
   LucideTrash2,
 } from '@lucide/angular';
+import type { VintedCategory } from '../../core/models/vinted-category.model';
 import { AuthService } from '../../core/services/auth.service';
 import { PageLayoutService } from '../../core/services/page-layout.service';
+import { PreparedReadService } from '../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
@@ -38,10 +40,7 @@ import { ModalShellComponent } from '../../shared/components/modal-shell/modal-s
 import { NoticeBannerComponent } from '../../shared/components/notice-banner/notice-banner.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { UnsavedEntryPage } from '../../core/guards/unsaved-entry.guard';
-import {
-  DealFeedSearchComponent,
-  liveFilterStorageKey,
-} from './components/deal-feed-search/deal-feed-search.component';
+import { DealFeedSearchComponent } from './components/deal-feed-search/deal-feed-search.component';
 import { PersonalFeedEditorComponent } from './components/personal-feed-editor/personal-feed-editor.component';
 import {
   PersonalFeed,
@@ -54,15 +53,19 @@ import {
   FEED_PLAN_REQUIRED_MESSAGE,
   FeedPlanRequiredError,
 } from './services/deal-monitor.service';
-
-const SELECTED_FEED_STORAGE_PREFIX = 'flipbase:vinted-feed:selected:';
-const VISIBLE_FEEDS_STORAGE_PREFIX = 'flipbase:vinted-feed:visible:';
-const VIEW_MODE_STORAGE_PREFIX = 'flipbase:vinted-feed:view-mode:';
-
-/** Erst ab Tablet-/Desktop-Breite ist der Nebeneinander-Modus aktiv; auf dem Handy gilt immer Fokus. */
-const MULTI_VIEW_QUERY = '(min-width: 768px)';
-
-export type FeedViewMode = 'focus' | 'multi';
+import { feedPreparedReadKeys, type PersonalFeedAnswer } from './services/feed-prepared-reads';
+import {
+  MULTI_VIEW_QUERY,
+  canShowSeveralFeeds,
+  feedViewModeStorageKey,
+  initialVisibleFeedIds,
+  liveFilterStorageKey,
+  readStoredFeedId,
+  readStoredViewMode,
+  selectedFeedStorageKey,
+  visibleFeedsStorageKey,
+  type FeedViewMode,
+} from './utils/feed-view';
 
 @Component({
   selector: 'app-deal-monitor',
@@ -85,6 +88,7 @@ export type FeedViewMode = 'focus' | 'multi';
 })
 export class DealMonitorComponent implements UnsavedEntryPage {
   private readonly api = inject(DealMonitorService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
@@ -115,7 +119,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
   );
   readonly activeFeeds = computed(() => this.feeds().filter(({ is_active }) => is_active));
   /** Ob die Bildschirmbreite mehrere Feeds nebeneinander zulässt (ab 768px). */
-  readonly canMultiView = signal(this.measureCanMultiView());
+  readonly canMultiView = signal(canShowSeveralFeeds(this.document.defaultView));
   /** Gewählter Ansichtsmodus auf Desktop (`focus` oder `multi`). */
   readonly viewMode = signal<FeedViewMode>('multi');
   /** Merkt sich einen 1-Klick-Sprung aus „Nebeneinander“ in den Fokus für die schnelle Rückkehr. */
@@ -194,8 +198,9 @@ export class DealMonitorComponent implements UnsavedEntryPage {
         this.editorError.set(null);
         this.message.set('');
         if (user && workspaceId) {
-          this.viewMode.set(this.readStoredViewMode(workspaceId));
-          void this.loadFeeds(workspaceId, this.readStoredFeedId(workspaceId));
+          const view = this.document.defaultView;
+          this.viewMode.set(readStoredViewMode(view, workspaceId));
+          void this.loadFeeds(workspaceId, readStoredFeedId(view, workspaceId), true);
           void this.loadCategoryIndex();
         }
       });
@@ -300,14 +305,25 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     return badges;
   }
 
-  async loadFeeds(workspaceId = this.workspaceId(), selectId = this.selectedId()): Promise<void> {
+  async loadFeeds(
+    workspaceId = this.workspaceId(),
+    selectId = this.selectedId(),
+    opening = false,
+  ): Promise<void> {
     if (!workspaceId) return;
     const generation = ++this.listGeneration;
     this.loadingFeeds.set(true);
     this.error.set(null);
     try {
-      const rows = await this.api.personalFeeds(workspaceId);
+      const key = feedPreparedReadKeys.feeds(workspaceId);
+      const read = (): Promise<PersonalFeedAnswer> => this.api.personalFeeds(workspaceId);
+      // Nur beim Öffnen gilt der vorbereitete Stand; nach Änderungen wird immer neu gelesen.
+      const rows = opening
+        ? (this.preparedReads.take<PersonalFeedAnswer>(key)?.value ??
+          (await this.preparedReads.read(key, read)))
+        : await read();
       if (this.destroyRef.destroyed || generation !== this.listGeneration) return;
+      if (rows instanceof FeedPlanRequiredError) throw rows;
       this.planRequired.set(false);
       this.feeds.set(rows);
       const nextId = rows.some(({ id }) => id === selectId) ? selectId : (rows[0]?.id ?? null);
@@ -444,7 +460,10 @@ export class DealMonitorComponent implements UnsavedEntryPage {
   private async loadCategoryIndex(): Promise<void> {
     if (this.knownCategories() !== null || typeof this.api.categories !== 'function') return;
     try {
-      const categories = await this.api.categories();
+      const key = feedPreparedReadKeys.categories();
+      const categories =
+        this.preparedReads.take<VintedCategory[]>(key)?.value ??
+        (await this.preparedReads.read(key, () => this.api.categories()));
       if (this.destroyRef.destroyed || !categories.length) return;
       this.knownCategories.set(new Map(categories.map((entry) => [entry.id, entry.path])));
     } catch {
@@ -474,7 +493,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     if (!workspaceId) return;
     try {
       this.document.defaultView?.localStorage.setItem(
-        VISIBLE_FEEDS_STORAGE_PREFIX + workspaceId,
+        visibleFeedsStorageKey(workspaceId),
         JSON.stringify(unique),
       );
     } catch {
@@ -494,55 +513,17 @@ export class DealMonitorComponent implements UnsavedEntryPage {
       this.visibleIds.set(current);
       return;
     }
-    const stored = this.readStoredVisibleIds(workspaceId).filter((id) => known.has(id));
-    if (stored.length) {
-      this.visibleIds.set(stored);
-      return;
-    }
-    const ordered = preferredId
-      ? [preferredId, ...rows.map(({ id }) => id).filter((id) => id !== preferredId)]
-      : rows.map(({ id }) => id);
-    this.visibleIds.set(ordered.slice(0, 3));
-  }
-
-  private readStoredVisibleIds(workspaceId: string): string[] {
-    try {
-      const raw = this.document.defaultView?.localStorage.getItem(
-        VISIBLE_FEEDS_STORAGE_PREFIX + workspaceId,
-      );
-      const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-      return Array.isArray(parsed)
-        ? parsed.filter((id): id is string => typeof id === 'string')
-        : [];
-    } catch {
-      return [];
-    }
-  }
-
-  private readStoredViewMode(workspaceId: string): FeedViewMode {
-    try {
-      const stored = this.document.defaultView?.localStorage.getItem(
-        VIEW_MODE_STORAGE_PREFIX + workspaceId,
-      );
-      if (stored === 'focus' || stored === 'multi') return stored;
-    } catch {
-      // Standardmodus bleibt aktiv.
-    }
-    return 'multi';
+    this.visibleIds.set(
+      initialVisibleFeedIds(this.document.defaultView, workspaceId, rows, preferredId),
+    );
   }
 
   private storeViewMode(workspaceId: string, mode: FeedViewMode): void {
     try {
-      this.document.defaultView?.localStorage.setItem(VIEW_MODE_STORAGE_PREFIX + workspaceId, mode);
+      this.document.defaultView?.localStorage.setItem(feedViewModeStorageKey(workspaceId), mode);
     } catch {
       // Ohne Browserspeicher gilt die Auswahl für die laufende Sitzung.
     }
-  }
-
-  private measureCanMultiView(): boolean {
-    const matchMedia = this.document.defaultView?.matchMedia;
-    if (typeof matchMedia !== 'function') return true;
-    return matchMedia(MULTI_VIEW_QUERY).matches;
   }
 
   private watchMultiView(): void {
@@ -562,24 +543,9 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     return !this.destroyRef.destroyed && generation === this.workspaceGeneration;
   }
 
-  private readStoredFeedId(workspaceId: string): string | null {
-    try {
-      return (
-        this.document.defaultView?.localStorage.getItem(
-          SELECTED_FEED_STORAGE_PREFIX + workspaceId,
-        ) ?? null
-      );
-    } catch {
-      return null;
-    }
-  }
-
   private storeSelectedFeedId(workspaceId: string, feedId: string): void {
     try {
-      this.document.defaultView?.localStorage.setItem(
-        SELECTED_FEED_STORAGE_PREFIX + workspaceId,
-        feedId,
-      );
+      this.document.defaultView?.localStorage.setItem(selectedFeedStorageKey(workspaceId), feedId);
     } catch {
       // Ohne Browserspeicher gilt die Auswahl für die laufende Sitzung.
     }

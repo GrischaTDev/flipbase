@@ -1,11 +1,12 @@
 import '@angular/compiler';
 import { Location } from '@angular/common';
-import { signal, ɵresolveComponentResources } from '@angular/core';
+import { Injector, signal, ɵresolveComponentResources } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Purchase, PurchaseLine } from '../../../../core/models/flipbase.models';
 import { PurchaseDocument } from '../../../../core/models/purchase-document.models';
+import { preloadPurchasePrintPage } from '../../preload-purchase-pages';
 import { PurchaseDocumentService } from '../../services/purchase-document.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
@@ -98,8 +99,8 @@ describe('PurchasePrintComponent', () => {
     const page = createPage();
     await settle();
 
-    expect(getPurchaseById).toHaveBeenCalledWith('purchase-1');
-    expect(loadForPurchase).toHaveBeenCalledWith('purchase-1');
+    expect(getPurchaseById).toHaveBeenCalledWith('purchase-1', expect.any(Promise));
+    expect(loadForPurchase).toHaveBeenCalledWith('purchase-1', expect.any(Function));
     expect(page.model()?.heading).toBe('EK-0042');
     expect(page.model()?.total).toBe(10);
     expect(page.error()).toBeNull();
@@ -193,5 +194,51 @@ describe('Einkauf-drucken-Vorlagen', () => {
     expect(auditLink).toBe(-1);
     expect(detailTemplate).toContain(`[link]="'/purchases/' + p.id + '/print'"`);
     expect(detailTemplate).toContain('Einkauf drucken');
+  });
+
+  it('zeigt einen vorbereiteten Einkauf mit Belegen ohne Ladezustand', async () => {
+    const showPurchaseDetail = vi.fn(() => purchase);
+    const showForPurchase = vi.fn();
+    Object.assign(TestBed.inject(PurchaseService), {
+      readPurchaseDetail: async () => ({ purchase }),
+      showPurchaseDetail,
+    });
+    Object.assign(TestBed.inject(PurchaseDocumentService), {
+      readForPurchase: async () => [],
+      showForPurchase,
+    });
+    await preloadPurchasePrintPage(TestBed.inject(Injector), {
+      params: { id: purchase.id },
+      withImages: true,
+      isCurrent: () => true,
+    });
+
+    const page = createPage();
+    TestBed.tick();
+
+    expect(page.model()?.heading).toBe('EK-0042');
+    expect(page.isLoading()).toBe(false);
+    expect(showForPurchase).toHaveBeenCalledWith(purchase.id, []);
+    expect(getPurchaseById).not.toHaveBeenCalled();
+  });
+
+  it('liest nach einer gescheiterten Vorbereitung selbst', async () => {
+    Object.assign(TestBed.inject(PurchaseService), {
+      readPurchaseDetail: async () => Promise.reject(new Error('Offline')),
+    });
+    Object.assign(TestBed.inject(PurchaseDocumentService), {
+      readForPurchase: async () => Promise.reject(new Error('Offline')),
+    });
+    await preloadPurchasePrintPage(TestBed.inject(Injector), {
+      params: { id: purchase.id },
+      withImages: true,
+      isCurrent: () => true,
+    });
+
+    const page = createPage();
+    await settle();
+
+    expect(getPurchaseById).toHaveBeenCalledOnce();
+    expect(page.model()?.heading).toBe('EK-0042');
   });
 });

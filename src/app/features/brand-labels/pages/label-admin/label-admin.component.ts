@@ -11,6 +11,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { LucidePlus } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
@@ -20,6 +21,11 @@ import { DataTableComponent } from '../../../../shared/components/data-table/dat
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { BrandLabelAdminService, adminError } from '../../services/brand-label-admin.service';
 import { BrandLabelAdminBrandsService } from '../../services/brand-label-admin-brands.service';
+import {
+  labelAdminKey,
+  loadLabelAdminOverview,
+  type LabelAdminOverview,
+} from '../../services/label-page-reads';
 import {
   prepareReaderCommand,
   type LabelReaderCommand,
@@ -46,6 +52,7 @@ import type { LabelAdminBrand } from '../../models/brand-label-admin-brands';
 export class LabelAdminComponent {
   private readonly service = inject(BrandLabelAdminService);
   private readonly brandsService = inject(BrandLabelAdminBrandsService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly operator = inject(PlatformOperatorService);
@@ -268,30 +275,24 @@ export class LabelAdminComponent {
     const generation = ++this.generation;
     this.clear(scope);
     if (!scope) return;
-    this.state.update((state) => ({ ...state, busy: true, offset }));
     const filter: LabelAdminFilter = {
       brandId: this.selectedBrand(),
       state: this.selectedState(),
       search: this.search().trim(),
     };
+    const key = labelAdminKey(filter, offset);
+    const prepared = this.prepared.take<LabelAdminOverview>(key);
+    if (prepared) {
+      this.state.update((state) => ({ ...state, ...prepared.value, offset }));
+      return;
+    }
+    this.state.update((state) => ({ ...state, busy: true, offset }));
     try {
-      const [page, brands, readerEnabled] = await Promise.all([
-        this.service.list(filter, offset),
-        this.brandsService.list(),
-        this.service.readerSettings(),
-      ]);
+      const overview = await this.prepared.read(key, () =>
+        loadLabelAdminOverview(this.service, this.brandsService, filter, offset),
+      );
       if (this.current(scope, generation))
-        this.state.set({
-          scope,
-          page,
-          brands,
-          readerEnabled,
-          message: null,
-          busy: false,
-          pending: null,
-          error: null,
-          offset,
-        });
+        this.state.update((state) => ({ ...state, ...overview, busy: false }));
     } catch (error) {
       if (this.current(scope, generation))
         this.state.update((state) => ({ ...state, busy: false, error: adminError(error).message }));

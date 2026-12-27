@@ -16,9 +16,10 @@ export class ShippingLabelFormatDirective {
     if (!file) return '';
     const detected = this.detected();
     return !file.labelType &&
-      detected?.workspaceId === file.workspaceId &&
-      detected.storagePath === file.storagePath &&
-      detected.fetchedAt === file.fetchedAt
+      (this.labels.isKnownQrCode(file) ||
+        (detected?.workspaceId === file.workspaceId &&
+          detected.storagePath === file.storagePath &&
+          detected.fetchedAt === file.fetchedAt))
       ? 'QR-Code'
       : vintedShippingLabelTypeLabel(file);
   });
@@ -28,6 +29,7 @@ export class ShippingLabelFormatDirective {
     effect((onCleanup) => {
       const file = this.appShippingLabelFormat();
       if (!file || file.labelType || file.mimeType !== 'application/pdf') return;
+      if (this.labels.isKnownQrCode(file)) return;
       let active = true;
       const inspect = () =>
         void this.labels.hasQrCode(file).then((qr) => {

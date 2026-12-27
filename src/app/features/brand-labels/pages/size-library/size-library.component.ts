@@ -14,6 +14,7 @@ import { ActivatedRoute } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { LucideArchive, LucidePencil, LucidePlus, LucideRotateCcw } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { WorkspaceAccessService } from '../../../../core/services/workspace-access.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
@@ -26,6 +27,11 @@ import { TextFieldComponent } from '../../../../shared/components/text-field/tex
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { BrandLabelAdminBrandsService } from '../../services/brand-label-admin-brands.service';
+import {
+  loadSizeLibrary,
+  sizeLibraryKey,
+  type SizeLibraryContent,
+} from '../../services/label-page-reads';
 import {
   SizeReferenceService,
   type SizeReferenceCommand,
@@ -63,6 +69,7 @@ const initial = () => ({
   host: { '(window:beforeunload)': 'warnUnsaved($event)' },
 })
 export class SizeLibraryComponent {
+  private readonly prepared = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly access = inject(WorkspaceAccessService);
@@ -195,19 +202,19 @@ export class SizeLibraryComponent {
   async load(scope = this.scope()): Promise<void> {
     if (!scope) return;
     const generation = ++this.generation;
-    this.loading.set(true);
     this.error.set(null);
+    const key = sizeLibraryKey(this.admin);
+    const prepared = this.prepared.take<SizeLibraryContent>(key);
+    if (prepared) {
+      this.show(scope, prepared.value);
+      return;
+    }
+    this.loading.set(true);
     try {
-      const items = await this.service.list(this.admin);
-      const brands = this.admin ? await this.brands.list() : [];
-      if (!this.current(generation, scope)) return;
-      this.response.set({ scope, items });
-      this.brandOptions.set([
-        { value: '', label: 'Ohne Markenbindung' },
-        ...brands
-          .filter((brand) => !brand.archived)
-          .map((brand) => ({ value: String(brand.id), label: brand.name })),
-      ]);
+      const content = await this.prepared.read(key, () =>
+        loadSizeLibrary(this.service, this.brands, this.admin),
+      );
+      if (this.current(generation, scope)) this.show(scope, content);
     } catch (error) {
       if (this.current(generation, scope)) {
         this.response.set(null);
@@ -217,6 +224,15 @@ export class SizeLibraryComponent {
     } finally {
       if (this.current(generation, scope)) this.loading.set(false);
     }
+  }
+  private show(scope: string, { items, brands }: SizeLibraryContent): void {
+    this.response.set({ scope, items });
+    this.brandOptions.set([
+      { value: '', label: 'Ohne Markenbindung' },
+      ...brands
+        .filter((brand) => !brand.archived)
+        .map((brand) => ({ value: String(brand.id), label: brand.name })),
+    ]);
   }
   begin(reference?: SizeReference): void {
     if (!this.admin || !this.scope() || this.saving() || this.pending() || reference?.archived)

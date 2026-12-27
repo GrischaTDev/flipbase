@@ -101,6 +101,15 @@ describe('SalesListStore', () => {
     expect(lastRequest()).toMatchObject({ p_search: 'VK-1', p_page: 1 });
   });
 
+  it('öffnet mit einer gemerkten Suche sofort das passende Ergebnis', async () => {
+    requested.set({ ...criteria, search: ' VK-1 ' });
+    const store = open();
+    await vi.waitFor(() => expect(store.page()).not.toBeNull());
+
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(lastRequest()).toMatchObject({ p_search: 'VK-1' });
+  });
+
   it('springt zum verlinkten Verkauf und lässt danach freies Blättern zu', async () => {
     requested.set({ ...criteria, linkedEntryId: 'sale-9' });
     respond = (parameters) => ({

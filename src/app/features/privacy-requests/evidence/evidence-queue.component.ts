@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { TextFieldComponent } from '../../../shared/components/text-field/text-field.component';
-import { PrivacyRequestService } from '../privacy-request.service';
+import { PrivacyRequestService, privacyReadKey } from '../privacy-request.service';
 import { PrivacyListComponent } from '../privacy-list.component';
 import { PrivacyPages } from '../privacy-pages';
 import { PrivacyCaseLink } from '../privacy-case-link';
@@ -41,6 +41,7 @@ export class EvidenceQueueComponent {
       });
     },
     computed(() => [this.ticketId(), this.request.id()]),
+    this.request.linked() ? undefined : privacyReadKey('tickets'),
   );
   protected search() {
     if (!this.invalid()) this.ticketId.set(this.parsed());

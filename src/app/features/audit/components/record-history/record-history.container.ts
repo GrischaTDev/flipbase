@@ -1,11 +1,15 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
-import { BusinessEntityType, BusinessEvent } from '../../../../core/models/business-event.models';
+import {
+  BusinessEntityType,
+  BusinessEvent,
+  BusinessEventPage,
+} from '../../../../core/models/business-event.models';
 import { BusinessEventService } from '../../../../core/services/business-event.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { RecordHistoryComponent } from './record-history.component';
+import { RECORD_HISTORY_PAGE_SIZE, recordHistoryKey } from '../../prepare-record-history';
 import { RecordTimelineComponent } from '../record-timeline/record-timeline.component';
-
-const PAGE_SIZE = 20;
 
 @Component({
   selector: 'app-record-history-container',
@@ -22,6 +26,7 @@ export class RecordHistoryContainer {
 
   private readonly businessEventService = inject(BusinessEventService);
   private readonly workspaceService = inject(WorkspaceService);
+  private readonly preparedReads = inject(PreparedReadService);
   private requestVersion = 0;
 
   readonly events = signal<readonly BusinessEvent[]>([]);
@@ -80,13 +85,19 @@ export class RecordHistoryContainer {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const page = await this.businessEventService.listEntityEvents({
-        workspaceId,
-        entityType,
-        entityId,
-        cursor,
-        pageSize: PAGE_SIZE,
-      });
+      const key = recordHistoryKey(entityType, entityId);
+      const read = () =>
+        this.businessEventService.listEntityEvents({
+          workspaceId,
+          entityType,
+          entityId,
+          cursor,
+          pageSize: RECORD_HISTORY_PAGE_SIZE,
+        });
+      const page = cursor
+        ? await read()
+        : (this.preparedReads.take<BusinessEventPage>(key)?.value ??
+          (await this.preparedReads.read(key, read)));
       if (version !== this.requestVersion) return;
       this.events.update((previous) => (replace ? page.events : [...previous, ...page.events]));
       this.nextCursor.set(page.nextCursor);

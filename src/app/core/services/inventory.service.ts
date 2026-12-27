@@ -46,6 +46,12 @@ interface ActivityLogResult {
   readonly reportedBySyncStatus: boolean;
 }
 
+/** Was die Artikelansicht beim Öffnen zeigt. */
+export interface ItemDetailRead {
+  readonly item: InventoryItem;
+  readonly activityLogs: readonly ActivityLog[];
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -292,7 +298,11 @@ export class InventoryService {
     );
   }
 
-  async getItemById(itemId: string): Promise<InventoryItem | null> {
+  /** `prepared` ist ein vor dem Öffnen begonnener Abruf; ohne Ergebnis liest der Dienst selbst. */
+  async getItemById(
+    itemId: string,
+    prepared?: Promise<ItemDetailRead | null>,
+  ): Promise<InventoryItem | null> {
     const requestId = ++this.detailLoadRequestId;
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     this.selectedItem.set(null);
@@ -300,25 +310,53 @@ export class InventoryService {
     this.activityLogs.set([]);
     if (!workspaceId) return null;
     this.isLoading.set(true);
-    const signalItem = this.items().find(
-      (item) => item.id === itemId && item.workspace_id === workspaceId,
+    const isCurrent = (): boolean => this.isCurrentDetailLoad(requestId, workspaceId);
+    try {
+      const detail =
+        (prepared && (await prepared.catch(() => null))) ||
+        (await this.readItemDetail(itemId, workspaceId, isCurrent));
+      if (!detail || !isCurrent()) return null;
+      this.selectedItem.set(detail.item);
+      this.itemCosts.set([...(detail.item.costs ?? [])]);
+      this.activityLogs.set([...detail.activityLogs]);
+      return detail.item;
+    } finally {
+      if (requestId === this.detailLoadRequestId) this.isLoading.set(false);
+    }
+  }
+
+  /** Zeigt einen vor dem Öffnen gelesenen Artikel. */
+  showItemDetail({ item, activityLogs }: ItemDetailRead): void {
+    if (item.workspace_id !== this.workspaceService.currentWorkspace()?.id) return;
+    this.detailLoadRequestId += 1;
+    this.selectedItem.set(item);
+    this.itemCosts.set([...(item.costs ?? [])]);
+    this.activityLogs.set([...activityLogs]);
+    this.isLoading.set(false);
+  }
+
+  /** Liest einen Artikel samt Verkaufszustand und Protokoll, ohne die Anzeige zu verändern. */
+  async readItemDetail(
+    itemId: string,
+    workspaceId: string,
+    isCurrent: () => boolean,
+  ): Promise<ItemDetailRead | null> {
+    const known = this.items().find(
+      (item) =>
+        item.id === itemId && item.workspace_id === workspaceId && item.sale_state !== undefined,
     );
-    let existing: InventoryItem | undefined;
+    const item = known
+      ? this.enrichItemTotals(known)
+      : await this.readItem(itemId, workspaceId, isCurrent);
+    if (!item || !isCurrent()) return null;
+    return { item, activityLogs: await this.readActivityLogs(itemId, workspaceId, isCurrent) };
+  }
 
-    if (signalItem?.sale_state !== undefined) {
-      existing = signalItem;
-    }
-
-    if (existing) {
-      const enriched = this.enrichItemTotals(existing);
-      await this.loadActivityLogs(itemId, workspaceId, requestId);
-      if (!this.isCurrentDetailLoad(requestId, workspaceId)) return null;
-      this.selectedItem.set(enriched);
-      this.itemCosts.set(enriched.costs || []);
-      this.isLoading.set(false);
-      return enriched;
-    }
-
+  private async readItem(
+    itemId: string,
+    workspaceId: string,
+    isCurrent: () => boolean,
+  ): Promise<InventoryItem | null> {
     try {
       const { data, error } = await this.supabase.client
         .from('inventory_items')
@@ -327,7 +365,7 @@ export class InventoryService {
         .eq('id', itemId)
         .single();
 
-      if (!this.isCurrentDetailLoad(requestId, workspaceId)) return null;
+      if (!isCurrent()) return null;
       if (error || !data) {
         if (error) this.syncStatus.melde('Abrufen des Artikels', error);
         return null;
@@ -342,10 +380,9 @@ export class InventoryService {
         .eq('workspace_id', workspaceId)
         .eq('inventory_item_id', itemId);
 
-      if (!this.isCurrentDetailLoad(requestId, workspaceId)) return null;
+      if (!isCurrent()) return null;
       if (saleStateError) {
         this.syncStatus.melde('Laden des Inventar-Verkaufszustands', saleStateError);
-        this.selectedItem.set(null);
         return null;
       }
 
@@ -358,37 +395,20 @@ export class InventoryService {
           'Laden des Inventar-Verkaufszustands',
           new Error('Für den Artikel wurde kein sicherer Verkaufszustand zurückgegeben.'),
         );
-        this.selectedItem.set(null);
         return null;
       }
-
-      const item = this.enrichItemTotals(mergeSaleState(rawItem, saleState));
-      await this.loadActivityLogs(itemId, workspaceId, requestId);
-      if (!this.isCurrentDetailLoad(requestId, workspaceId)) return null;
-      this.selectedItem.set(item);
-      this.itemCosts.set((data.costs || []) as ItemCost[]);
-
-      return item;
+      return this.enrichItemTotals(mergeSaleState(rawItem, saleState));
     } catch (err) {
-      if (this.isCurrentDetailLoad(requestId, workspaceId)) {
-        this.syncStatus.melde('GetItemById', err);
-      }
+      if (isCurrent()) this.syncStatus.melde('GetItemById', err);
       return null;
-    } finally {
-      if (requestId === this.detailLoadRequestId) this.isLoading.set(false);
     }
   }
 
-  async loadActivityLogs(
+  private async readActivityLogs(
     itemId: string,
-    workspaceId = this.workspaceService.currentWorkspace()?.id,
-    detailRequestId?: number,
-  ): Promise<void> {
-    if (!workspaceId) return;
-    const isCurrent = (): boolean =>
-      this.workspaceService.currentWorkspace()?.id === workspaceId &&
-      (detailRequestId === undefined || this.isCurrentDetailLoad(detailRequestId, workspaceId));
-
+    workspaceId: string,
+    isCurrent: () => boolean,
+  ): Promise<readonly ActivityLog[]> {
     try {
       const { data, error } = await this.supabase.client
         .from('activity_logs')
@@ -396,15 +416,11 @@ export class InventoryService {
         .eq('workspace_id', workspaceId)
         .eq('inventory_item_id', itemId)
         .order('created_at', { ascending: false });
-
-      if (!isCurrent()) return;
-      if (error) {
-        this.syncStatus.melde('Laden der Aktivitätsprotokolle', error);
-      } else if (data && data.length > 0) {
-        this.activityLogs.set(data as ActivityLog[]);
-      }
+      if (error && isCurrent()) this.syncStatus.melde('Laden der Aktivitätsprotokolle', error);
+      return (data ?? []) as ActivityLog[];
     } catch (err) {
       if (isCurrent()) this.syncStatus.melde('Laden der Aktivitätsprotokolle', err);
+      return [];
     }
   }
 

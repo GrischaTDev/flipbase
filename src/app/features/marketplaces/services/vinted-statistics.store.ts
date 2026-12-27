@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { LastKnownValuesService } from '../../../core/services/last-known-values.service';
 import type {
   VintedStatisticsOverview,
   VintedStatisticsRange,
@@ -7,6 +8,15 @@ import type {
 import { MarketplaceAccountStore } from './marketplace-account.store';
 import { MarketplaceApiService } from './marketplace-api.service';
 import { VintedAccountViewService } from './vinted-account-view.service';
+
+export const VINTED_STATISTICS_START_RANGE: VintedStatisticsRange = '7d';
+
+export function vintedStatisticsKey(
+  { workspaceId, connectionId }: VintedStatisticsRequestScope,
+  range: VintedStatisticsRange,
+): string {
+  return `vinted-statistics:${workspaceId}:${connectionId ?? ''}:${range}`;
+}
 
 export type VintedStatisticsAccountScope = 'account' | 'all';
 
@@ -25,7 +35,8 @@ export class VintedStatisticsStore {
   private readonly account = inject(MarketplaceAccountStore);
   private readonly api = inject(MarketplaceApiService);
   private readonly accountView = inject(VintedAccountViewService);
-  private readonly selectedRange = signal<VintedStatisticsRange>('7d');
+  private readonly lastKnown = inject(LastKnownValuesService);
+  private readonly selectedRange = signal(VINTED_STATISTICS_START_RANGE);
   private readonly reloads = signal(0);
   private readonly result = signal<{
     selection: string;
@@ -113,11 +124,17 @@ export class VintedStatisticsStore {
           this.failedKey.set(null);
           return;
         }
+        const knownKey = vintedStatisticsKey(request.scope, request.range);
+        const context = this.lastKnown.currentContext();
+        const known = this.lastKnown.read<VintedStatisticsOverview>(knownKey);
+        if (known && this.result()?.selection !== request.selection)
+          this.result.set({ selection: request.selection, key: '', overview: known });
         void this.api
           .readStatisticsOverview(request.scope, request.range)
           .then((overview) => {
             if (revision !== this.revision) return;
             this.failedKey.set(null);
+            this.lastKnown.store(knownKey, overview, context);
             this.result.set({ selection: request.selection, key: request.key, overview });
           })
           .catch(() => {

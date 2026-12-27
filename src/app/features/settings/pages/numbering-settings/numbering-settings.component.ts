@@ -10,15 +10,18 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { NumberingService } from '../../services/numbering.service';
+import { NumberingService, numberSettingsKey } from '../../services/numbering.service';
 import {
   defaultNumberSeries,
   NumberedEntity,
   NumberSeries,
+  NumberSettings,
   previewNumberSeries,
 } from '../../models/numbering.models';
 import {
@@ -55,6 +58,7 @@ export class NumberingSettingsComponent {
   ];
   private readonly workspace = inject(WorkspaceService);
   private readonly numbering = inject(NumberingService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly dialog = inject(ConfirmDialogService);
   private readonly destroyRef = inject(DestroyRef);
   private requestVersion = 0;
@@ -106,7 +110,8 @@ export class NumberingSettingsComponent {
     effect(() => {
       const id = this.workspace.currentWorkspace()?.id ?? null;
       this.loadedWorkspaceId = id;
-      void this.load(id);
+      // Ein Wechsel des Nummernkreises zeigt die schon gelesenen Angaben, ohne neu zu laden.
+      untracked(() => void this.load(id));
     });
   }
 
@@ -119,6 +124,14 @@ export class NumberingSettingsComponent {
 
   async load(id = this.loadedWorkspaceId): Promise<void> {
     const version = ++this.requestVersion;
+    const key = numberSettingsKey(id ?? '');
+    const prepared = this.preparedReads.take<NumberSettings>(key);
+    if (prepared) {
+      this.error.set('');
+      this.isLoading.set(false);
+      this.show(prepared.value);
+      return;
+    }
     this.isLoading.set(true);
     this.canEdit.set(false);
     this.error.set('');
@@ -129,17 +142,21 @@ export class NumberingSettingsComponent {
       return;
     }
     try {
-      const result = await this.numbering.load(id);
+      const result = await this.preparedReads.read(key, () => this.numbering.load(id));
       if (version !== this.requestVersion) return;
-      this.series = result.series;
-      this.canEdit.set(result.can_edit);
-      this.resetForm(result.timezone);
+      this.show(result);
     } catch {
       if (version === this.requestVersion)
         this.error.set('Nummernkreise konnten nicht geladen werden. Bitte erneut versuchen.');
     } finally {
       if (version === this.requestVersion) this.isLoading.set(false);
     }
+  }
+
+  private show(settings: NumberSettings): void {
+    this.series = settings.series;
+    this.canEdit.set(settings.can_edit);
+    this.resetForm(settings.timezone);
   }
 
   async selectEntity(entity: NumberedEntity): Promise<void> {

@@ -5,6 +5,7 @@ import { WorkspaceAccessService } from '../../../core/services/workspace-access.
 import { PlatformOperatorService } from '../../../core/services/platform-operator.service';
 import type { LabelPage, LabelReadFilter } from '../models/brand-label.models';
 import type { LabelDetail } from '../models/brand-label-reader';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import {
   BrandLabelReaderService,
   LabelReadError,
@@ -21,7 +22,7 @@ export interface LabelReaderView {
   readonly error: string | null;
   readonly notice: string | null;
 }
-type ReadIntent =
+export type LabelReadIntent =
   | { readonly type: 'list'; readonly filter: LabelReadFilter }
   | { readonly type: 'detail'; readonly brand: string; readonly slug: string };
 const empty = (phase: LabelReaderView['phase']): LabelReaderView => ({
@@ -35,19 +36,36 @@ const empty = (phase: LabelReaderView['phase']): LabelReaderView => ({
   notice: null,
 });
 
+export const labelViewKey = (intent: LabelReadIntent) => `label-view:${JSON.stringify(intent)}`;
+
+/** Gemeinsamer Abruf der Seite und ihrer Vorbereitung. */
+export async function loadLabelView(
+  service: BrandLabelReaderService,
+  intent: LabelReadIntent,
+): Promise<LabelReaderView> {
+  const availability = await service.availability();
+  if (!availability.visible) throw new LabelReadError('unavailable');
+  const ready = { ...empty('ready'), operator: availability.operator };
+  if (intent.type === 'detail')
+    return { ...ready, detail: await service.detail(intent.brand, intent.slug) };
+  const [brands, page] = await Promise.all([service.brands(), service.list(intent.filter, 0)]);
+  return { ...ready, brands, page };
+}
+
 /** Seitenlokaler Zustand: keine persistierten Leserdaten und keine Rolle aus Nutzer-Metadaten. */
 @Injectable()
 export class BrandLabelReaderState {
   private readonly service = inject(BrandLabelReaderService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly access = inject(WorkspaceAccessService);
   private readonly operator = inject(PlatformOperatorService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly intent = signal<ReadIntent | null>(null);
+  private readonly intent = signal<LabelReadIntent | null>(null);
   private readonly result = signal<{
     scope: string;
-    intent: ReadIntent;
+    intent: LabelReadIntent;
     value: LabelReaderView;
   } | null>(null);
   private generation = 0;
@@ -151,7 +169,7 @@ export class BrandLabelReaderState {
     }
   }
 
-  private current(generation: number, scope: string, intent: ReadIntent): boolean {
+  private current(generation: number, scope: string, intent: LabelReadIntent): boolean {
     return (
       !this.destroyRef.destroyed &&
       generation === this.generation &&
@@ -159,30 +177,20 @@ export class BrandLabelReaderState {
       intent === this.intent()
     );
   }
-  private async load(scope: string, intent: ReadIntent): Promise<void> {
+  private async load(scope: string, intent: LabelReadIntent): Promise<void> {
     const generation = ++this.generation;
-    this.result.set({ scope, intent, value: empty('loading') });
+    const key = labelViewKey(intent);
+    const prepared = this.prepared.take<LabelReaderView>(key);
+    this.result.set({ scope, intent, value: prepared?.value ?? empty('loading') });
+    if (prepared) return;
     try {
-      const availability = await this.service.availability();
-      if (!this.current(generation, scope, intent)) return;
-      if (!availability.visible) throw new LabelReadError('unavailable');
-      const brands = intent.type === 'list' ? await this.service.brands() : [];
-      if (!this.current(generation, scope, intent)) return;
-      const data =
-        intent.type === 'list'
-          ? { page: await this.service.list(intent.filter, 0), detail: null }
-          : { page: null, detail: await this.service.detail(intent.brand, intent.slug) };
-      if (!this.current(generation, scope, intent)) return;
-      this.result.set({
-        scope,
-        intent,
-        value: { ...empty('ready'), ...data, brands, operator: availability.operator },
-      });
+      const value = await this.prepared.read(key, () => loadLabelView(this.service, intent));
+      if (this.current(generation, scope, intent)) this.result.set({ scope, intent, value });
     } catch (error) {
       if (this.current(generation, scope, intent)) this.failed(scope, intent, error);
     }
   }
-  private failed(scope: string, intent: ReadIntent, error: unknown): void {
+  private failed(scope: string, intent: LabelReadIntent, error: unknown): void {
     const safeError = error instanceof LabelReadError ? error : new LabelReadError('network');
     this.result.set({
       scope,

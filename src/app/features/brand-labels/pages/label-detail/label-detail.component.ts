@@ -7,7 +7,10 @@ import { PageHeaderComponent } from '../../../../shared/components/page-header/p
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { LabelImageComponent } from '../../components/label-image/label-image.component';
-import { labelFiltersToQueryParams, normalizeLabelFilters } from '../../models/brand-label-filters';
+import {
+  labelFiltersFromQueryParams,
+  labelFiltersToQueryParams,
+} from '../../models/brand-label-filters';
 import type { LabelInterval, LabelEvidenceLevel } from '../../models/brand-label.models';
 import { BrandLabelReaderState } from '../../services/brand-label-reader-state';
 
@@ -37,17 +40,7 @@ export class LabelDetailComponent {
     });
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.backQueryParams.set(
-        labelFiltersToQueryParams(
-          normalizeLabelFilters(
-            {
-              brand: params.get('brand') ?? undefined,
-              q: params.get('q') ?? undefined,
-              decade: params.get('decade') ?? undefined,
-              kind: params.get('kind') ?? undefined,
-            },
-            new Date().getFullYear(),
-          ),
-        ),
+        labelFiltersToQueryParams(labelFiltersFromQueryParams(params, new Date().getFullYear())),
       );
     });
   }

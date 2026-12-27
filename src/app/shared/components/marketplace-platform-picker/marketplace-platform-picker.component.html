@@ -77,7 +77,14 @@
         [attr.aria-pressed]="selectedPlatforms().includes(platform)"
         (click)="select(platform)"
       >
-        <img [ngSrc]="appearance(platform).logo!" width="32" height="32" alt="" />
+        <img
+          [ngSrc]="appearance(platform).logo!"
+          width="32"
+          height="32"
+          loading="eager"
+          decoding="sync"
+          alt=""
+        />
         <span>{{ label(platform) }}</span>
         @if (presentation() === 'list') {
           <span class="ml-auto flex shrink-0 items-center gap-2 text-xs text-fb-text-secondary">

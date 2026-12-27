@@ -14,12 +14,17 @@ import { normalizeEbayListing } from '../models/marketplace-overview-normalizati
 import { createOverviewCursor, readOverviewCursor } from '../models/marketplace-overview-cursor';
 import { MarketplaceApiError, MarketplaceApiService } from './marketplace-api.service';
 import { EbayAccountApiService } from './ebay-account-api.service';
+import { limitParallelReads } from './limit-parallel-reads';
+
+/** Gilt gemeinsam für vorbereitete und selbst geladene Ansichten mit vielen Konten. */
+const PARALLEL_ACCOUNT_READS = 3;
 
 @Injectable({ providedIn: 'root' })
 export class MarketplaceOverviewService {
   private readonly vinted = inject(MarketplaceApiService);
   private readonly ebay = inject(EbayAccountApiService);
   private readonly kleinanzeigen = inject(KleinanzeigenAccountService);
+  private readonly limited = limitParallelReads(PARALLEL_ACCOUNT_READS);
 
   async loadAccounts(
     workspaceId: string,
@@ -82,7 +87,7 @@ export class MarketplaceOverviewService {
           };
           if (!includeListingCounts) return base;
           try {
-            const preview = await this.vinted.readAccountPreview(connection);
+            const preview = await this.limited(() => this.vinted.readAccountPreview(connection));
             return {
               ...base,
               listingCount: connection.lastSyncedAt ? preview.publicationCount : null,
@@ -99,7 +104,14 @@ export class MarketplaceOverviewService {
     );
   }
 
-  async loadListings(
+  loadListings(
+    account: MarketplaceOverviewAccount,
+    query: MarketplaceListingQuery,
+  ): Promise<MarketplaceOverviewPage> {
+    return this.limited(() => this.readListings(account, query));
+  }
+
+  private async readListings(
     account: MarketplaceOverviewAccount,
     query: MarketplaceListingQuery,
   ): Promise<MarketplaceOverviewPage> {

@@ -15,7 +15,9 @@ import { ImageCropperModalComponent } from '../../../../shared/components/image-
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
+import { ebayReadKey } from '../../models/ebay-read-key';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import {
   EbayAccountApiService,
@@ -145,6 +147,32 @@ describe('eBay-Inseratbearbeitung', () => {
     expect(component.form.controls.title.value).toBe('Unsaved title');
     expect(api.loadListingDetails).toHaveBeenCalledTimes(1);
     expect(api.updateListing).not.toHaveBeenCalled();
+  });
+  it('öffnet vorbereitet ohne Ladezustand und lässt Eingaben danach unberührt', async () => {
+    const prepared = TestBed.inject(PreparedReadService);
+    const isCurrent = () => true;
+    await prepared.prepare(
+      ebayReadKey('status', { workspaceId: connection.workspaceId }),
+      async () => ({ configured: true, listingManagementAvailable: true, connection }),
+      isCurrent,
+    );
+    await prepared.prepare(
+      ebayReadKey('listing-details', connection, '123'),
+      async () => ({ ...listing, title: 'Prepared title' }),
+      isCurrent,
+    );
+    api.loadStatus.mockClear();
+    api.loadListingDetails.mockClear();
+    const opened = TestBed.runInInjectionContext(() => new EbayListingEditorComponent());
+    TestBed.tick();
+
+    expect(opened.loading()).toBe(false);
+    expect(opened.form.controls.title.value).toBe('Prepared title');
+    opened.form.controls.title.setValue('My input');
+    await vi.waitFor(() => expect(opened.dirty()).toBe(true));
+    expect(opened.form.controls.title.value).toBe('My input');
+    expect(api.loadStatus).not.toHaveBeenCalled();
+    expect(api.loadListingDetails).not.toHaveBeenCalled();
   });
   it('rendert beschriftete Felder, die gemeinsame Bildverwaltung und die Aktion im Seitenkopf', async () => {
     const fixture = TestBed.createComponent(EbayListingEditorComponent);

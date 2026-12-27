@@ -10,3 +10,9 @@ export function storeCatalogCards(items: readonly SellableItemRef[]): SellableIt
     return true;
   });
 }
+
+export function storeThumbnailPath(item: SellableItemRef): string | null {
+  if (item.thumbnailPath) return item.thumbnailPath;
+  const media = item.media ?? [];
+  return (media.find((photo) => photo.is_primary) ?? media[0])?.storage_path ?? null;
+}

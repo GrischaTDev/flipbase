@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { signal } from '@angular/core';
+import { Injector, signal } from '@angular/core';
 import { ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -35,6 +35,7 @@ import type {
 import { ListingExtensionService } from '../../services/listing-extension.service';
 import { ListingService } from '../../services/listing.service';
 import { ListingTemplateService } from '../../services/listing-template.service';
+import { preloadListingEditor } from '../../preload-listing-editor';
 import { ListingEditorComponent } from './listing-editor.component';
 import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
@@ -529,6 +530,31 @@ describe('ListingEditorComponent', () => {
       true,
     );
   });
+  it('zeigt vorbereitete Bilder sofort und behält sie als gespeicherten Stand', async () => {
+    const { editor, getById, items } = createEditor();
+    getById.mockReturnValue({
+      listing: { id: 'listing-a', content: { title: 'Kamera' }, imageSelectionSaved: true },
+      item: items()[0],
+      primaryImagePath: null,
+    } as unknown as ListingRow);
+    const images = TestBed.inject(ListingImagesService);
+    const image = { key: 'a', storagePath: 'a', file: null, fileName: 'a.webp', previewUrl: '' };
+    vi.mocked(images.load).mockResolvedValue([image]);
+    await preloadListingEditor(TestBed.inject(Injector), {
+      params: { id: 'listing-a' },
+      withImages: false,
+      isCurrent: () => true,
+    });
+
+    editor.listingId.set('listing-a');
+    TestBed.tick();
+
+    expect(editor.imageDrafts()).toEqual([image]);
+    expect(editor.imagesLoading()).toBe(false);
+    expect(editor.hasUnsavedChanges()).toBe(false);
+    expect(images.load).toHaveBeenCalledOnce();
+  });
+
   it('does not report an untouched create form as unsaved', () => {
     const { editor } = createEditor();
 

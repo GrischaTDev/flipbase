@@ -6,12 +6,12 @@
   @for (p of plans; track p.id) {
     <app-plan-card
       [plan]="p"
-      [paid]="billing.subscription()?.paid === true"
-      [currentPlanKey]="billing.subscription()?.planKey ?? null"
+      [paid]="billing.shownPlan()?.paid === true"
+      [currentPlanKey]="billing.shownPlan()?.planKey ?? null"
       [canSelect]="canSelect(p)"
       [additionalSeatPrice]="
-        billing.subscription()?.availableAddonPlans?.includes(p.id)
-          ? (billing.subscription()?.additionalSeatPriceCents ?? null)
+        billing.shownPlan()?.addonPlans?.includes(p.id)
+          ? (billing.shownPlan()?.seatPriceCents ?? null)
           : null
       "
       [(seats)]="seats"

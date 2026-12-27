@@ -39,7 +39,7 @@ export class SubscriptionPlanSelectionComponent {
   readonly detail = signal<ReturnType<typeof describeFeature> | null>(null);
   constructor() {
     this.billing.message.set('');
-    this.billing.state.reload();
+    this.billing.refreshOnOpen();
   }
   canSelect(plan: SubscriptionPlan) {
     const state = this.billing.subscription();

@@ -15,6 +15,8 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import { requestedLoading } from '../../../../core/utils/requested-loading';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -27,6 +29,10 @@ import {
   hostMemoryUsedPercent,
 } from '../../models/browser-pool';
 import { BrowserPoolService } from '../../services/browser-pool.service';
+import {
+  BROWSER_POOL_LIMIT_KEY,
+  BROWSER_POOL_METRICS_KEY,
+} from '../../services/platform-page-reads';
 
 export const BROWSER_POOL_REFRESH_MS = 30_000;
 
@@ -51,6 +57,7 @@ function wholeNumber(control: AbstractControl): ValidationErrors | null {
 })
 export class BrowserPoolCardComponent {
   private readonly api = inject(BrowserPoolService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly destroyRef = inject(DestroyRef);
   private loadRequest: Promise<void> | null = null;
 
@@ -58,6 +65,7 @@ export class BrowserPoolCardComponent {
   readonly configuredLimit = signal<number | null>(null);
   readonly metrics = signal<BrowserPoolMetrics | null>(null);
   readonly loading = signal(false);
+  readonly measuring = requestedLoading(this.loading);
   readonly saving = signal(false);
   readonly loadError = signal<string | null>(null);
   readonly metricsError = signal<string | null>(null);
@@ -106,7 +114,11 @@ export class BrowserPoolCardComponent {
   });
 
   constructor() {
-    void this.load();
+    const limit = this.prepared.take<number>(BROWSER_POOL_LIMIT_KEY);
+    if (limit) this.showLimit(limit.value);
+    const metrics = this.prepared.take<BrowserPoolMetrics>(BROWSER_POOL_METRICS_KEY);
+    if (metrics) this.metrics.set(metrics.value);
+    if (!limit || !metrics) void this.load();
     const timer = setInterval(() => {
       if (typeof document === 'undefined' || !document.hidden) void this.load();
     }, BROWSER_POOL_REFRESH_MS);
@@ -122,20 +134,29 @@ export class BrowserPoolCardComponent {
     return this.loadRequest;
   }
 
+  measure(): void {
+    void this.load();
+    this.measuring.start();
+  }
+
+  private showLimit(limit: number): void {
+    this.configuredLimit.set(limit);
+    this.loadError.set(null);
+    if (this.settingsForm.pristine && !this.saving()) {
+      this.settingsForm.reset({ maxBrowsers: limit }, { emitEvent: false });
+    }
+  }
+
   private async readAll(): Promise<void> {
     this.loading.set(true);
     try {
       const [limitResult, metricsResult] = await Promise.allSettled([
-        this.api.readPoolLimit(),
-        this.api.readMetrics(),
+        this.prepared.read(BROWSER_POOL_LIMIT_KEY, () => this.api.readPoolLimit()),
+        this.prepared.read(BROWSER_POOL_METRICS_KEY, () => this.api.readMetrics()),
       ]);
       if (this.destroyRef.destroyed) return;
       if (limitResult.status === 'fulfilled') {
-        this.configuredLimit.set(limitResult.value);
-        this.loadError.set(null);
-        if (this.settingsForm.pristine && !this.saving()) {
-          this.settingsForm.reset({ maxBrowsers: limitResult.value }, { emitEvent: false });
-        }
+        this.showLimit(limitResult.value);
       } else {
         this.loadError.set('Das Browserlimit konnte nicht geladen werden.');
       }

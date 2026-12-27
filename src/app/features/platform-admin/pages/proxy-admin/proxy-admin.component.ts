@@ -26,6 +26,8 @@ import {
   LucideRefreshCw,
   LucideShieldAlert,
 } from '@lucide/angular';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import { requestedLoading } from '../../../../core/utils/requested-loading';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
@@ -35,6 +37,8 @@ import { ModalShellComponent } from '../../../../shared/components/modal-shell/m
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { CustomerCloudAccountsService } from '../../services/customer-cloud-accounts.service';
+import type { PlatformUser } from '../../models/platform-user.model';
+import { PLATFORM_USERS_KEY, PROXY_INVENTORY_KEY } from '../../services/platform-page-reads';
 import { PlatformUserService } from '../../services/platform-user.service';
 
 interface Account {
@@ -149,6 +153,7 @@ const messages: Record<string, string> = {
 export class ProxyAdminComponent {
   private readonly service = inject(CustomerCloudAccountsService);
   private readonly directory = inject(PlatformUserService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly toast = inject(ToastService);
   private readonly abort = new AbortController();
   private readonly detail = viewChild<ElementRef<HTMLElement>>('detail');
@@ -186,6 +191,8 @@ export class ProxyAdminComponent {
   readonly filter = signal<string | null>('');
   readonly selected = signal<number | null>(null);
   readonly loading = signal(false);
+  readonly loaded = signal(false);
+  readonly refreshing = requestedLoading(this.loading);
   readonly error = signal(false);
   readonly dialog = signal<Dialog | null>(null);
   readonly choice = signal<string | null>(null);
@@ -342,33 +349,56 @@ export class ProxyAdminComponent {
   back() {
     this.inventory()?.nativeElement.focus();
   }
+  refresh() {
+    void this.load();
+    this.refreshing.start();
+  }
   async load() {
     if (this.loading()) return;
     clearTimeout(this.timer);
+    const opening = !this.loaded();
+    if (opening) {
+      const users = this.prepared.take<readonly PlatformUser[]>(PLATFORM_USERS_KEY);
+      if (users) this.showCustomers(users.value);
+      const inventory = this.customers().length
+        ? this.prepared.take<Inventory>(PROXY_INVENTORY_KEY)
+        : null;
+      if (inventory) {
+        this.showInventory(inventory.value);
+        return;
+      }
+    }
     this.loading.set(true);
     try {
-      if (!this.customers().length) {
-        const rows = await this.directory.list();
-        this.customers.set(
-          rows
-            .filter((c) => c.workspaceId)
-            .map((c) => ({ value: c.userId, label: c.fullName || c.email }))
-            .sort((a, b) => a.label.localeCompare(b.label, 'de')),
+      if (!this.customers().length)
+        this.showCustomers(
+          await this.prepared.read(PLATFORM_USERS_KEY, () => this.directory.list()),
         );
-      }
-      const result = await this.service.proxy<Inventory>({ action: 'list' }, this.abort.signal);
-      this.data.set(result);
-      this.error.set(false);
-      if (
-        !this.abort.signal.aborted &&
-        result.history.some((h) => h.state === 'ordered' || h.state === 'moving')
-      )
-        this.timer = setTimeout(() => void this.load(), 8000);
+      const read = () => this.service.proxy<Inventory>({ action: 'list' }, this.abort.signal);
+      this.showInventory(await (opening ? this.prepared.read(PROXY_INVENTORY_KEY, read) : read()));
     } catch {
       this.error.set(true);
     } finally {
       this.loading.set(false);
     }
+  }
+  private showCustomers(users: readonly PlatformUser[]) {
+    this.customers.set(
+      users
+        .filter((user) => user.workspaceId)
+        .map((user) => ({ value: user.userId, label: user.fullName || user.email }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'de')),
+    );
+  }
+  private showInventory(inventory: Inventory) {
+    this.data.set(inventory);
+    this.loaded.set(true);
+    this.error.set(false);
+    if (
+      !this.abort.signal.aborted &&
+      inventory.history.some((h) => h.state === 'ordered' || h.state === 'moving')
+    )
+      this.timer = setTimeout(() => void this.load(), 8000);
   }
   async open(action: Dialog['action'], ip?: ProxyIp, account?: Account) {
     const dialog = { action, ip, account };
