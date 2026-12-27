@@ -63,6 +63,7 @@ export class VintedListingPhotoPreviewComponent {
   readonly viewMode = signal<'edited' | 'original' | 'compare'>('edited');
   readonly compareSplit = signal(50);
   readonly zoom100 = signal(false);
+  private compareDragging = false;
 
   readonly photoList = computed<readonly ListingImageDraft[]>(() => {
     const list = this.images();
@@ -257,6 +258,31 @@ export class VintedListingPhotoPreviewComponent {
     if (Number.isFinite(value)) {
       this.compareSplit.set(Math.min(100, Math.max(0, Math.round(value))));
     }
+  }
+
+  onComparePointerDown(event: PointerEvent): void {
+    const surface = event.currentTarget as HTMLElement | null;
+    if (!surface) return;
+    this.compareDragging = true;
+    surface.setPointerCapture?.(event.pointerId);
+    this.updateCompareFromPointer(surface, event.clientX);
+  }
+
+  onComparePointerMove(event: PointerEvent): void {
+    if (!this.compareDragging) return;
+    const surface = event.currentTarget as HTMLElement | null;
+    if (surface) this.updateCompareFromPointer(surface, event.clientX);
+  }
+
+  onComparePointerUp(): void {
+    this.compareDragging = false;
+  }
+
+  private updateCompareFromPointer(surface: HTMLElement, clientX: number): void {
+    const rect = surface.getBoundingClientRect();
+    if (!rect.width) return;
+    const percent = Math.round(((clientX - rect.left) / rect.width) * 100);
+    this.compareSplit.set(Math.min(100, Math.max(0, percent)));
   }
 
   onCompareSliderWheel(event: WheelEvent): void {

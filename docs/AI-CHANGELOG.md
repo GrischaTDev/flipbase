@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-26 - Juna - KI-Fotostudio überarbeitet
+
+- Das KI-Fotostudio nutzt auf Desktop jetzt eine feste rechte Werkzeugspalte neben der großen Vorschau. Die Bereiche heißen einheitlich **KI-Hintergrund**, **KI-Tragebild** und **Optik & Zuschnitt**; die Hauptaktionen sind klar als KI-Aktionen gestaltet.
+- Bei **KI-Hintergrund** und **KI-Tragebild** weichen die Einstellungen während der Erstellung einer ruhigen Prozessansicht mit Fortschrittsbalken, 3-Schritt-Anzeige, Abbrechen-Aktion und animierten Bild-Platzhaltern, die nacheinander als fertige Vorschauen erscheinen. Nach Abschluss erscheinen erst die Entscheidungsaktionen (**Übernehmen**, **Neu erstellen**, **Verwerfen**; bei Serien lassen sich einzelne fertige Bilder abwählen oder fehlgeschlagene gezielt wiederholen).
+- Die Hintergrundstile und Muster bleiben klassische Dropdowns nebeneinander. **Optik & Zuschnitt** bündelt die Schnellwerkzeuge (90° drehen, Spiegeln, Zuschneiden) mit klaren Symbolen und teilt die Regler in **Licht & Farbe** sowie **Details & Ausrichtung** auf. Der Vorher/Nachher-Vergleich lässt sich zusätzlich direkt auf dem Foto ziehen.
+- Bestehende Angular- und E2E-Tests wurden an die neuen Bezeichnungen und den 3-Phasen-Ablauf angepasst.
+
 ## 2026-12-26 - Juna - Seiten ohne sichtbares Nachladen
 
 - Kleiderschrank, Entwürfe, Mediathek und Tabellen laden verkleinerte Bilder statt der Originale. Die kleinen Bilder bleiben auf dem Gerät und werden beim Abmelden gelöscht. Originale, Bearbeitung und Relist verwenden weiter die unveränderten Dateien.

@@ -1,315 +1,483 @@
-<section aria-labelledby="vinted-studio-tryon-title">
-  <h2 id="vinted-studio-tryon-title" class="mb-4 text-sm font-semibold">KI-Tragebild erstellen</h2>
-  <div class="space-y-4">
-    <p class="text-xs leading-relaxed text-fb-text-secondary">
-      Erstelle aus Foto {{ selectedPhotoIndex() + 1 }} ein realistisches Tragebild oder setze den
-      Artikel direkt in eine gespeicherte Tragebild-Vorlage ein. Deine Originalfotos bleiben
-      unverändert.
-    </p>
-
-    <div
-      role="group"
-      aria-label="Tragebild-Modus"
-      class="fb-page-tabs grid grid-cols-2 gap-1 rounded-lg bg-fb-well p-1"
-    >
-      <app-button
-        variant="segment"
-        size="slim"
-        [fullWidth]="true"
-        [ariaPressed]="mode() === 'options'"
-        (clicked)="mode.set('options')"
-        >Nach Optionen</app-button
-      >
-      <app-button
-        variant="segment"
-        size="slim"
-        [fullWidth]="true"
-        [ariaPressed]="mode() === 'template'"
-        (clicked)="mode.set('template')"
-        >Vorlage nutzen ({{ templates().length }})</app-button
-      >
-    </div>
-
-    @if (mode() === 'options') {
-      <div class="grid gap-3 sm:grid-cols-2">
-        <app-custom-select
-          label="Artikeltyp"
-          ariaLabel="Artikeltyp für Tragebild"
-          [options]="garmentSlotOptions"
-          [value]="garmentSlot()"
-          (valueChange)="garmentSlot.set($event ?? 'scarf')"
-          [disabled]="busy() || generating()"
-        />
-        <app-custom-select
-          label="Bildausschnitt"
-          ariaLabel="Bildausschnitt für Tragebild"
-          [options]="framingOptions"
-          [value]="framing()"
-          (valueChange)="framing.set($event ?? 'upper_body')"
-          [disabled]="busy() || generating()"
-        />
-        <app-custom-select
-          label="Darstellung"
-          ariaLabel="Darstellung für Tragebild"
-          [options]="styleOptions"
-          [value]="style()"
-          (valueChange)="style.set($event ?? 'headless')"
-          [disabled]="busy() || generating()"
-        />
-        <app-custom-select
-          label="Umgebung"
-          ariaLabel="Umgebung für Tragebild"
-          [options]="settingOptions"
-          [value]="setting()"
-          (valueChange)="setting.set($event ?? 'daylight_studio')"
-          [disabled]="busy() || generating()"
-        />
+<section aria-labelledby="vinted-studio-tryon-title" class="min-w-0 space-y-4">
+  <h2 id="vinted-studio-tryon-title" class="sr-only">KI-Tragebild</h2>
+  @if (viewState() === 'configure') {
+    <div class="fb-wizard-panel-enter space-y-4">
+      <div>
+        <h3 class="text-sm font-semibold">KI-Tragebild</h3>
+        <p class="mt-0.5 text-xs leading-relaxed text-fb-text-muted">
+          Erstelle aus Foto {{ selectedPhotoIndex() + 1 }} ein realistisches Tragebild oder nutze
+          eine Vorlage. Originale bleiben unverändert.
+        </p>
       </div>
-    } @else {
-      <div class="space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-xs font-medium text-fb-text-primary">
-            Gespeicherte Tragebild-Vorlagen
-          </span>
-          <app-button
-            size="slim"
-            variant="secondary"
-            [icon]="icons.upload"
-            [disabled]="busy() || uploadingTemplate()"
-            (clicked)="uploadOpen.set(!uploadOpen())"
-            >Eigene Vorlage hochladen</app-button
-          >
+
+      <div
+        role="group"
+        aria-label="Tragebild-Modus"
+        class="fb-page-tabs grid grid-cols-2 gap-1 rounded-lg bg-fb-well p-1"
+      >
+        <app-button
+          variant="segment"
+          size="slim"
+          [fullWidth]="true"
+          [ariaPressed]="mode() === 'options'"
+          (clicked)="mode.set('options')"
+          >Nach Optionen</app-button
+        >
+        <app-button
+          variant="segment"
+          size="slim"
+          [fullWidth]="true"
+          [ariaPressed]="mode() === 'template'"
+          (clicked)="mode.set('template')"
+          >Vorlage nutzen ({{ templates().length }})</app-button
+        >
+      </div>
+
+      @if (mode() === 'options') {
+        <div class="grid gap-3 sm:grid-cols-2">
+          <app-custom-select
+            label="Artikeltyp"
+            ariaLabel="Artikeltyp für Tragebild"
+            [options]="garmentSlotOptions"
+            [value]="garmentSlot()"
+            (valueChange)="garmentSlot.set($event ?? 'scarf')"
+            [disabled]="busy() || generating()"
+          />
+          <app-custom-select
+            label="Bildausschnitt"
+            ariaLabel="Bildausschnitt für Tragebild"
+            [options]="framingOptions"
+            [value]="framing()"
+            (valueChange)="framing.set($event ?? 'upper_body')"
+            [disabled]="busy() || generating()"
+          />
+          <app-custom-select
+            label="Darstellung"
+            ariaLabel="Darstellung für Tragebild"
+            [options]="styleOptions"
+            [value]="style()"
+            (valueChange)="style.set($event ?? 'headless')"
+            [disabled]="busy() || generating()"
+          />
+          <app-custom-select
+            label="Umgebung"
+            ariaLabel="Umgebung für Tragebild"
+            [options]="settingOptions"
+            [value]="setting()"
+            (valueChange)="setting.set($event ?? 'daylight_studio')"
+            [disabled]="busy() || generating()"
+          />
         </div>
-
-        @if (uploadOpen()) {
-          <div class="space-y-3 rounded-lg border border-fb-border-subtle bg-fb-subtle/50 p-3">
-            <app-text-field
-              label="Name der Vorlage"
-              placeholder="z. B. Regenmantel draußen – Schal"
-              [maxLength]="80"
-              [value]="uploadName()"
-              (valueChange)="uploadName.set($event)"
-            />
-            <app-custom-select
-              label="Austauschbarer Artikeltyp"
-              ariaLabel="Austauschbarer Artikeltyp der Vorlage"
-              [options]="garmentSlotOptions"
-              [value]="uploadSlot()"
-              (valueChange)="uploadSlot.set($event ?? 'scarf')"
-            />
-            <div>
-              <label
-                for="vinted-tryon-template-upload"
-                class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-fb-border-subtle bg-fb-surface px-3 py-1.5 text-xs font-medium text-fb-text-primary hover:bg-fb-subtle"
-              >
-                <span>{{
-                  uploadingTemplate() ? 'Wird hochgeladen …' : 'Vorlagenbild auswählen'
-                }}</span>
-              </label>
-              <input
-                id="vinted-tryon-template-upload"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                class="sr-only"
-                [disabled]="uploadingTemplate()"
-                (change)="onTemplateFileSelected($event)"
-              />
-            </div>
+      } @else {
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-medium text-fb-text-primary">
+              Gespeicherte Tragebild-Vorlagen
+            </span>
+            <app-button
+              size="slim"
+              variant="secondary"
+              [icon]="icons.upload"
+              [disabled]="busy() || uploadingTemplate()"
+              (clicked)="uploadOpen.set(!uploadOpen())"
+              >Eigene Vorlage hochladen</app-button
+            >
           </div>
-        }
 
-        @if (loadingTemplates()) {
-          <p role="status" class="text-xs text-fb-text-secondary">Vorlagen werden geladen …</p>
-        } @else if (!templates().length) {
-          <p
-            class="rounded-lg border border-dashed border-fb-border-subtle p-3 text-xs text-fb-text-secondary"
-          >
-            Noch keine Tragebild-Vorlagen gespeichert. Lade oben eine eigene Szene hoch oder
-            speichere ein neu erstelltes Tragebild als Vorlage.
-          </p>
-        } @else {
-          <ul class="grid gap-2 sm:grid-cols-2" aria-label="Tragebild-Vorlagen">
-            @for (template of templates(); track template.id) {
-              <li
-                class="relative rounded-lg border p-2 transition-colors"
-                [class]="
-                  selectedTemplateId() === template.id
-                    ? 'border-fb-primary bg-fb-subtle/60'
-                    : 'border-fb-border-subtle bg-fb-surface'
-                "
-              >
-                <app-button
-                  variant="list-row"
-                  size="slim"
-                  contentAlign="start"
-                  density="menu"
-                  [fullWidth]="true"
-                  data-tryon-template-select
-                  [ariaPressed]="selectedTemplateId() === template.id"
-                  (clicked)="selectTemplate(template)"
+          @if (uploadOpen()) {
+            <div class="space-y-3 rounded-lg border border-fb-border-subtle bg-fb-subtle/50 p-3">
+              <app-text-field
+                label="Name der Vorlage"
+                placeholder="z. B. Regenmantel draußen – Schal"
+                [maxLength]="80"
+                [value]="uploadName()"
+                (valueChange)="uploadName.set($event)"
+              />
+              <app-custom-select
+                label="Austauschbarer Artikeltyp"
+                ariaLabel="Austauschbarer Artikeltyp der Vorlage"
+                [options]="garmentSlotOptions"
+                [value]="uploadSlot()"
+                (valueChange)="uploadSlot.set($event ?? 'scarf')"
+              />
+              <div>
+                <label
+                  for="vinted-tryon-template-upload"
+                  class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-fb-border-subtle bg-fb-surface px-3 py-1.5 text-xs font-medium text-fb-text-primary hover:bg-fb-subtle"
                 >
-                  <span class="group flex w-full items-center gap-2.5 text-left">
-                    @if (template.previewUrl; as url) {
-                      <img
-                        [src]="url"
-                        [alt]="template.name"
-                        class="h-14 w-11 shrink-0 rounded-md object-cover"
-                      />
-                    } @else {
-                      <span
-                        aria-hidden="true"
-                        class="flex h-14 w-11 shrink-0 items-center justify-center rounded-md bg-fb-well text-micro text-fb-text-secondary"
-                      >
-                        Bild
-                      </span>
-                    }
-                    <span class="min-w-0 flex-1 pr-6">
-                      <span class="block truncate text-xs font-semibold text-fb-text-primary">
-                        {{ template.name }}
-                      </span>
-                      <span class="mt-0.5 block text-caption text-fb-text-secondary">
-                        {{ slotLabel(template.garmentSlot) }}
-                      </span>
-                    </span>
-                  </span></app-button
-                >
-                <app-button
-                  class="absolute top-1.5 right-1.5"
-                  variant="table-action"
-                  tone="critical"
-                  size="slim"
-                  [icon]="icons.delete"
-                  [iconOnly]="true"
-                  [ariaLabel]="'Vorlage ' + template.name + ' löschen'"
-                  title="Vorlage löschen"
-                  (clicked)="deleteTemplate(template)"
+                  <span>{{
+                    uploadingTemplate() ? 'Wird hochgeladen …' : 'Vorlagenbild auswählen'
+                  }}</span>
+                </label>
+                <input
+                  id="vinted-tryon-template-upload"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  class="sr-only"
+                  [disabled]="uploadingTemplate()"
+                  (change)="onTemplateFileSelected($event)"
                 />
-              </li>
-            }
-          </ul>
-        }
+              </div>
+            </div>
+          }
 
-        @if (templatesError(); as message) {
-          <p role="alert" class="text-xs text-fb-critical">{{ message }}</p>
-        }
+          @if (loadingTemplates()) {
+            <p role="status" class="text-xs text-fb-text-secondary">Vorlagen werden geladen …</p>
+          } @else if (!templates().length) {
+            <p
+              class="rounded-lg border border-dashed border-fb-border-subtle p-3 text-xs text-fb-text-secondary"
+            >
+              Noch keine Tragebild-Vorlagen gespeichert. Lade oben eine eigene Szene hoch oder
+              speichere ein neu erstelltes Tragebild als Vorlage.
+            </p>
+          } @else {
+            <ul class="grid gap-2 sm:grid-cols-2" aria-label="Tragebild-Vorlagen">
+              @for (template of templates(); track template.id) {
+                <li
+                  class="relative rounded-lg border p-2 transition-colors"
+                  [class]="
+                    selectedTemplateId() === template.id
+                      ? 'border-fb-primary bg-fb-subtle/60'
+                      : 'border-fb-border-subtle bg-fb-surface'
+                  "
+                >
+                  <app-button
+                    variant="list-row"
+                    size="slim"
+                    contentAlign="start"
+                    density="menu"
+                    [fullWidth]="true"
+                    data-tryon-template-select
+                    [ariaPressed]="selectedTemplateId() === template.id"
+                    (clicked)="selectTemplate(template)"
+                  >
+                    <span class="group flex w-full items-center gap-2.5 text-left">
+                      @if (template.previewUrl; as url) {
+                        <img
+                          [src]="url"
+                          [alt]="template.name"
+                          class="h-14 w-11 shrink-0 rounded-md object-cover"
+                        />
+                      } @else {
+                        <span
+                          aria-hidden="true"
+                          class="flex h-14 w-11 shrink-0 items-center justify-center rounded-md bg-fb-well text-micro text-fb-text-secondary"
+                        >
+                          Bild
+                        </span>
+                      }
+                      <span class="min-w-0 flex-1 pr-6">
+                        <span class="block truncate text-xs font-semibold text-fb-text-primary">
+                          {{ template.name }}
+                        </span>
+                        <span class="mt-0.5 block text-caption text-fb-text-secondary">
+                          {{ slotLabel(template.garmentSlot) }}
+                        </span>
+                      </span>
+                    </span></app-button
+                  >
+                  <app-button
+                    class="absolute top-1.5 right-1.5"
+                    variant="table-action"
+                    tone="critical"
+                    size="slim"
+                    [icon]="icons.delete"
+                    [iconOnly]="true"
+                    [ariaLabel]="'Vorlage ' + template.name + ' löschen'"
+                    title="Vorlage löschen"
+                    (clicked)="deleteTemplate(template)"
+                  />
+                </li>
+              }
+            </ul>
+          }
+
+          @if (templatesError(); as message) {
+            <p role="alert" class="text-xs text-fb-critical">{{ message }}</p>
+          }
+        </div>
+      }
+
+      <app-text-field
+        label="Optionaler Stilhinweis"
+        placeholder="z. B. locker um den Hals gelegt, Fransen sichtbar"
+        [maxLength]="300"
+        [value]="customPrompt()"
+        (valueChange)="customPrompt.set($event)"
+        [disabled]="busy() || generating()"
+      />
+
+      <div class="space-y-2 border-t border-fb-line pt-3">
+        <app-ai-feature-band>
+          <app-button
+            data-tryon-generate
+            variant="ai-feature"
+            size="md"
+            [fullWidth]="true"
+            [wrapLabel]="true"
+            [icon]="icons.generate"
+            [disabled]="!canGenerate()"
+            (clicked)="generate()"
+            >{{
+              mode() === 'template' ? 'Artikel in Vorlage einsetzen' : 'KI-Tragebild erstellen'
+            }}</app-button
+          >
+        </app-ai-feature-band>
+        <p class="text-center text-caption text-fb-text-secondary">10 Credits pro Tragebild</p>
       </div>
-    }
 
-    <app-text-field
-      label="Optionaler Stilhinweis"
-      placeholder="z. B. locker um den Hals gelegt, Fransen sichtbar"
-      [maxLength]="300"
-      [value]="customPrompt()"
-      (valueChange)="customPrompt.set($event)"
-      [disabled]="busy() || generating()"
-    />
-
-    <div class="flex flex-wrap items-center gap-2">
-      <app-button
-        data-tryon-generate
-        variant="primary"
-        size="slim"
-        [icon]="icons.generate"
-        [loading]="generating()"
-        [disabled]="!canGenerate()"
-        (clicked)="generate()"
-        >{{
-          mode() === 'template' ? 'Artikel in Vorlage einsetzen (KI)' : 'Tragebild erstellen (KI)'
-        }}</app-button
-      >
-      <span class="text-caption text-fb-text-secondary">10 Credits pro Tragebild</span>
-    </div>
-
-    <div class="relative min-h-5">
-      <p role="status" class="text-xs text-fb-text-secondary">{{ statusMessage() }}</p>
+      @if (statusMessage()) {
+        <p role="status" class="text-xs text-fb-text-secondary">{{ statusMessage() }}</p>
+      }
       @if (generateError(); as message) {
         <p
           role="alert"
-          class="absolute inset-x-0 top-full z-10 rounded-lg border border-fb-critical-border bg-fb-critical-surface p-2 text-sm text-fb-critical"
+          class="rounded-lg border border-fb-critical-border bg-fb-critical-surface p-2.5 text-sm text-fb-critical"
         >
           {{ message }}
         </p>
       }
     </div>
-  </div>
-</section>
+  } @else if (viewState() === 'processing') {
+    <div class="fb-wizard-panel-enter space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            class="flex size-9 shrink-0 items-center justify-center rounded-xl border border-fb-border-subtle bg-fb-subtle"
+            style="color: var(--fb-ai-stroke); border-color: var(--fb-ai-edge)"
+          >
+            <svg [lucideIcon]="icons.generate" class="size-4"></svg>
+          </span>
+          <div class="min-w-0">
+            <h3 class="text-sm font-semibold">KI-Tragebild wird erstellt</h3>
+            <p role="status" class="truncate text-xs text-fb-text-secondary">
+              {{ statusMessage() || 'Basis: Foto ' + (selectedPhotoIndex() + 1) }}
+            </p>
+          </div>
+        </div>
+        <span
+          class="shrink-0 rounded-full border border-fb-border-subtle bg-fb-subtle px-2 py-0.5 text-xs font-medium tabular-nums text-fb-text-secondary"
+        >
+          {{ progressPercent() }} %
+        </span>
+      </div>
 
-<section aria-labelledby="vinted-studio-tryon-result" class="mt-4 border-t border-fb-line pt-4">
-  <h2 id="vinted-studio-tryon-result" class="mb-3 text-sm font-semibold">
-    {{ libraryOnly() ? 'KI-Tragebild speichern' : 'KI-Tragebild übernehmen' }}
-  </h2>
-  <div class="space-y-3">
-    <div class="flex flex-wrap items-center gap-2">
-      @if (libraryOnly()) {
-        <app-button
-          data-tryon-save-library
-          variant="primary"
-          size="slim"
-          [icon]="icons.add"
-          [loading]="savingResult()"
-          [disabled]="
-            !generatedPreviewUrl() || resultSaved() || savingResult() || busy() || generating()
-          "
-          (clicked)="saveGeneratedInLibrary()"
-          >In Mediathek speichern</app-button
-        >
-      } @else {
-        <app-button
-          data-tryon-accept
-          variant="primary"
-          size="slim"
-          [icon]="icons.add"
-          [disabled]="!generatedPreviewUrl() || !canAddPhoto() || busy() || generating()"
-          (clicked)="acceptGeneratedPhoto()"
-          >Als zusätzliches Foto übernehmen</app-button
-        >
-      }
-      <app-button
-        variant="secondary"
-        size="slim"
-        [icon]="icons.saveTemplate"
-        [disabled]="
-          !generatedPreviewUrl() ||
-          savingResultTemplate() ||
-          savingResult() ||
-          busy() ||
-          generating()
-        "
-        (clicked)="saveResultOpen.set(!saveResultOpen())"
-        >Als Vorlage speichern</app-button
+      <div class="h-1.5 w-full overflow-hidden rounded-full bg-fb-well" aria-hidden="true">
+        <div
+          class="h-full rounded-full transition-all duration-500"
+          [style.width.%]="progressPercent()"
+          style="background: linear-gradient(90deg, var(--fb-ai-stroke), var(--fb-primary))"
+        ></div>
+      </div>
+
+      <div
+        class="relative mx-auto aspect-4/5 w-full max-w-44 overflow-hidden rounded-xl border bg-fb-subtle"
+        style="border-color: var(--fb-ai-edge)"
       >
-      <app-button
-        variant="ghost"
-        size="slim"
-        [disabled]="!generatedPreviewUrl() || savingResult() || busy() || generating()"
-        (clicked)="discardGeneratedResult()"
-        >Verwerfen</app-button
-      >
-    </div>
-    @if (!libraryOnly() && generatedPreviewUrl() && !canAddPhoto()) {
-      <p class="text-xs text-fb-critical">
-        Das Inserat hat bereits 20 Fotos. Entferne zuerst ein Foto, um dieses Tragebild
-        hinzuzufügen.
-      </p>
-    }
-    @if (saveResultOpen()) {
-      <div class="space-y-2 rounded-lg border border-fb-border-subtle bg-fb-subtle/50 p-3">
-        <app-text-field
-          label="Vorlagenname"
-          placeholder="z. B. Regenmantel draußen – Schal"
-          [maxLength]="80"
-          [value]="saveResultName()"
-          (valueChange)="saveResultName.set($event)"
-        />
-        <app-button
-          size="slim"
-          variant="primary"
-          [loading]="savingResultTemplate()"
-          [disabled]="!saveResultName().trim() || savingResultTemplate()"
-          (clicked)="saveGeneratedAsTemplate()"
-          >Vorlage speichern</app-button
+        @if (selectedPhoto()?.previewUrl; as origUrl) {
+          <img
+            [src]="origUrl"
+            alt=""
+            aria-hidden="true"
+            class="absolute inset-0 size-full object-cover opacity-20"
+          />
+        }
+        <div class="fb-studio-shimmer absolute inset-0 opacity-85" aria-hidden="true"></div>
+        <div
+          class="fb-studio-scan pointer-events-none absolute inset-x-0 h-1/2"
+          aria-hidden="true"
+        ></div>
+        <div
+          class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-3 text-center"
+        >
+          <svg
+            [lucideIcon]="icons.generate"
+            class="size-5"
+            style="color: var(--fb-ai-stroke)"
+            aria-hidden="true"
+          ></svg>
+          <span
+            class="rounded-full bg-fb-surface/90 px-2.5 py-0.5 text-xs font-medium text-fb-text-primary shadow-sm"
+          >
+            Tragebild entsteht …
+          </span>
+        </div>
+      </div>
+
+      <ol class="space-y-1.5 text-xs" aria-label="Fortschritt">
+        @for (step of processingSteps; track step; let index = $index) {
+          <li
+            class="flex items-center gap-2 rounded-lg border px-2.5 py-1.5"
+            [class]="
+              index === processingStep()
+                ? 'border-fb-border bg-fb-subtle text-fb-text-primary'
+                : index < processingStep()
+                  ? 'border-fb-success-border bg-fb-success-surface text-fb-success'
+                  : 'border-fb-border-subtle bg-fb-bg text-fb-text-muted'
+            "
+          >
+            <span
+              class="flex size-4 shrink-0 items-center justify-center rounded-full text-micro font-bold"
+              [class]="
+                index < processingStep()
+                  ? 'bg-fb-success-strong text-fb-text-primary'
+                  : index === processingStep()
+                    ? 'bg-fb-primary text-fb-on-accent'
+                    : 'bg-fb-border text-fb-text-muted'
+              "
+            >
+              @if (index < processingStep()) {
+                ✓
+              } @else {
+                {{ index + 1 }}
+              }
+            </span>
+            <span class="font-medium">{{ step }}</span>
+          </li>
+        }
+      </ol>
+
+      <div class="flex justify-end border-t border-fb-line pt-3">
+        <app-button size="slim" variant="ghost" [icon]="icons.close" (clicked)="cancelGeneration()"
+          >Abbrechen</app-button
         >
       </div>
-    }
-  </div>
+    </div>
+  } @else {
+    <div class="fb-wizard-panel-enter space-y-4">
+      <div
+        class="flex items-start gap-2.5 rounded-xl border border-fb-success-border bg-fb-success-surface p-3"
+      >
+        <span
+          aria-hidden="true"
+          class="animate-checkmark-pop flex size-8 shrink-0 items-center justify-center rounded-full bg-fb-success-strong text-fb-text-primary"
+        >
+          <svg viewBox="0 0 24 24" fill="none" class="size-4">
+            <path
+              d="M20 6 9 17l-5-5"
+              stroke="currentColor"
+              stroke-width="2.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="animate-checkmark-stroke"
+            />
+          </svg>
+        </span>
+        <div class="min-w-0">
+          <p role="status" class="text-sm font-semibold text-fb-success">
+            {{ statusMessage() || 'KI-Tragebild erfolgreich erstellt' }}
+          </p>
+          <p class="mt-0.5 text-xs text-fb-success">
+            {{
+              libraryOnly()
+                ? 'Speichere das Ergebnis in deiner Mediathek oder als Vorlage.'
+                : 'Hänge das Tragebild als zusätzliches Foto an oder speichere es als Vorlage.'
+            }}
+          </p>
+        </div>
+      </div>
+
+      @if (generatedPreviewUrl(); as url) {
+        <div
+          class="fb-studio-tile-reveal mx-auto aspect-4/5 w-full max-w-48 overflow-hidden rounded-xl border-2"
+          style="border-color: var(--fb-ai-stroke)"
+        >
+          <img [src]="url" alt="Erstelltes KI-Tragebild" class="size-full object-cover" />
+        </div>
+      }
+
+      @if (!libraryOnly() && !canAddPhoto()) {
+        <p class="text-xs text-fb-critical">
+          Das Inserat hat bereits 20 Fotos. Entferne zuerst ein Foto, um dieses Tragebild
+          hinzuzufügen.
+        </p>
+      }
+
+      @if (saveResultOpen()) {
+        <div class="space-y-2 rounded-lg border border-fb-border-subtle bg-fb-subtle/50 p-3">
+          <app-text-field
+            label="Vorlagenname"
+            placeholder="z. B. Regenmantel draußen – Schal"
+            [maxLength]="80"
+            [value]="saveResultName()"
+            (valueChange)="saveResultName.set($event)"
+          />
+          <app-button
+            size="slim"
+            variant="primary"
+            [loading]="savingResultTemplate()"
+            [disabled]="!saveResultName().trim() || savingResultTemplate()"
+            (clicked)="saveGeneratedAsTemplate()"
+            >Vorlage speichern</app-button
+          >
+        </div>
+      }
+
+      @if (generateError(); as message) {
+        <p
+          role="alert"
+          class="rounded-lg border border-fb-critical-border bg-fb-critical-surface p-2.5 text-sm text-fb-critical"
+        >
+          {{ message }}
+        </p>
+      }
+
+      <div class="space-y-2 border-t border-fb-line pt-3">
+        @if (libraryOnly()) {
+          <app-button
+            data-tryon-save-library
+            variant="primary"
+            size="md"
+            [fullWidth]="true"
+            [icon]="icons.add"
+            [loading]="savingResult()"
+            [disabled]="resultSaved() || savingResult() || busy()"
+            (clicked)="saveGeneratedInLibrary()"
+            >In Mediathek speichern</app-button
+          >
+        } @else {
+          <app-button
+            data-tryon-accept
+            variant="primary"
+            size="md"
+            [fullWidth]="true"
+            [icon]="icons.add"
+            [disabled]="!canAddPhoto() || busy()"
+            (clicked)="acceptGeneratedPhoto()"
+            >Als zusätzliches Foto übernehmen</app-button
+          >
+        }
+        <div class="grid grid-cols-3 gap-1.5">
+          <app-button
+            variant="secondary"
+            size="slim"
+            [fullWidth]="true"
+            [icon]="icons.saveTemplate"
+            [disabled]="savingResultTemplate() || savingResult() || busy()"
+            (clicked)="saveResultOpen.set(!saveResultOpen())"
+            >Vorlage</app-button
+          >
+          <app-button
+            variant="secondary"
+            size="slim"
+            [fullWidth]="true"
+            [icon]="icons.refresh"
+            [disabled]="savingResult() || busy()"
+            (clicked)="regenerate()"
+            >Neu</app-button
+          >
+          <app-button
+            variant="ghost"
+            size="slim"
+            [fullWidth]="true"
+            [icon]="icons.delete"
+            [disabled]="savingResult() || busy()"
+            (clicked)="discardGeneratedResult()"
+            >Verwerfen</app-button
+          >
+        </div>
+      </div>
+    </div>
+  }
 </section>

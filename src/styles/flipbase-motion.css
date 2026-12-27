@@ -150,9 +150,74 @@
   .fb-popover-enter,
   .fb-wizard-panel-enter,
   .fb-step-check-pop,
-  .fb-step-active-badge {
+  .fb-step-active-badge,
+  .fb-studio-shimmer,
+  .fb-studio-scan,
+  .fb-studio-tile-reveal {
     animation: none;
   }
+}
+
+/* KI-Fotostudio: Platzhalter-Shimmer, Scan-Licht und weiches Einblenden fertiger Kacheln. */
+@keyframes fbStudioShimmer {
+  0% {
+    background-position: -220% 0;
+  }
+  100% {
+    background-position: 220% 0;
+  }
+}
+
+.fb-studio-shimmer {
+  background: linear-gradient(
+    110deg,
+    var(--fb-bg-well) 22%,
+    var(--fb-ai-band-start) 48%,
+    var(--fb-bg-well) 74%
+  );
+  background-size: 220% 100%;
+  animation: fbStudioShimmer 2.1s linear infinite;
+}
+
+@keyframes fbStudioScan {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(220%);
+    opacity: 0;
+  }
+}
+
+.fb-studio-scan {
+  background: linear-gradient(180deg, transparent 0%, var(--fb-ai-beam) 50%, transparent 100%);
+  animation: fbStudioScan 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes fbStudioTileReveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.fb-studio-tile-reveal {
+  animation: fbStudioTileReveal 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Neu hinzugekommene Zeilen einer Live-Liste leuchten einmal kurz auf. */

@@ -5,15 +5,25 @@
   (cancelled)="closeStudio()"
 >
   <div entry-header-actions class="flex flex-wrap items-center gap-2">
-    <span class="min-w-36 text-xs text-fb-text-secondary" role="status">{{ studioSummary() }}</span>
-    <app-button variant="primary" [disabled]="backgroundBusy()" (clicked)="closed.emit()"
+    <span
+      role="status"
+      class="rounded-full border px-2.5 py-1 text-xs font-medium"
+      [class]="
+        effectiveReplacedCount() > 0
+          ? 'border-fb-border bg-fb-subtle text-fb-text-primary'
+          : 'border-fb-border-subtle bg-fb-surface text-fb-text-secondary'
+      "
+      >{{ studioSummary() }}</span
+    >
+    <app-button
+      variant="primary"
+      [disabled]="backgroundBusy() || tryonBusy()"
+      (clicked)="closed.emit()"
       >Fertig &amp; zurück</app-button
     >
   </div>
 
-  <div
-    class="grid min-w-0 items-start gap-4 min-[56rem]:grid-cols-[minmax(0,1.35fr)_minmax(21rem,1fr)]"
-  >
+  <div class="grid min-w-0 items-start gap-4 min-[56rem]:grid-cols-[minmax(0,1fr)_24.5rem]">
     <app-card variant="section" class="relative min-w-0">
       @if (cropEditorOpen()) {
         <div class="grid min-w-0 gap-3 min-[56rem]:grid-cols-[5.75rem_minmax(0,1fr)]">
@@ -70,13 +80,17 @@
         >
           <ng-content select="[studio-background-editor]" />
           @if (activePhotoBackgroundReplacement()) {
-            <app-button
-              size="slim"
-              variant="secondary"
-              [disabled]="busy() || backgroundBusy()"
-              (clicked)="backgroundReplacementRemoved.emit()"
-              >KI-Hintergrund entfernen</app-button
-            >
+            <div class="border-t border-fb-line pt-3">
+              <app-button
+                size="slim"
+                variant="ghost"
+                tone="critical"
+                [fullWidth]="true"
+                [disabled]="busy() || backgroundBusy()"
+                (clicked)="backgroundReplacementRemoved.emit()"
+                >KI-Hintergrund entfernen</app-button
+              >
+            </div>
           }
         </div>
       } @else if (activeTab() === 'adjust') {
@@ -84,103 +98,134 @@
           role="tabpanel"
           id="vinted-photo-studio-panel-adjust"
           aria-labelledby="vinted-photo-studio-tab-adjust"
-          class="space-y-4"
+          class="fb-wizard-panel-enter space-y-4"
         >
-          <h2 class="text-sm font-semibold">Optik &amp; Zuschnitt</h2>
-          <div class="space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-1.5">
-                @if (images().length > 1) {
-                  <app-button
-                    size="slim"
-                    [variant]="photoEditTarget() === 'all' ? 'primary' : 'secondary'"
-                    [disabled]="busy()"
-                    (clicked)="editTargetChange.emit('all')"
-                    >Alle Fotos</app-button
-                  >
-                  <app-button
-                    size="slim"
-                    [variant]="photoEditTarget() === 'current' ? 'primary' : 'secondary'"
-                    [disabled]="busy()"
-                    (clicked)="editTargetChange.emit('current')"
-                    >Nur Foto {{ selectedPhotoIndex() + 1 }}</app-button
-                  >
-                }
-              </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">Optik &amp; Zuschnitt</h2>
+            <app-button
+              size="slim"
+              variant="ghost"
+              [disabled]="busy() || !canResetPhotoEdits()"
+              (clicked)="resetEdits.emit()"
+              >Zurücksetzen</app-button
+            >
+          </div>
+
+          @if (images().length > 1) {
+            <div class="grid grid-cols-2 gap-0.5 rounded-lg border border-fb-line bg-fb-well p-0.5">
               <app-button
                 size="slim"
-                variant="ghost"
-                [disabled]="busy() || !canResetPhotoEdits()"
-                (clicked)="resetEdits.emit()"
-                >Zurücksetzen</app-button
+                variant="segment"
+                [fullWidth]="true"
+                [ariaPressed]="photoEditTarget() === 'all'"
+                [disabled]="busy()"
+                (clicked)="editTargetChange.emit('all')"
+                >Alle Fotos</app-button
+              >
+              <app-button
+                size="slim"
+                variant="segment"
+                [fullWidth]="true"
+                [ariaPressed]="photoEditTarget() === 'current'"
+                [disabled]="busy()"
+                (clicked)="editTargetChange.emit('current')"
+                >Nur Foto {{ selectedPhotoIndex() + 1 }}</app-button
               >
             </div>
+          }
 
-            <div class="flex flex-wrap items-center gap-2">
-              <app-button
-                size="slim"
-                variant="secondary"
-                [disabled]="busy() || !canAdjustSelectedPhoto()"
-                (clicked)="rotate90.emit()"
-                >90° drehen</app-button
-              >
-              <app-button
-                size="slim"
-                [variant]="activePhotoAdjustment().flipX ? 'primary' : 'secondary'"
-                [disabled]="busy() || !canAdjustPhotoTarget()"
-                (clicked)="flipX.emit()"
-                >Horizontal spiegeln</app-button
-              >
-              <app-button
-                data-vinted-crop-opener
-                size="slim"
-                variant="secondary"
-                [disabled]="busy() || loadingCropPhoto() || !canAdjustSelectedPhoto()"
-                [loading]="loadingCropPhoto()"
-                (clicked)="cropRequested.emit()"
-                >Zuschneiden</app-button
-              >
-            </div>
+          <div class="grid grid-cols-3 gap-2">
+            <app-button
+              size="slim"
+              variant="secondary"
+              [fullWidth]="true"
+              [wrapLabel]="true"
+              [icon]="icons.rotate"
+              [disabled]="busy() || !canAdjustSelectedPhoto()"
+              (clicked)="rotate90.emit()"
+              >90° drehen</app-button
+            >
+            <app-button
+              size="slim"
+              [fullWidth]="true"
+              [wrapLabel]="true"
+              [icon]="icons.flip"
+              [variant]="activePhotoAdjustment().flipX ? 'primary' : 'secondary'"
+              [disabled]="busy() || !canAdjustPhotoTarget()"
+              (clicked)="flipX.emit()"
+              >Spiegeln</app-button
+            >
+            <app-button
+              data-vinted-crop-opener
+              size="slim"
+              variant="secondary"
+              [fullWidth]="true"
+              [wrapLabel]="true"
+              [icon]="icons.crop"
+              [disabled]="busy() || loadingCropPhoto() || !canAdjustSelectedPhoto()"
+              [loading]="loadingCropPhoto()"
+              (clicked)="cropRequested.emit()"
+              >Zuschneiden</app-button
+            >
+          </div>
 
-            <div class="grid gap-3 sm:grid-cols-3">
-              <app-custom-select
-                label="Auflösung"
-                ariaLabel="Auflösung"
-                [options]="photoSizeOptions"
-                [value]="photoSize() ?? 'none'"
-                (valueChange)="photoSizeChange.emit($event)"
-                [disabled]="busy() || !hasPhotosWithoutBackgroundReplacement()"
-              />
-              <app-custom-select
-                label="Filter"
-                ariaLabel="Filter"
-                [options]="photoFilterOptions"
-                [value]="photoFilter()"
-                (valueChange)="photoFilterChange.emit($event ?? 'none')"
-                [disabled]="busy() || !hasPhotosWithoutBackgroundReplacement()"
-              />
-              <app-custom-select
-                label="Weißer Rahmen"
-                ariaLabel="Weißer Rahmen"
-                [options]="photoBorderOptions"
-                [value]="photoBorder()"
-                (valueChange)="photoBorderChange.emit($event ?? 'none')"
-                [disabled]="busy() || !hasPhotosWithoutBackgroundReplacement()"
-              />
-            </div>
+          <div class="grid gap-3 sm:grid-cols-3 tablet:grid-cols-2">
+            <app-custom-select
+              label="Filter"
+              ariaLabel="Filter"
+              [options]="photoFilterOptions"
+              [value]="photoFilter()"
+              (valueChange)="photoFilterChange.emit($event ?? 'none')"
+              [disabled]="busy() || !hasPhotosWithoutBackgroundReplacement()"
+            />
+            <app-custom-select
+              label="Weißer Rahmen"
+              ariaLabel="Weißer Rahmen"
+              [options]="photoBorderOptions"
+              [value]="photoBorder()"
+              (valueChange)="photoBorderChange.emit($event ?? 'none')"
+              [disabled]="busy() || !hasPhotosWithoutBackgroundReplacement()"
+            />
+            <app-custom-select
+              class="sm:col-span-1 tablet:col-span-2"
+              label="Auflösung"
+              ariaLabel="Auflösung"
+              [options]="photoSizeOptions"
+              [value]="photoSize() ?? 'none'"
+              (valueChange)="photoSizeChange.emit($event)"
+              [disabled]="busy() || !hasPhotosWithoutBackgroundReplacement()"
+            />
+          </div>
 
-            <div class="space-y-1.5">
-              @for (slider of photoAdjustmentSliders; track slider.key) {
-                <div
-                  class="flex min-h-7 items-center gap-3"
-                  (wheel)="sliderWheel.emit({ key: slider.key, event: $event })"
-                >
+          <div class="space-y-2.5 rounded-xl border border-fb-border-subtle bg-fb-subtle/60 p-3">
+            <p class="text-xs font-semibold text-fb-text-primary">Licht &amp; Farbe</p>
+            @for (slider of lightColorSliders; track slider.key) {
+              <div class="space-y-1" (wheel)="sliderWheel.emit({ key: slider.key, event: $event })">
+                <div class="flex items-center justify-between gap-2 text-xs">
                   <label
                     [attr.for]="'vinted-studio-slider-' + slider.key"
-                    class="w-32 shrink-0 text-body font-medium text-fb-text-secondary"
+                    class="font-medium text-fb-text-secondary"
                   >
                     {{ slider.label }}
                   </label>
+                  <span
+                    class="tabular-nums font-medium"
+                    [class]="
+                      activePhotoAdjustment()[slider.key] !== 0
+                        ? 'text-fb-primary'
+                        : 'text-fb-text-muted'
+                    "
+                  >
+                    {{ formatSliderValue(slider.key, slider.unit) }}
+                  </span>
+                </div>
+                <div class="relative flex items-center">
+                  @if (slider.bipolar) {
+                    <span
+                      aria-hidden="true"
+                      class="pointer-events-none absolute left-1/2 top-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-fb-text-muted/40"
+                    ></span>
+                  }
                   <input
                     [id]="'vinted-studio-slider-' + slider.key"
                     type="range"
@@ -194,16 +239,60 @@
                       sliderChange.emit({ key: slider.key, value: $any($event.target).value })
                     "
                     (dblclick)="sliderReset.emit(slider.key)"
-                    class="h-5 min-w-0 flex-1 cursor-pointer accent-fb-primary disabled:cursor-not-allowed disabled:opacity-40"
+                    class="relative z-10 h-5 min-w-0 flex-1 cursor-pointer accent-fb-primary disabled:cursor-not-allowed disabled:opacity-40"
                   />
+                </div>
+              </div>
+            }
+          </div>
+
+          <div class="space-y-2.5 rounded-xl border border-fb-border-subtle bg-fb-subtle/60 p-3">
+            <p class="text-xs font-semibold text-fb-text-primary">Details &amp; Ausrichtung</p>
+            @for (slider of detailSliders; track slider.key) {
+              <div class="space-y-1" (wheel)="sliderWheel.emit({ key: slider.key, event: $event })">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <label
+                    [attr.for]="'vinted-studio-slider-' + slider.key"
+                    class="font-medium text-fb-text-secondary"
+                  >
+                    {{ slider.label }}
+                  </label>
                   <span
-                    class="w-12 shrink-0 text-right text-xs tabular-nums text-fb-text-secondary"
+                    class="tabular-nums font-medium"
+                    [class]="
+                      activePhotoAdjustment()[slider.key] !== 0
+                        ? 'text-fb-primary'
+                        : 'text-fb-text-muted'
+                    "
                   >
                     {{ formatSliderValue(slider.key, slider.unit) }}
                   </span>
                 </div>
-              }
-            </div>
+                <div class="relative flex items-center">
+                  @if (slider.bipolar) {
+                    <span
+                      aria-hidden="true"
+                      class="pointer-events-none absolute left-1/2 top-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-fb-text-muted/40"
+                    ></span>
+                  }
+                  <input
+                    [id]="'vinted-studio-slider-' + slider.key"
+                    type="range"
+                    [min]="slider.min"
+                    [max]="slider.max"
+                    [step]="slider.step"
+                    [value]="activePhotoAdjustment()[slider.key]"
+                    [attr.aria-valuetext]="formatSliderValue(slider.key, slider.unit)"
+                    [disabled]="busy() || !canAdjustPhotoTarget()"
+                    (input)="
+                      sliderChange.emit({ key: slider.key, value: $any($event.target).value })
+                    "
+                    (dblclick)="sliderReset.emit(slider.key)"
+                    class="relative z-10 h-5 min-w-0 flex-1 cursor-pointer accent-fb-primary disabled:cursor-not-allowed disabled:opacity-40"
+                  />
+                </div>
+              </div>
+            }
           </div>
         </div>
       } @else {

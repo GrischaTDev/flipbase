@@ -2300,11 +2300,11 @@ for (const width of [1440, 390]) {
       else await photoAi.click();
       const studio = detail.locator('app-vinted-photo-studio');
       await expect(studio).toBeVisible();
-      await expect(studio.getByRole('tab', { name: 'Hintergrund', exact: true })).toBeVisible();
-      await expect(studio.getByRole('tab', { name: 'Tragebild', exact: true })).toBeVisible();
+      await expect(studio.getByRole('tab', { name: 'KI-Hintergrund', exact: true })).toBeVisible();
+      await expect(studio.getByRole('tab', { name: 'KI-Tragebild', exact: true })).toBeVisible();
       await expect(
         studio.getByRole('button', { name: 'In Mediathek speichern', exact: true }),
-      ).toBeDisabled();
+      ).toHaveCount(0);
       await studio.getByRole('button', { name: 'Fertig & zurück', exact: true }).click();
       await expect(photoAi).toBeFocused();
       await expect(detail.getByRole('textbox', { name: 'Titel' })).toHaveValue('Meine Schuhe');
@@ -3631,8 +3631,8 @@ for (const [width, theme] of [
         await expect(tiles.nth(1).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
         await tiles.nth(1).getByRole('button').press('Shift+ArrowUp');
         await expect(tiles.first().locator('img')).toHaveAttribute('src', photoUrls[0]!);
-        await editor.getByRole('tab', { name: 'Hintergrund', exact: true }).press('ArrowRight');
-        const tryonTab = editor.getByRole('tab', { name: 'Tragebild', exact: true });
+        await editor.getByRole('tab', { name: 'KI-Hintergrund', exact: true }).press('ArrowRight');
+        const tryonTab = editor.getByRole('tab', { name: 'KI-Tragebild', exact: true });
         await expect(tryonTab).toBeFocused();
         await tryonTab.press('ArrowRight');
         const opticsTab = editor.getByRole('tab', { name: 'Optik & Zuschnitt', exact: true });
@@ -3675,7 +3675,7 @@ for (const [width, theme] of [
           .poll(() => cropped.evaluate((image: HTMLImageElement) => image.naturalWidth))
           .toBeLessThan(photoWidth);
         await editor.getByRole('button', { name: 'Zurücksetzen', exact: true }).click();
-        await editor.getByRole('tab', { name: 'Hintergrund', exact: true }).click();
+        await editor.getByRole('tab', { name: 'KI-Hintergrund', exact: true }).click();
       }
       if (photoIndex !== 0) {
         await editor.getByRole('button', { name: 'Foto 2 auswählen', exact: true }).click();
@@ -3684,27 +3684,14 @@ for (const [width, theme] of [
       const photoPreview = studio.locator('app-vinted-listing-photo-preview');
       const backgroundEditor = studio.getByRole('region', { name: 'KI-Hintergrund', exact: true });
       const preview = photoPreview.getByRole('img', { name: /^Vorschau für / });
-      const generate = backgroundEditor.getByRole('button', { name: 'Hintergrund erstellen' });
+      const generate = backgroundEditor.getByRole('button', { name: 'KI-Hintergrund erstellen' });
       const apply = backgroundEditor.getByRole('button', { name: 'Hintergrund übernehmen' });
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(preview).toBeVisible();
       await backgroundEditor.getByRole('button', { name: 'Dieses Foto', exact: true }).click();
-      await expect(apply).toBeDisabled();
+      await expect(apply).toHaveCount(0);
       const actionsGroup = backgroundEditor.getByRole('group', { name: 'Hintergrundaktionen' });
       await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 20 Credits · 1 Foto');
-      const [groupBounds, createBounds, applyBounds] = await Promise.all([
-        actionsGroup.boundingBox(),
-        generate.boundingBox(),
-        apply.boundingBox(),
-      ]);
-      expect(createBounds!.width).toBeCloseTo(applyBounds!.width, 1);
-      expect(createBounds!.x).toBeCloseTo(groupBounds!.x, 1);
-      expect(applyBounds!.x + applyBounds!.width).toBeCloseTo(
-        groupBounds!.x + groupBounds!.width,
-        1,
-      );
-      if (width === 1440) expect(createBounds!.y).toBeCloseTo(applyBounds!.y, 1);
-      if (width === 320) expect(applyBounds!.y).toBeGreaterThan(createBounds!.y);
       await expect(backgroundEditor.getByRole('button', { name: 'Markieren' })).toHaveCount(0);
       expect(actions).toEqual([]);
       if (width !== 1440) expect(sourceReads).toEqual([]);
@@ -3715,22 +3702,13 @@ for (const [width, theme] of [
       await background.fill('Mattgrüne Studiofläche');
       await expect(generate).toBeEnabled();
 
-      // Die Positionen relativ zur Studioseite vergleichen, da der Klick auf Handys scrollt.
-      const boundsWithinStudio = (locator: Locator) =>
-        locator.evaluate((element) => {
-          const bounds = element.getBoundingClientRect();
-          const studio = element.closest('app-vinted-photo-studio')!.getBoundingClientRect();
-          return [bounds.x - studio.x, bounds.y - studio.y, bounds.width, bounds.height];
-        });
-      const readLayout = () =>
-        Promise.all([boundsWithinStudio(preview), boundsWithinStudio(generate)]);
-      const layout = await readLayout();
       await generate.click();
       await expect(backgroundEditor.getByRole('status')).toHaveText('Artikel wird erkannt …');
-      await expect(generate).toBeDisabled();
-      await expect(apply).toBeDisabled();
+      await expect(generate).toHaveCount(0);
+      await expect(
+        backgroundEditor.getByRole('button', { name: 'Abbrechen', exact: true }),
+      ).toBeVisible();
       expect(sourceReads).toContain(photoUrls[photoIndex]);
-      expect(await readLayout()).toEqual(layout);
       finishRecognition();
 
       if (retriesRecognition) {
@@ -3742,8 +3720,7 @@ for (const [width, theme] of [
         await generate.tap();
       }
       await expect(backgroundEditor.getByRole('status')).toHaveText('Hintergrund wird erstellt …');
-      await expect(generate).toBeDisabled();
-      expect(await readLayout()).toEqual(layout);
+      await expect(generate).toHaveCount(0);
       finishGeneration();
       await expect(preview).toHaveAttribute('src', /^blob:/);
       await expect(preview).toHaveJSProperty('naturalWidth', photoWidth);
@@ -3851,7 +3828,7 @@ for (const [width, theme] of [
         ).toBe(true);
       }
       await apply.click();
-      await expect(apply).toBeDisabled();
+      await expect(apply).toHaveCount(0);
       await expect(backgroundEditor).toBeVisible();
       expect(uploadCount).toBe(0);
       const remove = editor.getByRole('button', { name: 'KI-Hintergrund entfernen', exact: true });
@@ -3865,7 +3842,7 @@ for (const [width, theme] of [
         await expect(backgroundEditor.getByRole('alert')).toHaveText(
           'Der Artikel konnte auf diesem Foto nicht sicher zugeordnet werden.',
         );
-        await expect(apply).toBeDisabled();
+        await expect(apply).toHaveCount(0);
         expect(uploadCount).toBe(0);
       }
       await editor
@@ -4093,8 +4070,8 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await editor.getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true }).tap();
   const galleryButton = (index: number) =>
     editor.getByRole('button', { name: `Foto ${index + 1} auswählen`, exact: true });
-  await editor.getByRole('tab', { name: 'Tragebild', exact: true }).tap();
-  await editor.getByRole('button', { name: 'Tragebild erstellen (KI)', exact: true }).tap();
+  await editor.getByRole('tab', { name: 'KI-Tragebild', exact: true }).tap();
+  await editor.getByRole('button', { name: 'KI-Tragebild erstellen', exact: true }).tap();
   await expect(
     editor.getByRole('img', { name: 'Vorschau des erzeugten KI-Tragebilds' }),
   ).toBeVisible();
@@ -4149,7 +4126,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
     await expect(tiles.nth(move + 1)).toContainText('KI-Tragebild');
   }
   await expect(tiles.last()).toContainText('KI-Tragebild');
-  await editor.getByRole('tab', { name: 'Hintergrund', exact: true }).tap();
+  await editor.getByRole('tab', { name: 'KI-Hintergrund', exact: true }).tap();
   await galleryButton(1).tap();
   const backgroundEditor = page.getByRole('region', { name: 'KI-Hintergrund', exact: true });
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -4178,7 +4155,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await selectForBackground(1).tap();
   await expect(actionsGroup).toHaveAccessibleDescription('0 Credits · 0 Fotos');
   await expect(
-    backgroundEditor.getByRole('button', { name: 'Hintergrund erstellen' }),
+    backgroundEditor.getByRole('button', { name: 'KI-Hintergrund erstellen' }),
   ).toBeDisabled();
   await selectForBackground(0).tap();
   await selectForBackground(2).press('Space');
@@ -4245,7 +4222,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   ]);
   await page.getByRole('option', { name: 'Markante Adern', exact: true }).tap();
   const generate = backgroundEditor.getByRole('button', {
-    name: 'Hintergrund erstellen',
+    name: 'KI-Hintergrund erstellen',
     exact: true,
   });
   await generate.press('Enter');
@@ -4254,19 +4231,8 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 20 Credits · 1 Foto');
   const warning = backgroundEditor.getByRole('alert');
   await expect(warning).toContainText('Foto 2');
-  const warningLayout = await warning.evaluate((element) => {
-    const box = element.parentElement!.getBoundingClientRect();
-    const card = element.closest('section')!;
-    const actions = card.querySelector('[aria-label="Hintergrundaktionen"]')!;
-    return {
-      gap: box.top - actions.getBoundingClientRect().bottom,
-      bottomSpace: card.getBoundingClientRect().bottom - box.bottom,
-    };
-  });
-  expect(warningLayout.gap, 'Abstand zwischen Aktionen und Warnung').toBeGreaterThanOrEqual(8);
-  expect(warningLayout.bottomSpace, 'Warnung vollständig im Abschnitt').toBeGreaterThanOrEqual(0);
   const apply = backgroundEditor.getByRole('button', {
-    name: 'Hintergrund übernehmen',
+    name: '2 Bilder übernehmen',
     exact: true,
   });
   await expect(apply).toBeEnabled();
@@ -4274,7 +4240,11 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   expect(saved.size).toBe(0);
   await retry.tap();
   await expect(backgroundEditor.getByRole('status')).toHaveText('3 von 3 Hintergründen erstellt');
-  await expect(apply).toBeEnabled();
+  const applyAll = backgroundEditor.getByRole('button', {
+    name: '3 Bilder übernehmen',
+    exact: true,
+  });
+  await expect(applyAll).toBeEnabled();
   expect(scenes.map(({ index }) => index)).toEqual([0, 1, 2, 1]);
   expect(recognized).toEqual([0, 1, 2, 1]);
   expect(scenes[0]!.prompt).toMatch(/marmor/i);
@@ -4333,8 +4303,8 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   );
   expect(audit.violations).toEqual([]);
   await screenshot(page, 'vinted-relist-background-series-390', backgroundEditor);
-  await apply.tap();
-  await expect(apply).toBeDisabled();
+  await applyAll.tap();
+  await expect(applyAll).toHaveCount(0);
   await expect(backgroundEditor.getByRole('status')).toHaveText(
     'KI-Hintergrund für alle 3 Fotos übernommen.',
   );
@@ -4364,7 +4334,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await expect(apply).toBeEnabled();
   expect(saved.size).toBe(0);
   await apply.tap();
-  await expect(apply).toBeDisabled();
+  await expect(apply).toHaveCount(0);
   await expect(backgroundEditor.getByRole('status')).toHaveText(
     'KI-Hintergrund für 2 von 3 Fotos übernommen.',
   );
