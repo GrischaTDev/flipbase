@@ -6,6 +6,7 @@
 - Eine Seite wartet beim Klick jetzt bis zu 1,5 s auf ihre Werte (vorher 0,7 s). Damit der Klick trotzdem sofort spürbar ist, markiert das Menü den gewählten Punkt schon währenddessen (`src/app/core/utils/selected-page-url.ts`), auch innerhalb der Einstellungen. Wird der Wechsel abgebrochen, springt die Markierung zurück.
 - Die Marktplatz-Übersicht zeigt ihre Liste erst, wenn alle Konten geantwortet haben, spätestens zwei Sekunden nach dem Öffnen. Fällt nur eBays Abfrage der Aufrufe aus, bleibt der letzte bekannte Wert stehen.
 - Bilder, die sich nicht laden ließen, zeigen fünf Minuten lang direkt den Platzhalter. Offline gilt das nicht.
+- Ein Kleinanzeigen-Browserfall scheiterte unter Last gelegentlich, auch ohne diese Änderung: Der Test meldete den Auftrag als beendet, bevor er die nachgebildete Erweiterung erreicht hatte. Er wartet jetzt darauf.
 - Messwerte und verbleibende Grenzen stehen in Etappe 7 im Plan `docs/implementation/app-start-and-public-pages-plan.md`.
 
 ## 2026-12-27 - Juna - Seiten erst zeigen, wenn sie vollständig sind
