@@ -4,6 +4,14 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-27 - Juna - Glocke merkt sich das gewählte Konto
+
+- Anlass: Ein Kunde, der auch Mitarbeiter ist, stellte die Glocke auf „Eigenes Konto“. Nach jedem Neuladen oder Kontowechsel stand sie wieder auf „Alle Konten“.
+- Die Auswahl bleibt jetzt je Person auf dem Gerät gespeichert. Entfällt der Zugang zum gewählten Konto, gelten wieder alle Konten.
+- Die Zahl an der Glocke zählt nur noch Meldungen des gewählten Kontos. Einladungen zählen immer.
+- Im eigenständigen Supportbereich entfällt die Kontoauswahl, dort gibt es nur persönliche Meldungen.
+- Geprüft: Tests der Kopfzeile, `npm run preflight`. Der neue Fall scheitert ohne die Änderung. Nicht mit einem echten Mitarbeiterkonto im Browser geprüft.
+
 ## 2026-12-27 - Juna - Jede SQL-Funktion steht nur noch einmal
 
 - Phase 3 der Aufräumaktion, ohne Funktionsänderung. 148 von 1.008 Funktionen standen zwei- bis viermal in `supabase/schemas/`. Jede steht jetzt einmal in der Datei ihres Themas, mit ihren Rechten. Die Schemadateien sind um rund 17.000 Zeilen kürzer; drei reine Korrekturdateien entfallen.

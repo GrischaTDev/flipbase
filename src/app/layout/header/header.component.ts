@@ -57,6 +57,7 @@ import {
   notificationCategoryLabels,
   type NotificationCategoryFilter,
 } from './header-notification-category';
+import { readNotificationAccount, saveNotificationAccount } from './notification-account-storage';
 import { AuthService } from '../../core/services/auth.service';
 import { ProfileAvatarService } from '../../core/services/profile-avatar.service';
 import {
@@ -219,7 +220,25 @@ export class HeaderComponent {
     return share >= 0.5 ? 'warning' : null;
   });
   readonly isUpdatingNotifications = signal(false);
-  readonly notificationAccount = signal('all');
+  private readonly userId = computed(() => this.auth.currentUser()?.id);
+  private readonly savedNotificationAccount = linkedSignal(() =>
+    readNotificationAccount(this.userId()),
+  );
+  /** Ohne sichtbare Auswahl oder nach entzogenem Zugang gelten wieder alle Konten. */
+  readonly notificationAccount = computed(() => {
+    const saved = this.savedNotificationAccount();
+    return this.canSelectNotificationAccount() &&
+      this.accounts().some((account) => account.value === saved)
+      ? saved
+      : 'all';
+  });
+  readonly canSelectNotificationAccount = computed(
+    () => !this.accountOnly() && this.accounts().length > 1,
+  );
+  selectNotificationAccount(accountId: string | null): void {
+    this.savedNotificationAccount.set(accountId ?? 'all');
+    saveNotificationAccount(this.userId(), accountId ?? 'all');
+  }
   readonly notificationAccounts = computed(() => [
     { value: 'all', label: 'Alle Konten' },
     ...this.accounts(),
@@ -366,12 +385,15 @@ export class HeaderComponent {
     }
     return links;
   });
+  /** Zählt wie die Liste nur das gewählte Konto; Einladungen betreffen die Person und zählen immer. */
   readonly unreadCount = computed(
     () =>
       this.pendingInvites().length +
-      this.teamMessages().filter((n) => !n.read).length +
-      this.communityNotifications.unreadCount() +
-      (this.personalOnly()
+      this.teamMessages().filter((n) => !n.read && this.matchesAccount(n.accountId)).length +
+      (this.matchesAccount(this.ownAccount() ?? this.workspace.currentWorkspace()?.id)
+        ? this.communityNotifications.unreadCount()
+        : 0) +
+      (this.personalOnly() || !this.matchesAccount(this.workspace.currentWorkspace()?.id)
         ? 0
         : this.webhookService.unreadCount() +
           this.favoriteNotifications.unreadCount() +

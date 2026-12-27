@@ -156,14 +156,14 @@
                 [value]="notificationCategory()"
                 (valueChange)="notificationCategory.set($event ?? 'all')"
               />
-              @if (accounts().length > 1) {
+              @if (canSelectNotificationAccount()) {
                 <app-custom-select
                   class="min-w-30 flex-3"
                   variant="toolbar"
                   ariaLabel="Meldungen nach Konto filtern"
                   [options]="notificationAccounts()"
                   [value]="notificationAccount()"
-                  (valueChange)="notificationAccount.set($event ?? 'all')"
+                  (valueChange)="selectNotificationAccount($event)"
                 />
               }
               <app-button
