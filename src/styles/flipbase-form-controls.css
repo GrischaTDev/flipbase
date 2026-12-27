@@ -201,6 +201,44 @@ input[type='date'].linear-input::-webkit-datetime-edit-text {
   }
 }
 
+/* Eigenständige KI-Hauptaktion ohne äußeres Band (z. B. im KI-Fotostudio). */
+.fb-button-ai-action {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--fb-ai-band-start) 0%, var(--fb-ai-band-end) 100%);
+  border: 1px solid var(--fb-ai-edge);
+  color: var(--fb-ai-button-text);
+  box-shadow: 0 2px 12px -4px var(--fb-ai-button-glow);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 120ms ease;
+}
+
+.fb-button-ai-action::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, var(--fb-ai-beam) 50%, transparent 75%);
+  transform: translateX(-110%);
+  pointer-events: none;
+}
+
+.fb-button-ai-action:hover:not(:disabled) {
+  border-color: var(--fb-ai-stroke);
+  box-shadow: 0 4px 18px -4px var(--fb-ai-button-glow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fb-button-ai-action::after {
+    transition: transform 650ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .fb-button-ai-action:hover:not(:disabled)::after {
+    transform: translateX(110%);
+  }
+}
+
 /* Der transparente Rand gehört zum echten Bedienelement und belegt dessen eigenen Platz. */
 @media (pointer: coarse) {
   .fb-touch-surface {

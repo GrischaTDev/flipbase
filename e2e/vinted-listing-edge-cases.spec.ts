@@ -3087,7 +3087,7 @@ for (const width of [390, 1440])
         await editor
           .getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true })
           .click();
-        await editor.getByRole('tab', { name: 'Optik & Zuschnitt', exact: true }).click();
+        await editor.getByRole('tab', { name: 'Optik', exact: true }).click();
         await expect(editor.getByRole('combobox', { name: 'Filter', exact: true })).toContainText(
           'Dunkler',
         );
@@ -3635,7 +3635,7 @@ for (const [width, theme] of [
         const tryonTab = editor.getByRole('tab', { name: 'KI-Tragebild', exact: true });
         await expect(tryonTab).toBeFocused();
         await tryonTab.press('ArrowRight');
-        const opticsTab = editor.getByRole('tab', { name: 'Optik & Zuschnitt', exact: true });
+        const opticsTab = editor.getByRole('tab', { name: 'Optik', exact: true });
         await expect(opticsTab).toBeFocused();
         const opticsPreview = editor.getByRole('img', { name: /^Vorschau für / });
         await expect(opticsPreview).toHaveAttribute('src', photoUrls[0]!);
@@ -4131,7 +4131,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   const backgroundEditor = page.getByRole('region', { name: 'KI-Hintergrund', exact: true });
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const allPhotos = backgroundEditor.getByRole('button', {
-    name: 'Alle Artikelfotos',
+    name: 'Alle',
     exact: true,
   });
   const thisPhoto = backgroundEditor.getByRole('button', { name: 'Dieses Foto', exact: true });
@@ -4140,7 +4140,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   const actionsGroup = backgroundEditor.getByRole('group', { name: 'Hintergrundaktionen' });
   await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 60 Credits · 3 Fotos');
   const selectionMode = backgroundEditor.getByRole('button', {
-    name: 'Fotos auswählen',
+    name: 'Auswählen',
     exact: true,
   });
   const selectForBackground = (index: number) =>
@@ -4824,7 +4824,7 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
     .getByRole('textbox', { name: 'Beschreibung', exact: true })
     .fill('Vor dem Relisten angepasster Text.');
   await editor.getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true }).click();
-  await editor.getByRole('tab', { name: 'Optik & Zuschnitt', exact: true }).click();
+  await editor.getByRole('tab', { name: 'Optik', exact: true }).click();
   for (const [label, option] of [
     ['Auflösung', '1200 Pixel'],
     ['Filter', 'Weicher'],

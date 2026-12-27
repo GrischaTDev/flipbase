@@ -117,7 +117,7 @@ describe('VintedPhotoStudioComponent', () => {
     expect(toolbox?.textContent).not.toContain('Untergrund glätten');
     expect(
       [...root.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim()),
-    ).toEqual(['KI-Hintergrund', 'KI-Tragebild', 'Optik & Zuschnitt']);
+    ).toEqual(['KI-Hintergrund', 'KI-Tragebild', 'Optik']);
 
     root.querySelector<HTMLButtonElement>('#vinted-photo-studio-tab-adjust')?.click();
     fixture.detectChanges();
