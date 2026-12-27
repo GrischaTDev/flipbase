@@ -132,6 +132,14 @@ describe('Vinted-Versandscheine', () => {
     await opened;
   });
 
+  it('klärt beim Vorladen, welche Dateien ohne Formatangabe einen QR-Code enthalten', async () => {
+    const check = vi.spyOn(store, 'hasQrCode').mockResolvedValue(true);
+    rows = [row, { ...row, id: 8, label_type: null, storage_path: row.storage_path + '.qr.pdf' }];
+    await store.preload(scope);
+    expect(check).toHaveBeenCalledOnce();
+    expect(check.mock.calls[0]?.[0].id).toBe('8');
+  });
+
   it('zeigt beim Zurückwechseln sofort den letzten Stand der Auswahl, aber nie den einer anderen', async () => {
     await store.load(scope);
     const other = store.load({ ...scope, connectionId: 'anderes-konto' });

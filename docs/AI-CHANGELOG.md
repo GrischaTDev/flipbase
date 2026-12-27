@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-27 - Juna - Letzte sichtbare Ladeeffekte beim Öffnen von Seiten behoben
+
+- Nachmessung von v0.603.2 in der veröffentlichten App zeigte noch einzelne Stellen, die nach dem Öffnen nachrückten. Diese sind behoben: Marktplatz-Übersicht, Tarife, Abonnement, eBay, Versandscheine, Vinted-Übersicht, Vinted-Statistik, Inserate und Vinted Sniper.
+- Eine Seite wartet beim Klick jetzt bis zu 1,5 s auf ihre Werte (vorher 0,7 s). Damit der Klick trotzdem sofort spürbar ist, markiert das Menü den gewählten Punkt schon währenddessen (`src/app/core/utils/selected-page-url.ts`), auch innerhalb der Einstellungen. Wird der Wechsel abgebrochen, springt die Markierung zurück.
+- Die Marktplatz-Übersicht zeigt ihre Liste erst, wenn alle Konten geantwortet haben, spätestens zwei Sekunden nach dem Öffnen. Fällt nur eBays Abfrage der Aufrufe aus, bleibt der letzte bekannte Wert stehen.
+- Bilder, die sich nicht laden ließen, zeigen fünf Minuten lang direkt den Platzhalter. Offline gilt das nicht.
+- Messwerte und verbleibende Grenzen stehen in Etappe 7 im Plan `docs/implementation/app-start-and-public-pages-plan.md`.
+
 ## 2026-12-27 - Juna - Seiten erst zeigen, wenn sie vollständig sind
 
 - Alle Seiten der App samt Formularen, Detailseiten, Einstellungen und Adminbereich erscheinen erst, wenn ihre Werte und Bilder bereitliegen. Die Frist beträgt 0,7 s beim Klick und 1,5 s beim Neuladen; danach erscheint die Seite wie bisher mit Ladezustand (`src/app/layout/prepared-page.resolver.ts`).

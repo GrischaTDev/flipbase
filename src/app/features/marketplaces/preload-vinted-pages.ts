@@ -16,6 +16,8 @@ import { StoredImagePreviewService } from '../../core/services/stored-image-prev
 import { VintedShippingService } from '../fulfillment/vinted-shipping.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import type { MarketplaceSnapshot } from './models/marketplace-read.models';
+import { vintedOverviewEntries } from './models/vinted-overview-entries';
+import { loadBarChart } from './services/bar-chart-renderer';
 import type { MarketplaceConnection } from './models/marketplace.models';
 import {
   vintedListingDraftsContext,
@@ -132,6 +134,7 @@ export async function preloadVintedPages(
     ...(context.connections.length
       ? [
           preloadAccountHeader(context),
+          preloadOverview(context),
           preloadWardrobe(context),
           preloadDrafts(context),
           preloadProviderDrafts(context),
@@ -149,8 +152,8 @@ export async function preloadVintedPage(
 ): Promise<void> {
   const context = await vintedPreload(injector, preparation);
   if (!context) return;
-  const tasks: Record<VintedPage, readonly ((context: VintedPreload) => Promise<void>)[]> = {
-    overview: [preloadWardrobe],
+  const tasks: Record<VintedPage, readonly ((context: VintedPreload) => Promise<unknown>)[]> = {
+    overview: [preloadOverview, preloadOverviewAccounts],
     profile: [preloadWardrobe],
     accounts: [preloadAccountCards],
     listings: [preloadWardrobe],
@@ -158,7 +161,7 @@ export async function preloadVintedPage(
     media: [preloadMediaLibrary],
     sales: [preloadSales],
     'shipping-labels': [preloadShippingLabels],
-    statistics: [preloadStatistics],
+    statistics: [preloadStatistics, loadBarChart],
     messages: [preloadConversations],
     activity: [],
     // Die Seiten brauchen nur die Kontenliste, die oben bereits gelesen ist.
@@ -290,6 +293,28 @@ async function preloadAccountPreviews(context: VintedPreload): Promise<void> {
   }
 }
 
+/** Die Kontokarten stehen nur bei „Alle Konten“; je Konto fallen mehrere Abfragen an. */
+async function preloadOverviewAccounts(context: VintedPreload): Promise<void> {
+  if (!context.connection) await preloadAccountPreviews(context);
+}
+
+/** Drei Vorschauen mit je drei Zeilen. */
+async function preloadOverview(context: VintedPreload): Promise<void> {
+  const kinds = ['publication', 'conversation', 'sale'] as const;
+  await Promise.allSettled(
+    kinds.map(async (kind) => {
+      const entries = await readEntries(context, kind, true);
+      if (!context.withImages || !context.isCurrent()) return;
+      await Promise.all(
+        vintedOverviewEntries(entries, !context.connection || kind === 'publication').map(
+          ({ imageUrl, coverCrop }) =>
+            imageUrl && coverCrop ? loadCroppedImage(imageUrl, coverCrop) : preloadImage(imageUrl),
+        ),
+      );
+    }),
+  );
+}
+
 async function preloadWardrobe(context: VintedPreload): Promise<void> {
   // Fehlende Zahlen oder Rabatte dürfen die Fotos nicht aufhalten.
   await Promise.allSettled([
@@ -328,6 +353,7 @@ async function readSnapshot(
 async function readEntries(
   context: VintedPreload,
   kind: 'publication' | 'sale' | 'conversation',
+  includeBanned = false,
 ): Promise<VintedAccountListPage['items']> {
   const { injector, connection, connections, workspaceId, userId } = context;
   const api = injector.get(MarketplaceApiService);
@@ -347,7 +373,9 @@ async function readEntries(
   const input = {
     kind,
     workspaceId,
-    ...(kind === 'publication' && hasBannedAccount ? { includeBanned: false } : {}),
+    ...(kind === 'publication' && hasBannedAccount && !includeBanned
+      ? { includeBanned: false }
+      : {}),
   };
   const version = vintedAccountListVersion(userId, connections, input);
   const page =

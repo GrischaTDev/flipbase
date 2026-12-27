@@ -65,6 +65,7 @@ const preparation = (
 
 describe('Vinted-Seiten vorladen', () => {
   const canManage = signal(true);
+  const showAllAccounts = signal(false);
   const listDrafts = vi.fn();
   const listConnections = vi.fn();
   const readSnapshot = vi.fn();
@@ -87,6 +88,7 @@ describe('Vinted-Seiten vorladen', () => {
   beforeEach(() => {
     localStorage.clear();
     current = true;
+    showAllAccounts.set(false);
     listDrafts.mockReset().mockResolvedValue({ items: [draft], nextCursor: null });
     listConnections.mockReset().mockResolvedValue({ canManage: true, connections: [account] });
     readSnapshot
@@ -144,7 +146,7 @@ describe('Vinted-Seiten vorladen', () => {
             selectedConnection: signal(account),
           },
         },
-        { provide: VintedAccountViewService, useValue: { showAllAccounts: signal(false) } },
+        { provide: VintedAccountViewService, useValue: { showAllAccounts } },
         {
           provide: MarketplaceApiService,
           useValue: {
@@ -338,6 +340,44 @@ describe('Vinted-Seiten vorladen', () => {
     expect(readPublication).toHaveBeenCalledExactlyOnceWith({ workspaceId, connectionId }, 'e9');
     expect(prepared(vintedPreparedReadKeys.publication(connectionId, 'e9'))).toEqual(entry);
     expect(prepared(vintedPreparedReadKeys.listingDiscount(connectionId, '721'))).toBeDefined();
+  });
+
+  it('lädt für die Übersicht genau die neun gezeigten Bilder', async () => {
+    const loaded: string[] = [];
+    vi.stubGlobal(
+      'Image',
+      class {
+        onload?: () => void;
+        set src(url: string) {
+          loaded.push(url);
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
+    const entries = (kind: string) =>
+      [1, 2, 3, 4].map((day) => ({
+        id: kind + day,
+        imageUrl: kind + day,
+        occurredAt: `2026-12-0${day}T10:00:00Z`,
+      }));
+    readSnapshot.mockResolvedValue({
+      publications: { ...emptyPage, items: entries('p') },
+      conversations: { ...emptyPage, items: entries('c') },
+      sales: { ...emptyPage, items: [...entries('s'), { imageUrl: 'x', saleState: 'relisted' }] },
+    });
+    await open('overview');
+    vi.unstubAllGlobals();
+    // Inserate bleiben in Vinteds Reihenfolge, die übrigen stehen neueste zuerst.
+    expect(loaded.sort()).toEqual(['c2', 'c3', 'c4', 'p1', 'p2', 'p3', 's2', 's3', 's4']);
+    expect(readSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it('fragt die Kontokarten der Übersicht erst beim Öffnen ab und nicht im Hintergrund', async () => {
+    showAllAccounts.set(true);
+    await preload();
+    expect(readAccountPreview).not.toHaveBeenCalled();
+    await open('overview');
+    expect(readAccountPreview).toHaveBeenCalledOnce();
   });
 
   it('liest für das Postfach nur die gespeicherte Liste', async () => {

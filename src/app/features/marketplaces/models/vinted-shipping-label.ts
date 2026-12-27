@@ -84,6 +84,11 @@ export function vintedShippingLabelFileName(label: VintedShippingLabel): string 
   return `Versandschein-${label.transactionId}.${extension}`;
 }
 
+/** Ohne Formatangabe klärt erst ein Blick in die Datei, ob sie einen QR-Code enthält. */
+export function mayBeShippingQrCode({ labelType, mimeType }: VintedShippingLabel): boolean {
+  return !labelType && mimeType === 'application/pdf';
+}
+
 export function vintedShippingLabelTypeLabel(label: VintedShippingLabel): string {
   if (label.labelType === 'digital' || label.mimeType !== 'application/pdf') return 'QR-Code';
   return label.labelType === 'printable' ? 'Druckfertig' : 'PDF';

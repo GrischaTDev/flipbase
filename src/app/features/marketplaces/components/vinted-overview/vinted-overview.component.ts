@@ -11,6 +11,7 @@ import { MarketplaceAccountStore } from '../../services/marketplace-account.stor
 import { VintedAccountSummariesComponent } from '../vinted-account-summaries/vinted-account-summaries.component';
 import { VintedWalletBalanceStore } from '../../services/vinted-wallet-balance.store';
 import { createVintedAccountList } from '../../services/vinted-addressed-list';
+import { vintedOverviewEntries } from '../../models/vinted-overview-entries';
 import { vintedAccountEntryKey } from '../../models/vinted-account-list';
 import { vintedPublicationBadge } from '../../models/vinted-publication-state';
 
@@ -43,18 +44,6 @@ const overviewSections = [
     emptyMessage: 'Noch keine Vinted-Verkäufe gespeichert.',
   },
 ] as const;
-
-function latestEntries(entries: readonly MarketplaceEntry[]): readonly MarketplaceEntry[] {
-  return [...entries]
-    .sort((left, right) => {
-      const leftTime = left.occurredAt ? Date.parse(left.occurredAt) : null;
-      const rightTime = right.occurredAt ? Date.parse(right.occurredAt) : null;
-      if (leftTime === null) return rightTime === null ? 0 : 1;
-      if (rightTime === null) return -1;
-      return rightTime - leftTime;
-    })
-    .slice(0, 3);
-}
 
 @Component({
   selector: 'app-vinted-overview',
@@ -101,13 +90,14 @@ export class VintedOverviewComponent {
         !allAccounts &&
         ((section.kind === 'conversation' && this.store.localInboxUnavailable()) ||
           (section.kind === 'sale' && this.store.localSalesUnavailable()));
-      const items = (page?.items ?? []).filter((entry) => entry.saleState !== 'relisted');
       const error = allAccounts ? list.error() : null;
       return {
         ...section,
         total: error || (unavailable && !page?.total) ? null : (page?.total ?? null),
-        items:
-          allAccounts || section.kind === 'publication' ? items.slice(0, 3) : latestEntries(items),
+        items: vintedOverviewEntries(
+          page?.items ?? [],
+          allAccounts || section.kind === 'publication',
+        ),
         loading: allAccounts && list.loading(),
         error,
         unavailable,

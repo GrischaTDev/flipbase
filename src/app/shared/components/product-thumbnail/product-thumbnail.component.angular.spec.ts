@@ -3,6 +3,7 @@ import { ɵresolveComponentResources } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { readFile } from 'node:fs/promises';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearPreloadedImages, preloadImage } from '../../../core/utils/preload-image';
 import { ProductThumbnailComponent } from './product-thumbnail.component';
 import { ImageCropPreviewDirective } from './image-crop-preview.directive';
 
@@ -196,6 +197,27 @@ describe('ProductThumbnailComponent', () => {
     expect(frame?.classList.contains('aspect-[3/4]')).toBe(true);
     expect(frame?.classList.contains('w-full')).toBe(true);
     expect(frame?.classList.contains('max-w-[360px]')).toBe(true);
+  });
+  it('zeigt den Platzhalter sofort, wenn das Bild schon beim Vorbereiten fehlte, und meldet es', async () => {
+    vi.stubGlobal(
+      'Image',
+      class {
+        onerror?: () => void;
+        set src(_url: string) {
+          queueMicrotask(() => this.onerror?.());
+        }
+      },
+    );
+    await preloadImage('https://img.test/gone.jpg');
+    vi.unstubAllGlobals();
+    const reported = vi.fn();
+    fixture.componentInstance.imageFailed.subscribe(reported);
+    fixture.componentRef.setInput('src', 'https://img.test/gone.jpg');
+    fixture.detectChanges();
+    expect(host().querySelector('img')).toBeNull();
+    expect(host().querySelector('[data-product-placeholder]')).not.toBeNull();
+    expect(reported).toHaveBeenCalledOnce();
+    clearPreloadedImages();
   });
   it('zeigt Labelreferenzen im breiten Rahmen, ohne sie zu beschneiden', () => {
     fixture.componentRef.setInput('size', 'reference');

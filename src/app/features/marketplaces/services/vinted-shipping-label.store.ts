@@ -7,6 +7,7 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
 import {
+  mayBeShippingQrCode,
   parseVintedShippingLabelRow,
   vintedShippingLabelErrorMessage,
   vintedShippingLabelFileName,
@@ -18,6 +19,8 @@ const signedUrlSeconds = 120;
 const workspacePageSize = 100;
 const QR_CODES = 'vinted-shipping-qr-codes';
 const MAX_QR_CODES = 200;
+/** So viele Scheine sind ohne Scrollen höchstens sichtbar. */
+const VISIBLE_LABELS = 12;
 interface ShippingLabelScope {
   workspaceId: string;
   connectionId?: string;
@@ -128,7 +131,14 @@ export class VintedShippingLabelStore {
     if (this.lastKnown.read(key)) return;
     const context = this.lastKnown.currentContext();
     const labels = await this.readLabels(scope, () => context === this.lastKnown.currentContext());
-    if (labels) this.lastKnown.store(key, labels, context);
+    if (!labels) return;
+    this.lastKnown.store(key, labels, context);
+    await Promise.all(
+      labels
+        .slice(0, VISIBLE_LABELS)
+        .filter((label) => mayBeShippingQrCode(label) && !this.isKnownQrCode(label))
+        .map((label) => this.hasQrCode(label)),
+    );
   }
 
   private async fetchLabels(scope: ShippingLabelScope): Promise<void> {

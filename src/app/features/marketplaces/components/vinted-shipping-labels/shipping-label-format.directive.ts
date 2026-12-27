@@ -1,5 +1,6 @@
 import { Directive, ElementRef, computed, effect, inject, input, signal } from '@angular/core';
 import {
+  mayBeShippingQrCode,
   vintedShippingLabelTypeLabel,
   type VintedShippingLabel,
 } from '../../models/vinted-shipping-label';
@@ -28,8 +29,7 @@ export class ShippingLabelFormatDirective {
     // Nur sichtbare Dateien ohne Formatangabe prüfen, auch in langen Archiven.
     effect((onCleanup) => {
       const file = this.appShippingLabelFormat();
-      if (!file || file.labelType || file.mimeType !== 'application/pdf') return;
-      if (this.labels.isKnownQrCode(file)) return;
+      if (!file || !mayBeShippingQrCode(file) || this.labels.isKnownQrCode(file)) return;
       let active = true;
       const inspect = () =>
         void this.labels.hasQrCode(file).then((qr) => {

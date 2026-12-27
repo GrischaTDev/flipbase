@@ -1,6 +1,7 @@
 import { WorkspaceShopService } from '../../core/services/workspace-shop.service';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
+import { selectedPageUrl } from '../../core/utils/selected-page-url';
 import {
   isNavigationItemActive,
   isShopWorkspaceRoute,
@@ -91,11 +92,8 @@ const SHOP_LINKS = [
 export class BottomNavComponent {
   private readonly shop = inject(WorkspaceShopService);
   private readonly lastOverview = inject(LastOverviewStartService).overview;
-  private readonly router = inject(Router);
   private readonly workspace = inject(WorkspaceService);
-  private readonly url = computed(
-    () => this.router.lastSuccessfulNavigation()?.finalUrl?.toString() ?? this.router.url,
-  );
+  private readonly url = selectedPageUrl();
   private readonly financeContext = computed(() => FINANCES.some((link) => this.active(link)));
 
   readonly navLabel = computed(() => {

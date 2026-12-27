@@ -2,13 +2,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   input,
   linkedSignal,
   output,
+  untracked,
 } from '@angular/core';
 import { LucideImage, LucideShirt } from '@lucide/angular';
 import type { ImageCrop } from '../../../core/models/image-crop';
-import { isImagePreloaded } from '../../../core/utils/preload-image';
+import { isImagePreloaded, isImageUnavailable } from '../../../core/utils/preload-image';
 import { ImageCropPreviewDirective } from './image-crop-preview.directive';
 
 const placeholderColors = [
@@ -68,7 +70,12 @@ export class ProductThumbnailComponent {
       : ['listing', 'avatar', 'profile', 'badge'].includes(this.size()),
   );
   readonly imageFailed = output<void>();
-  readonly failed = linkedSignal({ source: this.src, computation: () => false });
+  /** Beim Vorbereiten der Seite war das Bild schon nicht ladbar. */
+  private readonly unavailable = computed(() => {
+    const src = this.src();
+    return !!src && isImageUnavailable(src);
+  });
+  readonly failed = linkedSignal({ source: this.src, computation: () => this.unavailable() });
   readonly imageSource = computed(() => (this.failed() ? null : this.src()?.trim() || null));
   /** Im Detail umschließt der Rahmen das Foto: kein Rand daneben und nichts abgeschnitten. */
   readonly adaptive = computed(() => this.size() === 'listing-detail' && !!this.imageSource());
@@ -76,4 +83,10 @@ export class ProductThumbnailComponent {
   readonly detailPlaceholder = computed(
     () => this.size() === 'listing-detail' && !this.imageSource(),
   );
+
+  constructor() {
+    effect(() => {
+      if (this.unavailable()) untracked(() => this.imageFailed.emit());
+    });
+  }
 }

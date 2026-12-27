@@ -6,14 +6,23 @@ export type BarChartFactory = (element: HTMLElement, options: ApexOptions) => Ba
 export type BarChartLoader = () => Promise<BarChartFactory>;
 export type BarChartStatus = 'loading' | 'ready' | 'error';
 
-export const loadBarChart: BarChartLoader = async () => {
+let loadedChart: Promise<BarChartFactory> | undefined;
+
+/** Einmal geladen, zeichnet das Diagramm noch vor dem ersten Bild der nächsten Seite. */
+export const loadBarChart: BarChartLoader = () =>
+  (loadedChart ??= importBarChart().catch((error: unknown) => {
+    loadedChart = undefined;
+    throw error;
+  }));
+
+async function importBarChart(): Promise<BarChartFactory> {
   const [{ default: ApexCharts }] = await Promise.all([
     import('apexcharts/core'),
     import('apexcharts/bar'),
     import('apexcharts/features/legend'),
   ]);
   return (element, options) => new ApexCharts(element, options);
-};
+}
 
 /** Serialisiert Apex-Aufrufe; verspätete Imports erzeugen nach dem Verlassen keine Instanz. */
 export class BarChartRenderer {

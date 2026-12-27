@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   untracked,
 } from '@angular/core';
@@ -127,6 +128,17 @@ export class DealFeedSearchComponent {
   readonly recentItems = computed(() =>
     recentFeedItems(this.state.items(), this.clock.now().getTime()),
   );
+  /** Nur neue Treffer gleiten herein; der Bestand steht beim Öffnen gleich an seinem Platz. */
+  readonly shownOnOpening = linkedSignal<
+    { feedId: string; loaded: boolean },
+    ReadonlySet<string> | null
+  >({
+    source: () => ({ feedId: this.feedId(), loaded: this.state.loaded() }),
+    computation: ({ feedId, loaded }, previous) => {
+      if (previous?.value && previous.source.feedId === feedId) return previous.value;
+      return loaded ? new Set(untracked(this.state.items).map(({ id }) => id)) : null;
+    },
+  });
   readonly feedItems = computed(() =>
     filterLiveFeedItems(this.recentItems(), this.feed(), {
       query: this.liveQuery(),

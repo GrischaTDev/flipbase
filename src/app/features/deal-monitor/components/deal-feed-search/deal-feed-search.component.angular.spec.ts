@@ -97,6 +97,17 @@ describe('Artikel eines persönlichen Vinted-Feeds', () => {
     expect(cleanup).toHaveBeenCalledOnce();
   });
 
+  it('lässt nur Treffer hereingleiten, die nach dem Öffnen dazukommen', async () => {
+    const page = open(running).componentInstance;
+    await vi.waitFor(() => expect(page.state.loaded()).toBe(true));
+    expect(page.shownOnOpening()?.has('item-1')).toBe(true);
+    const newer = { ...item, id: 'item-2' };
+    api.feed.mockResolvedValue({ items: [newer, item], covered: true, reported_at: null });
+    page.state.notifyUpdate(false);
+    await vi.waitFor(() => expect(page.state.items()).toHaveLength(2));
+    expect(page.shownOnOpening()?.has('item-2')).toBe(false);
+  });
+
   it('öffnet für einen gestoppten Feed weder Livekanal noch Abruf', () => {
     open({ ...running, is_active: false });
     expect(api.feed).not.toHaveBeenCalled();

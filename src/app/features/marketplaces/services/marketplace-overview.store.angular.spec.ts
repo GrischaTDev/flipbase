@@ -107,6 +107,23 @@ describe('Kontextgetrennte Marktplatzübersicht', () => {
     expect(store.section(account)?.page).toBeNull();
     expect(store.section(account)?.expanded).toBe(false);
   });
+  it('behält eine bekannte Aufrufzahl, wenn eBay sie einmal nicht liefert', async () => {
+    const store = TestBed.inject(MarketplaceOverviewStore);
+    const withViews = (views: number | null) => ({
+      ...page,
+      items: [{ ...page.items[0], views }],
+    });
+    await store.load('ws-a', ['vinted']);
+    api.loadListings.mockResolvedValueOnce(withViews(3));
+    await store.expand(account);
+    const views = async (next: number | null) => {
+      api.loadListings.mockResolvedValueOnce(withViews(next));
+      await store.refreshPlatform('vinted');
+      return store.section(account)?.page?.items[0].views;
+    };
+    expect(await views(null)).toBe(3);
+    expect(await views(0)).toBe(0);
+  });
   it('bricht wiederholte Seiten ab und meldet eine unvollständige Suche', async () => {
     const store = TestBed.inject(MarketplaceOverviewStore);
     await store.load('ws-a');

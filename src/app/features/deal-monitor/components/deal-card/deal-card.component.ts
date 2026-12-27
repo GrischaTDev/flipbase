@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { LucideExternalLink, LucideHeart } from '@lucide/angular';
+import { isImagePreloaded } from '../../../../core/utils/preload-image';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -35,6 +36,7 @@ import { discoveryAge } from '../../utils/discovery-date';
 export class DealCardComponent {
   readonly item = input.required<FeedItem>();
   readonly inspect = output<FeedItem>();
+  protected readonly isPreloaded = isImagePreloaded;
 
   readonly favoritesService = inject(DealFavoritesService);
   private readonly failedImages = signal<ReadonlySet<string>>(new Set());
