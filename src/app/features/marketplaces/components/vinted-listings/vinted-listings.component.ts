@@ -74,6 +74,8 @@ import { createVintedListingPriceEditor } from '../../services/vinted-listing-pr
 import { VintedListingPriceDialogComponent } from '../vinted-listing-price-dialog/vinted-listing-price-dialog.component';
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { VintedPhotoStatusComponent } from '../vinted-photo-status/vinted-photo-status.component';
+import { VintedCardPhotoOverlaysComponent } from '../vinted-card-photo-overlays/vinted-card-photo-overlays.component';
+import { vintedAccountColorIndex } from '../../models/vinted-account-labels';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import {
   VintedWorkspaceCacheService,
@@ -109,6 +111,7 @@ import { matchesRelistingPlan, plannedListingEntry } from './vinted-planned-list
     VintedListingFavoriteDiscountDialogComponent,
     ModalShellComponent,
     VintedPhotoStatusComponent,
+    VintedCardPhotoOverlaysComponent,
     NoticeBannerComponent,
     TableActionMenuComponent,
     PageHeaderComponent,
@@ -194,6 +197,12 @@ export class VintedListingsComponent {
       .connections()
       .find((candidate) => candidate.connectionId === connectionId);
     return account?.accountBanned === true && account.status !== 'disconnected';
+  }
+  accountColorIndex(connectionId: string): number {
+    return vintedAccountColorIndex(connectionId, this.store.connections());
+  }
+  cardMeta(entry: MarketplaceEntry): string {
+    return [entry.brand, entry.size, entry.status].filter(Boolean).join(' · ');
   }
   canRunListingAction(entry: MarketplaceEntry): boolean {
     return this.actionsVisible(entry) && !this.actionsBlocked(entry);

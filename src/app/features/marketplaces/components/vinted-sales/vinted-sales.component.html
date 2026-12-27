@@ -36,55 +36,66 @@
           [class.ring-2]="linked"
           [class.ring-fb-primary]="linked"
         >
-          <app-card padding="none" class="min-w-0 overflow-hidden">
-            <div class="relative overflow-hidden">
-              <app-product-thumbnail
-                class="block w-full"
-                [src]="entry.imageUrl"
-                [alt]="entry.title"
-                size="listing"
-                [flush]="true"
-              />
-            </div>
-            <div class="min-w-0 p-3">
-              <h3
-                class="truncate text-sm font-semibold text-fb-text-primary"
-                [attr.title]="entry.title"
-              >
-                {{ entry.title }}
-              </h3>
-              @if (accountList.showAllAccounts()) {
-                <app-badge tone="neutral" class="mt-1 max-w-full [overflow-wrap:anywhere]">
-                  {{ accountList.labels().get(entry.connectionId) }}
-                </app-badge>
-              }
-              <div data-sale-details class="mt-2 flex min-w-0 items-center justify-between gap-2">
+          <app-card padding="none" contentLayout="fill" class="h-full min-w-0 overflow-hidden">
+            <div class="flex min-w-0 flex-1 flex-col">
+              <div class="relative overflow-hidden">
+                <app-product-thumbnail
+                  class="block w-full"
+                  [src]="entry.imageUrl"
+                  [alt]="entry.title"
+                  size="listing"
+                  [flush]="true"
+                />
+                <app-vinted-card-photo-overlays
+                  [accountLabel]="
+                    accountList.showAllAccounts()
+                      ? accountList.labels().get(entry.connectionId)
+                      : null
+                  "
+                  [accountColorIndex]="accountColorIndex(entry.connectionId)"
+                >
+                  <app-badge
+                    card-primary-overlay
+                    shape="pill"
+                    [tone]="badge(entry).tone"
+                    class="shadow-xs"
+                    >{{ badge(entry).label }}</app-badge
+                  >
+                </app-vinted-card-photo-overlays>
+              </div>
+              <div class="flex min-w-0 flex-1 flex-col p-3">
+                <h3
+                  class="truncate text-sm leading-snug font-semibold text-fb-text-primary"
+                  [attr.title]="entry.title"
+                >
+                  {{ entry.title }}
+                </h3>
                 <p
-                  class="min-w-0 truncate text-xs text-fb-text-secondary"
+                  data-sale-details
+                  class="mt-0.5 truncate text-xs text-fb-text-muted"
                   [attr.title]="details(entry)"
                 >
                   {{ details(entry) }}
                 </p>
-                <app-badge class="ml-auto shrink-0" [tone]="badge(entry).tone">{{
-                  badge(entry).label
-                }}</app-badge>
+                <p
+                  class="mt-auto pt-2.5 text-[15px] leading-tight font-semibold whitespace-nowrap text-fb-text-primary tabular-nums sm:pt-3 sm:text-base"
+                  [attr.aria-label]="
+                    entry.saleState === 'cancelled'
+                      ? 'Ursprünglicher Verkaufspreis'
+                      : 'Verkaufspreis'
+                  "
+                >
+                  {{
+                    entry.price === null
+                      ? 'Preis unbekannt'
+                      : (entry.price | currency: entry.currency)
+                  }}
+                </p>
               </div>
-              <p
-                class="mt-3 text-base font-semibold text-fb-text-primary"
-                [attr.aria-label]="
-                  entry.saleState === 'cancelled' ? 'Ursprünglicher Verkaufspreis' : 'Verkaufspreis'
-                "
-              >
-                {{
-                  entry.price === null
-                    ? 'Preis unbekannt'
-                    : (entry.price | currency: entry.currency)
-                }}
-              </p>
             </div>
             <div
               data-sale-footer
-              class="flex flex-wrap items-center border-t border-fb-border-subtle bg-fb-subtle/50 px-0.5 py-2 sm:gap-2 sm:px-2"
+              class="flex flex-wrap items-center gap-1 border-t border-fb-border-subtle bg-fb-subtle/50 px-2 py-1.5"
             >
               <app-vinted-shipping-label-actions
                 class="empty:hidden"

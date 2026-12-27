@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-27 - Juna - Vinted-Artikelkarten im Foto-Overlay-Design vereinheitlicht
+
+- Neues gemeinsames Foto-Overlay (`app-vinted-card-photo-overlays`) nach dem Hybrid-Konzept umgesetzt: Auf Desktop stehen Kontoname oben links und Zeit/Status oben rechts in einer gemeinsamen Rasterzeile ohne Überlappung; auf Mobil nutzt der Kontoname oben die volle Breite und Zeit/Status sitzt unten rechts neben Zusatzhinweisen (`Gepusht`, `Reserviert`, `Konto gesperrt`).
+- Einheitlich für die Rasterkarten im **Kleiderschrank**, in **Flipbase- und Vinted-Entwürfen** sowie in den **Verkäufen** eingesetzt; Listen- und Tabellenansichten sowie das deutsche Zeitformat (`Std.`, `Min.`, `Sek.`, `T`) bleiben unverändert.
+- Preise nutzen durchgängig `whitespace-nowrap`, damit das `€`-Zeichen nicht allein umbricht. Auf Mobil (und bei laufender Preisübertragung) verteilen sich Aufrufe und Favoriten bzw. `Erstellt` und Datum unter dem Preis links-rechts über die volle Kartenbreite.
+- Einheitliche Fußzeilen mit rechts abgesetzter Lösch- bzw. Verwerfen-Aktion (`ml-auto`).
+- Bestehende Unit-Tests für Kleiderschrank, Verkäufe, Vinted-Entwürfe und Altersanzeige angepasst sowie Tests für `VintedCardPhotoOverlaysComponent` ergänzt.
+
 ## 2026-12-26 - Juna - KI-Fotostudio überarbeitet
 
 - Das KI-Fotostudio nutzt auf Desktop jetzt eine feste rechte Werkzeugspalte neben der großen Vorschau. Die Bereiche heißen einheitlich **KI-Hintergrund**, **KI-Tragebild** und **Optik & Zuschnitt**; die Hauptaktionen sind klar als KI-Aktionen gestaltet.
