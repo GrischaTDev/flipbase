@@ -15,7 +15,7 @@ import { NumberInputComponent } from '../../../../shared/components/number-input
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import {
   ConfirmDialogService,
-  type DialogAnfrage,
+  type ConfirmDialogRequest,
 } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { ArticleLifecycleService } from '../../services/article-lifecycle.service';
 import type { ArticleKind } from '../../models/article-view';
@@ -48,7 +48,7 @@ export class ArticleStockRemovalComponent {
   private readonly lifecycle = inject(ArticleLifecycleService);
   private readonly confirmation = inject(ConfirmDialogService);
   private readonly destroyRef = inject(DestroyRef);
-  private pendingConfirmation: DialogAnfrage | null = null;
+  private pendingConfirmation: ConfirmDialogRequest | null = null;
   readonly saving = signal(false);
   readonly completed = signal(false);
   readonly archived = signal(false);
@@ -76,8 +76,8 @@ export class ArticleStockRemovalComponent {
 
   constructor() {
     this.destroyRef.onDestroy(() => {
-      if (this.pendingConfirmation && this.confirmation.anfrage() === this.pendingConfirmation)
-        this.confirmation.antworte(false);
+      if (this.pendingConfirmation && this.confirmation.request() === this.pendingConfirmation)
+        this.confirmation.answer(false);
     });
   }
 
@@ -96,18 +96,18 @@ export class ArticleStockRemovalComponent {
     this.error.set(null);
     try {
       if (value.reason === 'loss') {
-        const request: DialogAnfrage = {
-          titel: 'Bestandsverlust bestätigen',
+        const request: ConfirmDialogRequest = {
+          title: 'Bestandsverlust bestätigen',
           text: `Du buchst ${value.quantity} Stück von „${target.title}“ aus.\nGrund: Verloren / fehlt im Lager.\n${
             target.onHand === null
               ? ''
               : `Der Lagerbestand sinkt von ${target.onHand} auf ${target.onHand - value.quantity} Stück.\n`
           }Es entsteht kein Verkauf. Einkauf und Kosten bleiben erhalten.`,
-          bestaetigenText: 'Verlust buchen',
-          gefahr: true,
+          confirmLabel: 'Verlust buchen',
+          destructive: true,
         };
         this.pendingConfirmation = request;
-        const confirmed = await this.confirmation.frage(request);
+        const confirmed = await this.confirmation.ask(request);
         this.pendingConfirmation = null;
         if (!confirmed || this.destroyRef.destroyed) return;
         const currentValue = this.form.getRawValue();

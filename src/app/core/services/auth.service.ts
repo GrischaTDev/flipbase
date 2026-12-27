@@ -31,9 +31,9 @@ export interface PasswordChangeResult {
  * führen: Sonst wirft ein kurzer Netzausfall den Nutzer aus einer gültigen
  * Sitzung.
  */
-export function istSitzungWiderrufen(fehler: unknown): boolean {
-  if (!fehler || typeof fehler !== 'object') return false;
-  const status = (fehler as { status?: unknown }).status;
+export function isSessionRevoked(failure: unknown): boolean {
+  if (!failure || typeof failure !== 'object') return false;
+  const status = (failure as { status?: unknown }).status;
   return status === 401 || status === 403;
 }
 
@@ -100,7 +100,7 @@ export class AuthService {
     // Scheitern Datenabfragen mit Rechte-Fehlern, kann die Anmeldung tot sein,
     // ohne dass supabase-js es merkt: Es erfaehrt davon erst bei der naechsten
     // Token-Erneuerung. Bis dahin bliebe die App stehen und sammelte Fehler.
-    this.syncStatus?.beiSitzungsverdacht(() => void this.pruefeSitzungNach());
+    this.syncStatus?.onSuspectedSessionEnd(() => void this.verifySession());
     if (typeof window !== 'undefined') {
       const flushPush = () => void this.flushPushRevocations();
       window.addEventListener('online', flushPush);
@@ -128,13 +128,13 @@ export class AuthService {
    * genauso ein echter Rechte-Fehler sein – deshalb entscheidet nicht der
    * Fehlercode ueber das Abmelden, sondern die Antwort des Auth-Dienstes.
    */
-  private async pruefeSitzungNach(): Promise<void> {
+  private async verifySession(): Promise<void> {
     if (!this.isAuthenticated()) return;
 
     try {
       const { error } = await this.supabase.client.auth.getUser();
-      if (istSitzungWiderrufen(error)) {
-        this.verwerfeSitzung();
+      if (isSessionRevoked(error)) {
+        this.discardSession();
       }
     } catch {
       // Nicht erreichbar heisst nicht abgemeldet.
@@ -147,7 +147,7 @@ export class AuthService {
    * Steht an einer Stelle, weil jede vergessene Zeile hier bedeutet, dass ein
    * abgemeldeter Nutzer noch Reste seiner Sitzung sieht.
    */
-  private leereSitzungsdaten(): void {
+  private clearSessionData(): void {
     const userId = this.currentUser()?.id;
     if (userId) clearDeviceViews();
     if (userId)
@@ -168,13 +168,13 @@ export class AuthService {
     this.session.set(null);
     this.currentUser.set(null);
     this.profile.set(null);
-    this.landingHint.abmelden();
-    this.sessionChannel.trenne();
+    this.landingHint.clearSignedInHint();
+    this.sessionChannel.disconnect();
   }
 
   /** Raeumt die Anmeldung lokal ab und fuehrt zur Anmeldeseite. */
-  private verwerfeSitzung(): void {
-    this.leereSitzungsdaten();
+  private discardSession(): void {
+    this.clearSessionData();
     this.router.navigate(['/auth/login']);
   }
 
@@ -194,12 +194,12 @@ export class AuthService {
       const { data } = await this.supabase.client.auth.getSession();
       if (data?.session) {
         const { error } = await this.supabase.client.auth.getUser();
-        if (istSitzungWiderrufen(error)) {
+        if (isSessionRevoked(error)) {
           clearDeviceViews();
           await this.offlineDrafts?.lock();
           // Supabase räumt die Sitzung dabei selbst weg; hier bleibt nur, den
           // Hinweis auf der Landingpage zu entfernen und abgemeldet zu bleiben.
-          this.landingHint.abmelden();
+          this.landingHint.clearSignedInHint();
           return;
         }
 
@@ -232,9 +232,9 @@ export class AuthService {
           // meldet Supabase aber INITIAL_SESSION mit null, und das darf
           // niemanden von der Anmeldeseite wegschicken.
           if (this.currentUser()) {
-            this.verwerfeSitzung();
+            this.discardSession();
           } else {
-            this.leereSitzungsdaten();
+            this.clearSessionData();
           }
         }
       });
@@ -254,14 +254,14 @@ export class AuthService {
       this.profileLoad = this.loadProfile(session.user.id);
     }
     // Der Landingpage mitteilen, dass hier jemand angemeldet ist.
-    this.landingHint.anmelden();
+    this.landingHint.setSignedInHint();
 
     // Auf dem eigenen Sitzungskanal mithoeren: Wird die Anmeldung anderswo
     // beendet, koennte dieses Fenster es sonst nicht bemerken - sein Token
     // bliebe gueltig und die Datenbank antwortete ihm normal weiter.
-    this.sessionChannel.verbinde(session.user.id, session.access_token, () =>
+    this.sessionChannel.connect(session.user.id, session.access_token, () =>
       // Ein Signal allein meldet niemanden ab, erst die Nachfrage entscheidet.
-      this.pruefeSitzungNach(),
+      this.verifySession(),
     );
 
     // Der Einladungslink erzeugt bereits eine Sitzung, darf die Laufzeit aber
@@ -277,7 +277,7 @@ export class AuthService {
       this.betaActivationAttempts.add(session.user.id);
       void this.activatePendingBetaAccess().catch((error: unknown) => {
         this.betaActivationAttempts.delete(session.user.id);
-        this.syncStatus?.melde('Starten des Beta-Zugangs', error);
+        this.syncStatus?.report('Starten des Beta-Zugangs', error);
       });
     }
   }
@@ -302,7 +302,7 @@ export class AuthService {
       if (error) {
         // Die Anmeldung bleibt gueltig, aber Name und Rolle fehlen dann
         // ueberall - das soll man sehen und nicht raten muessen.
-        this.syncStatus?.melde('Laden des Profils', error);
+        this.syncStatus?.report('Laden des Profils', error);
       } else if (data) {
         this.profile.set(data as UserProfile);
       }
@@ -435,9 +435,9 @@ export class AuthService {
    * bewusst aussen vor: Sie gehoert zur Anmeldung und braucht eine
    * Bestaetigung ueber den Posteingang, nicht ein Formularfeld.
    */
-  async aktualisiereProfil(vollerName: string, avatarPath?: string): Promise<ProfileUpdateResult> {
-    const nutzer = this.currentUser();
-    if (!nutzer) {
+  async updateProfile(vollerName: string, avatarPath?: string): Promise<ProfileUpdateResult> {
+    const user = this.currentUser();
+    if (!user) {
       return { error: new Error('Nicht angemeldet'), reportedBySyncStatus: false };
     }
 
@@ -454,12 +454,12 @@ export class AuthService {
           updated_at: new Date().toISOString(),
           ...(avatarPath === undefined ? {} : { avatar_url: avatarPath }),
         })
-        .eq('id', nutzer.id)
+        .eq('id', user.id)
         .select()
         .single();
 
       if (error || !data) {
-        const reportedError = this.syncStatus?.melde(
+        const reportedError = this.syncStatus?.report(
           'Speichern des Profils',
           error ?? new Error('Die Datenbank hat kein Profil zurückgegeben.'),
         );
@@ -473,9 +473,9 @@ export class AuthService {
         };
       }
 
-      if (this.currentUser()?.id === nutzer.id) this.profile.set(data as UserProfile);
+      if (this.currentUser()?.id === user.id) this.profile.set(data as UserProfile);
     } catch (e: unknown) {
-      const reportedError = this.syncStatus?.melde('Speichern des Profils', e);
+      const reportedError = this.syncStatus?.report('Speichern des Profils', e);
       return {
         error: reportedError ?? new Error(String(e)),
         reportedBySyncStatus: reportedError !== undefined,
@@ -546,7 +546,7 @@ export class AuthService {
    * am Rechner raus - das erwartet niemand.
    */
   async signOut(): Promise<void> {
-    await this.beendeSitzung('local');
+    await this.endSession('local');
   }
 
   /**
@@ -557,16 +557,16 @@ export class AuthService {
    * Signal wuerden sie schlicht weiterlaufen, bis ihr Token ablaeuft: Ein
    * beendetes Konto merkt man einem gueltigen Token nicht an.
    */
-  async abmeldenUeberall(): Promise<void> {
-    const nutzerId = this.currentUser()?.id;
-    if (nutzerId) {
-      await this.sessionChannel.sendeAbmeldung(nutzerId);
+  async signOutEverywhere(): Promise<void> {
+    const userId = this.currentUser()?.id;
+    if (userId) {
+      await this.sessionChannel.broadcastSignOut(userId);
     }
 
-    await this.beendeSitzung('global');
+    await this.endSession('global');
   }
 
-  private async beendeSitzung(bereich: 'local' | 'global'): Promise<void> {
+  private async endSession(scope: 'local' | 'global'): Promise<void> {
     this.isLoading.set(true);
     try {
       const finishLogout = async () => {
@@ -600,10 +600,10 @@ export class AuthService {
         }
         let shouldSignOutLocally: boolean;
         try {
-          const { error } = await this.supabase.client.auth.signOut({ scope: bereich });
-          shouldSignOutLocally = bereich === 'global' && !!error;
+          const { error } = await this.supabase.client.auth.signOut({ scope: scope });
+          shouldSignOutLocally = scope === 'global' && !!error;
         } catch {
-          shouldSignOutLocally = bereich === 'global';
+          shouldSignOutLocally = scope === 'global';
         }
         if (shouldSignOutLocally) {
           // Das SDK behält die Sitzung bei fehlgeschlagener globaler Abmeldung.
@@ -614,7 +614,7 @@ export class AuthService {
             this.logger?.warn('Die lokale SDK-Abmeldung konnte nicht bestätigt werden!');
           }
         }
-        this.leereSitzungsdaten();
+        this.clearSessionData();
         this.router.navigate(['/auth/login']);
       };
       if (this.pushRevocations) await this.pushRevocations.runExclusive(finishLogout);

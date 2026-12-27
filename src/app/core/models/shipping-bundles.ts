@@ -45,9 +45,9 @@ export function findShippingBundles(
   return candidates;
 }
 
-export function commonSaleId(aufträge: readonly ShippingOrder[]): string | null {
-  const saleIds = new Set(aufträge.map((auftrag) => auftrag.sale_id).filter(Boolean));
-  return saleIds.size === 1 && aufträge.every((auftrag) => Boolean(auftrag.sale_id))
-    ? (aufträge[0].sale_id ?? null)
+export function commonSaleId(orders: readonly ShippingOrder[]): string | null {
+  const saleIds = new Set(orders.map((order) => order.sale_id).filter(Boolean));
+  return saleIds.size === 1 && orders.every((order) => Boolean(order.sale_id))
+    ? (orders[0].sale_id ?? null)
     : null;
 }

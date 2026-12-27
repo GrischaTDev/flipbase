@@ -4,8 +4,8 @@ import { ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { AuthService } from '../../../../core/services/auth.service';
-import { KleinanzeigenAccountService } from '../../../marketplaces/services/kleinanzeigen-account.service';
-import { KleinanzeigenExtensionBridge } from '../../../marketplaces/services/kleinanzeigen-extension-bridge';
+import { KleinanzeigenAccountService } from '../../../marketplaces/kleinanzeigen/services/kleinanzeigen-account.service';
+import { KleinanzeigenExtensionBridge } from '../../../marketplaces/kleinanzeigen/services/kleinanzeigen-extension-bridge';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import axe from 'axe-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -146,14 +146,6 @@ beforeAll(async () => {
     'asCurrency',
     'disabled',
     'showStepper',
-    'platzhalter',
-    'schritt',
-    'minimum',
-    'maximum',
-    'einheit',
-    'feldId',
-    'beschriftung',
-    'alsBetrag',
   ]);
   registerSignalInputs(CustomCheckboxComponent, [
     'checked',
@@ -412,7 +404,7 @@ describe('ListingEditorComponent', () => {
             ),
           },
         },
-        { provide: ConfirmDialogService, useValue: { frage: confirmOverwrite } },
+        { provide: ConfirmDialogService, useValue: { ask: confirmOverwrite } },
         {
           provide: ActivatedRoute,
           useValue: {

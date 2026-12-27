@@ -195,7 +195,7 @@
     },
     "marketplaces": {
       "route": "/marketplaces/overview",
-      "component": "src/app/features/marketplaces/components/marketplace-overview/marketplace-overview.component.html",
+      "component": "src/app/features/marketplaces/overview/components/marketplace-overview/marketplace-overview.component.html",
       "captures": {
         "desktop-light": {
           "file": "marketplaces-desktop-light.webp",
@@ -257,7 +257,7 @@
     },
     "vinted": {
       "route": "/marketplaces/vinted/listings",
-      "component": "src/app/features/marketplaces/vinted-workspace.component.html",
+      "component": "src/app/features/marketplaces/vinted/vinted-workspace.component.html",
       "captures": {
         "desktop-light": {
           "file": "vinted-desktop-light.webp",
@@ -319,7 +319,7 @@
     },
     "ebay": {
       "route": "/marketplaces/ebay",
-      "component": "src/app/features/marketplaces/ebay-workspace.component.html",
+      "component": "src/app/features/marketplaces/ebay/ebay-workspace.component.html",
       "captures": {
         "desktop-light": {
           "file": "ebay-desktop-light.webp",
@@ -381,7 +381,7 @@
     },
     "kleinanzeigen": {
       "route": "/marketplaces/kleinanzeigen",
-      "component": "src/app/features/marketplaces/components/kleinanzeigen-workspace/kleinanzeigen-workspace.component.html",
+      "component": "src/app/features/marketplaces/kleinanzeigen/components/kleinanzeigen-workspace/kleinanzeigen-workspace.component.html",
       "captures": {
         "desktop-light": {
           "file": "kleinanzeigen-desktop-light.webp",

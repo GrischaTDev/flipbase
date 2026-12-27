@@ -301,7 +301,7 @@ export class SalesService {
     if (context !== readContext(this.workspaceService))
       throw new Error('Das aktive Konto hat sich geändert.');
     if (error || !data)
-      throw this.syncStatus.melde(
+      throw this.syncStatus.report(
         'Laden des Verkaufs',
         error ?? new Error('Der Verkauf wurde nicht gefunden.'),
       );
@@ -327,7 +327,7 @@ export class SalesService {
       this.sales.set(sales.map((sale) => this.mapLoadedSale(sale)).sort(newestSaleFirst));
       this.loadedWorkspaceId.set(workspaceId);
     } catch (err: unknown) {
-      if (isCurrent()) this.loadError.set(this.syncStatus.melde('Laden der Verkäufe', err));
+      if (isCurrent()) this.loadError.set(this.syncStatus.report('Laden der Verkäufe', err));
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);
     }
@@ -767,8 +767,8 @@ export class SalesService {
   }
 
   private mutationFailure<T>(operation: string, cause: unknown): MutationResult<T> {
-    const error = this.syncStatus.melde(operation, cause);
-    return { data: null, error, reportedBySyncStatus: this.syncStatus.istZentralGemeldet(error) };
+    const error = this.syncStatus.report(operation, cause);
+    return { data: null, error, reportedBySyncStatus: this.syncStatus.isCentrallyReported(error) };
   }
 
   async createSale(payload: CreateSalePayload): Promise<SaleMutationResult> {
@@ -820,12 +820,9 @@ export class SalesService {
   }
 
   /** @deprecated Retouren werden ausschließlich mit recordReturn atomar gebucht. */
-  async markiereAlsRetourniert(
-    saleId: string,
-    erstattet: number,
-  ): Promise<{ error: Error | null }> {
+  async markAsReturned(saleId: string, refunded: number): Promise<{ error: Error | null }> {
     void saleId;
-    void erstattet;
+    void refunded;
     return {
       error: new Error(
         'Direkte Retourenvermerke sind gesperrt. Verwende den atomaren Retourenpfad „Retoure erfassen“.',

@@ -120,7 +120,7 @@ export type PurchaseType = 'single' | 'mystery_pack' | 'lot' | 'pallet';
  * Benachrichtigung `type === 'pallet' ? 'Palette' : 'Einzelkauf'` - eine
  * Mystery Box wurde damit als Einzelkauf gemeldet.
  */
-export const EINKAUFSART_BEZEICHNUNG: Record<PurchaseType, string> = {
+export const PURCHASE_TYPE_LABELS: Record<PurchaseType, string> = {
   single: 'Einzelkauf',
   mystery_pack: 'Mystery Box',
   lot: 'Konvolut',
@@ -722,16 +722,4 @@ export interface TaxPeriodSummary {
   total_vat_liability: number; // UStVA Zahllast
   net_profit_after_tax: number;
   tax_mode: TaxMode;
-}
-
-export interface DatevBookingRecord {
-  belegdatum: string;
-  belegfeld1: string; // Order / Sale ID
-  umsatz: number;
-  sollHaben: 'S' | 'H';
-  konto: string; // e.g. 8200 (Erlöse § 25a) or 8400
-  gegenkonto: string; // e.g. 1200 (Bank) or 1000 (Kasse)
-  buchungstext: string;
-  kost1?: string;
-  ustSatz: number;
 }

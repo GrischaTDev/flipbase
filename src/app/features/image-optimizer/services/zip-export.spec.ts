@@ -14,7 +14,7 @@ describe('Ordnernamen im ZIP', () => {
   });
 
   it('erzeugt fuer jede Plattform einen eigenen Namen', () => {
-    const namen = PLATFORM_PROFILES.map(folderName);
-    expect(new Set(namen).size).toBe(namen.length);
+    const names = PLATFORM_PROFILES.map(folderName);
+    expect(new Set(names).size).toBe(names.length);
   });
 });

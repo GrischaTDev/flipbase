@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { WebhookConfig, AppNotification, AppNotificationType } from '../models/webhook.models';
-import { Sale, Purchase, EINKAUFSART_BEZEICHNUNG } from '../models/flipbase.models';
+import { Sale, Purchase, PURCHASE_TYPE_LABELS } from '../models/flipbase.models';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
 import { LoggerService } from './logger.service';
@@ -40,8 +40,8 @@ export interface WebhookMutationResult<T> {
  * Meldung damit aus wie aus einem anderen Programm - ueberall sonst formatiert
  * die CurrencyPipe mit Komma.
  */
-function euro(betrag: number): string {
-  return betrag.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function euro(amount: number): string {
+  return amount.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function getStorage(): Storage | null {
@@ -205,14 +205,14 @@ export class WebhookService {
 
   async updateConfig(cfg: Partial<WebhookConfig>): Promise<WebhookMutationResult<WebhookConfig>> {
     const workspaceId = this.workspaceService?.currentWorkspace()?.id ?? null;
-    const persistent = this.istPersistenterModus();
+    const persistent = this.isPersistentMode();
     if (persistent && !workspaceId)
-      return this.webhookFehler(
+      return this.webhookError(
         'Speichern der Webhook-Konfiguration',
         new Error('Kein aktives Konto.'),
       );
     if (persistent && this.loadedWorkspaceId() !== workspaceId)
-      return this.webhookFehler(
+      return this.webhookError(
         'Speichern der Webhook-Konfiguration',
         new Error('Die Webhook-Konfiguration des Kontos ist noch nicht geladen.'),
       );
@@ -230,7 +230,7 @@ export class WebhookService {
           },
         );
         if (error || !data)
-          return this.webhookFehler(
+          return this.webhookError(
             'Speichern der Webhook-Konfiguration',
             error ?? new Error('Keine bestätigte Webhook-Konfiguration.'),
           );
@@ -245,7 +245,7 @@ export class WebhookService {
         this.supportsSaleSound.set(typeof data.saleSoundEnabled === 'boolean');
         updated = this.publicConfig(data);
       } catch (error: unknown) {
-        return this.webhookFehler('Speichern der Webhook-Konfiguration', error);
+        return this.webhookError('Speichern der Webhook-Konfiguration', error);
       }
     }
     this.config.set(updated);
@@ -281,7 +281,7 @@ export class WebhookService {
 
     const ws = this.workspaceService?.currentWorkspace();
     if (this.supabase && ws) {
-      void this.schreibeMeldungInDieDatenbank(item, ws.id);
+      void this.persistNotification(item, ws.id);
     }
 
     this.playNotificationSound(item.type);
@@ -308,10 +308,7 @@ export class WebhookService {
    * sie nach dem Anlegen durch die echte ersetzt - dasselbe Vorgehen wie beim
    * Anlegen eines Einkaufs.
    */
-  private async schreibeMeldungInDieDatenbank(
-    item: AppNotification,
-    workspaceId: string,
-  ): Promise<void> {
+  private async persistNotification(item: AppNotification, workspaceId: string): Promise<void> {
     if (!this.supabase) return;
     try {
       const { data, error } = await this.supabase.client
@@ -328,17 +325,17 @@ export class WebhookService {
         .single();
 
       if (error) {
-        this.syncStatus?.melde('Speichern der Benachrichtigung', error);
+        this.syncStatus?.report('Speichern der Benachrichtigung', error);
         return;
       }
 
       if (data?.id) {
-        this.notifications.update((liste) =>
-          liste.map((n) => (n.id === item.id ? { ...n, id: data.id } : n)),
+        this.notifications.update((list) =>
+          list.map((n) => (n.id === item.id ? { ...n, id: data.id } : n)),
         );
       }
     } catch (e: unknown) {
-      this.syncStatus?.melde('Speichern der Benachrichtigung', e);
+      this.syncStatus?.report('Speichern der Benachrichtigung', e);
     }
   }
 
@@ -351,36 +348,36 @@ export class WebhookService {
    * der Datenbank - nach dem naechsten Laden war alles wieder ungelesen.
    */
   async markAsRead(id: string): Promise<WebhookMutationResult<AppNotification | null>> {
-    const vorher = this.notifications();
-    const notification = vorher.find((n) => n.id === id);
+    const before = this.notifications();
+    const notification = before.find((n) => n.id === id);
     if (!notification || notification.read) {
       return { data: notification ?? null, error: null, reportedBySyncStatus: false };
     }
     const ws = this.workspaceService?.currentWorkspace();
-    if (this.istPersistenterModus() && !ws) {
-      return this.webhookFehler(
+    if (this.isPersistentMode() && !ws) {
+      return this.webhookError(
         'Aktualisieren der Benachrichtigung',
         new Error('Kein aktives Konto.'),
       );
     }
-    if (this.istPersistenterModus()) {
+    if (this.isPersistentMode()) {
       try {
         const { error, count } = await this.supabase!.client.from('app_notifications')
           .update({ read: true }, { count: 'exact' })
           .eq('workspace_id', ws!.id)
           .eq('id', id);
         if (error || count === 0) {
-          return this.webhookFehler(
+          return this.webhookError(
             'Aktualisieren der Benachrichtigung',
             error ?? new Error('Die Benachrichtigung wurde nicht gefunden.'),
           );
         }
       } catch (error: unknown) {
-        return this.webhookFehler('Aktualisieren der Benachrichtigung', error);
+        return this.webhookError('Aktualisieren der Benachrichtigung', error);
       }
     }
     const updatedNotification = { ...notification, read: true };
-    const updated = vorher.map((n) => (n.id === id ? updatedNotification : n));
+    const updated = before.map((n) => (n.id === id ? updatedNotification : n));
     this.notifications.set(updated);
     return { data: updatedNotification, error: null, reportedBySyncStatus: false };
   }
@@ -389,21 +386,21 @@ export class WebhookService {
   async markAllAsRead(
     ids?: readonly string[],
   ): Promise<WebhookMutationResult<readonly AppNotification[]>> {
-    const vorher = this.notifications();
-    const ungelesen = vorher.filter(
+    const before = this.notifications();
+    const unread = before.filter(
       (notification) => !notification.read && (!ids || ids.includes(notification.id)),
     );
-    if (ungelesen.length === 0) {
-      return { data: vorher, error: null, reportedBySyncStatus: false };
+    if (unread.length === 0) {
+      return { data: before, error: null, reportedBySyncStatus: false };
     }
     const ws = this.workspaceService?.currentWorkspace();
-    if (this.istPersistenterModus() && !ws) {
-      return this.webhookFehler(
+    if (this.isPersistentMode() && !ws) {
+      return this.webhookError(
         'Aktualisieren der Benachrichtigungen',
         new Error('Kein aktives Konto.'),
       );
     }
-    if (this.istPersistenterModus()) {
+    if (this.isPersistentMode()) {
       try {
         const query = this.supabase!.client.from('app_notifications')
           .update({ read: true }, { count: 'exact' })
@@ -411,13 +408,13 @@ export class WebhookService {
           .eq('read', false);
         const { error, count } = await (ids ? query.in('id', ids) : query);
         if (error || count === 0) {
-          return this.webhookFehler(
+          return this.webhookError(
             'Aktualisieren der Benachrichtigungen',
             error ?? new Error('Keine Benachrichtigung wurde aktualisiert.'),
           );
         }
       } catch (error: unknown) {
-        return this.webhookFehler('Aktualisieren der Benachrichtigungen', error);
+        return this.webhookError('Aktualisieren der Benachrichtigungen', error);
       }
     }
     const updated = this.notifications().map((n) =>
@@ -431,27 +428,27 @@ export class WebhookService {
   async clearNotifications(
     ids?: readonly string[],
   ): Promise<WebhookMutationResult<readonly AppNotification[]>> {
-    const vorher = this.notifications().filter((n) => !ids || ids.includes(n.id));
-    if (vorher.length === 0)
+    const before = this.notifications().filter((n) => !ids || ids.includes(n.id));
+    if (before.length === 0)
       return { data: this.notifications(), error: null, reportedBySyncStatus: false };
     const ws = this.workspaceService?.currentWorkspace();
-    if (this.istPersistenterModus() && !ws) {
-      return this.webhookFehler('Löschen der Benachrichtigungen', new Error('Kein aktives Konto.'));
+    if (this.isPersistentMode() && !ws) {
+      return this.webhookError('Löschen der Benachrichtigungen', new Error('Kein aktives Konto.'));
     }
-    if (this.istPersistenterModus()) {
+    if (this.isPersistentMode()) {
       try {
         const query = this.supabase!.client.from('app_notifications')
           .delete({ count: 'exact' })
           .eq('workspace_id', ws!.id);
         const { error, count } = await (ids ? query.in('id', ids) : query);
         if (error || count === 0) {
-          return this.webhookFehler(
+          return this.webhookError(
             'Löschen der Benachrichtigungen',
             error ?? new Error('Keine Benachrichtigung wurde gelöscht.'),
           );
         }
       } catch (error: unknown) {
-        return this.webhookFehler('Löschen der Benachrichtigungen', error);
+        return this.webhookError('Löschen der Benachrichtigungen', error);
       }
     }
     const updated = ids ? this.notifications().filter((n) => !ids.includes(n.id)) : [];
@@ -511,7 +508,7 @@ export class WebhookService {
     this.addNotification({
       type: 'purchase',
       title: recordNumber ? `Neuer Einkauf #${recordNumber}` : 'Neuer Einkauf',
-      message: `Einkaufskosten: ${cost} (${EINKAUFSART_BEZEICHNUNG[purchase.type]}).`,
+      message: `Einkaufskosten: ${cost} (${PURCHASE_TYPE_LABELS[purchase.type]}).`,
       // Auf den Einkauf selbst, nicht auf die Liste: Zu einer Meldung ueber
       // einen bestimmten Einkauf gehoert dieser Einkauf. Vorher landete man auf
       // der Uebersicht und musste ihn dort suchen - und wer schon dort stand,
@@ -549,18 +546,18 @@ export class WebhookService {
       : { success: true, message: 'Testnachricht wurde versendet.' };
   }
 
-  private istPersistenterModus(): boolean {
+  private isPersistentMode(): boolean {
     return Boolean(this.supabase);
   }
 
-  private webhookFehler<T>(vorgang: string, ursache: unknown): WebhookMutationResult<T> {
+  private webhookError<T>(operation: string, cause: unknown): WebhookMutationResult<T> {
     const error =
-      this.syncStatus?.melde(vorgang, ursache) ??
-      (ursache instanceof Error ? ursache : new Error(String(ursache)));
+      this.syncStatus?.report(operation, cause) ??
+      (cause instanceof Error ? cause : new Error(String(cause)));
     return {
       data: null,
       error,
-      reportedBySyncStatus: this.syncStatus?.istZentralGemeldet(error) ?? false,
+      reportedBySyncStatus: this.syncStatus?.isCentrallyReported(error) ?? false,
     };
   }
 }

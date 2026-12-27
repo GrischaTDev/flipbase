@@ -216,7 +216,7 @@ const ledProduct: CatalogProduct = {
   is_public_store: false,
 };
 
-function erstelleEditor(purchaseType: PurchaseType = 'single') {
+function createEditor(purchaseType: PurchaseType = 'single') {
   const linesChanged = { emit: vi.fn() };
   const editor = Object.create(
     PurchaseLineEditorComponent.prototype,
@@ -276,19 +276,19 @@ function addLegacyLine(editor: PurchaseLineEditorComponent): void {
 
 describe('PurchaseLineEditorComponent', () => {
   it('übernimmt weder Auswahl noch verspätete Anlage aus einem fremden Workspace', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     const foreign = { ...ledProduct, workspace_id: workspaceTwo.id };
     editor.addProducts([foreign]);
     editor.productCreated(foreign);
     expect(editor.getDrafts()).toEqual([]);
   });
   it('akzeptiert einen einstelligen Produktnamen', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     editor.addProducts([{ ...ledProduct, title: 'X' }]);
     expect(editor.lineRows.valid).toBe(true);
   });
   it('speichert die Größe in der Einkaufsposition und erlaubt den Wechsel der Variante', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     const size39 = { ...ledProduct, id: 'size-39', variant_group_id: ledProduct.id, size: '39' };
     const size40 = { ...ledProduct, id: 'size-40', variant_group_id: ledProduct.id, size: '40' };
     Object.assign(editor, { availableProducts: () => [size39, size40] });
@@ -315,7 +315,7 @@ describe('PurchaseLineEditorComponent', () => {
     expect(editor.detailCreatingVariant()).toBe(false);
   });
   it('ordnet historische Einzelstückzeilen nicht unbemerkt einem Mengenprodukt zu', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     Object.assign(editor, { availableProducts: () => [ledProduct] });
     addLegacyLine(editor);
     const original = editor.getDrafts();
@@ -323,7 +323,7 @@ describe('PurchaseLineEditorComponent', () => {
     expect(editor.getDrafts()).toEqual(original);
   });
   it('blockiert einen übergroßen Positionsbetrag statt ihn als offenen Preis speicherbar zu machen', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     editor.addProducts([ledProduct]);
     const row = editor.lineRows.at(0);
     row.patchValue({
@@ -336,7 +336,7 @@ describe('PurchaseLineEditorComponent', () => {
     expect(row.controls.lineTotal.invalid).toBe(true);
   });
   it('verwirft Positionsänderungen und offene Eingaben ohne erneutes Erstellen des Editors', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     Object.assign(editor, {
       pickerOpen: signal(true),
       cameraOpen: signal(true),
@@ -367,7 +367,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('sperrt die Menge und das Entfernen nach bereits gebuchtem Wareneingang', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     editor.resetToLines([
       {
         draftId: 'persisted-line',
@@ -439,7 +439,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('verarbeitet einen Scan nur einmal und erfindet keinen Nullpreis', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     Object.assign(editor, {
       cameraOpen: signal(false),
       pickerOpen: signal(false),
@@ -461,7 +461,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('sucht einen unbekannten Barcode online und bietet die Artikelerstellung an', async () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     const product = { ean: '4006381333931', title: 'Externes Produkt', brand: 'Marke' };
     const lookupExternalByEan = vi.fn(async () => product);
     Object.assign(editor, {
@@ -481,7 +481,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('übernimmt bei einem Inventartreffer dessen Daten vor der Online-Suche', async () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     const inventoryProduct = { ean: '4006381333931', title: 'Inventar-Kamera' };
     const lookupExternalByEan = vi.fn();
     Object.assign(editor, {
@@ -787,7 +787,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('berechnet die Positionssumme einer Mengenposition aus Menge und EK je Stück', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     editor.addProducts([ledProduct]);
 
     const row = editor.lineRows.at(0);
@@ -799,7 +799,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('unterscheidet einen neuen unbekannten Positionspreis von einer ausdrücklich kostenlosen Position', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     editor.addProducts([ledProduct]);
 
     const row = editor.lineRows.at(0);
@@ -816,7 +816,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('meldet nach dem Leeren des Stückpreises beide Preisfelder als unbekannt an den Parent', () => {
-    const { editor, linesChanged } = erstelleEditor();
+    const { editor, linesChanged } = createEditor();
     editor.addProducts([ledProduct]);
     const row = editor.lineRows.at(0);
     row.patchValue({ orderedQuantity: 2, unitPurchasePrice: 4.99 });
@@ -833,7 +833,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('meldet nach dem Leeren der Positionssumme beide Preisfelder als unbekannt an den Parent', () => {
-    const { editor, linesChanged } = erstelleEditor();
+    const { editor, linesChanged } = createEditor();
     editor.addProducts([ledProduct]);
     const row = editor.lineRows.at(0);
     row.patchValue({ orderedQuantity: 2, lineTotal: 9.98 });
@@ -850,7 +850,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('berechnet EK je Stück aus der Positionssumme ohne mehr als zwei Nachkommastellen', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     editor.addProducts([ledProduct]);
 
     const row = editor.lineRows.at(0);
@@ -861,7 +861,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('erhält historische Einzelstückzeilen mit Menge eins', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
 
     addLegacyLine(editor);
 
@@ -872,7 +872,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('gibt jeder neuen Position eine stabile Draft-ID für Zuordnungen im Erfassungsdialog', () => {
-    const { editor } = erstelleEditor();
+    const { editor } = createEditor();
     addLegacyLine(editor);
 
     expect(editor.getDrafts()).toEqual([
@@ -881,7 +881,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('meldet eine geänderte Einzelpositionsbezeichnung an das Elternformular', () => {
-    const { editor, linesChanged } = erstelleEditor();
+    const { editor, linesChanged } = createEditor();
     addLegacyLine(editor);
     linesChanged.emit.mockClear();
 
@@ -893,7 +893,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('erfasst normale Positionen mit Zustand und einem preisgebundenen Gesamtbetrag', () => {
-    const { editor } = erstelleEditor('single');
+    const { editor } = createEditor('single');
     addLegacyLine(editor);
 
     const row = editor.lineRows.at(0);
@@ -922,7 +922,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('erfasst Mystery-Inhalte ohne künstlichen Einkaufspreis und mit optionalem Marktwert', () => {
-    const { editor, linesChanged } = erstelleEditor('mystery_pack');
+    const { editor, linesChanged } = createEditor('mystery_pack');
     addLegacyLine(editor);
 
     const row = editor.lineRows.at(0);
@@ -944,7 +944,7 @@ describe('PurchaseLineEditorComponent', () => {
   });
 
   it('verwirft beim Wechsel von Mystery zu normal den geschätzten Marktwert', () => {
-    const { editor } = erstelleEditor('mystery_pack');
+    const { editor } = createEditor('mystery_pack');
     addLegacyLine(editor);
     editor.lineRows.at(0).controls.estimatedMarketValue.setValue(35);
 

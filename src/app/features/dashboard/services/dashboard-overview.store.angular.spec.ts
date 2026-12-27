@@ -54,7 +54,7 @@ describe('Werte der Übersicht', () => {
   const startOverview = signal<LastOverview | null>(null);
   const marketsReady = signal(true);
   const rpc = vi.fn();
-  const melde = vi.fn((_: string, cause: unknown) => cause);
+  const report = vi.fn((_: string, cause: unknown) => cause);
   let store: DashboardOverviewStore;
 
   beforeEach(() => {
@@ -73,7 +73,7 @@ describe('Werte der Übersicht', () => {
     localStorage.clear();
     sessionStorage.clear();
     rpc.mockReset();
-    melde.mockClear();
+    report.mockClear();
     openStore();
   });
   afterEach(() => vi.useRealTimers());
@@ -95,7 +95,7 @@ describe('Werte der Übersicht', () => {
           },
         },
         { provide: SupabaseService, useValue: { client: { rpc } } },
-        { provide: SyncStatusService, useValue: { melde } },
+        { provide: SyncStatusService, useValue: { report } },
       ],
     });
     store = TestBed.inject(DashboardOverviewStore);
@@ -154,7 +154,7 @@ describe('Werte der Übersicht', () => {
     await store.load(year);
     expect(store.data()).toBeNull();
     expect(store.soldPlatforms()).toEqual(['vinted']);
-    expect(melde).toHaveBeenCalledWith('Laden der Übersicht', expect.any(Error));
+    expect(report).toHaveBeenCalledWith('Laden der Übersicht', expect.any(Error));
   });
 
   it('verwirft Werte und laufende Antworten bei einem Kontowechsel', async () => {

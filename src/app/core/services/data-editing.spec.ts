@@ -21,14 +21,14 @@ import { Purchase, Sale, UserProfile } from '../models/flipbase.models';
  */
 describe('Bearbeiten vorhandener Daten', () => {
   /** Legt einen Dienst ohne Injektionskontext an und setzt nur das Noetige. */
-  function baue<T>(prototyp: object, felder: Record<string, unknown>): T {
-    const dienst = Object.create(prototyp) as T;
-    Object.assign(dienst as object, felder);
-    return dienst;
+  function build<T>(prototype: object, fields: Record<string, unknown>): T {
+    const service = Object.create(prototype) as T;
+    Object.assign(service as object, fields);
+    return service;
   }
 
   describe('Einkauf', () => {
-    const einkauf: Purchase = {
+    const purchase: Purchase = {
       id: 'p-1',
       workspace_id: 'ws-1',
       type: 'lot',
@@ -38,20 +38,22 @@ describe('Bearbeiten vorhandener Daten', () => {
       cost_allocation_mode: 'even',
     };
 
-    function dienstMit(liste: Purchase[]) {
-      const purchasesRaw = signal<Purchase[]>(liste);
-      const selectedPurchaseRaw = signal<Purchase | null>(liste[0] ?? null);
+    function createServiceWith(list: Purchase[]) {
+      const purchasesRaw = signal<Purchase[]>(list);
+      const selectedPurchaseRaw = signal<Purchase | null>(list[0] ?? null);
       return {
         purchasesRaw,
         selectedPurchaseRaw,
-        dienst: baue<PurchaseService>(PurchaseService.prototype, {
+        service: build<PurchaseService>(PurchaseService.prototype, {
           changeCount: signal(0),
           isLoading: signal(false),
           purchasesRaw,
           selectedPurchaseRaw,
           sourcesService: { sources: () => [{ id: 'q-1', name: 'Flohmarkt' }] },
           suppliersService: { suppliers: () => [] },
-          syncStatus: { melde: (_bereich: string, fehler: unknown) => new Error(String(fehler)) },
+          syncStatus: {
+            report: (_scope: string, failure: unknown) => new Error(String(failure)),
+          },
           supabase: {
             client: {
               from: () => ({
@@ -64,60 +66,62 @@ describe('Bearbeiten vorhandener Daten', () => {
     }
 
     it('uebernimmt den korrigierten Preis', async () => {
-      const { dienst, purchasesRaw } = dienstMit([einkauf]);
+      const { service, purchasesRaw } = createServiceWith([purchase]);
 
-      await dienst.updatePurchase('p-1', { purchase_price: 249.9 });
+      await service.updatePurchase('p-1', { purchase_price: 249.9 });
 
       expect(purchasesRaw()[0].purchase_price).toBe(249.9);
     });
 
     it('laesst die uebrigen Angaben unangetastet', async () => {
-      const { dienst, purchasesRaw } = dienstMit([einkauf]);
+      const { service, purchasesRaw } = createServiceWith([purchase]);
 
-      await dienst.updatePurchase('p-1', { purchase_price: 249.9 });
+      await service.updatePurchase('p-1', { purchase_price: 249.9 });
 
       expect(purchasesRaw()[0].title).toBe('Konvolut Werkzeug');
       expect(purchasesRaw()[0].purchase_date).toBe('2026-08-10');
     });
 
     it('aendert nur den gemeinten Einkauf', async () => {
-      const zweiter: Purchase = { ...einkauf, id: 'p-2', title: 'Palette Retouren' };
-      const { dienst, purchasesRaw } = dienstMit([einkauf, zweiter]);
+      const second: Purchase = { ...purchase, id: 'p-2', title: 'Palette Retouren' };
+      const { service, purchasesRaw } = createServiceWith([purchase, second]);
 
-      await dienst.updatePurchase('p-1', { title: 'Neuer Titel' });
+      await service.updatePurchase('p-1', { title: 'Neuer Titel' });
 
       expect(purchasesRaw()[1].title).toBe('Palette Retouren');
     });
 
     it('zieht die geoeffnete Detailansicht mit', async () => {
-      const { dienst, selectedPurchaseRaw } = dienstMit([einkauf]);
+      const { service, selectedPurchaseRaw } = createServiceWith([purchase]);
 
-      await dienst.updatePurchase('p-1', { title: 'Konvolut Werkzeug (geprüft)' });
+      await service.updatePurchase('p-1', { title: 'Konvolut Werkzeug (geprüft)' });
 
       expect(selectedPurchaseRaw()?.title).toBe('Konvolut Werkzeug (geprüft)');
     });
 
-    /** Wie `dienstMit`, aber angemeldet - und merkt sich, was zur Datenbank geht. */
-    function dienstMitDatenbank(liste: Purchase[]) {
-      const geschrieben: Record<string, unknown>[] = [];
-      const purchasesRaw = signal<Purchase[]>(liste);
-      const selectedPurchaseRaw = signal<Purchase | null>(liste[0] ?? null);
+    /** Wie `createServiceWith`, aber angemeldet - und merkt sich, was zur Datenbank geht. */
+    function createServiceWithDatabase(list: Purchase[]) {
+      const written: Record<string, unknown>[] = [];
+      const purchasesRaw = signal<Purchase[]>(list);
+      const selectedPurchaseRaw = signal<Purchase | null>(list[0] ?? null);
       return {
-        geschrieben,
+        written,
         purchasesRaw,
-        dienst: baue<PurchaseService>(PurchaseService.prototype, {
+        service: build<PurchaseService>(PurchaseService.prototype, {
           changeCount: signal(0),
           isLoading: signal(false),
           purchasesRaw,
           selectedPurchaseRaw,
           sourcesService: { sources: () => [] },
           suppliersService: { suppliers: () => [] },
-          syncStatus: { melde: (_bereich: string, fehler: unknown) => new Error(String(fehler)) },
+          syncStatus: {
+            report: (_scope: string, failure: unknown) => new Error(String(failure)),
+          },
           supabase: {
             client: {
               from: () => ({
-                update: (werte: Record<string, unknown>) => {
-                  geschrieben.push(werte);
+                update: (values: Record<string, unknown>) => {
+                  written.push(values);
                   return { eq: () => Promise.resolve({ error: null }) };
                 },
               }),
@@ -130,9 +134,9 @@ describe('Bearbeiten vorhandener Daten', () => {
     it('uebernimmt eine geaenderte Einkaufsart in der Anzeige', async () => {
       // Die Art laesst sich im Bearbeiten-Dialog anklicken, wurde beim
       // Speichern aber weggeworfen: Aus einem Lot wurde nie eine Mystery Box.
-      const { dienst, purchasesRaw } = dienstMit([einkauf]);
+      const { service, purchasesRaw } = createServiceWith([purchase]);
 
-      await dienst.updatePurchase('p-1', { type: 'mystery_pack' });
+      await service.updatePurchase('p-1', { type: 'mystery_pack' });
 
       expect(purchasesRaw()[0].type).toBe('mystery_pack');
     });
@@ -141,32 +145,32 @@ describe('Bearbeiten vorhandener Daten', () => {
       // Der eigentliche Fehler: Die Anzeige zog mit, die Spalte `type` stand
       // aber nicht im Schreibbefehl - nach dem naechsten Laden war die alte
       // Art zurueck.
-      const { dienst, geschrieben } = dienstMitDatenbank([einkauf]);
+      const { service, written } = createServiceWithDatabase([purchase]);
 
-      await dienst.updatePurchase('p-1', { type: 'mystery_pack' });
+      await service.updatePurchase('p-1', { type: 'mystery_pack' });
 
-      expect(geschrieben[0]['type']).toBe('mystery_pack');
+      expect(written[0]['type']).toBe('mystery_pack');
     });
 
     it('laesst die Art unangetastet, wenn nur der Preis korrigiert wird', async () => {
-      const { dienst, purchasesRaw } = dienstMitDatenbank([einkauf]);
+      const { service, purchasesRaw } = createServiceWithDatabase([purchase]);
 
-      await dienst.updatePurchase('p-1', { purchase_price: 249.9 });
+      await service.updatePurchase('p-1', { purchase_price: 249.9 });
 
       expect(purchasesRaw()[0].type).toBe('lot');
     });
 
     it('haengt die neue Quelle an, wenn sie gewechselt wird', async () => {
-      const { dienst, purchasesRaw } = dienstMit([einkauf]);
+      const { service, purchasesRaw } = createServiceWith([purchase]);
 
-      await dienst.updatePurchase('p-1', { source_id: 'q-1' });
+      await service.updatePurchase('p-1', { source_id: 'q-1' });
 
       expect(purchasesRaw()[0].source?.name).toBe('Flohmarkt');
     });
   });
 
   describe('Verkauf', () => {
-    const verkauf: Sale = {
+    const sale: Sale = {
       id: 's-1',
       workspace_id: 'ws-1',
       inventory_item_id: 'i-1',
@@ -179,11 +183,11 @@ describe('Bearbeiten vorhandener Daten', () => {
       other_costs: 0,
     };
 
-    function dienstMit(liste: Sale[]) {
-      const sales = signal<Sale[]>(liste);
+    function createServiceWith(list: Sale[]) {
+      const sales = signal<Sale[]>(list);
       return {
         sales,
-        dienst: baue<SalesService>(SalesService.prototype, {
+        service: build<SalesService>(SalesService.prototype, {
           sales,
           profitEngine: new ProfitEngineService(),
         }),
@@ -191,33 +195,33 @@ describe('Bearbeiten vorhandener Daten', () => {
     }
 
     it('lehnt eine freie Preiskorrektur ab und lässt den Verkauf unverändert', async () => {
-      const { dienst, sales } = dienstMit([verkauf]);
+      const { service, sales } = createServiceWith([sale]);
 
-      const { error } = await dienst.updateSale('s-1', { sale_price: 399 });
+      const { error } = await service.updateSale('s-1', { sale_price: 399 });
 
       expect(error?.message).toContain('Korrekturvorgang');
-      expect(sales()).toEqual([verkauf]);
+      expect(sales()).toEqual([sale]);
     });
 
     it('lehnt frei nachgetragene Gebühren ab und lässt den Verkauf unverändert', async () => {
-      const { dienst, sales } = dienstMit([verkauf]);
+      const { service, sales } = createServiceWith([sale]);
 
-      const { error } = await dienst.updateSale('s-1', {
+      const { error } = await service.updateSale('s-1', {
         platform_fee: 37.9,
         shipping_cost: 6.99,
       });
 
       expect(error?.message).toContain('Korrekturvorgang');
-      expect(sales()).toEqual([verkauf]);
+      expect(sales()).toEqual([sale]);
     });
 
     it('lehnt den direkten Retourenvermerk ab und lässt den Verkauf unverändert', async () => {
-      const { dienst, sales } = dienstMit([verkauf]);
+      const { service, sales } = createServiceWith([sale]);
 
-      const { error } = await dienst.markiereAlsRetourniert('s-1', 379);
+      const { error } = await service.markAsReturned('s-1', 379);
 
       expect(error?.message).toContain('atomaren Retourenpfad');
-      expect(sales()).toEqual([verkauf]);
+      expect(sales()).toEqual([sale]);
     });
   });
 
@@ -237,7 +241,7 @@ describe('Bearbeiten vorhandener Daten', () => {
       const update = vi.fn((_values: Record<string, unknown>) => ({
         eq: () => ({ select: () => ({ single }) }),
       }));
-      const service = baue<AuthService>(AuthService.prototype, {
+      const service = build<AuthService>(AuthService.prototype, {
         currentUser,
         profile,
         supabase: { client: { from: () => ({ update }) } },
@@ -247,7 +251,7 @@ describe('Bearbeiten vorhandener Daten', () => {
 
     it('speichert Name und Profilbild in derselben bestätigten Profiländerung', async () => {
       const { service, update, profile } = profileService();
-      const result = await service.aktualisiereProfil(' Neuer Name ', 'u-1/new.png');
+      const result = await service.updateProfile(' Neuer Name ', 'u-1/new.png');
       expect(result.error).toBeNull();
       expect(update).toHaveBeenCalledWith({
         full_name: 'Neuer Name',
@@ -259,7 +263,7 @@ describe('Bearbeiten vorhandener Daten', () => {
 
     it('überschreibt bei reiner Namensänderung keinen gespeicherten Bildpfad', async () => {
       const { service, update } = profileService();
-      await service.aktualisiereProfil('Neuer Name');
+      await service.updateProfile('Neuer Name');
       expect(update.mock.calls[0][0]).not.toHaveProperty('avatar_url');
     });
 
@@ -273,41 +277,41 @@ describe('Bearbeiten vorhandener Daten', () => {
           error: null,
         };
       });
-      await service.aktualisiereProfil('Neuer Name', 'u-1/new.png');
+      await service.updateProfile('Neuer Name', 'u-1/new.png');
       expect(profile()).toBe(previous);
     });
 
     it('lehnt einen leeren Namen ab', async () => {
-      const dienst = baue<AuthService>(AuthService.prototype, {
+      const service = build<AuthService>(AuthService.prototype, {
         currentUser: () => ({ id: 'u-1' }),
       });
 
-      const { error } = await dienst.aktualisiereProfil('   ');
+      const { error } = await service.updateProfile('   ');
 
       expect(error?.message).toContain('leer');
     });
 
     it('aendert nichts, solange niemand angemeldet ist', async () => {
-      const dienst = baue<AuthService>(AuthService.prototype, {
+      const service = build<AuthService>(AuthService.prototype, {
         currentUser: () => null,
       });
 
-      const { error, reportedBySyncStatus } = await dienst.aktualisiereProfil('Grischa');
+      const { error, reportedBySyncStatus } = await service.updateProfile('Grischa');
 
       expect(error).toBeInstanceOf(Error);
       expect(reportedBySyncStatus).toBe(false);
     });
 
     it('meldet eine leere Datenbankantwort als Persistenzfehler und behält das bisherige Profil', async () => {
-      const bisherigesProfil: UserProfile = {
+      const previousProfile: UserProfile = {
         id: 'u-1',
         email: 'grischa@example.com',
         full_name: 'Bisheriger Name',
         avatar_url: null,
       };
-      const profile = signal<UserProfile | null>(bisherigesProfil);
+      const profile = signal<UserProfile | null>(previousProfile);
       const syncStatus = new SyncStatusService();
-      const dienst = baue<AuthService>(AuthService.prototype, {
+      const service = build<AuthService>(AuthService.prototype, {
         currentUser: () => ({ id: 'u-1' }),
         profile,
         syncStatus,
@@ -326,12 +330,12 @@ describe('Bearbeiten vorhandener Daten', () => {
         },
       });
 
-      const result = await dienst.aktualisiereProfil('Neuer Name');
+      const result = await service.updateProfile('Neuer Name');
 
       expect(result.error).toBeInstanceOf(Error);
       expect(result.reportedBySyncStatus).toBe(true);
-      expect(profile()).toEqual(bisherigesProfil);
-      expect(syncStatus.hatFehler()).toBe(true);
+      expect(profile()).toEqual(previousProfile);
+      expect(syncStatus.hasFailures()).toBe(true);
     });
   });
 });

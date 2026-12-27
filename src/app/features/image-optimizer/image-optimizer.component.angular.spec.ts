@@ -212,7 +212,7 @@ describe('ImageOptimizerComponent', () => {
       const component = Object.create(ImageOptimizerComponent.prototype) as ImageOptimizerComponent;
       Object.assign(component, {
         toast,
-        confirm: { frage: confirmMock },
+        confirm: { ask: confirmMock },
         isBusy: signal(false),
         images: signal(images),
         activeImageId: signal(images[0]?.id ?? null),
@@ -244,7 +244,7 @@ describe('ImageOptimizerComponent', () => {
         await component.clearAllImages();
 
         expect(confirmMock).toHaveBeenCalledWith(
-          expect.objectContaining({ titel: 'Alle Bilder entfernen?', gefahr: true }),
+          expect.objectContaining({ title: 'Alle Bilder entfernen?', destructive: true }),
         );
         expect(component.images()).toEqual([]);
         expect(component.activeImageId()).toBeNull();

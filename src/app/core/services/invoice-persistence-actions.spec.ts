@@ -19,28 +19,28 @@ const sale: Sale = {
   other_costs: 0,
 };
 
-function erstelleDienst(rpc: ReturnType<typeof vi.fn>) {
+function createService(rpc: ReturnType<typeof vi.fn>) {
   const syncStatus = new SyncStatusService();
-  const dienst = Object.create(InvoiceService.prototype) as InvoiceService;
-  Object.assign(dienst, {
+  const service = Object.create(InvoiceService.prototype) as InvoiceService;
+  Object.assign(service, {
     workspaceService: { currentWorkspace: () => workspace },
     syncStatus,
     invoices: signal([]),
     supabase: { client: { rpc } },
   });
-  return { dienst, syncStatus };
+  return { service, syncStatus };
 }
 
 describe('InvoiceService – bestätigte Rechnungserstellung', () => {
   it('übernimmt Rechnung und Positionen erst nach bestätigter atomarer RPC-Antwort', async () => {
     const rpc = vi.fn(async () => ({ data: null, error: new Error('offline') }));
-    const { dienst } = erstelleDienst(rpc);
+    const { service } = createService(rpc);
 
-    const result = await dienst.generateInvoiceForSale(sale);
+    const result = await service.generateInvoiceForSale(sale);
 
     expect(result.data).toBeNull();
     expect(result.reportedBySyncStatus).toBe(true);
-    expect(dienst.invoices()).toEqual([]);
+    expect(service.invoices()).toEqual([]);
     expect(rpc).toHaveBeenCalledWith(
       'create_or_get_invoice',
       expect.objectContaining({ p_sale_id: sale.id, p_store_order_id: null }),
@@ -48,13 +48,13 @@ describe('InvoiceService – bestätigte Rechnungserstellung', () => {
   });
 
   it('weist eine Nullantwort zurück, statt einen lokalen Beleg zu öffnen', async () => {
-    const { dienst } = erstelleDienst(vi.fn(async () => ({ data: null, error: null })));
+    const { service } = createService(vi.fn(async () => ({ data: null, error: null })));
 
-    const result = await dienst.generateInvoiceForSale(sale);
+    const result = await service.generateInvoiceForSale(sale);
 
     expect(result.error).toBeInstanceOf(Error);
     expect(result.data).toBeNull();
-    expect(dienst.invoices()).toEqual([]);
+    expect(service.invoices()).toEqual([]);
   });
 
   it('übergibt aufgeteilte Mengenpositionen unverändert an das Rechnungs-RPC', async () => {
@@ -74,7 +74,7 @@ describe('InvoiceService – bestätigte Rechnungserstellung', () => {
         error: null,
       };
     });
-    const { dienst } = erstelleDienst(rpc);
+    const { service } = createService(rpc);
     const quantitySale = {
       ...sale,
       sale_price: 24.33,
@@ -93,7 +93,7 @@ describe('InvoiceService – bestätigte Rechnungserstellung', () => {
       ],
     } satisfies Sale;
 
-    const result = await dienst.generateInvoiceForSale(quantitySale);
+    const result = await service.generateInvoiceForSale(quantitySale);
 
     expect(result.error).toBeNull();
     expect(rpc).toHaveBeenCalledWith(
@@ -119,8 +119,8 @@ describe('InvoiceService – bestätigte Rechnungserstellung', () => {
 
   it('vertraut im persistenten Modus keinem nur lokal zwischengespeicherten Beleg', async () => {
     const rpc = vi.fn(async () => ({ data: null, error: new Error('offline') }));
-    const { dienst } = erstelleDienst(rpc);
-    dienst.invoices.set([
+    const { service } = createService(rpc);
+    service.invoices.set([
       {
         id: 'local-only',
         invoiceNumber: 'RE-LOCAL',
@@ -142,7 +142,7 @@ describe('InvoiceService – bestätigte Rechnungserstellung', () => {
       },
     ]);
 
-    const result = await dienst.generateInvoiceForSale(sale);
+    const result = await service.generateInvoiceForSale(sale);
 
     expect(rpc).toHaveBeenCalledOnce();
     expect(result.data).toBeNull();

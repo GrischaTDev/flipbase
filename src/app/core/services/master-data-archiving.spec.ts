@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { SourcesService } from './sources.service';
 import { SuppliersService } from './suppliers.service';
 import { Source, Supplier } from '../models/flipbase.models';
-import { nurAktive, istArchiviert } from './master-data-filter';
+import { activeOnly, isArchived } from './master-data-filter';
 
 /**
  * Quellen und Lieferanten werden archiviert statt geloescht.
@@ -22,13 +22,13 @@ import { nurAktive, istArchiviert } from './master-data-filter';
  * ohne Datenbank und Injektionskontext.
  */
 
-interface Attrappen {
-  gespeicherteQuellen: Source[];
-  gespeicherteLieferanten: Supplier[];
+interface Stubs {
+  savedSources: Source[];
+  savedSuppliers: Supplier[];
 }
 
 /** Genuegt fuer die verketteten Update-/Delete-Abfragen der Stammdatendienste. */
-function baueSupabaseAttrappe() {
+function buildSupabaseStub() {
   let changes: Partial<Source> = {};
   const query = {
     update: (value: Partial<Source>) => {
@@ -54,72 +54,72 @@ function baueSupabaseAttrappe() {
   return { client: { from: () => query } };
 }
 
-function baueSourcesService(zustand: Attrappen, verknuepfteEinkaeufe: number): SourcesService {
-  const dienst = Object.create(SourcesService.prototype) as SourcesService;
+function buildSourcesService(state: Stubs, linkedPurchases: number): SourcesService {
+  const service = Object.create(SourcesService.prototype) as SourcesService;
 
-  Object.assign(dienst, {
-    sources: signal<Source[]>(zustand.gespeicherteQuellen),
+  Object.assign(service, {
+    sources: signal<Source[]>(state.savedSources),
     isLoading: signal(false),
-    zeigeArchivierte: signal(false),
-    syncStatus: { melde: (_v: string, e: unknown) => e as Error },
-    supabase: baueSupabaseAttrappe(),
+    showArchived: signal(false),
+    syncStatus: { report: (_v: string, e: unknown) => e as Error },
+    supabase: buildSupabaseStub(),
     workspaceService: { currentWorkspace: () => ({ id: 'ws-1' }) },
   });
 
   // Die Zaehlung selbst braucht eine Datenbank - hier durch einen festen Wert
   // ersetzt, damit die Entscheidung darum herum pruefbar bleibt.
-  dienst.zaehleVerknuepfteEinkaeufe = async () =>
-    verknuepfteEinkaeufe < 0
+  service.countLinkedPurchases = async () =>
+    linkedPurchases < 0
       ? { count: null, error: new Error('Prüfen fehlgeschlagen') }
-      : { count: verknuepfteEinkaeufe, error: null };
+      : { count: linkedPurchases, error: null };
 
-  return dienst;
+  return service;
 }
 
-function baueSuppliersService(zustand: Attrappen, verknuepfteEinkaeufe: number): SuppliersService {
-  const dienst = Object.create(SuppliersService.prototype) as SuppliersService;
+function buildSuppliersService(state: Stubs, linkedPurchases: number): SuppliersService {
+  const service = Object.create(SuppliersService.prototype) as SuppliersService;
 
-  Object.assign(dienst, {
-    suppliers: signal<Supplier[]>(zustand.gespeicherteLieferanten),
+  Object.assign(service, {
+    suppliers: signal<Supplier[]>(state.savedSuppliers),
     isLoading: signal(false),
-    zeigeArchivierte: signal(false),
-    syncStatus: { melde: (_v: string, e: unknown) => e as Error },
-    supabase: baueSupabaseAttrappe(),
+    showArchived: signal(false),
+    syncStatus: { report: (_v: string, e: unknown) => e as Error },
+    supabase: buildSupabaseStub(),
     workspaceService: { currentWorkspace: () => ({ id: 'ws-1' }) },
   });
 
-  dienst.zaehleVerknuepfteEinkaeufe = async () =>
-    verknuepfteEinkaeufe < 0
+  service.countLinkedPurchases = async () =>
+    linkedPurchases < 0
       ? { count: null, error: new Error('Prüfen fehlgeschlagen') }
-      : { count: verknuepfteEinkaeufe, error: null };
+      : { count: linkedPurchases, error: null };
 
-  return dienst;
+  return service;
 }
 
 describe('Gemeinsamer Filter fuer Stammdaten', () => {
   it('behandelt Eintraege ohne das Feld als aktiv', () => {
     // Datensaetze aus der Zeit vor der Spalte duerfen nicht stillschweigend
     // aus allen Auswahllisten verschwinden.
-    expect(nurAktive([{ name: 'ohne Feld' } as never])).toHaveLength(1);
-    expect(istArchiviert({})).toBe(false);
+    expect(activeOnly([{ name: 'ohne Feld' } as never])).toHaveLength(1);
+    expect(isArchived({})).toBe(false);
   });
 
   it('erkennt nur ausdrueckliches false als archiviert', () => {
-    expect(istArchiviert({ is_active: false })).toBe(true);
-    expect(istArchiviert({ is_active: true })).toBe(false);
+    expect(isArchived({ is_active: false })).toBe(true);
+    expect(isArchived({ is_active: true })).toBe(false);
   });
 });
 
 describe('Stammdaten archivieren statt loeschen', () => {
-  let zustand: Attrappen;
+  let state: Stubs;
 
   beforeEach(() => {
-    zustand = {
-      gespeicherteQuellen: [
+    state = {
+      savedSources: [
         { id: 'q-1', workspace_id: 'ws-1', name: 'Flohmarkt', is_default: false, is_active: true },
         { id: 'q-2', workspace_id: 'ws-1', name: 'eBay', is_default: false, is_active: true },
       ],
-      gespeicherteLieferanten: [
+      savedSuppliers: [
         { id: 'l-1', workspace_id: 'ws-1', name: 'Grosshaendler Nord', is_active: true },
       ],
     };
@@ -127,100 +127,100 @@ describe('Stammdaten archivieren statt loeschen', () => {
 
   describe('Quellen', () => {
     it('verweigert das Loeschen, solange Einkaeufe daran haengen', async () => {
-      const dienst = baueSourcesService(zustand, 2);
+      const service = buildSourcesService(state, 2);
 
-      const { error } = await dienst.deleteSource('q-1');
+      const { error } = await service.deleteSource('q-1');
 
       expect(error).toBeTruthy();
       expect(error?.message).toContain('2 Einkäufe');
       expect(error?.message).toContain('Archiviere');
       // Und der Eintrag ist noch da.
-      expect(dienst.sources().some((s) => s.id === 'q-1')).toBe(true);
+      expect(service.sources().some((s) => s.id === 'q-1')).toBe(true);
     });
 
     it('nennt die Einzahl richtig, wenn genau ein Einkauf haengt', async () => {
-      const dienst = baueSourcesService(zustand, 1);
+      const service = buildSourcesService(state, 1);
 
-      const { error } = await dienst.deleteSource('q-1');
+      const { error } = await service.deleteSource('q-1');
 
       expect(error?.message).toContain('hängt 1 Einkauf');
     });
 
     it('loescht endgueltig, wenn kein Einkauf verweist', async () => {
-      const dienst = baueSourcesService(zustand, 0);
+      const service = buildSourcesService(state, 0);
 
-      const { error } = await dienst.deleteSource('q-1');
+      const { error } = await service.deleteSource('q-1');
 
       expect(error).toBeNull();
-      expect(dienst.sources().some((s) => s.id === 'q-1')).toBe(false);
+      expect(service.sources().some((s) => s.id === 'q-1')).toBe(false);
     });
 
     it('verweigert das Loeschen, wenn sich die Verknuepfungen nicht pruefen liessen', async () => {
       // Im Zweifel nicht loeschen - eine verlorene Herkunftsangabe waere
       // schlimmer als eine verweigerte Aktion.
-      const dienst = baueSourcesService(zustand, -1);
+      const service = buildSourcesService(state, -1);
 
-      const { error } = await dienst.deleteSource('q-1');
+      const { error } = await service.deleteSource('q-1');
 
       expect(error).toBeTruthy();
-      expect(dienst.sources().some((s) => s.id === 'q-1')).toBe(true);
+      expect(service.sources().some((s) => s.id === 'q-1')).toBe(true);
     });
 
     it('nimmt eine archivierte Quelle aus der Liste, ohne sie zu loeschen', async () => {
-      const dienst = baueSourcesService(zustand, 5);
+      const service = buildSourcesService(state, 5);
 
-      const { error } = await dienst.setSourceArchiviert('q-1', true);
+      const { error } = await service.setSourceArchived('q-1', true);
 
       expect(error).toBeNull();
       // Aus der Ansicht verschwunden, weil archivierte ausgeblendet sind ...
-      expect(dienst.sources().some((s) => s.id === 'q-1')).toBe(false);
+      expect(service.sources().some((s) => s.id === 'q-1')).toBe(false);
       // ... und das trotz fuenf verknuepfter Einkaeufe: Archivieren ist immer
       // erlaubt, gerade weil die Verweise erhalten bleiben.
     });
 
     it('behaelt archivierte Eintraege sichtbar, wenn sie eingeblendet sind', async () => {
-      const dienst = baueSourcesService(zustand, 0);
-      dienst.zeigeArchivierte.set(true);
+      const service = buildSourcesService(state, 0);
+      service.showArchived.set(true);
 
-      await dienst.setSourceArchiviert('q-1', true);
+      await service.setSourceArchived('q-1', true);
 
-      const eintrag = dienst.sources().find((s) => s.id === 'q-1');
-      expect(eintrag).toBeTruthy();
-      expect(eintrag?.is_active).toBe(false);
+      const entry = service.sources().find((s) => s.id === 'q-1');
+      expect(entry).toBeTruthy();
+      expect(entry?.is_active).toBe(false);
     });
 
     it('holt eine archivierte Quelle zurueck', async () => {
-      const dienst = baueSourcesService(zustand, 0);
-      dienst.zeigeArchivierte.set(true);
+      const service = buildSourcesService(state, 0);
+      service.showArchived.set(true);
 
-      await dienst.setSourceArchiviert('q-1', true);
-      await dienst.setSourceArchiviert('q-1', false);
+      await service.setSourceArchived('q-1', true);
+      await service.setSourceArchived('q-1', false);
 
-      expect(dienst.sources().find((s) => s.id === 'q-1')?.is_active).toBe(true);
+      expect(service.sources().find((s) => s.id === 'q-1')?.is_active).toBe(true);
     });
 
     it('aendert den Namen und laesst die Kennung unangetastet', async () => {
-      const dienst = baueSourcesService(zustand, 3);
+      const service = buildSourcesService(state, 3);
 
-      const { error } = await dienst.updateSource('q-1', { name: '  Flohmarkt Bielefeld  ' });
+      const { error } = await service.updateSource('q-1', { name: '  Flohmarkt Bielefeld  ' });
 
       expect(error).toBeNull();
-      const eintrag = dienst.sources().find((s) => s.id === 'q-1');
-      expect(eintrag?.name).toBe('Flohmarkt Bielefeld');
-      expect(eintrag?.id).toBe('q-1');
+      const entry = service.sources().find((s) => s.id === 'q-1');
+      expect(entry?.name).toBe('Flohmarkt Bielefeld');
+      expect(entry?.id).toBe('q-1');
     });
 
     it('weist einen leeren Namen ab', async () => {
-      const dienst = baueSourcesService(zustand, 0);
+      const service = buildSourcesService(state, 0);
 
-      const { error } = await dienst.updateSource('q-1', { name: '   ' });
+      const { error } = await service.updateSource('q-1', { name: '   ' });
 
       expect(error?.message).toContain('darf nicht leer sein');
-      expect(dienst.sources().find((s) => s.id === 'q-1')?.name).toBe('Flohmarkt');
+      expect(service.sources().find((s) => s.id === 'q-1')?.name).toBe('Flohmarkt');
     });
 
     it('blendet archivierte Eintraege aus den Auswahllisten aus', () => {
-      const quellen: Source[] = [
+      const sources: Source[] = [
         { id: 'q-1', workspace_id: 'ws-1', name: 'Aktiv', is_default: false, is_active: true },
         {
           id: 'q-2',
@@ -231,59 +231,59 @@ describe('Stammdaten archivieren statt loeschen', () => {
         },
       ];
 
-      expect(nurAktive(quellen).map((s) => s.name)).toEqual(['Aktiv']);
+      expect(activeOnly(sources).map((s) => s.name)).toEqual(['Aktiv']);
     });
   });
 
   describe('Lieferanten', () => {
     it('verweigert das Loeschen, solange Einkaeufe daran haengen', async () => {
-      const dienst = baueSuppliersService(zustand, 4);
+      const service = buildSuppliersService(state, 4);
 
-      const { error } = await dienst.deleteSupplier('l-1');
+      const { error } = await service.deleteSupplier('l-1');
 
       expect(error?.message).toContain('4 Einkäufe');
-      expect(dienst.suppliers().some((s) => s.id === 'l-1')).toBe(true);
+      expect(service.suppliers().some((s) => s.id === 'l-1')).toBe(true);
     });
 
     it('loescht endgueltig, wenn kein Einkauf verweist', async () => {
-      const dienst = baueSuppliersService(zustand, 0);
+      const service = buildSuppliersService(state, 0);
 
-      const { error } = await dienst.deleteSupplier('l-1');
+      const { error } = await service.deleteSupplier('l-1');
 
       expect(error).toBeNull();
-      expect(dienst.suppliers()).toHaveLength(0);
+      expect(service.suppliers()).toHaveLength(0);
     });
 
     it('archiviert statt zu loeschen', async () => {
-      const dienst = baueSuppliersService(zustand, 9);
-      dienst.zeigeArchivierte.set(true);
+      const service = buildSuppliersService(state, 9);
+      service.showArchived.set(true);
 
-      const { error } = await dienst.setSupplierArchiviert('l-1', true);
+      const { error } = await service.setSupplierArchived('l-1', true);
 
       expect(error).toBeNull();
-      expect(dienst.suppliers().find((s) => s.id === 'l-1')?.is_active).toBe(false);
+      expect(service.suppliers().find((s) => s.id === 'l-1')?.is_active).toBe(false);
     });
 
     it('aendert Name und Kontaktangaben', async () => {
-      const dienst = baueSuppliersService(zustand, 0);
+      const service = buildSuppliersService(state, 0);
 
-      await dienst.updateSupplier('l-1', {
+      await service.updateSupplier('l-1', {
         name: 'Grosshaendler Sued',
         contact_info: 'info@example.org',
       });
 
-      const eintrag = dienst.suppliers().find((s) => s.id === 'l-1');
-      expect(eintrag?.name).toBe('Grosshaendler Sued');
-      expect(eintrag?.contact_info).toBe('info@example.org');
+      const entry = service.suppliers().find((s) => s.id === 'l-1');
+      expect(entry?.name).toBe('Grosshaendler Sued');
+      expect(entry?.contact_info).toBe('info@example.org');
     });
 
     it('blendet archivierte Eintraege aus den Auswahllisten aus', () => {
-      const lieferanten: Supplier[] = [
+      const suppliers: Supplier[] = [
         { id: 'l-1', workspace_id: 'ws-1', name: 'Aktiv', is_active: true },
         { id: 'l-2', workspace_id: 'ws-1', name: 'Archiviert', is_active: false },
       ];
 
-      expect(nurAktive(lieferanten).map((s) => s.name)).toEqual(['Aktiv']);
+      expect(activeOnly(suppliers).map((s) => s.name)).toEqual(['Aktiv']);
     });
   });
 });

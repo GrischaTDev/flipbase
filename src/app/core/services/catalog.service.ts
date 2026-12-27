@@ -206,7 +206,7 @@ export class CatalogService {
       this.loadedWorkspaceId.set(workspaceId);
     } catch (error: unknown) {
       if (context !== readContext(this.workspace) || requestId !== this.loadRequestId) return;
-      this.loadError.set(this.syncStatus.melde('Laden der Artikelstammdaten', error));
+      this.loadError.set(this.syncStatus.report('Laden der Artikelstammdaten', error));
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);
     }
@@ -230,7 +230,7 @@ export class CatalogService {
         .select('ean')
         .eq('workspace_id', workspaceId)
         .in('ean', requested.slice(start, start + EAN_LOOKUP_SIZE));
-      if (error) throw this.syncStatus.melde('Prüfen vorhandener EAN/GTIN', error);
+      if (error) throw this.syncStatus.report('Prüfen vorhandener EAN/GTIN', error);
       for (const product of data) if (product.ean) existing.add(product.ean);
     }
     return existing;
@@ -553,7 +553,7 @@ export class CatalogService {
   }
 
   private failure<T>(operation: string, cause: unknown): MutationResult<T> {
-    const error = this.syncStatus.melde(operation, cause);
-    return { data: null, error, reportedBySyncStatus: this.syncStatus.istZentralGemeldet(error) };
+    const error = this.syncStatus.report(operation, cause);
+    return { data: null, error, reportedBySyncStatus: this.syncStatus.isCentrallyReported(error) };
   }
 }

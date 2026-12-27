@@ -59,7 +59,7 @@ function saleState(workspaceId: string, itemId = 'shared-item') {
   };
 }
 
-function erstelleDienst() {
+function createService() {
   const currentWorkspace = signal<Workspace | null>(workspaceA);
   const itemRequests: QueryRecord<ReturnType<typeof item>>[] = [];
   const stateRequests: QueryRecord<ReturnType<typeof saleState>[]>[] = [];
@@ -111,7 +111,7 @@ function erstelleDienst() {
   Object.assign(service, {
     supabase: { client },
     workspaceService: { currentWorkspace },
-    syncStatus: { melde: vi.fn((_context: string, error: unknown) => error) },
+    syncStatus: { report: vi.fn((_context: string, error: unknown) => error) },
     items: signal<InventoryItem[]>([]),
     selectedItem,
     itemCosts,
@@ -135,7 +135,7 @@ function erstelleDienst() {
 }
 
 async function resolveSuccessfulDetail(
-  setup: ReturnType<typeof erstelleDienst>,
+  setup: ReturnType<typeof createService>,
   itemRequestIndex: number,
   loadedItem: ReturnType<typeof item>,
 ): Promise<void> {
@@ -153,7 +153,7 @@ async function resolveSuccessfulDetail(
 
 describe('InventoryService – workspacegebundene Detailabfragen', () => {
   it('filtert Artikel, Verkaufszustand und Aktivitäten auf den Start-Workspace', async () => {
-    const setup = erstelleDienst();
+    const setup = createService();
     const load = setup.service.getItemById('shared-item');
     await resolveSuccessfulDetail(setup, 0, item(workspaceA.id));
     await load;
@@ -173,7 +173,7 @@ describe('InventoryService – workspacegebundene Detailabfragen', () => {
   });
 
   it('verwirft eine bekannte Artikel-ID aus einem anderen Workspace', async () => {
-    const setup = erstelleDienst();
+    const setup = createService();
     const load = setup.service.getItemById('shared-item');
     setup.itemRequests[0].deferred.resolve({ data: item(workspaceB.id), error: null });
 
@@ -184,7 +184,7 @@ describe('InventoryService – workspacegebundene Detailabfragen', () => {
   });
 
   it('lässt eine verspätete A-Antwort den bereits geladenen B-Artikel nicht überschreiben', async () => {
-    const setup = erstelleDienst();
+    const setup = createService();
     const loadA = setup.service.getItemById('shared-item');
     setup.currentWorkspace.set(workspaceB);
     const loadB = setup.service.getItemById('shared-item');

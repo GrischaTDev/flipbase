@@ -4,6 +4,19 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-27 - Juna - Marktplatz-Ordner aufgeteilt, Bezeichner auf Englisch
+
+- Phase 2 der Aufräumaktion, ohne Funktionsänderung. 626 Dateien unter `features/marketplaces/` liegen jetzt nach Plattform (`vinted`, `ebay`, `kleinanzeigen`, `overview`, `shared`), Vinted zusätzlich nach Thema. Adressen in der App bleiben gleich. Regel dazu in `AGENTS.md`.
+- Rund 560 deutsche Bezeichner in 254 Dateien heißen jetzt englisch, zum Beispiel `ConfirmDialogService.ask` statt `frage` und `SyncStatusService.report` statt `melde`. Deutsch bleiben Namen, die Daten sind: Farb- und Merkmalswerte, Datenbankschlüssel, URL-Parameter und gespeicherte Browserschlüssel.
+- Datums- und Zahlenfeld führten jede Einstellung doppelt, einmal deutsch und einmal englisch. Die deutschen Doppel und der ungenutzte Typ `DatevBookingRecord` sind entfernt.
+- `scripts/affected-tests.mjs` kennt die neuen Ordner. Für alle 626 Dateien wählt es dieselben Browserfälle wie vorher.
+- Geprüft: Vergleich von 104.758 Namensstellen vor und nach der Umbenennung ohne Abweichung, Typen, Lint, Produktionsbau, 7.538 Anwendungstests, 317 Browserfälle, Shared-UI-, Altlasten- und Suite-Prüfung sowie Skript-, Landing- und PWA-Verträge. Unter Windows schlagen vier bekannte Linux-Prüfungen fehl. Datenbank-, Image- und Produktions-PWA-Jobs sowie Actionlint laufen in der CI.
+
+## 2026-12-27 - Juna - Offene Zweige geprüft und Supabase-Rückweg dokumentiert
+
+- Acht offene Zweige und den ungesicherten GoLogin-Zwischenstand mit `master` verglichen. Übernommene oder überholte Stände nach Freigabe entfernt; `juna/super-admin-expenses` bleibt als fertige, unveröffentlichte Funktion erhalten.
+- Der Rückweg für das Supabase-Update vom 18. Dezember stand nur in einem nie gemergten Protokolleintrag. Er steht jetzt in `deploy/README.md`. Sicherungsordner und Skript auf dem Server nur gelesen, nichts ausgeführt.
+
 ## 2026-12-27 - Juna - Projektordner und Doku aufgeräumt
 
 - Phase 1 der neuen Aufräumaktion, ohne Funktionsänderung. 228 von 302 Doku-Dateien gelöscht: erledigte Pläne, Prüfberichte, Aufgabenberichte, Entwürfe und Konkurrenzanalysen. Dieses Protokoll enthält nur noch Dezember 2026.

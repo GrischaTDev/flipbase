@@ -110,13 +110,6 @@ beforeAll(async () => {
     'asCurrency',
     'disabled',
     'showStepper',
-    'platzhalter',
-    'schritt',
-    'minimum',
-    'maximum',
-    'einheit',
-    'feldId',
-    'beschriftung',
   ]);
 
   registerSignalInputs(ModalShellComponent, [
@@ -220,7 +213,7 @@ describe('Gemeinsame Artikelbearbeitung für Paketinhalt', () => {
         },
         { provide: WorkspaceService, useValue: { currentWorkspace: signal({ id: 'ws' }) } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
-        { provide: SyncStatusService, useValue: { istZentralGemeldet: () => false } },
+        { provide: SyncStatusService, useValue: { isCentrallyReported: () => false } },
       ],
     });
     const fixture = TestBed.createComponent(ItemCreateModalComponent);

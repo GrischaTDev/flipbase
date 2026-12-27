@@ -110,11 +110,11 @@ export class PackageContentDialogComponent {
     if (this.saving()) return;
     if (
       this.hasUnsavedChanges() &&
-      !(await this.confirmation.frage({
-        titel: 'Erfassung verwerfen?',
+      !(await this.confirmation.ask({
+        title: 'Erfassung verwerfen?',
         text: 'Die noch nicht gespeicherten Artikel gehen verloren.',
-        bestaetigenText: 'Verwerfen',
-        abbrechenText: 'Weiter erfassen',
+        confirmLabel: 'Verwerfen',
+        cancelLabel: 'Weiter erfassen',
       }))
     )
       return;

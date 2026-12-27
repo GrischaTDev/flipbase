@@ -42,7 +42,7 @@ function setup(avatarPath: string | null = null) {
     providers: [
       {
         provide: AuthService,
-        useValue: { currentUser, profile, aktualisiereProfil: updateProfile },
+        useValue: { currentUser, profile, updateProfile: updateProfile },
       },
       {
         provide: SupabaseService,

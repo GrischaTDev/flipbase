@@ -111,7 +111,7 @@ export class StockService {
         !this.isCurrentLoad(requestId, workspaceId)
       )
         return;
-      this.loadError.set(this.syncStatus.melde('Laden der Bestandspositionen', error));
+      this.loadError.set(this.syncStatus.report('Laden der Bestandspositionen', error));
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);
     }
@@ -280,7 +280,7 @@ export class StockService {
   }
 
   private failure<T>(operation: string, cause: unknown): MutationResult<T> {
-    const error = this.syncStatus.melde(operation, cause);
-    return { data: null, error, reportedBySyncStatus: this.syncStatus.istZentralGemeldet(error) };
+    const error = this.syncStatus.report(operation, cause);
+    return { data: null, error, reportedBySyncStatus: this.syncStatus.isCentrallyReported(error) };
   }
 }

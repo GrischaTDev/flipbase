@@ -40,12 +40,12 @@ import { WorkspaceService } from '../../core/services/workspace.service';
 import { FulfillmentService } from '../../core/services/fulfillment.service';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { marketplacePlatformLabel } from '../../shared/models/marketplace-platform';
-import { ShippingLabelFormatDirective } from '../marketplaces/components/vinted-shipping-labels/shipping-label-format.directive';
-import { VintedShippingLabelStore } from '../marketplaces/services/vinted-shipping-label.store';
+import { ShippingLabelFormatDirective } from '../marketplaces/vinted/sales/components/vinted-shipping-labels/shipping-label-format.directive';
+import { VintedShippingLabelStore } from '../marketplaces/vinted/sales/services/vinted-shipping-label.store';
 import {
   vintedShippingLabelTypeLabel,
   type VintedShippingLabel,
-} from '../marketplaces/models/vinted-shipping-label';
+} from '../marketplaces/vinted/sales/models/vinted-shipping-label';
 import { VintedShippingService } from './vinted-shipping.service';
 import { packOrder, type Shipment } from './shipment';
 import { FulfillmentComponent } from './fulfillment.component';

@@ -6,7 +6,7 @@ import { SyncStatusService } from '../../core/services/sync-status.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { FulfillmentComponent } from './fulfillment.component';
 
-const bestellung = {
+const order = {
   id: 'order-1',
   workspace_id: 'workspace-1',
   sale_id: 'sale-1',
@@ -29,11 +29,11 @@ const bestellung = {
   created_at: '2026-08-24T10:00:00.000Z',
 } as ShippingOrder;
 
-const kandidat = {
+const candidate = {
   customerName: 'Ada',
   customerKey: 'ada-berlin',
   customerCity: 'Berlin',
-  orders: [bestellung],
+  orders: [order],
   itemsCount: 1,
   totalOrderValue: 20,
   individualShippingCost: 6.99,
@@ -52,24 +52,24 @@ const kandidat = {
   },
 } as BundleCandidate;
 
-function erstelleKomponente(ergebnis: { readonly error: Error | null }) {
+function createComponent(result: { readonly error: Error | null }) {
   const toast = new ToastService();
   const syncStatus = new SyncStatusService();
   const fulfillmentService = {
-    bundleOrders: vi.fn(async () => ergebnis),
-    unbundleOrder: vi.fn(async () => ergebnis),
-    markAsShipped: vi.fn(async () => ergebnis),
+    bundleOrders: vi.fn(async () => result),
+    unbundleOrder: vi.fn(async () => result),
+    markAsShipped: vi.fn(async () => result),
     markAsDelivered: vi.fn(async () => ({
-      data: { ...bestellung, status: 'delivered' as const },
+      data: { ...order, status: 'delivered' as const },
       error: null,
       reportedBySyncStatus: false,
     })),
     getSenderAddress: vi.fn(() => null),
     selectedOrderForLabel: signal<ShippingOrder | null>(null),
   };
-  const dialog = { frage: vi.fn(async () => true) };
-  const komponente = Object.create(FulfillmentComponent.prototype) as FulfillmentComponent;
-  Object.assign(komponente, {
+  const dialog = { ask: vi.fn(async () => true) };
+  const component = Object.create(FulfillmentComponent.prototype) as FulfillmentComponent;
+  Object.assign(component, {
     fulfillmentService,
     dialog,
     syncStatus,
@@ -79,7 +79,7 @@ function erstelleKomponente(ergebnis: { readonly error: Error | null }) {
     isTrackingModalOpen: signal(true),
     isLabelModalOpen: signal(false),
     deliveringOrderId: signal<string | null>(null),
-    trackingOrderId: signal(bestellung.id),
+    trackingOrderId: signal(order.id),
     trackingForm: {
       invalid: false,
       getRawValue: () => ({ carrier: 'dhl', trackingNumber: '0034043412345' }),
@@ -87,7 +87,7 @@ function erstelleKomponente(ergebnis: { readonly error: Error | null }) {
     closeTrackingModal: vi.fn(),
   });
 
-  return { komponente, dialog, fulfillmentService, toast };
+  return { component, dialog, fulfillmentService, toast };
 }
 
 describe('FulfillmentComponent – Aktionsmeldungen', () => {
@@ -97,34 +97,34 @@ describe('FulfillmentComponent – Aktionsmeldungen', () => {
     let resolveB!: (value: { error: null }) => void;
     const responseA = new Promise<{ error: null }>((resolve) => (resolveA = resolve));
     const responseB = new Promise<{ error: null }>((resolve) => (resolveB = resolve));
-    const { komponente, fulfillmentService, toast } = erstelleKomponente({ error: null });
+    const { component, fulfillmentService, toast } = createComponent({ error: null });
     fulfillmentService.bundleOrders.mockReturnValueOnce(responseA).mockReturnValueOnce(responseB);
-    Object.assign(komponente, {
+    Object.assign(component, {
       workspaceService: { currentWorkspace: () => ({ id: currentWorkspaceId }) },
       workspaceActionVersion: 0,
     });
 
-    const operationA = komponente.onBundleCandidate(kandidat);
+    const operationA = component.onBundleCandidate(candidate);
     currentWorkspaceId = 'workspace-b';
-    Object.assign(komponente, { workspaceActionVersion: 1 });
-    komponente.isBundling.set(false);
-    const operationB = komponente.onBundleCandidate(kandidat);
+    Object.assign(component, { workspaceActionVersion: 1 });
+    component.isBundling.set(false);
+    const operationB = component.onBundleCandidate(candidate);
 
     resolveA({ error: null });
     await operationA;
-    expect(komponente.isBundling()).toBe(true);
+    expect(component.isBundling()).toBe(true);
     expect(toast.toasts()).toEqual([]);
 
     resolveB({ error: null });
     await operationB;
-    expect(komponente.isBundling()).toBe(false);
+    expect(component.isBundling()).toBe(false);
     expect(toast.toasts()[0]).toMatchObject({ title: 'Sendungen wurden gebündelt.' });
   });
 
   it('bestätigt das Bündeln erst nach Erfolg', async () => {
-    const { komponente, toast } = erstelleKomponente({ error: null });
+    const { component, toast } = createComponent({ error: null });
 
-    await komponente.onBundleCandidate(kandidat);
+    await component.onBundleCandidate(candidate);
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'success',
@@ -133,11 +133,11 @@ describe('FulfillmentComponent – Aktionsmeldungen', () => {
   });
 
   it('öffnet ohne hinterlegte Absenderadresse kein druckbares Etikett', () => {
-    const { komponente, fulfillmentService, toast } = erstelleKomponente({ error: null });
+    const { component, fulfillmentService, toast } = createComponent({ error: null });
 
-    komponente.openLabelModal(bestellung);
+    component.openLabelModal(order);
 
-    expect(komponente.isLabelModalOpen()).toBe(false);
+    expect(component.isLabelModalOpen()).toBe(false);
     expect(fulfillmentService.selectedOrderForLabel()).toBeNull();
     expect(toast.toasts()[0]).toMatchObject({
       type: 'warning',
@@ -146,9 +146,9 @@ describe('FulfillmentComponent – Aktionsmeldungen', () => {
   });
 
   it('bestätigt das Auflösen nach Bestätigung und Erfolg', async () => {
-    const { komponente, toast } = erstelleKomponente({ error: null });
+    const { component, toast } = createComponent({ error: null });
 
-    await komponente.onUnbundleOrder(bestellung);
+    await component.onUnbundleOrder(order);
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'success',
@@ -157,14 +157,14 @@ describe('FulfillmentComponent – Aktionsmeldungen', () => {
   });
 
   it('schließt die Sendungsverfolgung erst nach bestätigtem Speichern', async () => {
-    const { komponente, fulfillmentService, toast } = erstelleKomponente({
+    const { component, fulfillmentService, toast } = createComponent({
       error: new Error('offline'),
     });
 
-    await komponente.onSaveTracking();
+    await component.onSaveTracking();
 
     expect(fulfillmentService.markAsShipped).toHaveBeenCalledOnce();
-    expect(komponente.closeTrackingModal).not.toHaveBeenCalled();
+    expect(component.closeTrackingModal).not.toHaveBeenCalled();
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
       title: 'Sendungsverfolgung konnte nicht gespeichert werden.',
@@ -173,9 +173,9 @@ describe('FulfillmentComponent – Aktionsmeldungen', () => {
   });
 
   it('bestätigt das Zustellen erst nach dem Service-Erfolg', async () => {
-    const { komponente, toast } = erstelleKomponente({ error: null });
+    const { component, toast } = createComponent({ error: null });
 
-    await komponente.markDelivered(bestellung.id);
+    await component.markDelivered(order.id);
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'success',
@@ -184,12 +184,12 @@ describe('FulfillmentComponent – Aktionsmeldungen', () => {
   });
 
   it('beendet den Zustell-Ladezustand auch bei einer geworfenen Ausnahme', async () => {
-    const { komponente, fulfillmentService, toast } = erstelleKomponente({ error: null });
+    const { component, fulfillmentService, toast } = createComponent({ error: null });
     fulfillmentService.markAsDelivered.mockRejectedValue(new Error('offline'));
 
-    await komponente.markDelivered(bestellung.id);
+    await component.markDelivered(order.id);
 
-    expect(komponente.deliveringOrderId()).toBeNull();
+    expect(component.deliveringOrderId()).toBeNull();
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
       title: 'Sendung konnte nicht als zugestellt markiert werden.',
@@ -198,14 +198,14 @@ describe('FulfillmentComponent – Aktionsmeldungen', () => {
   });
 
   it('erzeugt bei reportedBySyncStatus keinen zweiten Feature-Toast', async () => {
-    const { komponente, fulfillmentService, toast } = erstelleKomponente({ error: null });
+    const { component, fulfillmentService, toast } = createComponent({ error: null });
     fulfillmentService.markAsDelivered.mockResolvedValue({
       data: null,
       error: new Error('offline'),
       reportedBySyncStatus: true,
     } as never);
 
-    await komponente.markDelivered(bestellung.id);
+    await component.markDelivered(order.id);
 
     expect(toast.toasts()).toEqual([]);
   });

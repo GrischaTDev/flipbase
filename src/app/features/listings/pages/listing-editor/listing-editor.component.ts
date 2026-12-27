@@ -1,8 +1,8 @@
 import {
   KleinanzeigenTransferTargetComponent,
   type KleinanzeigenCategorySelection,
-} from '../../../marketplaces/components/kleinanzeigen-transfer-target/kleinanzeigen-transfer-target.component';
-import type { KleinanzeigenDraftInput } from '../../../marketplaces/models/kleinanzeigen-transfer-mapping';
+} from '../../../marketplaces/kleinanzeigen/components/kleinanzeigen-transfer-target/kleinanzeigen-transfer-target.component';
+import type { KleinanzeigenDraftInput } from '../../../marketplaces/kleinanzeigen/models/kleinanzeigen-transfer-mapping';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -16,8 +16,8 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../../../core/services/auth.service';
-import { KleinanzeigenAccountService } from '../../../marketplaces/services/kleinanzeigen-account.service';
-import { KleinanzeigenExtensionBridge } from '../../../marketplaces/services/kleinanzeigen-extension-bridge';
+import { KleinanzeigenAccountService } from '../../../marketplaces/kleinanzeigen/services/kleinanzeigen-account.service';
+import { KleinanzeigenExtensionBridge } from '../../../marketplaces/kleinanzeigen/services/kleinanzeigen-extension-bridge';
 import { Location } from '@angular/common';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
@@ -431,10 +431,10 @@ export class ListingEditorComponent {
     if (!item || price === null) return;
     if (
       (this.form.controls.title.dirty || this.form.controls.description.dirty) &&
-      !(await this.confirmDialog.frage({
-        titel: 'Manuell bearbeitete Texte ersetzen?',
+      !(await this.confirmDialog.ask({
+        title: 'Manuell bearbeitete Texte ersetzen?',
         text: 'Titel und Beschreibung werden durch die neu erzeugte Vorlage ersetzt.',
-        bestaetigenText: 'Texte ersetzen',
+        confirmLabel: 'Texte ersetzen',
       }))
     ) {
       return;

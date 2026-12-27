@@ -23,7 +23,7 @@ describe('ToastSyncBridgeService', () => {
   });
 
   it('überführt einen Sync-Fehler genau einmal und verwirft ihn beim Schließen', () => {
-    syncStatus.melde('Löschen des Lieferanten', {
+    syncStatus.report('Löschen des Lieferanten', {
       code: '23503',
       message: 'foreign key violation',
     });
@@ -40,15 +40,15 @@ describe('ToastSyncBridgeService', () => {
 
     toast.dismiss(toast.toasts()[0].id);
     TestBed.flushEffects();
-    expect(syncStatus.fehler()).toEqual([]);
+    expect(syncStatus.failures()).toEqual([]);
   });
 
   it('schließt den zugehörigen Toast, wenn der Sync-Fehler anderweitig verworfen wird', () => {
-    syncStatus.melde('Speichern des Einkaufs', { message: 'Zeitüberschreitung' });
+    syncStatus.report('Speichern des Einkaufs', { message: 'Zeitüberschreitung' });
     TestBed.flushEffects();
-    const syncId = syncStatus.fehler()[0].id;
+    const syncId = syncStatus.failures()[0].id;
 
-    syncStatus.verwerfen(syncId);
+    syncStatus.dismiss(syncId);
     TestBed.flushEffects();
 
     expect(toast.toasts()).toEqual([]);
@@ -56,16 +56,16 @@ describe('ToastSyncBridgeService', () => {
 
   it('spiegelt auch mehr als 20 offene Sync-Fehler jeweils genau einmal', () => {
     for (let nummer = 1; nummer <= 21; nummer++) {
-      syncStatus.melde(`Vorgang ${nummer}`, { message: `Fehler ${nummer}` });
+      syncStatus.report(`Vorgang ${nummer}`, { message: `Fehler ${nummer}` });
     }
     TestBed.flushEffects();
     TestBed.flushEffects();
 
-    const titel = toast.toasts().map((eintrag) => eintrag.title);
-    expect(syncStatus.fehler()).toHaveLength(21);
-    expect(titel).toHaveLength(21);
-    expect(new Set(titel).size).toBe(21);
-    expect(titel.filter((eintrag) => eintrag === 'Vorgang 1 fehlgeschlagen.')).toHaveLength(1);
-    expect(titel.filter((eintrag) => eintrag === 'Vorgang 21 fehlgeschlagen.')).toHaveLength(1);
+    const title = toast.toasts().map((entry) => entry.title);
+    expect(syncStatus.failures()).toHaveLength(21);
+    expect(title).toHaveLength(21);
+    expect(new Set(title).size).toBe(21);
+    expect(title.filter((entry) => entry === 'Vorgang 1 fehlgeschlagen.')).toHaveLength(1);
+    expect(title.filter((entry) => entry === 'Vorgang 21 fehlgeschlagen.')).toHaveLength(1);
   });
 });

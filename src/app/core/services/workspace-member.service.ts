@@ -175,7 +175,7 @@ export class WorkspaceMemberService {
       });
       if (!current()) return;
       if (error) {
-        this.syncStatus.melde('Laden des Teams', error);
+        this.syncStatus.report('Laden des Teams', error);
         return;
       }
       const overview = data as unknown as TeamOverview;
@@ -186,7 +186,7 @@ export class WorkspaceMemberService {
       this.teamUsed.set(overview.used ?? 0);
       this.invites.set(overview.invitations);
     } catch (err) {
-      if (current()) this.syncStatus.melde('Laden des Teams', err);
+      if (current()) this.syncStatus.report('Laden des Teams', err);
     }
   }
 
@@ -326,9 +326,9 @@ export class WorkspaceMemberService {
       if (error)
         failure = error.message.includes('team_limit_reached')
           ? new Error(teamLimitMessage(this.teamLimit() ?? 1))
-          : this.syncStatus.melde('Ändern der Rolle', error);
+          : this.syncStatus.report('Ändern der Rolle', error);
     } catch (err: unknown) {
-      failure = this.syncStatus.melde('Ändern der Rolle', err);
+      failure = this.syncStatus.report('Ändern der Rolle', err);
     }
     if (failure) {
       return { error: failure };
@@ -349,9 +349,9 @@ export class WorkspaceMemberService {
         .eq('id', memberId)
         .select('id')
         .single();
-      if (error) failure = this.syncStatus.melde('Entfernen des Mitglieds', error);
+      if (error) failure = this.syncStatus.report('Entfernen des Mitglieds', error);
     } catch (err: unknown) {
-      failure = this.syncStatus.melde('Entfernen des Mitglieds', err);
+      failure = this.syncStatus.report('Entfernen des Mitglieds', err);
     }
     if (failure) {
       this.members.set(previous);
@@ -371,9 +371,9 @@ export class WorkspaceMemberService {
       const { error } = await this.supabase.client.rpc('revoke_team_invitation', {
         p_invitation_id: inviteId,
       });
-      if (error) return { error: this.syncStatus.melde('Zurückziehen der Einladung', error) };
+      if (error) return { error: this.syncStatus.report('Zurückziehen der Einladung', error) };
     } catch (err: unknown) {
-      return { error: this.syncStatus.melde('Zurückziehen der Einladung', err) };
+      return { error: this.syncStatus.report('Zurückziehen der Einladung', err) };
     }
     this.invites.update((list) => list.filter((i) => i.id !== inviteId));
     await this.refreshTeamOverview();

@@ -8,8 +8,8 @@ import { SyncStatusService } from '../../../../core/services/sync-status.service
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { StoreCheckoutComponent } from './store-checkout.component';
 
-function fuellePflichtfelder(komponente: StoreCheckoutComponent): void {
-  komponente.form.patchValue({
+function fillRequiredFields(component: StoreCheckoutComponent): void {
+  component.form.patchValue({
     firstName: 'Ada',
     lastName: 'Lovelace',
     email: 'ada@example.com',
@@ -29,7 +29,7 @@ function deferred<T>() {
 describe('StoreCheckoutComponent – Bestellmeldung', () => {
   const placeOrder = vi.fn();
   const navigate = vi.fn();
-  let komponente: StoreCheckoutComponent;
+  let component: StoreCheckoutComponent;
   let syncStatus: SyncStatusService;
   let toast: ToastService;
 
@@ -47,8 +47,8 @@ describe('StoreCheckoutComponent – Bestellmeldung', () => {
         { provide: SyncStatusService, useValue: syncStatus },
       ],
     });
-    komponente = runInInjectionContext(injector, () => new StoreCheckoutComponent());
-    fuellePflichtfelder(komponente);
+    component = runInInjectionContext(injector, () => new StoreCheckoutComponent());
+    fillRequiredFields(component);
   });
 
   afterEach(() => {
@@ -62,15 +62,15 @@ describe('StoreCheckoutComponent – Bestellmeldung', () => {
       error: null,
       problems: [],
     });
-    const toastWarVorNavigation: boolean[] = [];
+    const toastShownBeforeNavigation: boolean[] = [];
     navigate.mockImplementation(() => {
-      toastWarVorNavigation.push(toast.toasts()[0]?.title === 'Bestellung wurde aufgegeben.');
+      toastShownBeforeNavigation.push(toast.toasts()[0]?.title === 'Bestellung wurde aufgegeben.');
       return Promise.resolve(true);
     });
 
-    await komponente.onSubmitOrder();
+    await component.onSubmitOrder();
 
-    expect(toastWarVorNavigation).toEqual([true]);
+    expect(toastShownBeforeNavigation).toEqual([true]);
     expect(toast.toasts()[0]).toMatchObject({
       type: 'success',
       title: 'Bestellung wurde aufgegeben.',
@@ -86,7 +86,7 @@ describe('StoreCheckoutComponent – Bestellmeldung', () => {
       problems: [],
     });
 
-    await komponente.onSubmitOrder();
+    await component.onSubmitOrder();
 
     expect(navigate).not.toHaveBeenCalled();
     expect(toast.toasts()[0]).toMatchObject({
@@ -95,22 +95,22 @@ describe('StoreCheckoutComponent – Bestellmeldung', () => {
       description: 'Artikel nicht mehr verfügbar',
       persistent: true,
     });
-    expect(komponente.form.controls.firstName.value).toBe('Ada');
-    expect(komponente.isSubmitting()).toBe(false);
+    expect(component.form.controls.firstName.value).toBe('Ada');
+    expect(component.isSubmitting()).toBe(false);
   });
 
   it('erzeugt bei einem bereits zentral gemeldeten Bestellfehler keinen zweiten Toast', async () => {
     placeOrder.mockResolvedValue({
       status: 'failed',
       order: null,
-      error: syncStatus.melde('Speichern der Bestellung', new Error('offline')),
+      error: syncStatus.report('Speichern der Bestellung', new Error('offline')),
       problems: [],
     });
 
-    await komponente.onSubmitOrder();
+    await component.onSubmitOrder();
 
     expect(navigate).not.toHaveBeenCalled();
-    expect(syncStatus.fehler()).toHaveLength(1);
+    expect(syncStatus.failures()).toHaveLength(1);
     expect(toast.toasts()).toEqual([]);
   });
 
@@ -122,7 +122,7 @@ describe('StoreCheckoutComponent – Bestellmeldung', () => {
       problems: [{ message: 'Interne Benachrichtigung fehlgeschlagen.' }],
     });
 
-    await komponente.onSubmitOrder();
+    await component.onSubmitOrder();
 
     expect(toast.toasts()[0]).toMatchObject({
       type: 'warning',
@@ -133,9 +133,9 @@ describe('StoreCheckoutComponent – Bestellmeldung', () => {
   });
 
   it('zeigt bei einem ungültigen Formular keinen Toast und bestellt nicht', async () => {
-    komponente.form.controls.email.setValue('ungültig');
+    component.form.controls.email.setValue('ungültig');
 
-    await komponente.onSubmitOrder();
+    await component.onSubmitOrder();
 
     expect(placeOrder).not.toHaveBeenCalled();
     expect(toast.toasts()).toEqual([]);
@@ -143,31 +143,31 @@ describe('StoreCheckoutComponent – Bestellmeldung', () => {
   });
 
   it('startet bei einem Doppelclick nur einen Bestellvorgang', async () => {
-    const antwort = deferred<{
+    const response = deferred<{
       status: 'success';
       order: { id: string };
       error: null;
       problems: [];
     }>();
-    placeOrder.mockReturnValueOnce(antwort.promise);
+    placeOrder.mockReturnValueOnce(response.promise);
 
-    const ersterAufruf = komponente.onSubmitOrder();
-    const zweiterAufruf = komponente.onSubmitOrder();
+    const firstCall = component.onSubmitOrder();
+    const secondCall = component.onSubmitOrder();
 
     expect(placeOrder).toHaveBeenCalledTimes(1);
-    antwort.resolve({ status: 'success', order: { id: 'order-1' }, error: null, problems: [] });
-    await Promise.all([ersterAufruf, zweiterAufruf]);
+    response.resolve({ status: 'success', order: { id: 'order-1' }, error: null, problems: [] });
+    await Promise.all([firstCall, secondCall]);
     expect(navigate).toHaveBeenCalledTimes(1);
   });
 
   it('hält den Checkout bei fehlender sicherer Browser-UUID offen', async () => {
     vi.stubGlobal('crypto', {});
 
-    await komponente.onSubmitOrder();
+    await component.onSubmitOrder();
 
     expect(placeOrder).not.toHaveBeenCalled();
-    expect(komponente.isSubmitting()).toBe(false);
-    expect(komponente.form.controls.firstName.value).toBe('Ada');
+    expect(component.isSubmitting()).toBe(false);
+    expect(component.form.controls.firstName.value).toBe('Ada');
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
       title: 'Bestellung konnte nicht aufgegeben werden.',
@@ -190,16 +190,16 @@ describe('StoreCheckoutComponent – Bestellmeldung', () => {
         problems: [],
       });
 
-    await komponente.onSubmitOrder();
-    await komponente.onSubmitOrder();
+    await component.onSubmitOrder();
+    await component.onSubmitOrder();
 
-    const ersterVersuch = placeOrder.mock.calls[0][1];
-    const zweiterVersuch = placeOrder.mock.calls[1][1];
-    expect(ersterVersuch).toMatchObject({
+    const firstAttempt = placeOrder.mock.calls[0][1];
+    const secondAttempt = placeOrder.mock.calls[1][1];
+    expect(firstAttempt).toMatchObject({
       orderId: expect.any(String),
       orderNumber: expect.any(String),
     });
-    expect(ersterVersuch).toEqual(zweiterVersuch);
+    expect(firstAttempt).toEqual(secondAttempt);
   });
 
   it('deutet eine abgelehnte Navigation nicht als Bestellfehler um', async () => {
@@ -211,7 +211,7 @@ describe('StoreCheckoutComponent – Bestellmeldung', () => {
     });
     navigate.mockResolvedValue(false);
 
-    await komponente.onSubmitOrder();
+    await component.onSubmitOrder();
 
     expect(toast.toasts()).toEqual([
       expect.objectContaining({ type: 'success', title: 'Bestellung wurde aufgegeben.' }),
@@ -231,7 +231,7 @@ describe('StoreCheckoutComponent – Bestellmeldung', () => {
     });
     navigate.mockRejectedValue(new Error('Router blockiert'));
 
-    await komponente.onSubmitOrder();
+    await component.onSubmitOrder();
 
     expect(toast.toasts().map(({ type }) => type)).toEqual(['success', 'warning']);
     expect(toast.toasts()[1]).toMatchObject({

@@ -284,12 +284,12 @@ export class CatalogComponent {
     const archived = row.archivedAt === null;
     const stock = row.onHand === null ? 'ungeklärtem Bestand' : `${row.onHand} Stück Bestand`;
     const value = this.formatCurrency(row.inventoryValue);
-    const confirmed = await this.confirmation.frage({
-      titel: archived ? 'Artikel archivieren?' : 'Artikel wiederherstellen?',
+    const confirmed = await this.confirmation.ask({
+      title: archived ? 'Artikel archivieren?' : 'Artikel wiederherstellen?',
       text: archived
         ? `„${row.title}“ hat ${stock} und einen Bestandswert von ${value}. Menge, Wert und Belege bleiben erhalten. Neue Verkäufe und Inserate sind bis zur Wiederherstellung gesperrt.`
         : `„${row.title}“ wird wieder in den aktiven Artikeln angezeigt.`,
-      bestaetigenText: archived ? 'Archivieren' : 'Wiederherstellen',
+      confirmLabel: archived ? 'Archivieren' : 'Wiederherstellen',
     });
     if (!confirmed || this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
     this.actionError.set(null);
@@ -309,11 +309,11 @@ export class CatalogComponent {
   async deleteUnused(row: ArticleTableRow): Promise<void> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (!workspaceId || !row.canOfferDelete || this.lifecycle.pendingIds().has(row.key)) return;
-    const confirmed = await this.confirmation.frage({
-      titel: 'Unbenutzten Artikel löschen?',
+    const confirmed = await this.confirmation.ask({
+      title: 'Unbenutzten Artikel löschen?',
       text: `„${row.title}“ wird endgültig gelöscht. Die Datenbank lässt das nur zu, wenn keine Einkäufe, Bestände, Verkäufe, Aufträge oder Inserate dazu gehören.`,
-      bestaetigenText: 'Endgültig löschen',
-      gefahr: true,
+      confirmLabel: 'Endgültig löschen',
+      destructive: true,
     });
     if (!confirmed || this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
     this.actionError.set(null);

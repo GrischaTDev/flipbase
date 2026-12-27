@@ -27,11 +27,11 @@ function createDialog() {
     error: null,
     reportedBySyncStatus: false,
   }));
-  const frage = vi.fn(async () => false);
+  const ask = vi.fn(async () => false);
   TestBed.configureTestingModule({
     providers: [
       { provide: PurchasePackageService, useValue: { capture } },
-      { provide: ConfirmDialogService, useValue: { frage } },
+      { provide: ConfirmDialogService, useValue: { ask } },
       { provide: ElementRef, useValue: new ElementRef(document.createElement('div')) },
     ],
   });
@@ -41,7 +41,7 @@ function createDialog() {
   const closed = vi.fn();
   dialog.saved.subscribe(saved);
   dialog.closed.subscribe(closed);
-  return { dialog, capture, frage, saved, closed };
+  return { dialog, capture, ask, saved, closed };
 }
 
 afterEach(() => TestBed.resetTestingModule());
@@ -97,10 +97,10 @@ describe('Paketinhalt erfassen', () => {
   });
 
   it('behält die Eingaben nach abgelehntem Verwerfen', async () => {
-    const { dialog, frage, closed } = createDialog();
+    const { dialog, ask, closed } = createDialog();
     dialog.rows.at(0).controls.title.setValue('Adidas');
     await dialog.close();
-    expect(frage).toHaveBeenCalledOnce();
+    expect(ask).toHaveBeenCalledOnce();
     expect(closed).not.toHaveBeenCalled();
     expect(dialog.rows.at(0).controls.title.value).toBe('Adidas');
   });

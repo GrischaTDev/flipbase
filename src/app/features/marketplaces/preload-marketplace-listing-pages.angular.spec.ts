@@ -7,10 +7,10 @@ import { WorkspaceService } from '../../core/services/workspace.service';
 import type {
   MarketplaceOverviewAccount,
   MarketplaceOverviewPage,
-} from './models/marketplace-overview.models';
+} from './overview/models/marketplace-overview.models';
 import { preloadMarketplaceOverview } from './preload-marketplace-listing-pages';
-import { MarketplaceOverviewService } from './services/marketplace-overview.service';
-import { MarketplaceOverviewStore } from './services/marketplace-overview.store';
+import { MarketplaceOverviewService } from './overview/services/marketplace-overview.service';
+import { MarketplaceOverviewStore } from './overview/services/marketplace-overview.store';
 
 const account: MarketplaceOverviewAccount = {
   platform: 'vinted',

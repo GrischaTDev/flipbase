@@ -93,13 +93,6 @@ beforeAll(async () => {
     'unit',
     'asCurrency',
     'showStepper',
-    'feldId',
-    'minimum',
-    'maximum',
-    'schritt',
-    'einheit',
-    'beschriftung',
-    'alsBetrag',
   ]);
   bridgeBindings(
     TextFieldComponent,
@@ -109,7 +102,7 @@ beforeAll(async () => {
   bridgeBindings(ModalShellComponent, ['title', 'subtitle', 'size'], ['closed']);
   bridgeBindings(
     ModalDialogDirective,
-    ['dialogTitel', 'schliesstBeiKlickAussen'],
+    ['dialogTitle', 'closesOnOutsideClick'],
     ['dialogClose'],
     true,
   );

@@ -13,15 +13,15 @@ import {
   DEFAULT_LISTING_QUERY,
   type MarketplaceOverviewAccount,
   type MarketplaceOverviewPage,
-} from './models/marketplace-overview.models';
+} from './overview/models/marketplace-overview.models';
 import {
   kleinanzeigenAccountsReadKey,
   overviewAccountsReadKey,
   overviewListingsReadKey,
-} from './models/marketplace-overview-read-key';
-import { KleinanzeigenAccountService } from './services/kleinanzeigen-account.service';
-import { readOverviewListings } from './services/marketplace-overview-listing-pages';
-import { MarketplaceOverviewService } from './services/marketplace-overview.service';
+} from './overview/models/marketplace-overview-read-key';
+import { KleinanzeigenAccountService } from './kleinanzeigen/services/kleinanzeigen-account.service';
+import { readOverviewListings } from './overview/services/marketplace-overview-listing-pages';
+import { MarketplaceOverviewService } from './overview/services/marketplace-overview.service';
 
 const VISIBLE_LISTINGS = 20;
 

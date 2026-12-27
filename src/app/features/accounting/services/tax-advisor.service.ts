@@ -137,7 +137,7 @@ export class TaxAdvisorService {
         this.advisorConfig.set(cfg);
       }
     } catch (err) {
-      this.syncStatus?.melde('Laden der Steuerberaterkonfiguration', err);
+      this.syncStatus?.report('Laden der Steuerberaterkonfiguration', err);
     }
   }
 
@@ -165,7 +165,7 @@ export class TaxAdvisorService {
       );
       if (!this.isCurrentContext(context)) throw new Error('Arbeitsbereich wurde gewechselt.');
       if (error)
-        throw this.syncStatus?.melde('Speichern der Steuerberaterkonfiguration', error) ?? error;
+        throw this.syncStatus?.report('Speichern der Steuerberaterkonfiguration', error) ?? error;
       this.loadRequestId++;
     }
     this.advisorConfig.set(updated);
@@ -233,11 +233,11 @@ export class TaxAdvisorService {
     const accBank = isSkr04 ? '1800' : '1200';
     const accRevDiff = isSkr04 ? '4200' : '8200';
     const accRev19 = isSkr04 ? '4400' : '8400';
-    const accWareneinsatz = isSkr04 ? '5200' : '3200';
+    const costOfGoodsAccount = isSkr04 ? '5200' : '3200';
     const accPorto = isSkr04 ? '6800' : '4910';
-    const accGebuehren = isSkr04 ? '6855' : '4970';
+    const feesAccount = isSkr04 ? '6855' : '4970';
     const accUstDiff = isSkr04 ? '3800' : '1776';
-    const accVorsteuer = isSkr04 ? '1406' : '1576';
+    const inputTaxAccount = isSkr04 ? '1406' : '1576';
 
     const accountBalances: DatevAccountBalance[] = [
       {
@@ -262,7 +262,7 @@ export class TaxAdvisorService {
         balance: -regular19Revenue,
       },
       {
-        accountNumber: accWareneinsatz,
+        accountNumber: costOfGoodsAccount,
         accountName: 'Wareneingang § 25a (Wareneinsatz)',
         debit: totalCostOfGoodsSold,
         credit: 0,
@@ -282,7 +282,7 @@ export class TaxAdvisorService {
         ),
       },
       {
-        accountNumber: accGebuehren,
+        accountNumber: feesAccount,
         accountName: 'Verkaufsgebühren Marktplätze (eBay/Vinted)',
         debit: periodSales.reduce((sum, s) => sum + (s.platform_fee || 0), 0),
         credit: 0,
@@ -296,7 +296,7 @@ export class TaxAdvisorService {
         balance: -vatPayable,
       },
       {
-        accountNumber: accVorsteuer,
+        accountNumber: inputTaxAccount,
         accountName: 'Abziehbare Vorsteuer',
         debit: inputTaxDeductible,
         credit: 0,
@@ -353,8 +353,8 @@ export class TaxAdvisorService {
   }
 
   /** Entschärft Werte, die ein Tabellenprogramm sonst als Formel ausführen würde. */
-  private schuetzeVorFormel(wert: string): string {
-    return /^[=+\-@\t\r]/.test(wert) ? `'${wert}` : wert;
+  private escapeFormula(value: string): string {
+    return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   }
 
   /**
@@ -385,9 +385,9 @@ export class TaxAdvisorService {
     }
     return {
       skrStandard: cfg.skrStandard,
-      beraternummer: cfg.consultantNumber,
-      mandantennummer: cfg.clientNumber,
-      bezeichnung: label,
+      advisorNumber: cfg.consultantNumber,
+      clientNumber: cfg.clientNumber,
+      description: label,
     };
   }
 
@@ -414,7 +414,7 @@ export class TaxAdvisorService {
     const rows = diffResults.map((r) => {
       return [
         `"${r.sale_id}"`,
-        `"${this.schuetzeVorFormel(r.item_title).replace(/"/g, '""')}"`,
+        `"${this.escapeFormula(r.item_title).replace(/"/g, '""')}"`,
         (r.tax_purchase_cost ?? 0).toFixed(2).replace('.', ','),
         `"${r.sale_date}"`,
         r.gross_revenue.toFixed(2).replace('.', ','),

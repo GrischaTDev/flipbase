@@ -158,7 +158,7 @@ test('Einkaufsübersicht prüft Telefon hell und Desktop dunkel statt der vollst
 
 test('Marktplatzänderung erhält Ausfälle, Kontotrennung, Produktgrenzen und passende Varianten', async () => {
   const { selected, plan } = await listPlan([
-    'src/app/features/marketplaces/components/marketplace-overview/marketplace-overview.component.html',
+    'src/app/features/marketplaces/overview/components/marketplace-overview/marketplace-overview.component.html',
   ]);
   assert.equal(plan.full, false);
   assert.equal(plan.pwa, false);
@@ -182,7 +182,7 @@ test('Marktplatzänderung erhält Ausfälle, Kontotrennung, Produktgrenzen und p
 
 test('eBay-Postfach und Inserate nutzen getrennte Ansichten ohne Datenbank, der Bestellimport behält sie', async () => {
   const { plan, selected } = await listPlan([
-    'src/app/features/marketplaces/services/ebay-inbox.store.ts',
+    'src/app/features/marketplaces/ebay/services/ebay-inbox.store.ts',
   ]);
   assert.ok(plan.uiBrowserFiles.includes('e2e/ebay-workspace.spec.ts'));
   assert.ok(plan.browserFiles.includes('e2e/ebay-order-import.spec.ts'));
@@ -222,7 +222,7 @@ test('Dokumentation erzeugt keinen scheinbar erfolgreichen leeren Browserjob', (
 test('UI-Fixtures benötigen keine Datenbank und erlauben keine echte Backend-Testdatei', async () => {
   const plan = selectAffectedTests(
     [
-      'src/app/features/marketplaces/components/marketplace-overview/marketplace-overview.component.html',
+      'src/app/features/marketplaces/overview/components/marketplace-overview/marketplace-overview.component.html',
     ],
     sources,
   );
@@ -686,13 +686,13 @@ test('Kernüberschneidung erzeugt keine leeren Fachprojekte oder Teilgruppen', a
 test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder duplizieren keinen Fall', async () => {
   const feature = 'src/app/features/marketplaces/';
   const paths = [
-    `${feature}models/marketplace-read.models.ts`,
-    `${feature}models/vinted-listing-source.ts`,
-    `${feature}services/vinted-listing-operation.store.ts`,
-    `${feature}services/vinted-listing-original-photo.service.ts`,
-    `${feature}components/vinted-listing-editor/vinted-listing-editor.component.ts`,
-    `${feature}components/vinted-listings/vinted-listings.component.html`,
-    `${feature}components/vinted-action-overview-menu/vinted-action-overview-menu.component.html`,
+    `${feature}shared/models/marketplace-read.models.ts`,
+    `${feature}vinted/listings/models/vinted-listing-source.ts`,
+    `${feature}vinted/listings/services/vinted-listing-operation.store.ts`,
+    `${feature}vinted/photos/services/vinted-listing-original-photo.service.ts`,
+    `${feature}vinted/listings/components/vinted-listing-editor/vinted-listing-editor.component.ts`,
+    `${feature}vinted/listings/components/vinted-listings/vinted-listings.component.html`,
+    `${feature}vinted/actions/components/vinted-action-overview-menu/vinted-action-overview-menu.component.html`,
     'e2e/vinted-listing-edge-cases.spec.ts',
   ];
   const complete = await listPlan(paths);

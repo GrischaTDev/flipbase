@@ -24,11 +24,11 @@ export async function savePurchaseStatus(
       p_purchase_id: purchaseId,
       p_status: status,
     });
-    if (error) return { error: syncStatus.melde('Ändern des Einkaufsstatus', error) };
+    if (error) return { error: syncStatus.report('Ändern des Einkaufsstatus', error) };
     const updated = purchaseFromMutationResult(data);
     if (!updated) {
       return {
-        error: syncStatus.melde(
+        error: syncStatus.report(
           'Ändern des Einkaufsstatus',
           new Error('Die bestätigte Einkaufsänderung fehlt.'),
         ),
@@ -38,7 +38,7 @@ export async function savePurchaseStatus(
     onSaved(updated);
     return { error: null };
   } catch (error: unknown) {
-    return { error: syncStatus.melde('Ändern des Einkaufsstatus', error) };
+    return { error: syncStatus.report('Ändern des Einkaufsstatus', error) };
   }
 }
 
@@ -68,14 +68,14 @@ export async function savePurchaseTracking(
     if (error) {
       return {
         data: null,
-        error: syncStatus.melde('Aktualisieren des Tracking-Status', error),
+        error: syncStatus.report('Aktualisieren des Tracking-Status', error),
       };
     }
     const updated = purchaseFromMutationResult(data);
     if (!updated) {
       return {
         data: null,
-        error: syncStatus.melde(
+        error: syncStatus.report(
           'Aktualisieren des Tracking-Status',
           new Error('Die bestätigte Trackingänderung fehlt.'),
         ),
@@ -87,7 +87,7 @@ export async function savePurchaseTracking(
   } catch (error: unknown) {
     return {
       data: null,
-      error: syncStatus.melde('Aktualisieren des Tracking-Status', error),
+      error: syncStatus.report('Aktualisieren des Tracking-Status', error),
     };
   }
 }
@@ -110,7 +110,7 @@ export async function receivePurchaseItem(
       },
     });
     if (error || !data) {
-      const reported = syncStatus.melde(
+      const reported = syncStatus.report(
         'Wareneingang für Einzelartikel buchen',
         error ?? new Error('Die Einkaufsposition wurde nicht zurückgegeben.'),
       );
@@ -134,7 +134,7 @@ export async function receivePurchaseItem(
       reportedBySyncStatus: false,
     };
   } catch (error: unknown) {
-    const reported = syncStatus.melde('Wareneingang für Einzelartikel buchen', error);
+    const reported = syncStatus.report('Wareneingang für Einzelartikel buchen', error);
     return { data: null, error: reported, reportedBySyncStatus: true };
   }
 }

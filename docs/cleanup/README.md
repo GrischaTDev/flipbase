@@ -9,16 +9,18 @@ Freigabe, bevor die nächste beginnt.
 | Phase | Inhalt                                                                                                | Stand     |
 | ----- | ----------------------------------------------------------------------------------------------------- | --------- |
 | 1     | Projektordner und Doku: erledigte Dokumente, ungenutzte Technik und widersprüchliche Regeln entfernen | umgesetzt |
-| 2     | Ordnerstruktur der App: `marketplaces` aufteilen, deutsche Bezeichner umbenennen                      | offen     |
+| 2     | Ordnerstruktur der App: `marketplaces` aufteilen, deutsche Bezeichner umbenennen                      | umgesetzt |
 | 3     | Datenbankdateien: jede SQL-Funktion steht nur einmal in `supabase/schemas/`                           | offen     |
 | 4     | Große Abläufe aufteilen: Vinted-Inserieren, Relist, Kontoabgleich                                     | offen     |
 | 5     | Rückfall verhindern: Prüfungen für Dateigröße und doppelte Funktionsdefinitionen                      | offen     |
 
 - **Phase 1** hat 228 von 302 Doku-Dateien gelöscht und das Änderungsprotokoll auf Dezember 2026 gekürzt.
   Gelöschtes liegt im Git-Verlauf vor `a9735142d`.
-- **Vor Phase 2** sollten offene Zweige abgeschlossen oder verworfen sein, weil viele Dateien umziehen.
-- **Vor Phase 4** ist der ungesicherte GoLogin-Umbau zu klären. Danach entscheiden, welche Vinted-Dokumente
-  unter `docs/implementation/` noch gebraucht werden.
+- **Phase 2** hat 626 Dateien nach Plattform und Thema geordnet, siehe Ordnerstruktur in `AGENTS.md`, und
+  rund 560 deutsche Bezeichner auf Englisch umgestellt. Deutsch bleiben Namen, die Daten sind: Farb- und
+  Merkmalswerte, Datenbankschlüssel, URL-Parameter wie `bereich` und gespeicherte Browserschlüssel.
+- Noch offen ist der Zweig `juna/super-admin-expenses`. Er stammt aus der Zeit vor dem Umzug.
+- **In Phase 4** entscheiden, welche Vinted-Dokumente unter `docs/implementation/` noch gebraucht werden.
 - Verschieben und Umbenennen kommt in eigene Commits ohne Logikänderung.
 
 Die erste Aktion vom 11. bis 14. Dezember 2026 hat Arbeitsbereiche entfernt, Tests und Prüfungen verschlankt,

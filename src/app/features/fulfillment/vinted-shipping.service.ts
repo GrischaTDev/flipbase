@@ -6,7 +6,7 @@ import { ToastService } from '../../shared/components/toast/toast.service';
 import {
   parseVintedShippingLabelRow,
   type VintedShippingLabel,
-} from '../marketplaces/models/vinted-shipping-label';
+} from '../marketplaces/vinted/sales/models/vinted-shipping-label';
 import {
   defaultOptions,
   vintedShipment,

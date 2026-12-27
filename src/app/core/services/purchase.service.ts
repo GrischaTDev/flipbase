@@ -82,7 +82,7 @@ export type {
   CreatePurchaseResult,
 } from '../models/purchase-entry';
 export {
-  beschreibePurchaseProblem,
+  describePurchaseProblem,
   PURCHASE_SELLER_DETAILS_CONFLICT_MESSAGE,
 } from '../models/purchase-entry';
 export type { PurchaseSaleHistoryState } from '../models/purchase-sale-history';
@@ -141,8 +141,8 @@ export class PurchaseService {
    * gilt der Wert aus der Datenbankabfrage.
    */
   readonly purchases = computed<Purchase[]>(() => {
-    const liste = this.purchasesRaw();
-    if (!this.inventory.istGeladen()) return liste;
+    const list = this.purchasesRaw();
+    if (!this.inventory.isLoaded()) return list;
     const itemsByPurchase = new Map<string, InventoryItem[]>();
     for (const item of this.inventory.items()) {
       if (!item.purchase_id) continue;
@@ -150,7 +150,7 @@ export class PurchaseService {
       if (items) items.push(item);
       else itemsByPurchase.set(item.purchase_id, [item]);
     }
-    return liste.map((p) => ({
+    return list.map((p) => ({
       ...p,
       items_count: countPurchaseItems(p, itemsByPurchase.get(p.id) ?? [], p.purchase_lines ?? []),
     }));
@@ -158,7 +158,7 @@ export class PurchaseService {
   readonly selectedPurchase = computed<Purchase | null>(() => {
     const p = this.selectedPurchaseRaw();
     if (!p) return null;
-    if (!this.inventory.istGeladen()) return p;
+    if (!this.inventory.isLoaded()) return p;
     return {
       ...p,
       items_count: countPurchaseItems(p, this.inventory.items(), this.purchaseLinesRaw()),
@@ -169,7 +169,7 @@ export class PurchaseService {
   readonly purchaseItems = computed<InventoryItem[]>(() => {
     const p = this.selectedPurchaseRaw();
     if (!p) return [];
-    if (!this.inventory.istGeladen()) return this.purchaseItemsFallback();
+    if (!this.inventory.isLoaded()) return this.purchaseItemsFallback();
     return this.inventory.items().filter((i) => i.purchase_id === p.id);
   });
 
@@ -290,7 +290,7 @@ export class PurchaseService {
         !this.isCurrentListLoad(requestId, workspaceId)
       )
         return;
-      this.loadError.set(this.syncStatus.melde('Laden der Einkäufe', err));
+      this.loadError.set(this.syncStatus.report('Laden der Einkäufe', err));
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);
     }
@@ -346,7 +346,7 @@ export class PurchaseService {
       if (!this.isCurrentDetailLoad(requestId, workspaceId)) return null;
 
       if (error || !data) {
-        if (error) this.syncStatus.melde('Abrufen des Einkaufs', error);
+        if (error) this.syncStatus.report('Abrufen des Einkaufs', error);
         await saleHistoryLoad;
         if (!this.isCurrentDetailLoad(requestId, workspaceId)) return null;
         return null;
@@ -366,7 +366,7 @@ export class PurchaseService {
       return enriched;
     } catch (err) {
       if (this.isCurrentDetailLoad(requestId, workspaceId)) {
-        this.syncStatus.melde('GetPurchaseById', err);
+        this.syncStatus.report('GetPurchaseById', err);
       }
       return null;
     }
@@ -441,7 +441,7 @@ export class PurchaseService {
       }
       const outcome = error ? null : parsePurchaseSaleHistoryOutcome(data);
       if (!outcome) {
-        this.syncStatus.melde(
+        this.syncStatus.report(
           'Prüfen des Einkaufs-Verkaufsverlaufs',
           error ?? new Error('Die Antwort zum Verkaufsverlauf ist ungültig.'),
         );
@@ -457,7 +457,7 @@ export class PurchaseService {
       ) {
         return this.purchaseSaleHistoryState();
       }
-      this.syncStatus.melde('Prüfen des Einkaufs-Verkaufsverlaufs', error);
+      this.syncStatus.report('Prüfen des Einkaufs-Verkaufsverlaufs', error);
       nextState = 'error';
     }
 
@@ -494,7 +494,7 @@ export class PurchaseService {
         .order('created_at', { ascending: true });
       if (error) {
         if (mayPublish()) {
-          this.syncStatus.melde('Laden der Einkaufspositionen', error);
+          this.syncStatus.report('Laden der Einkaufspositionen', error);
         }
         return;
       }
@@ -503,7 +503,7 @@ export class PurchaseService {
       }
     } catch (error: unknown) {
       if (mayPublish()) {
-        this.syncStatus.melde('Laden der Einkaufspositionen', error);
+        this.syncStatus.report('Laden der Einkaufspositionen', error);
       }
     }
   }
@@ -575,12 +575,12 @@ export class PurchaseService {
   }
 
   /** Zusatzkosten für ältere Einkäufe ohne Entwurfspositionen. */
-  private async legeZusatzkostenAn(
+  private async createAdditionalCosts(
     workspaceId: string,
     purchaseId: string,
-    zeilen: PurchaseCost[],
+    lines: PurchaseCost[],
   ): Promise<{ error: Error | null; reportedBySyncStatus: boolean }> {
-    return insertPurchaseCosts(this.writeTarget, workspaceId, purchaseId, zeilen);
+    return insertPurchaseCosts(this.writeTarget, workspaceId, purchaseId, lines);
   }
 
   /** Stammangaben ändern, ohne die bereits verteilten Artikelkosten anzutasten. */
@@ -634,11 +634,11 @@ export class PurchaseService {
   }
 
   /** Das Formular übergibt immer die vollständige Liste der Zusatzkosten. */
-  async ersetzeZusatzkosten(
+  async replaceAdditionalCosts(
     purchaseId: string,
-    kosten: AdditionalPurchaseCosts,
+    costs: AdditionalPurchaseCosts,
   ): Promise<{ error: Error | null }> {
-    return replacePurchaseCosts(this.writeTarget, this.records, purchaseId, kosten);
+    return replacePurchaseCosts(this.writeTarget, this.records, purchaseId, costs);
   }
 
   async updatePurchaseTracking(
@@ -713,7 +713,7 @@ export class PurchaseService {
       this.upsertPurchase(purchase);
       return result;
     } catch (error: unknown) {
-      const reported = this.syncStatus.melde('Wareneingang für Einzelartikel buchen', error);
+      const reported = this.syncStatus.report('Wareneingang für Einzelartikel buchen', error);
       return { data: null, error: reported, reportedBySyncStatus: true };
     }
   }
@@ -774,7 +774,7 @@ export class PurchaseService {
     const { data, error } = await fetchPurchaseDetail(this.supabase, workspaceId, purchaseId);
     if (!isSelected()) return null;
     if (error || !data)
-      return this.syncStatus.melde(
+      return this.syncStatus.report(
         'Abrufen des Einkaufs',
         error ?? new Error('Der Einkauf wurde nicht gefunden.'),
       );
@@ -800,15 +800,15 @@ export class PurchaseService {
         p_purchase_id: purchaseId,
       });
       if (error) {
-        return { error: this.syncStatus.melde('Löschen des Einkaufs', error) };
+        return { error: this.syncStatus.report('Löschen des Einkaufs', error) };
       }
     } catch (e: unknown) {
-      return { error: this.syncStatus.melde('Löschen des Einkaufs', e) };
+      return { error: this.syncStatus.report('Löschen des Einkaufs', e) };
     }
 
     this.purchasesRaw.update((list) => list.filter((p) => p.id !== purchaseId));
     this.announceChange();
-    this.inventory.entferneArtikelZuEinkauf(purchaseId);
+    this.inventory.removeItemsOfPurchase(purchaseId);
     if (this.selectedPurchase()?.id === purchaseId) {
       this.selectedPurchaseRaw.set(null);
     }
@@ -838,14 +838,14 @@ export class PurchaseService {
     purchaseId: string,
     mode: CostAllocationMode,
   ): Promise<{ error: Error | null }> {
-    const speichern = await saveCostAllocationMode(this.writeTarget, purchaseId, mode);
-    if (speichern.error) return speichern;
+    const saveResult = await saveCostAllocationMode(this.writeTarget, purchaseId, mode);
+    if (saveResult.error) return saveResult;
 
-    this.uebernehmeVerteilungsmodusLokal(purchaseId, mode);
+    this.applyAllocationModeLocally(purchaseId, mode);
     return { error: null };
   }
 
-  private uebernehmeVerteilungsmodusLokal(purchaseId: string, mode: CostAllocationMode): void {
+  private applyAllocationModeLocally(purchaseId: string, mode: CostAllocationMode): void {
     const current = this.selectedPurchase();
     if (current && current.id === purchaseId) {
       const updated = { ...current, cost_allocation_mode: mode };

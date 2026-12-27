@@ -13,10 +13,10 @@ import {
 } from './support/marketplace-account-fixture';
 import { validateAccountActionPayload } from '../services/marketplace-worker/src/marketplace-account-action-payload';
 import { listingCurrentContentFixture } from '../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
-import { emptyVintedListingContent } from '../src/app/features/marketplaces/models/vinted-listing-content';
-import type { VintedListingDraft } from '../src/app/features/marketplaces/models/vinted-listing-draft';
-import type { VintedListingJob } from '../src/app/features/marketplaces/models/vinted-listing-job';
-import type { VintedAccountAction } from '../src/app/features/marketplaces/models/vinted-account-action';
+import { emptyVintedListingContent } from '../src/app/features/marketplaces/vinted/listings/models/vinted-listing-content';
+import type { VintedListingDraft } from '../src/app/features/marketplaces/vinted/listings/models/vinted-listing-draft';
+import type { VintedListingJob } from '../src/app/features/marketplaces/vinted/listings/models/vinted-listing-job';
+import type { VintedAccountAction } from '../src/app/features/marketplaces/vinted/actions/models/vinted-account-action';
 import {
   putMarketplaceAction,
   setMarketplaceActionTitle,

@@ -438,7 +438,7 @@ export class StoreService {
     const updatedSettings = { ...this.storeSettings(), payments: updatedPayments };
     const persistent = Boolean(this.supabase);
 
-    if (persistent && !workspaceId) return this.storeConfigFehler(new Error('Kein aktives Konto.'));
+    if (persistent && !workspaceId) return this.storeConfigError(new Error('Kein aktives Konto.'));
     if (persistent) {
       try {
         const { data, error } = await this.supabase!.client.from('store_settings')
@@ -462,12 +462,12 @@ export class StoreService {
           .select('payments')
           .single();
         if (error || !data) {
-          return this.storeConfigFehler(
+          return this.storeConfigError(
             error ?? new Error('Die Datenbank hat keine Shop-Einstellungen zurückgegeben.'),
           );
         }
       } catch (error: unknown) {
-        return this.storeConfigFehler(error);
+        return this.storeConfigError(error);
       }
       if (
         context !== this.workspaceService?.readContext?.() ||
@@ -490,14 +490,14 @@ export class StoreService {
     return { data: updatedPayments, error: null, reportedBySyncStatus: false };
   }
 
-  private storeConfigFehler(ursache: unknown): StoreConfigMutationResult<PaymentGatewayConfig> {
+  private storeConfigError(cause: unknown): StoreConfigMutationResult<PaymentGatewayConfig> {
     const error =
-      this.syncStatus?.melde('Speichern der Zahlungsmethoden', ursache) ??
-      (ursache instanceof Error ? ursache : new Error(String(ursache)));
+      this.syncStatus?.report('Speichern der Zahlungsmethoden', cause) ??
+      (cause instanceof Error ? cause : new Error(String(cause)));
     return {
       data: null,
       error,
-      reportedBySyncStatus: this.syncStatus?.istZentralGemeldet(error) ?? false,
+      reportedBySyncStatus: this.syncStatus?.isCentrallyReported(error) ?? false,
     };
   }
 
@@ -716,9 +716,9 @@ export class StoreService {
     };
 
     const ws = this.workspaceService?.currentWorkspace();
-    let bestaetigteBestellung = newOrder;
+    let confirmedOrder = newOrder;
     if (this.supabase) {
-      if (!ws) return this.fehlgeschlageneBestellung(new Error('Kein aktives Konto.'));
+      if (!ws) return this.failedOrder(new Error('Kein aktives Konto.'));
 
       try {
         const { data, error } = await this.supabase.client.rpc('place_store_order', {
@@ -750,12 +750,12 @@ export class StoreService {
         });
 
         if (error || !data) {
-          return this.fehlgeschlageneBestellung(
+          return this.failedOrder(
             error ?? new Error('Die Datenbank hat keine Bestellung zurückgegeben.'),
           );
         }
 
-        bestaetigteBestellung = {
+        confirmedOrder = {
           ...newOrder,
           id: data.id,
           orderNumber: data.order_number,
@@ -768,17 +768,17 @@ export class StoreService {
           this.stockService?.refreshPositions(ws.id),
         ]);
       } catch (error: unknown) {
-        return this.fehlgeschlageneBestellung(error);
+        return this.failedOrder(error);
       }
     }
 
     // Die Bestellung ist bestätigt, darf aber den Warenkorb des neuen Kontos nicht ändern.
     if (context !== this.workspaceService?.readContext?.()) {
-      return { status: 'success', order: bestaetigteBestellung, error: null, problems: [] };
+      return { status: 'success', order: confirmedOrder, error: null, problems: [] };
     }
     this.orders.update((orders) => {
-      const ohneDuplikat = orders.filter((order) => order.id !== bestaetigteBestellung.id);
-      return [bestaetigteBestellung, ...ohneDuplikat];
+      const withoutDuplicate = orders.filter((order) => order.id !== confirmedOrder.id);
+      return [confirmedOrder, ...withoutDuplicate];
     });
     this.persistOrders();
     this.clearCart();
@@ -786,15 +786,15 @@ export class StoreService {
 
     try {
       this.webPushService?.triggerShopOrderNotification(
-        bestaetigteBestellung.orderNumber,
+        confirmedOrder.orderNumber,
         `${customer.firstName} ${customer.lastName}`,
-        bestaetigteBestellung.total,
+        confirmedOrder.total,
       );
     } catch (error: unknown) {
       const problem = error instanceof Error ? error : new Error(String(error));
       return {
         status: 'partial',
-        order: bestaetigteBestellung,
+        order: confirmedOrder,
         error: null,
         problems: [{ message: 'Interne Benachrichtigung fehlgeschlagen.', error: problem }],
       };
@@ -802,18 +802,18 @@ export class StoreService {
 
     return {
       status: 'success',
-      order: bestaetigteBestellung,
+      order: confirmedOrder,
       error: null,
       problems: [],
     };
   }
 
-  private fehlgeschlageneBestellung(ursache: unknown): StoreOrderOutcome {
+  private failedOrder(cause: unknown): StoreOrderOutcome {
     const error =
-      ursache instanceof Error && this.syncStatus?.istZentralGemeldet(ursache)
-        ? ursache
-        : (this.syncStatus?.melde('Speichern der Bestellung', ursache) ??
-          (ursache instanceof Error ? ursache : new Error(String(ursache))));
+      cause instanceof Error && this.syncStatus?.isCentrallyReported(cause)
+        ? cause
+        : (this.syncStatus?.report('Speichern der Bestellung', cause) ??
+          (cause instanceof Error ? cause : new Error(String(cause))));
     return { status: 'failed', order: null, error, problems: [] };
   }
 

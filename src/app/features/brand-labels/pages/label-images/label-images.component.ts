@@ -172,10 +172,10 @@ export class LabelImagesComponent {
     if (
       this.form.dirty &&
       !(await this.confirmAction({
-        titel: 'Nicht gespeicherte Bildangaben verwerfen?',
+        title: 'Nicht gespeicherte Bildangaben verwerfen?',
         text: '',
         keepEditingPrimary: true,
-        gefahr: true,
+        destructive: true,
       }))
     )
       return;
@@ -216,13 +216,13 @@ export class LabelImagesComponent {
     if (!this.scope() || this.busy() || this.pending()) return;
     if (
       !(await this.confirmAction({
-        titel:
+        title:
           status === 'revoked'
             ? 'Bildfreigabe widerrufen?'
             : 'Bildrechte bestätigen und Anzeige freigeben?',
         text: status === 'revoked' ? 'Betroffene Labelreferenzen werden für Leser verborgen.' : '',
-        bestaetigenText: status === 'revoked' ? 'Bildfreigabe widerrufen' : 'Bildrechte bestätigen',
-        gefahr: status === 'revoked',
+        confirmLabel: status === 'revoked' ? 'Bildfreigabe widerrufen' : 'Bildrechte bestätigen',
+        destructive: status === 'revoked',
       }))
     )
       return;
@@ -279,11 +279,11 @@ export class LabelImagesComponent {
       this.busy() ||
       (this.hasUnsavedChanges() &&
         !(await this.confirmAction({
-          titel: 'Antwortstatus neu laden und lokale Bildangaben verwerfen?',
+          title: 'Antwortstatus neu laden und lokale Bildangaben verwerfen?',
           text: '',
-          bestaetigenText: 'Antwortstatus neu laden',
+          confirmLabel: 'Antwortstatus neu laden',
           keepEditingPrimary: true,
-          gefahr: true,
+          destructive: true,
         })))
     )
       return;

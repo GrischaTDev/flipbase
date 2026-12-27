@@ -222,22 +222,22 @@ export class InvoiceService {
     item?: InventoryItem,
     buyerInfo?: Partial<InvoiceParty>,
   ): Promise<InvoiceGenerationResult> {
-    if (!this.istPersistenterModus()) {
-      const vorhandeneRechnung = this.invoices().find(
+    if (!this.isPersistentMode()) {
+      const existingInvoice = this.invoices().find(
         (invoice) => invoice.sourceType === 'sale' && invoice.sourceId === sale.id,
       );
-      if (vorhandeneRechnung) return this.rechnungserfolg(vorhandeneRechnung, false);
+      if (existingInvoice) return this.invoiceSuccess(existingInvoice, false);
     }
     const ws = this.workspaceService?.currentWorkspace();
     if (ws && sale.workspace_id !== ws.id) {
-      return this.rechnungsfehler(new Error('Der Verkauf gehört nicht zum aktiven Konto.'));
+      return this.invoiceError(new Error('Der Verkauf gehört nicht zum aktiven Konto.'));
     }
     let seller: InvoiceParty;
     try {
       // Der Server erzeugt den verbindlichen Snapshot in derselben Transaktion.
-      seller = this.istPersistenterModus() ? emptyDocumentParty() : this.getSellerParty();
+      seller = this.isPersistentMode() ? emptyDocumentParty() : this.getSellerParty();
     } catch (cause: unknown) {
-      return this.rechnungsfehler(cause);
+      return this.invoiceError(cause);
     }
     const persistedLines = sale.has_persisted_lines === false ? [] : (sale.lines ?? []);
     const taxMode: TaxMode =
@@ -297,7 +297,7 @@ export class InvoiceService {
       sourceType: 'sale',
       sourceId: sale.id,
     };
-    return this.speichereOderLeseRechnung(invoice, sale.id, null, ws?.id);
+    return this.saveOrReadInvoice(invoice, sale.id, null, ws?.id);
   }
 
   private invoiceItemsForPersistedLines(
@@ -373,18 +373,18 @@ export class InvoiceService {
    * Generates a compliant DIN-A4 invoice for a public Webshop Order.
    */
   async generateInvoiceForOrder(order: StoreOrder): Promise<InvoiceGenerationResult> {
-    if (!this.istPersistenterModus()) {
-      const vorhandeneRechnung = this.invoices().find(
+    if (!this.isPersistentMode()) {
+      const existingInvoice = this.invoices().find(
         (invoice) => invoice.sourceType === 'store_order' && invoice.sourceId === order.id,
       );
-      if (vorhandeneRechnung) return this.rechnungserfolg(vorhandeneRechnung, false);
+      if (existingInvoice) return this.invoiceSuccess(existingInvoice, false);
     }
     const ws = this.workspaceService?.currentWorkspace();
     let seller: InvoiceParty;
     try {
-      seller = this.istPersistenterModus() ? emptyDocumentParty() : this.getSellerParty();
+      seller = this.isPersistentMode() ? emptyDocumentParty() : this.getSellerParty();
     } catch (cause: unknown) {
-      return this.rechnungsfehler(cause);
+      return this.invoiceError(cause);
     }
     const invoiceNumber =
       'RE-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
@@ -402,7 +402,7 @@ export class InvoiceService {
               ? null
               : cartItem.item.allocated_purchase_cost * 1.5)));
       if (price === null || !Number.isFinite(price) || price < 0) {
-        return this.rechnungsfehler(new Error(`Verkaufspreis für „${cartItem.item.title}“ fehlt.`));
+        return this.invoiceError(new Error(`Verkaufspreis für „${cartItem.item.title}“ fehlt.`));
       }
       invoiceItems.push({
         sku: cartItem.item.sku || undefined,
@@ -450,7 +450,7 @@ export class InvoiceService {
       sourceType: 'store_order',
       sourceId: order.id,
     };
-    return this.speichereOderLeseRechnung(invoice, null, order.id, ws?.id);
+    return this.saveOrReadInvoice(invoice, null, order.id, ws?.id);
   }
 
   private currentCompanyTaxMode(workspaceId: string | undefined): TaxMode | null {
@@ -458,19 +458,19 @@ export class InvoiceService {
     return this.company.taxMode();
   }
 
-  private async speichereOderLeseRechnung(
-    entwurf: Invoice,
+  private async saveOrReadInvoice(
+    draft: Invoice,
     saleId: string | null,
     storeOrderId: string | null,
     workspaceId: string | undefined,
   ): Promise<InvoiceGenerationResult> {
-    const persistenterModus = this.istPersistenterModus();
+    const persistentMode = this.isPersistentMode();
     const requestVersion = this.loadVersion ?? 0;
-    if (persistenterModus && !workspaceId) {
-      return this.rechnungsfehler(new Error('Kein aktives Konto.'));
+    if (persistentMode && !workspaceId) {
+      return this.invoiceError(new Error('Kein aktives Konto.'));
     }
 
-    if (persistenterModus) {
+    if (persistentMode) {
       try {
         const { data, error } = await (
           this.supabase!.client as unknown as {
@@ -484,23 +484,23 @@ export class InvoiceService {
           p_sale_id: saleId,
           p_store_order_id: storeOrderId,
           p_invoice: {
-            invoice_number: entwurf.invoiceNumber,
-            order_number: entwurf.orderNumber,
-            invoice_date: entwurf.invoiceDate,
-            delivery_date: entwurf.deliveryDate,
-            seller: entwurf.seller,
-            buyer: entwurf.buyer,
-            subtotal: entwurf.subtotal,
-            shipping_cost: entwurf.shippingCost,
-            total: entwurf.total,
-            tax_mode: entwurf.taxMode,
-            tax_clause: entwurf.taxClause,
-            payment_method: entwurf.paymentMethod,
-            payment_status: entwurf.paymentStatus,
-            payment_due_date: entwurf.paymentDueDate ?? null,
-            notes: entwurf.notes ?? null,
+            invoice_number: draft.invoiceNumber,
+            order_number: draft.orderNumber,
+            invoice_date: draft.invoiceDate,
+            delivery_date: draft.deliveryDate,
+            seller: draft.seller,
+            buyer: draft.buyer,
+            subtotal: draft.subtotal,
+            shipping_cost: draft.shippingCost,
+            total: draft.total,
+            tax_mode: draft.taxMode,
+            tax_clause: draft.taxClause,
+            payment_method: draft.paymentMethod,
+            payment_status: draft.paymentStatus,
+            payment_due_date: draft.paymentDueDate ?? null,
+            notes: draft.notes ?? null,
           } as unknown as Json,
-          p_items: entwurf.items.map((item) => ({
+          p_items: draft.items.map((item) => ({
             sku: item.sku ?? null,
             title: item.title,
             condition: item.condition ?? null,
@@ -510,34 +510,34 @@ export class InvoiceService {
           })) as unknown as Json,
         });
         if (error || !data) {
-          return this.rechnungsfehler(
+          return this.invoiceError(
             error ?? new Error('Die Datenbank hat keine Rechnung zurückgegeben.'),
           );
         }
-        const gespeichert = this.leseRpcRechnung(data);
-        if (!gespeichert) {
-          return this.rechnungsfehler(
+        const saved = this.readRpcInvoice(data);
+        if (!saved) {
+          return this.invoiceError(
             new Error('Die Datenbank hat keine vollständige Rechnung zurückgegeben.'),
           );
         }
         if (!this.isCurrentRequest(workspaceId!, requestVersion)) {
-          return this.veralteteRechnungsanfrage();
+          return this.staleInvoiceRequest();
         }
         this.invoices.update((list) => [
-          gespeichert.invoice,
-          ...list.filter((invoice) => invoice.id !== gespeichert.invoice.id),
+          saved.invoice,
+          ...list.filter((invoice) => invoice.id !== saved.invoice.id),
         ]);
-        return this.rechnungserfolg(gespeichert.invoice, gespeichert.created);
-      } catch (ursache: unknown) {
-        return this.rechnungsfehler(ursache);
+        return this.invoiceSuccess(saved.invoice, saved.created);
+      } catch (cause: unknown) {
+        return this.invoiceError(cause);
       }
     }
 
-    this.invoices.update((list) => [entwurf, ...list]);
-    return this.rechnungserfolg(entwurf, true);
+    this.invoices.update((list) => [draft, ...list]);
+    return this.invoiceSuccess(draft, true);
   }
 
-  private leseRpcRechnung(data: unknown): { invoice: Invoice; created: boolean } | null {
+  private readRpcInvoice(data: unknown): { invoice: Invoice; created: boolean } | null {
     if (typeof data !== 'object' || data === null || !('invoice' in data) || !('items' in data)) {
       return null;
     }
@@ -582,30 +582,30 @@ export class InvoiceService {
     return { invoice, created: payload.created === true };
   }
 
-  private rechnungserfolg(invoice: Invoice, created: boolean): InvoiceGenerationResult {
+  private invoiceSuccess(invoice: Invoice, created: boolean): InvoiceGenerationResult {
     return { data: invoice, error: null, created, reportedBySyncStatus: false };
   }
 
-  private istPersistenterModus(): boolean {
+  private isPersistentMode(): boolean {
     return Boolean(this.supabase);
   }
 
-  private rechnungsfehler(ursache: unknown): InvoiceGenerationResult {
+  private invoiceError(cause: unknown): InvoiceGenerationResult {
     if (
-      ursache instanceof CompanyDocumentError ||
-      (ursache &&
-        typeof ursache === 'object' &&
-        'message' in ursache &&
-        ursache.message === 'company_profile_incomplete')
+      cause instanceof CompanyDocumentError ||
+      (cause &&
+        typeof cause === 'object' &&
+        'message' in cause &&
+        cause.message === 'company_profile_incomplete')
     ) {
       let missingFields: CompanyRequiredField[] = [];
       if (
-        !(ursache instanceof CompanyDocumentError) &&
-        'details' in ursache &&
-        typeof ursache.details === 'string'
+        !(cause instanceof CompanyDocumentError) &&
+        'details' in cause &&
+        typeof cause.details === 'string'
       ) {
         try {
-          missingFields = readMissingCompanyFields(JSON.parse(ursache.details));
+          missingFields = readMissingCompanyFields(JSON.parse(cause.details));
         } catch {
           /* Ohne Detail bleibt der Weg zu den Einstellungen erhalten. */
         }
@@ -613,25 +613,23 @@ export class InvoiceService {
       return {
         data: null,
         error:
-          ursache instanceof CompanyDocumentError
-            ? ursache
-            : new CompanyDocumentError(missingFields),
+          cause instanceof CompanyDocumentError ? cause : new CompanyDocumentError(missingFields),
         created: false,
         reportedBySyncStatus: false,
       };
     }
     const error =
-      this.syncStatus?.melde('Erstellen der Rechnung', ursache) ??
-      (ursache instanceof Error ? ursache : new Error(String(ursache)));
+      this.syncStatus?.report('Erstellen der Rechnung', cause) ??
+      (cause instanceof Error ? cause : new Error(String(cause)));
     return {
       data: null,
       error,
       created: false,
-      reportedBySyncStatus: this.syncStatus?.istZentralGemeldet(error) ?? false,
+      reportedBySyncStatus: this.syncStatus?.isCentrallyReported(error) ?? false,
     };
   }
 
-  private veralteteRechnungsanfrage(): InvoiceGenerationResult {
+  private staleInvoiceRequest(): InvoiceGenerationResult {
     return {
       data: null,
       error: new Error('Das Konto wurde während der Rechnungserstellung gewechselt.'),
@@ -655,7 +653,7 @@ export class InvoiceService {
         success: false,
         message: '',
         error:
-          this.syncStatus?.melde(
+          this.syncStatus?.report(
             'Speichern der E-Mail-Bestätigung',
             new Error('Kein aktives Konto.'),
           ) ?? new Error('Kein aktives Konto.'),
@@ -694,7 +692,7 @@ export class InvoiceService {
             success: false,
             message: '',
             error:
-              this.syncStatus?.melde(
+              this.syncStatus?.report(
                 'Speichern der E-Mail-Bestätigung',
                 error ?? new Error('Die Datenbank hat keine E-Mail-Bestätigung zurückgegeben.'),
               ) ?? new Error('Die E-Mail-Bestätigung konnte nicht gespeichert werden.'),
@@ -711,19 +709,19 @@ export class InvoiceService {
             reportedBySyncStatus: false,
           };
         }
-      } catch (ursache: unknown) {
+      } catch (cause: unknown) {
         const error =
-          ursache instanceof Error && this.syncStatus?.istZentralGemeldet(ursache)
-            ? ursache
-            : (this.syncStatus?.melde('Speichern der E-Mail-Bestätigung', ursache) ??
-              (ursache instanceof Error
-                ? ursache
+          cause instanceof Error && this.syncStatus?.isCentrallyReported(cause)
+            ? cause
+            : (this.syncStatus?.report('Speichern der E-Mail-Bestätigung', cause) ??
+              (cause instanceof Error
+                ? cause
                 : new Error('Die E-Mail-Bestätigung konnte nicht gespeichert werden.')));
         return {
           success: false,
           message: '',
           error,
-          reportedBySyncStatus: this.syncStatus?.istZentralGemeldet(error) ?? false,
+          reportedBySyncStatus: this.syncStatus?.isCentrallyReported(error) ?? false,
         };
       }
     }

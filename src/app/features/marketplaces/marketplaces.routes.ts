@@ -1,8 +1,8 @@
 import type { Routes } from '@angular/router';
 import { platformFeatureGuard } from '../../core/guards/platform-feature.guard';
-import { marketplaceAccessGuard } from './guards/marketplace-access.guard';
-import { vintedListingEditorGuard } from './guards/vinted-listing-editor.guard';
-import { ebayUnsavedChangesGuard } from './guards/ebay-unsaved-changes.guard';
+import { marketplaceAccessGuard } from './vinted/guards/marketplace-access.guard';
+import { vintedListingEditorGuard } from './vinted/listings/guards/vinted-listing-editor.guard';
+import { ebayUnsavedChangesGuard } from './ebay/guards/ebay-unsaved-changes.guard';
 import { unsavedEntryGuard } from '../../core/guards/unsaved-entry.guard';
 import {
   ebayWorkspaceEntryRedirect,
@@ -12,8 +12,8 @@ import { preloadImage } from '../../core/utils/preload-image';
 import type { PreparePage } from '../../layout/page-preload.service';
 import { preparedPage } from '../../layout/prepared-page.resolver';
 import { marketplacePlatformAppearance } from '../../shared/models/marketplace-platform';
-import type { EbayPageId } from './preload-ebay-pages';
-import type { VintedPage } from './preload-vinted-pages';
+import type { EbayPageId } from './ebay/preload-ebay-pages';
+import type { VintedPage } from './vinted/preload-vinted-pages';
 
 type PageOptions = Parameters<typeof preparedPage>[1];
 
@@ -38,7 +38,7 @@ function vintedPage(page: VintedPage, options?: PageOptions) {
   return platformPage(
     'vinted',
     async () => {
-      const { preloadVintedPage } = await import('./preload-vinted-pages');
+      const { preloadVintedPage } = await import('./vinted/preload-vinted-pages');
       return (injector, preparation) => preloadVintedPage(page, injector, preparation);
     },
     options,
@@ -54,7 +54,7 @@ function ebayPage(page: EbayPageId, options?: PageOptions) {
   return platformPage(
     'ebay',
     async () => {
-      const { preloadEbayPage } = await import('./preload-ebay-pages');
+      const { preloadEbayPage } = await import('./ebay/preload-ebay-pages');
       return (injector, preparation) => preloadEbayPage(page, injector, preparation);
     },
     options,
@@ -78,7 +78,7 @@ export const MARKETPLACES_ROUTES: Routes = [
       import('./preload-marketplace-listing-pages').then((m) => m.preloadMarketplaceOverview),
     ),
     loadComponent: () =>
-      import('./components/marketplace-overview/marketplace-overview.component').then(
+      import('./overview/components/marketplace-overview/marketplace-overview.component').then(
         (module) => module.MarketplaceOverviewComponent,
       ),
   },
@@ -100,7 +100,7 @@ export const MARKETPLACES_ROUTES: Routes = [
     canActivate: [platformFeatureGuard('ebay')],
     canActivateChild: [platformFeatureGuard('ebay')],
     loadComponent: () =>
-      import('./ebay-workspace.component').then((module) => module.EbayWorkspaceComponent),
+      import('./ebay/ebay-workspace.component').then((module) => module.EbayWorkspaceComponent),
     children: [
       { path: '', redirectTo: 'listings', pathMatch: 'full' },
       {
@@ -108,7 +108,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         canDeactivate: [ebayUnsavedChangesGuard],
         resolve: ebayPage('listing-create', { everyTime: true }),
         loadComponent: () =>
-          import('./components/ebay-listing-create/ebay-listing-create.component').then(
+          import('./ebay/components/ebay-listing-create/ebay-listing-create.component').then(
             (module) => module.EbayListingCreateComponent,
           ),
       },
@@ -118,7 +118,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         // „Ungelesen“ teilt sich die Adresse mit dem ganzen Postfach und braucht eigene Werte.
         resolve: ebayPage('messages', { everyTime: true }),
         loadComponent: () =>
-          import('./components/ebay-messages/ebay-messages.component').then(
+          import('./ebay/components/ebay-messages/ebay-messages.component').then(
             (module) => module.EbayMessagesComponent,
           ),
       },
@@ -128,7 +128,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         canDeactivate: [ebayUnsavedChangesGuard],
         resolve: ebayPage('listing-editor', { everyTime: true }),
         loadComponent: () =>
-          import('./components/ebay-listing-editor/ebay-listing-editor.component').then(
+          import('./ebay/components/ebay-listing-editor/ebay-listing-editor.component').then(
             (module) => module.EbayListingEditorComponent,
           ),
       },
@@ -137,7 +137,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         resolve: ebayPage(page),
         data: { page },
         loadComponent: () =>
-          import('./components/ebay-account/ebay-account.component').then(
+          import('./ebay/components/ebay-account/ebay-account.component').then(
             (module) => module.EbayAccountComponent,
           ),
       })),
@@ -160,7 +160,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         ),
         data: { page },
         loadComponent: () =>
-          import('./components/kleinanzeigen-workspace/kleinanzeigen-workspace.component').then(
+          import('./kleinanzeigen/components/kleinanzeigen-workspace/kleinanzeigen-workspace.component').then(
             (m) => m.KleinanzeigenWorkspaceComponent,
           ),
       })),
@@ -202,13 +202,13 @@ export const MARKETPLACES_ROUTES: Routes = [
     canActivate: [platformFeatureGuard('vinted'), marketplaceAccessGuard],
     resolve: preparedPage(
       () =>
-        import('./components/vinted-monitor/preload-vinted-monitor').then(
+        import('./vinted/statistics/components/vinted-monitor/preload-vinted-monitor').then(
           (m) => m.preloadVintedMonitor,
         ),
       { everyTime: true },
     ),
     loadComponent: () =>
-      import('./components/vinted-monitor/vinted-monitor.component').then(
+      import('./vinted/statistics/components/vinted-monitor/vinted-monitor.component').then(
         (m) => m.VintedMonitorComponent,
       ),
   },
@@ -222,14 +222,14 @@ export const MARKETPLACES_ROUTES: Routes = [
     canActivate: [platformFeatureGuard('vinted'), marketplaceAccessGuard],
     canActivateChild: [platformFeatureGuard('vinted')],
     loadComponent: () =>
-      import('./vinted-workspace.component').then((m) => m.VintedWorkspaceComponent),
+      import('./vinted/vinted-workspace.component').then((m) => m.VintedWorkspaceComponent),
     children: [
       {
         path: 'listings/new',
         resolve: vintedForm('listing-editor'),
         canDeactivate: [vintedListingEditorGuard],
         loadComponent: () =>
-          import('./components/vinted-listing-editor/vinted-listing-editor.component').then(
+          import('./vinted/listings/components/vinted-listing-editor/vinted-listing-editor.component').then(
             (module) => module.VintedListingEditorComponent,
           ),
       },
@@ -238,7 +238,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         resolve: vintedPage('relist-plan'),
         canDeactivate: [vintedListingEditorGuard],
         loadComponent: () =>
-          import('./components/vinted-listing-editor/vinted-listing-editor.component').then(
+          import('./vinted/listings/components/vinted-listing-editor/vinted-listing-editor.component').then(
             (module) => module.VintedListingEditorComponent,
           ),
       },
@@ -247,7 +247,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         resolve: vintedForm('listing-editor'),
         canDeactivate: [vintedListingEditorGuard],
         loadComponent: () =>
-          import('./components/vinted-listing-editor/vinted-listing-editor.component').then(
+          import('./vinted/listings/components/vinted-listing-editor/vinted-listing-editor.component').then(
             (module) => module.VintedListingEditorComponent,
           ),
       },
@@ -255,7 +255,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         path: 'listing-drafts',
         resolve: vintedPage('listing-drafts'),
         loadComponent: () =>
-          import('./components/vinted-listing-drafts/vinted-listing-drafts.component').then(
+          import('./vinted/listings/components/vinted-listing-drafts/vinted-listing-drafts.component').then(
             (module) => module.VintedListingDraftsComponent,
           ),
       },
@@ -263,7 +263,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         path: 'automatic-negotiation',
         resolve: vintedForm('automatic-negotiation'),
         loadComponent: () =>
-          import('./components/vinted-negotiation/vinted-negotiation.component').then(
+          import('./vinted/messages/components/vinted-negotiation/vinted-negotiation.component').then(
             (module) => module.VintedNegotiationComponent,
           ),
       },
@@ -271,7 +271,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         path: 'favorite-messages',
         resolve: vintedForm('favorite-messages'),
         loadComponent: () =>
-          import('./components/vinted-favorite-messages/vinted-favorite-messages.component').then(
+          import('./vinted/messages/components/vinted-favorite-messages/vinted-favorite-messages.component').then(
             (module) => module.VintedFavoriteMessagesComponent,
           ),
       },
@@ -280,7 +280,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         path: 'setup',
         resolve: vintedPage('setup'),
         loadComponent: () =>
-          import('./components/vinted-setup/vinted-setup.component').then(
+          import('./vinted/accounts/components/vinted-setup/vinted-setup.component').then(
             (module) => module.VintedSetupComponent,
           ),
       },
@@ -289,7 +289,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         path: 'accounts',
         resolve: vintedPage('accounts'),
         loadComponent: () =>
-          import('./components/vinted-account-grid/vinted-account-grid.component').then(
+          import('./vinted/accounts/components/vinted-account-grid/vinted-account-grid.component').then(
             (m) => m.VintedAccountGridComponent,
           ),
       },
@@ -297,7 +297,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         path: 'settings',
         resolve: vintedForm('settings'),
         loadComponent: () =>
-          import('./components/vinted-settings/vinted-settings.component').then(
+          import('./vinted/accounts/components/vinted-settings/vinted-settings.component').then(
             (m) => m.VintedSettingsComponent,
           ),
       },
@@ -305,7 +305,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         path: 'media',
         resolve: vintedPage('media'),
         loadComponent: () =>
-          import('./components/vinted-media-library/vinted-media-library.component').then(
+          import('./vinted/photos/components/vinted-media-library/vinted-media-library.component').then(
             (m) => m.VintedMediaLibraryComponent,
           ),
       },
@@ -313,7 +313,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         path: 'local-connect/:connectionId',
         resolve: vintedPage('setup'),
         loadComponent: () =>
-          import('./components/vinted-local-connect/vinted-local-connect.component').then(
+          import('./vinted/accounts/components/vinted-local-connect/vinted-local-connect.component').then(
             (module) => module.VintedLocalConnectComponent,
           ),
       },
@@ -321,7 +321,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         path: 'connect/:connectionId',
         resolve: vintedPage('connect'),
         loadComponent: () =>
-          import('./components/marketplace-connect/marketplace-connect.component').then(
+          import('./vinted/accounts/components/marketplace-connect/marketplace-connect.component').then(
             (m) => m.MarketplaceConnectComponent,
           ),
       },
@@ -329,7 +329,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         path: 'listings/:connectionId/:entryId',
         resolve: vintedForm('listing-detail'),
         loadComponent: () =>
-          import('./components/vinted-listing-detail/vinted-listing-detail.component').then(
+          import('./vinted/listings/components/vinted-listing-detail/vinted-listing-detail.component').then(
             (m) => m.VintedListingDetailComponent,
           ),
       },
@@ -337,7 +337,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         path: 'shipping-labels',
         resolve: vintedPage('shipping-labels'),
         loadComponent: () =>
-          import('./components/vinted-shipping-labels/vinted-shipping-labels.component').then(
+          import('./vinted/sales/components/vinted-shipping-labels/vinted-shipping-labels.component').then(
             (m) => m.VintedShippingLabelsComponent,
           ),
       },
@@ -345,7 +345,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         path: 'statistics',
         resolve: vintedPage('statistics'),
         loadComponent: () =>
-          import('./components/vinted-statistics/vinted-statistics.component').then(
+          import('./vinted/statistics/components/vinted-statistics/vinted-statistics.component').then(
             (m) => m.VintedStatisticsComponent,
           ),
       },
@@ -355,7 +355,7 @@ export const MARKETPLACES_ROUTES: Routes = [
         resolve: vintedPage(section),
         data: { section },
         loadComponent: () =>
-          import('./components/vinted-account-content/vinted-account-content.component').then(
+          import('./vinted/accounts/components/vinted-account-content/vinted-account-content.component').then(
             (m) => m.VintedAccountContentComponent,
           ),
       })),

@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import { SETTINGS_ROUTES } from './settings.routes';
 import { MARKETPLACES_ROUTES } from '../marketplaces/marketplaces.routes';
-import { marketplaceAccessGuard } from '../marketplaces/guards/marketplace-access.guard';
+import { marketplaceAccessGuard } from '../marketplaces/vinted/guards/marketplace-access.guard';
 
 describe('SETTINGS_ROUTES', () => {
   it('bietet persönliche Darstellungsoptionen im eigenen App-Bereich an', () => {

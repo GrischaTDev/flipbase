@@ -3,8 +3,8 @@ import { EbaySaleActivityStore } from '../../features/sales/services/ebay-sale-a
 import '@angular/compiler';
 import { AccountCreditUsageService } from '../../features/subscriptions/account-credit-usage.service';
 import { signal, type WritableSignal, ɵresolveComponentResources } from '@angular/core';
-import { ActionStatusIndicatorComponent } from '../../features/marketplaces/components/action-status-indicator/action-status-indicator.component';
-import { ActionStatusThumbnailComponent } from '../../features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component';
+import { ActionStatusIndicatorComponent } from '../../features/marketplaces/shared/components/action-status-indicator/action-status-indicator.component';
+import { ActionStatusThumbnailComponent } from '../../features/marketplaces/shared/components/action-status-thumbnail/action-status-thumbnail.component';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { SegmentedTabsComponent } from '../../shared/components/segmented-tabs/segmented-tabs.component';
 import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
@@ -33,12 +33,12 @@ import { ConfirmDialogService } from '../../shared/components/confirm-dialog/con
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { HeaderComponent } from './header.component';
 import type { AppNotification } from '../../core/models/webhook.models';
-import { MarketplaceFeedbackNotificationStore } from '../../features/marketplaces/services/marketplace-feedback-notification.store';
-import { MarketplaceFavoriteNotificationStore } from '../../features/marketplaces/services/marketplace-favorite-notification.store';
-import { MarketplaceMessageNotificationStore } from '../../features/marketplaces/services/marketplace-message-notification.store';
-import { KleinanzeigenActionStore } from '../../features/marketplaces/services/kleinanzeigen-action.store';
-import { VintedActionOverviewHeaderStore } from '../../features/marketplaces/services/vinted-action-overview-header.store';
-import { VintedAccountActionStore } from '../../features/marketplaces/services/vinted-account-action.store';
+import { MarketplaceFeedbackNotificationStore } from '../../features/marketplaces/vinted/accounts/services/marketplace-feedback-notification.store';
+import { MarketplaceFavoriteNotificationStore } from '../../features/marketplaces/vinted/messages/services/marketplace-favorite-notification.store';
+import { MarketplaceMessageNotificationStore } from '../../features/marketplaces/vinted/messages/services/marketplace-message-notification.store';
+import { KleinanzeigenActionStore } from '../../features/marketplaces/kleinanzeigen/services/kleinanzeigen-action.store';
+import { VintedActionOverviewHeaderStore } from '../../features/marketplaces/vinted/actions/services/vinted-action-overview-header.store';
+import { VintedAccountActionStore } from '../../features/marketplaces/vinted/actions/services/vinted-account-action.store';
 
 const generalNotification: AppNotification = {
   id: 'general-1',
@@ -65,13 +65,13 @@ describe('HeaderComponent', () => {
   beforeAll(async () => {
     const resources: Readonly<Record<string, string>> = {
       './vinted-action-overview-menu.component.html':
-        'src/app/features/marketplaces/components/vinted-action-overview-menu/vinted-action-overview-menu.component.html',
+        'src/app/features/marketplaces/vinted/actions/components/vinted-action-overview-menu/vinted-action-overview-menu.component.html',
       './vinted-action-overview.component.html':
-        'src/app/features/marketplaces/components/vinted-action-overview/vinted-action-overview.component.html',
+        'src/app/features/marketplaces/vinted/actions/components/vinted-action-overview/vinted-action-overview.component.html',
       './vinted-listing-action-overview.component.html':
-        'src/app/features/marketplaces/components/vinted-listing-action-overview/vinted-listing-action-overview.component.html',
+        'src/app/features/marketplaces/vinted/actions/components/vinted-listing-action-overview/vinted-listing-action-overview.component.html',
       './vinted-listing-schedule-dialog.component.html':
-        'src/app/features/marketplaces/components/vinted-listing-schedule-dialog/vinted-listing-schedule-dialog.component.html',
+        'src/app/features/marketplaces/vinted/listings/components/vinted-listing-schedule-dialog/vinted-listing-schedule-dialog.component.html',
       './date-picker.component.html':
         'src/app/shared/components/date-picker/date-picker.component.html',
       './date-picker.component.scss':
@@ -87,9 +87,9 @@ describe('HeaderComponent', () => {
       './loading-indicator.component.html':
         'src/app/shared/components/loading-indicator/loading-indicator.component.html',
       './action-status-indicator.component.html':
-        'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.html',
+        'src/app/features/marketplaces/shared/components/action-status-indicator/action-status-indicator.component.html',
       './action-status-thumbnail.component.html':
-        'src/app/features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component.html',
+        'src/app/features/marketplaces/shared/components/action-status-thumbnail/action-status-thumbnail.component.html',
       './product-thumbnail.component.html':
         'src/app/shared/components/product-thumbnail/product-thumbnail.component.html',
       './segmented-tabs.component.html':
@@ -299,12 +299,12 @@ describe('HeaderComponent', () => {
             clearNotifications: vi.fn(async () => undefined),
           },
         },
-        { provide: ConfirmDialogService, useValue: { zeigeHinweis: vi.fn() } },
+        { provide: ConfirmDialogService, useValue: { showNotice: vi.fn() } },
         { provide: ThemeService, useValue: { isDark: signal(false), toggleTheme: vi.fn() } },
         { provide: PwaService, useValue: { isOnline: signal(true) } },
         { provide: AccountCreditUsageService, useValue: { load: vi.fn() } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
-        { provide: SyncStatusService, useValue: { istZentralGemeldet: vi.fn(() => false) } },
+        { provide: SyncStatusService, useValue: { isCentrallyReported: vi.fn(() => false) } },
         {
           provide: PlatformOperatorService,
           useValue: { operator: signal(false), isOperator: vi.fn(async () => false) },
@@ -346,7 +346,7 @@ describe('HeaderComponent', () => {
     fixture.detectChanges();
     expect(header.notifications()).toHaveLength(1);
     expect(header.notifications()[0].accountName).toContain('Anna');
-    await header.oeffneBenachrichtigung(header.notifications()[0]);
+    await header.openNotification(header.notifications()[0]);
     const workspace = TestBed.inject(WorkspaceService);
     expect(workspace.markTeamNotifications).toHaveBeenCalledWith([73]);
     expect(workspace.selectAccount).toHaveBeenCalledWith(
@@ -408,7 +408,7 @@ describe('HeaderComponent', () => {
     await fixture.whenStable();
     const entry = header.notifications().find((row) => row.id === 'team:73')!;
     expect(entry.link).toBe('/fulfillment?platform=vinted&filter=issue');
-    await header.oeffneBenachrichtigung(entry);
+    await header.openNotification(entry);
     expect(workspace.selectAccount).toHaveBeenCalledWith('workspace-2', entry.link);
   });
 
@@ -464,7 +464,7 @@ describe('HeaderComponent', () => {
       () => new Promise((done) => (finish = done)),
     );
     const entry = header.notifications().find((row) => row.id === 'team:73')!;
-    const opening = header.oeffneBenachrichtigung(entry);
+    const opening = header.openNotification(entry);
     expect(header.isNotificationDropdownOpen()).toBe(false);
     finish();
     await opening;
@@ -507,11 +507,11 @@ describe('HeaderComponent', () => {
     restoreBindings = await prepareMarketplaceRendering([
       {
         type: ActionStatusIndicatorComponent,
-        path: 'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.ts',
+        path: 'src/app/features/marketplaces/shared/components/action-status-indicator/action-status-indicator.component.ts',
       },
       {
         type: ActionStatusThumbnailComponent,
-        path: 'src/app/features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component.ts',
+        path: 'src/app/features/marketplaces/shared/components/action-status-thumbnail/action-status-thumbnail.component.ts',
       },
       {
         type: SegmentedTabsComponent,
@@ -559,11 +559,11 @@ describe('HeaderComponent', () => {
     restoreBindings = await prepareMarketplaceRendering([
       {
         type: ActionStatusIndicatorComponent,
-        path: 'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.ts',
+        path: 'src/app/features/marketplaces/shared/components/action-status-indicator/action-status-indicator.component.ts',
       },
       {
         type: ActionStatusThumbnailComponent,
-        path: 'src/app/features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component.ts',
+        path: 'src/app/features/marketplaces/shared/components/action-status-thumbnail/action-status-thumbnail.component.ts',
       },
       {
         type: SegmentedTabsComponent,
@@ -703,7 +703,7 @@ describe('HeaderComponent', () => {
         ?.getAttribute('href'),
     ).toBe(incoming.link);
     const messages = TestBed.inject(MarketplaceMessageNotificationStore);
-    await fixture.componentInstance.oeffneBenachrichtigung(incoming);
+    await fixture.componentInstance.openNotification(incoming);
     expect(messages.markAsRead).toHaveBeenCalledWith('marketplace-message:7');
     expect(TestBed.inject(WebhookService).markAsRead).not.toHaveBeenCalled();
     expect(messages.reload).toHaveBeenCalledOnce();

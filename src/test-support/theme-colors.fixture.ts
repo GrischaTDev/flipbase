@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import postcss from 'postcss';
 import type { AppTheme } from '../app/core/services/theme.service';
-import { readChartPalette } from '../app/features/marketplaces/models/chart-palette';
+import { readChartPalette } from '../app/features/marketplaces/shared/models/chart-palette';
 
 const styles = postcss.parse(
   readFileSync(new URL('../styles/flipbase-theme.css', import.meta.url), 'utf8') +

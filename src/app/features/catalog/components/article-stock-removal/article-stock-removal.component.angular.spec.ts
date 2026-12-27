@@ -48,7 +48,7 @@ describe('Bestandsabgang im Dialog', () => {
     component.form.controls.reason.setValue('loss');
     component.form.controls.notes.setValue('Fehlt im Regal');
     const pending = component.submit();
-    confirmation.antworte(true);
+    confirmation.answer(true);
     await pending;
     await component.submit();
     expect(removeStock).toHaveBeenCalledExactlyOnceWith(
@@ -68,15 +68,15 @@ describe('Bestandsabgang im Dialog', () => {
     component.form.controls.reason.setValue('loss');
     const pending = component.submit();
     expect(removeStock).not.toHaveBeenCalled();
-    expect(confirmation.anfrage()).toMatchObject({
-      titel: 'Bestandsverlust bestätigen',
-      bestaetigenText: 'Verlust buchen',
-      gefahr: true,
+    expect(confirmation.request()).toMatchObject({
+      title: 'Bestandsverlust bestätigen',
+      confirmLabel: 'Verlust buchen',
+      destructive: true,
     });
-    expect(confirmation.anfrage()?.text).toContain('Schuh 42');
-    expect(confirmation.anfrage()?.text).toContain('2 Stück');
-    expect(confirmation.anfrage()?.text).toContain('Verloren / fehlt im Lager');
-    confirmation.antworte(true);
+    expect(confirmation.request()?.text).toContain('Schuh 42');
+    expect(confirmation.request()?.text).toContain('2 Stück');
+    expect(confirmation.request()?.text).toContain('Verloren / fehlt im Lager');
+    confirmation.answer(true);
     await pending;
     expect(removeStock).toHaveBeenCalledTimes(1);
   });
@@ -85,7 +85,7 @@ describe('Bestandsabgang im Dialog', () => {
     component.form.controls.reason.setValue('loss');
     component.form.controls.notes.setValue('Noch einmal nachsehen');
     const pending = component.submit();
-    confirmation.antworte(false);
+    confirmation.answer(false);
     await pending;
     expect(removeStock).not.toHaveBeenCalled();
     expect(component.completed()).toBe(false);
@@ -95,13 +95,13 @@ describe('Bestandsabgang im Dialog', () => {
   });
 
   it('öffnet bei mehrfachem Betätigen nur eine Verlustbestätigung', async () => {
-    const ask = vi.spyOn(confirmation, 'frage');
+    const ask = vi.spyOn(confirmation, 'ask');
     component.form.controls.reason.setValue('loss');
     const pending = component.submit();
     await component.submit();
     expect(ask).toHaveBeenCalledTimes(1);
     expect(removeStock).not.toHaveBeenCalled();
-    confirmation.antworte(true);
+    confirmation.answer(true);
     await pending;
     expect(removeStock).toHaveBeenCalledTimes(1);
   });
@@ -112,7 +112,7 @@ describe('Bestandsabgang im Dialog', () => {
     Object.defineProperty(component, 'target', {
       value: signal({ ...target, id: 'different-article' }),
     });
-    confirmation.antworte(true);
+    confirmation.answer(true);
     await pending;
     expect(removeStock).not.toHaveBeenCalled();
     expect(component.completed()).toBe(false);
@@ -121,9 +121,9 @@ describe('Bestandsabgang im Dialog', () => {
   it('schließt eine eigene offene Bestätigung beim Verlassen ohne Buchung', async () => {
     component.form.controls.reason.setValue('loss');
     const pending = component.submit();
-    expect(confirmation.anfrage()).not.toBeNull();
+    expect(confirmation.request()).not.toBeNull();
     TestBed.resetTestingModule();
-    expect(confirmation.anfrage()).toBeNull();
+    expect(confirmation.request()).toBeNull();
     await pending;
     expect(removeStock).not.toHaveBeenCalled();
   });
@@ -132,12 +132,12 @@ describe('Bestandsabgang im Dialog', () => {
     removeStock.mockRejectedValueOnce(new Error('Bestand erneut prüfen'));
     component.form.controls.reason.setValue('loss');
     const first = component.submit();
-    confirmation.antworte(true);
+    confirmation.answer(true);
     await first;
     expect(component.error()).toBe('Bestand erneut prüfen');
     const retry = component.submit();
     expect(removeStock).toHaveBeenCalledTimes(1);
-    confirmation.antworte(false);
+    confirmation.answer(false);
     await retry;
     expect(removeStock).toHaveBeenCalledTimes(1);
   });

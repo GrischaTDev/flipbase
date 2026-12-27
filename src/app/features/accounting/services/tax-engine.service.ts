@@ -11,13 +11,13 @@ import {
 } from '../../../core/models/flipbase.models';
 
 /** Einstellungen für den DATEV-Buchungsstapel. */
-export interface DatevOptionen {
+export interface DatevOptions {
   /** Kontenrahmen der Kanzlei. Standard ist SKR03. */
   skrStandard?: 'SKR03' | 'SKR04';
-  beraternummer?: string;
-  mandantennummer?: string;
+  advisorNumber?: string;
+  clientNumber?: string;
   /** Bezeichnung des Stapels, etwa „August 2026". */
-  bezeichnung?: string;
+  description?: string;
 }
 
 @Injectable({
@@ -370,7 +370,7 @@ export class TaxEngineService {
    * Öffentlich, damit Tests über den Spaltennamen statt über einen festen
    * Index prüfen können.
    */
-  readonly datevSpalten: readonly string[] = [
+  readonly datevColumns: readonly string[] = [
     'Umsatz (ohne Soll/Haben-Kz)',
     'Soll/Haben-Kennzeichen',
     'WKZ Umsatz',
@@ -455,27 +455,27 @@ export class TaxEngineService {
    * würde. Ohne das könnte ein Artikeltitel wie `=HYPERLINK(...)` beim Öffnen
    * der Datei in der Steuerkanzlei Schaden anrichten.
    */
-  private schuetzeVorFormel(wert: string): string {
-    return /^[=+\-@\t\r]/.test(wert) ? `'${wert}` : wert;
+  private escapeFormula(value: string): string {
+    return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   }
 
   /** Formatiert ein ISO-Datum als TTMM – so erwartet DATEV das Belegdatum. */
-  private alsBelegdatum(isoDatum: string): string {
-    const treffer = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDatum ?? '');
+  private toDocumentDate(isoDate: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate ?? '');
     if (
-      !treffer ||
-      !Number.isFinite(Date.parse(treffer[0])) ||
-      new Date(treffer[0]).toISOString().slice(0, 10) !== treffer[0]
+      !match ||
+      !Number.isFinite(Date.parse(match[0])) ||
+      new Date(match[0]).toISOString().slice(0, 10) !== match[0]
     ) {
       throw new Error('Das Verkaufsdatum für DATEV ist ungültig.');
     }
-    return `${treffer[3]}${treffer[2]}`;
+    return `${match[3]}${match[2]}`;
   }
 
   /** Formatiert ein ISO-Datum als JJJJMMTT für die Kopfzeile. */
-  private alsKopfDatum(isoDatum: string): string {
-    const treffer = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDatum ?? '');
-    return treffer ? `${treffer[1]}${treffer[2]}${treffer[3]}` : '';
+  private toHeaderDate(isoDate: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate ?? '');
+    return match ? `${match[1]}${match[2]}${match[3]}` : '';
   }
 
   /**
@@ -484,18 +484,18 @@ export class TaxEngineService {
    * Zuvor standen dort nur 10 Felder – DATEV konnte die Datei damit nicht
    * einlesen. Feldzahl und Reihenfolge gibt das Format vor.
    */
-  private baueExtfKopf(
+  private buildExtfHeader(
     taxResults: Pick<TaxCalculationResult, 'sale_date'>[],
-    optionen: DatevOptionen = {},
+    options: DatevOptions = {},
   ): string {
-    const daten = taxResults
-      .map((r) => this.alsKopfDatum(r.sale_date))
+    const bookingDates = taxResults
+      .map((r) => this.toHeaderDate(r.sale_date))
       .filter((d) => d.length === 8)
       .sort();
-    const von = daten[0] ?? this.alsKopfDatum(new Date().toISOString());
-    const bis = daten[daten.length - 1] ?? von;
-    const wirtschaftsjahr = `${von.substring(0, 4)}0101`;
-    const erzeugt = new Date().toISOString().replace(/\D/g, '');
+    const from = bookingDates[0] ?? this.toHeaderDate(new Date().toISOString());
+    const to = bookingDates[bookingDates.length - 1] ?? from;
+    const fiscalYear = `${from.substring(0, 4)}0101`;
+    const createdAt = new Date().toISOString().replace(/\D/g, '');
 
     return [
       '"EXTF"', // 1  Kennzeichen
@@ -503,18 +503,18 @@ export class TaxEngineService {
       '21', // 3  Formatkategorie: Buchungsstapel
       '"Buchungsstapel"', // 4  Formatname
       '13', // 5  Formatversion
-      erzeugt, // 6  Erzeugt am
+      createdAt, // 6  Erzeugt am
       '', // 7  importiert (bleibt leer)
       '"RE"', // 8  Herkunft
       '"Flipbase"', // 9  Exportiert von
       '""', // 10 Importiert von
-      optionen.beraternummer || '0', // 11 Beraternummer
-      optionen.mandantennummer || '0', // 12 Mandantennummer
-      wirtschaftsjahr, // 13 Wirtschaftsjahresbeginn
+      options.advisorNumber || '0', // 11 Beraternummer
+      options.clientNumber || '0', // 12 Mandantennummer
+      fiscalYear, // 13 Wirtschaftsjahresbeginn
       '4', // 14 Sachkontenlänge
-      von, // 15 Datum von
-      bis, // 16 Datum bis
-      `"${(optionen.bezeichnung || '').replace(/[^\w./ -]/g, ' ').slice(0, 30)}"`, // 17 Bezeichnung
+      from, // 15 Datum von
+      to, // 16 Datum bis
+      `"${(options.description || '').replace(/[^\w./ -]/g, ' ').slice(0, 30)}"`, // 17 Bezeichnung
       '""', // 18 Diktatkürzel
       '1', // 19 Buchungstyp: Finanzbuchführung
       '0', // 20 Rechnungslegungszweck
@@ -524,7 +524,7 @@ export class TaxEngineService {
       '""',
       '',
       '',
-      optionen.skrStandard === 'SKR04' ? '"04"' : '"03"',
+      options.skrStandard === 'SKR04' ? '"04"' : '"03"',
       '',
       '',
       '""',
@@ -543,12 +543,12 @@ export class TaxEngineService {
    * Hinweis: Die Datei sollte vor dem Einreichen von der Steuerkanzlei
    * gegengelesen werden. Die DATEV-Formatvorgaben sind versionsabhängig.
    */
-  generateDatevCsv(taxResults: TaxCalculationResult[], optionen: DatevOptionen = {}): string {
+  generateDatevCsv(taxResults: TaxCalculationResult[], options: DatevOptions = {}): string {
     this.requireReviewedTaxCosts(taxResults);
-    const skr04 = optionen.skrStandard === 'SKR04';
-    const bankkonto = skr04 ? '1800' : '1200';
+    const skr04 = options.skrStandard === 'SKR04';
+    const bankAccount = skr04 ? '1800' : '1200';
 
-    const zeilen = taxResults.flatMap((r) => {
+    const lines = taxResults.flatMap((r) => {
       if (!/^[a-zA-Z0-9][\w-]{0,35}$/.test(r.sale_id)) {
         throw new Error('Die Verkaufs-ID ist als DATEV-Belegreferenz ungültig.');
       }
@@ -562,47 +562,47 @@ export class TaxEngineService {
         throw new Error('Versandbeträge vor dem DATEV-Export prüfen.');
       }
       // Erlöskonten nach SKR03 bzw. SKR04
-      let erloeskonto = skr04 ? '4200' : '8200'; // § 25a Differenzbesteuerung
-      if (r.tax_mode === 'kleinunternehmer_19') erloeskonto = skr04 ? '4185' : '8195';
-      if (r.tax_mode === 'regular_19') erloeskonto = skr04 ? '4400' : '8400';
+      let revenueAccount = skr04 ? '4200' : '8200'; // § 25a Differenzbesteuerung
+      if (r.tax_mode === 'kleinunternehmer_19') revenueAccount = skr04 ? '4185' : '8195';
+      if (r.tax_mode === 'regular_19') revenueAccount = skr04 ? '4400' : '8400';
 
-      const artikel = r.item_title.replace(/[;"\p{Cc}]/gu, ' ');
-      const warenumsatz = Number((r.gross_revenue - r.shipping_revenue).toFixed(2));
-      const ausgangsfrachtkonto = skr04 ? '6740' : '4730';
-      const buchungen: string[] = [];
+      const item = r.item_title.replace(/[;"\p{Cc}]/gu, ' ');
+      const goodsRevenue = Number((r.gross_revenue - r.shipping_revenue).toFixed(2));
+      const outboundShippingAccount = skr04 ? '6740' : '4730';
+      const bookings: string[] = [];
 
-      if (warenumsatz !== 0) {
-        buchungen.push(
-          this.datevBuchungszeile(warenumsatz, bankkonto, erloeskonto, r, `Verkauf ${artikel}`),
+      if (goodsRevenue !== 0) {
+        bookings.push(
+          this.datevBookingLine(goodsRevenue, bankAccount, revenueAccount, r, `Verkauf ${item}`),
         );
       }
       if (r.shipping_revenue > 0) {
-        buchungen.push(
-          this.datevBuchungszeile(
+        bookings.push(
+          this.datevBookingLine(
             r.shipping_revenue,
-            bankkonto,
-            erloeskonto,
+            bankAccount,
+            revenueAccount,
             r,
-            `Käufer-Versand ${artikel}`,
+            `Käufer-Versand ${item}`,
           ),
         );
       }
       if (r.shipping_cost > 0) {
-        buchungen.push(
-          this.datevBuchungszeile(
+        bookings.push(
+          this.datevBookingLine(
             r.shipping_cost,
-            ausgangsfrachtkonto,
-            bankkonto,
+            outboundShippingAccount,
+            bankAccount,
             r,
-            `Ausgangsfracht ${artikel}`,
+            `Ausgangsfracht ${item}`,
           ),
         );
       }
 
-      return buchungen;
+      return bookings;
     });
 
-    return [this.baueExtfKopf(taxResults, optionen), this.datevSpalten.join(';'), ...zeilen].join(
+    return [this.buildExtfHeader(taxResults, options), this.datevColumns.join(';'), ...lines].join(
       '\r\n',
     );
   }
@@ -616,7 +616,7 @@ export class TaxEngineService {
       credit: string;
       text: string;
     }[],
-    options: DatevOptionen,
+    options: DatevOptions,
   ): string {
     if (!entries.length) throw new Error('Keine Buchungen im Zeitraum.');
     const dates = entries.map((e) => ({ sale_date: e.date }));
@@ -631,7 +631,7 @@ export class TaxEngineService {
         e.debit === e.credit
       )
         throw new Error('Buchungsbetrag, Beleg oder Konto prüfen.');
-      return this.datevBuchungszeile(
+      return this.datevBookingLine(
         e.amount / 100,
         e.debit,
         e.credit,
@@ -639,15 +639,15 @@ export class TaxEngineService {
         e.text.replace(/[;"\p{Cc}]/gu, ' '),
       );
     });
-    return [this.baueExtfKopf(dates, options), this.datevSpalten.join(';'), ...rows, ''].join(
+    return [this.buildExtfHeader(dates, options), this.datevColumns.join(';'), ...rows, ''].join(
       '\r\n',
     );
   }
 
-  private datevBuchungszeile(
+  private datevBookingLine(
     amount: number,
-    konto: string,
-    gegenkonto: string,
+    account: string,
+    contraAccount: string,
     result: Pick<TaxCalculationResult, 'sale_date' | 'sale_id'>,
     text: string,
   ): string {
@@ -658,17 +658,17 @@ export class TaxEngineService {
       '',
       '',
       '',
-      konto,
-      gegenkonto,
+      account,
+      contraAccount,
       '',
-      this.alsBelegdatum(result.sale_date),
+      this.toDocumentDate(result.sale_date),
       `"${result.sale_id}"`,
       '',
       '',
-      `"${this.schuetzeVorFormel(text.substring(0, 60))}"`,
+      `"${this.escapeFormula(text.substring(0, 60))}"`,
     ];
     // Unbelegte optionale Felder bleiben auch am Zeilenende erhalten.
-    return fields.join(';') + ';'.repeat(this.datevSpalten.length - fields.length);
+    return fields.join(';') + ';'.repeat(this.datevColumns.length - fields.length);
   }
 
   /**
@@ -692,7 +692,7 @@ export class TaxEngineService {
     const rows = taxResults.map((r) => {
       return [
         r.sale_date,
-        `"${this.schuetzeVorFormel(r.item_title).replace(/"/g, '""')}"`,
+        `"${this.escapeFormula(r.item_title).replace(/"/g, '""')}"`,
         r.tax_mode,
         r.gross_revenue.toFixed(2).replace('.', ','),
         r.total_purchase_cost.toFixed(2).replace('.', ','),

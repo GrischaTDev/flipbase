@@ -7,20 +7,21 @@ import { Purchase, PurchaseLine, InventoryItem } from './flipbase.models';
  * ohne passende Einkaufsposition kommen zusätzlich hinzu.
  */
 export function countPurchaseItems(
-  einkauf: Purchase,
+  purchase: Purchase,
   items: readonly InventoryItem[],
   lines: readonly PurchaseLine[] = [],
 ): number {
-  const purchaseItems = items.filter((item) => item.purchase_id === einkauf.id);
-  const purchaseLines = lines.filter((line) => line.purchase_id === einkauf.id);
+  const purchaseItems = items.filter((item) => item.purchase_id === purchase.id);
+  const purchaseLines = lines.filter((line) => line.purchase_id === purchase.id);
   if (purchaseLines.length === 0) {
     if (
-      einkauf.purchase_lines !== undefined &&
-      (einkauf.receiving_status === 'ordered' || einkauf.receiving_status === 'partially_received')
+      purchase.purchase_lines !== undefined &&
+      (purchase.receiving_status === 'ordered' ||
+        purchase.receiving_status === 'partially_received')
     ) {
       return purchaseItems.length;
     }
-    return Math.max(purchaseItems.length, einkauf.items_count ?? 0);
+    return Math.max(purchaseItems.length, purchase.items_count ?? 0);
   }
 
   const representedLineIds = new Set(purchaseLines.map((line) => line.id));

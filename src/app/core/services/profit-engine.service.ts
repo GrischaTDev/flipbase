@@ -80,27 +80,27 @@ export class ProfitEngineService {
   allocateCosts(totalCost: number, weights: readonly number[]): number[] {
     if (weights.length === 0) return [];
 
-    const gesamtCent = Math.max(0, Math.round(totalCost * 100));
-    if (gesamtCent === 0) return weights.map(() => 0);
+    const totalCents = Math.max(0, Math.round(totalCost * 100));
+    if (totalCents === 0) return weights.map(() => 0);
 
-    const gewichte = weights.map((w) => (Number.isFinite(w) && w > 0 ? w : 0));
-    const gewichtSumme = gewichte.reduce((s, w) => s + w, 0);
+    const validWeights = weights.map((w) => (Number.isFinite(w) && w > 0 ? w : 0));
+    const weightTotal = validWeights.reduce((s, w) => s + w, 0);
 
     // Ohne brauchbare Gewichte gleichmaessig verteilen.
-    const verwendet = gewichtSumme > 0 ? gewichte : gewichte.map(() => 1);
-    const summe = gewichtSumme > 0 ? gewichtSumme : verwendet.length;
+    const usedWeights = weightTotal > 0 ? validWeights : validWeights.map(() => 1);
+    const total = weightTotal > 0 ? weightTotal : usedWeights.length;
 
     // Erst abrunden, dann die verbleibenden Cent nach groesstem Rest vergeben.
-    const exakt = verwendet.map((w) => (gesamtCent * w) / summe);
-    const cent = exakt.map((c) => Math.floor(c));
-    let rest = gesamtCent - cent.reduce((s, c) => s + c, 0);
+    const exactShares = usedWeights.map((w) => (totalCents * w) / total);
+    const cent = exactShares.map((c) => Math.floor(c));
+    let rest = totalCents - cent.reduce((s, c) => s + c, 0);
 
-    const reihenfolge = exakt
-      .map((c, index) => ({ index, rest: c - Math.floor(c), gewicht: verwendet[index] }))
-      .sort((a, b) => b.rest - a.rest || b.gewicht - a.gewicht || a.index - b.index);
+    const order = exactShares
+      .map((c, index) => ({ index, rest: c - Math.floor(c), weight: usedWeights[index] }))
+      .sort((a, b) => b.rest - a.rest || b.weight - a.weight || a.index - b.index);
 
-    for (let i = 0; rest > 0; i = (i + 1) % reihenfolge.length) {
-      cent[reihenfolge[i].index]++;
+    for (let i = 0; rest > 0; i = (i + 1) % order.length) {
+      cent[order[i].index]++;
       rest--;
     }
 

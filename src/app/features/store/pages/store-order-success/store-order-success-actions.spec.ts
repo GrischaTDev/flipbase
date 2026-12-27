@@ -31,7 +31,7 @@ const order = {
   status: 'confirmed',
 } satisfies StoreOrder;
 
-function erstelleKomponente() {
+function createComponent() {
   const toast = new ToastService();
   const syncStatus = new SyncStatusService();
   const invoiceService = {
@@ -58,7 +58,7 @@ function erstelleKomponente() {
 
 describe('StoreOrderSuccessComponent – Rechnung', () => {
   it('startet bei einem Doppelklick nur eine Rechnungserstellung', async () => {
-    const { component, invoiceService } = erstelleKomponente();
+    const { component, invoiceService } = createComponent();
     let resolve!: (value: {
       data: { id: string };
       error: null;
@@ -86,7 +86,7 @@ describe('StoreOrderSuccessComponent – Rechnung', () => {
   });
 
   it('öffnet nur eine bestätigte Rechnung und bestätigt nur deren Neuerstellung', async () => {
-    const { component, invoiceService, toast } = erstelleKomponente();
+    const { component, invoiceService, toast } = createComponent();
     await component.openInvoice();
     expect(component.activeInvoice()).toMatchObject({ id: 'invoice-1' });
     expect(toast.toasts()[0]).toMatchObject({ type: 'success', title: 'Rechnung wurde erstellt.' });
@@ -97,14 +97,14 @@ describe('StoreOrderSuccessComponent – Rechnung', () => {
       created: false,
       reportedBySyncStatus: false,
     });
-    toast.toasts().forEach((meldung) => toast.dismiss(meldung.id));
+    toast.toasts().forEach((message) => toast.dismiss(message.id));
     await component.openInvoice();
     expect(toast.toasts()).toEqual([]);
   });
 
   it('öffnet bei zentral gemeldetem Fehler keine Rechnung und keinen Feature-Toast', async () => {
-    const { component, invoiceService, syncStatus, toast } = erstelleKomponente();
-    const error = syncStatus.melde('Erstellen der Rechnung', new Error('offline'));
+    const { component, invoiceService, syncStatus, toast } = createComponent();
+    const error = syncStatus.report('Erstellen der Rechnung', new Error('offline'));
     invoiceService.generateInvoiceForOrder.mockResolvedValue({
       data: null,
       error,

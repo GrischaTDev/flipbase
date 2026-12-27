@@ -18,33 +18,33 @@ vi.mock('../features/purchases/preload-purchases-page', () => ({
   preloadPurchasesPage: preloads.purchases,
 }));
 vi.mock('../features/sales/preload-sales-page', () => ({ preloadSalesPage: preloads.sales }));
-vi.mock('../features/marketplaces/preload-vinted-pages', () => ({
+vi.mock('../features/marketplaces/vinted/preload-vinted-pages', () => ({
   preloadVintedPages: preloads.vinted,
 }));
 vi.mock('../features/listings/pages/listing-overview/listing-overview.component', () => ({}));
 vi.mock('../features/fulfillment/shipping.component', () => ({}));
 vi.mock(
-  '../features/marketplaces/components/vinted-account-grid/vinted-account-grid.component',
+  '../features/marketplaces/vinted/accounts/components/vinted-account-grid/vinted-account-grid.component',
   () => ({}),
 );
 vi.mock(
-  '../features/marketplaces/components/vinted-account-content/vinted-account-content.component',
+  '../features/marketplaces/vinted/accounts/components/vinted-account-content/vinted-account-content.component',
   () => ({}),
 );
 vi.mock('../features/purchases/purchases.component', () => ({}));
 vi.mock('../features/sales/sales.component', () => ({}));
 vi.mock('../features/marketplaces/marketplaces.routes', () => ({}));
-vi.mock('../features/marketplaces/vinted-workspace.component', () => ({}));
+vi.mock('../features/marketplaces/vinted/vinted-workspace.component', () => ({}));
 vi.mock(
-  '../features/marketplaces/components/vinted-listings/vinted-listings.component',
+  '../features/marketplaces/vinted/listings/components/vinted-listings/vinted-listings.component',
   () => ({}),
 );
 vi.mock(
-  '../features/marketplaces/components/vinted-listing-drafts/vinted-listing-drafts.component',
+  '../features/marketplaces/vinted/listings/components/vinted-listing-drafts/vinted-listing-drafts.component',
   () => ({}),
 );
 vi.mock(
-  '../features/marketplaces/components/vinted-media-library/vinted-media-library.component',
+  '../features/marketplaces/vinted/photos/components/vinted-media-library/vinted-media-library.component',
   () => ({}),
 );
 

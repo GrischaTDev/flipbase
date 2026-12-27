@@ -96,7 +96,7 @@ describe('Gemeinsame Artikel- und Variantenauswahl', () => {
       ],
     );
     bridge(ModalShellComponent, ['title', 'size'], ['closed']);
-    bridge(ModalDialogDirective, ['dialogTitel', 'schliesstBeiKlickAussen']);
+    bridge(ModalDialogDirective, ['dialogTitle', 'closesOnOutsideClick']);
     bridge(ButtonComponent, ['variant', 'size', 'disabled', 'icon', 'type'], ['clicked']);
     bridge(TextFieldComponent, ['label', 'placeholder']);
     bridge(ProductThumbnailComponent, ['src'], ['imageFailed']);

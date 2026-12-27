@@ -120,11 +120,11 @@ export class AiSystemPromptComponent {
   async restoreDefault(): Promise<void> {
     const entry = this.entry();
     if (!entry || !this.customized() || this.saving()) return;
-    const confirmed = await this.confirmDialog.frage({
-      titel: 'Standard wiederherstellen?',
+    const confirmed = await this.confirmDialog.ask({
+      title: 'Standard wiederherstellen?',
       text: 'Deine eigene Fassung wird gelöscht. Danach nutzt die KI wieder den Standardtext.',
-      bestaetigenText: 'Standard wiederherstellen',
-      gefahr: true,
+      confirmLabel: 'Standard wiederherstellen',
+      destructive: true,
     });
     if (!confirmed) return;
     this.saving.set(true);

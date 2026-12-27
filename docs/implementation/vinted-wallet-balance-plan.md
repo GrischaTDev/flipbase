@@ -109,7 +109,7 @@ deshalb erst nach deren Abschluss.
 
 **Anzeige.**
 
-- Lesedienst/Store in `features/marketplaces/services/`, **eine** Abfrage für
+- Lesedienst/Store in `features/marketplaces/vinted/accounts/services/`, **eine** Abfrage für
   den Workspace, neu laden bei geändertem `lastSyncedAt`.
 - Kontokarten in `vinted-account-summaries` und die Einzelkonto-Profilkarte in
   `vinted-overview`: „Guthaben“ und „Ausstehend“ per `CurrencyPipe`

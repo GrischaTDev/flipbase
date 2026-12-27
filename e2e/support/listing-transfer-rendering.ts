@@ -1,13 +1,13 @@
-import { MarketplaceAccountHeaderComponent } from '../../src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component';
-import { KleinanzeigenAccountsComponent } from '../../src/app/features/marketplaces/components/kleinanzeigen-accounts/kleinanzeigen-accounts.component';
+import { MarketplaceAccountHeaderComponent } from '../../src/app/features/marketplaces/shared/components/marketplace-account-header/marketplace-account-header.component';
+import { KleinanzeigenAccountsComponent } from '../../src/app/features/marketplaces/kleinanzeigen/components/kleinanzeigen-accounts/kleinanzeigen-accounts.component';
 import { CardComponent } from '../../src/app/shared/components/card/card.component';
 import { BadgeComponent } from '../../src/app/shared/components/badge/badge.component';
 import { LoadingIndicatorComponent } from '../../src/app/shared/components/loading-indicator/loading-indicator.component';
 import { MarketplacePlatformPickerComponent } from '../../src/app/shared/components/marketplace-platform-picker/marketplace-platform-picker.component';
 import { CategoryPickerComponent } from '../../src/app/shared/components/category-picker/category-picker.component';
-import { KleinanzeigenPublicationPanelComponent } from '../../src/app/features/marketplaces/components/kleinanzeigen-publication-panel/kleinanzeigen-publication-panel.component';
-import { ListingTransferActionComponent } from '../../src/app/features/marketplaces/components/listing-transfer-action/listing-transfer-action.component';
-import { ListingTransferDialogComponent } from '../../src/app/features/marketplaces/components/listing-transfer-dialog/listing-transfer-dialog.component';
+import { KleinanzeigenPublicationPanelComponent } from '../../src/app/features/marketplaces/kleinanzeigen/components/kleinanzeigen-publication-panel/kleinanzeigen-publication-panel.component';
+import { ListingTransferActionComponent } from '../../src/app/features/marketplaces/kleinanzeigen/components/listing-transfer-action/listing-transfer-action.component';
+import { ListingTransferDialogComponent } from '../../src/app/features/marketplaces/kleinanzeigen/components/listing-transfer-dialog/listing-transfer-dialog.component';
 import { ModalShellComponent } from '../../src/app/shared/components/modal-shell/modal-shell.component';
 import { ButtonComponent } from '../../src/app/shared/components/button/button.component';
 import { NoticeBannerComponent } from '../../src/app/shared/components/notice-banner/notice-banner.component';
@@ -20,11 +20,11 @@ import { ModalDialogDirective } from '../../src/app/shared/directives/modal-dial
 export const listingTransferRendering = [
   {
     type: MarketplaceAccountHeaderComponent,
-    path: 'src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component.ts',
+    path: 'src/app/features/marketplaces/shared/components/marketplace-account-header/marketplace-account-header.component.ts',
   },
   {
     type: KleinanzeigenAccountsComponent,
-    path: 'src/app/features/marketplaces/components/kleinanzeigen-accounts/kleinanzeigen-accounts.component.ts',
+    path: 'src/app/features/marketplaces/kleinanzeigen/components/kleinanzeigen-accounts/kleinanzeigen-accounts.component.ts',
   },
   { type: CardComponent, path: 'src/app/shared/components/card/card.component.ts' },
   { type: BadgeComponent, path: 'src/app/shared/components/badge/badge.component.ts' },
@@ -42,15 +42,15 @@ export const listingTransferRendering = [
   },
   {
     type: KleinanzeigenPublicationPanelComponent,
-    path: 'src/app/features/marketplaces/components/kleinanzeigen-publication-panel/kleinanzeigen-publication-panel.component.ts',
+    path: 'src/app/features/marketplaces/kleinanzeigen/components/kleinanzeigen-publication-panel/kleinanzeigen-publication-panel.component.ts',
   },
   {
     type: ListingTransferActionComponent,
-    path: 'src/app/features/marketplaces/components/listing-transfer-action/listing-transfer-action.component.ts',
+    path: 'src/app/features/marketplaces/kleinanzeigen/components/listing-transfer-action/listing-transfer-action.component.ts',
   },
   {
     type: ListingTransferDialogComponent,
-    path: 'src/app/features/marketplaces/components/listing-transfer-dialog/listing-transfer-dialog.component.ts',
+    path: 'src/app/features/marketplaces/kleinanzeigen/components/listing-transfer-dialog/listing-transfer-dialog.component.ts',
   },
   {
     type: ModalShellComponent,

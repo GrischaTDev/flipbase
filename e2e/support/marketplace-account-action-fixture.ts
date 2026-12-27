@@ -3,8 +3,8 @@ import type { Page } from '@playwright/test';
 import {
   parseVintedAccountAction,
   type VintedAccountAction,
-} from '../../src/app/features/marketplaces/models/vinted-account-action';
-import { vintedAccountActionKind } from '../../src/app/features/marketplaces/services/vinted-account-action-transport';
+} from '../../src/app/features/marketplaces/vinted/actions/models/vinted-account-action';
+import { vintedAccountActionKind } from '../../src/app/features/marketplaces/vinted/actions/services/vinted-account-action-transport';
 
 interface ActionFixture {
   readonly actions: Map<string, VintedAccountAction>;

@@ -1,7 +1,7 @@
 import type {
   VintedListingCategoryFields,
   VintedListingChoiceSnapshot,
-} from '../../src/app/features/marketplaces/models/vinted-listing-category-fields';
+} from '../../src/app/features/marketplaces/vinted/listings/models/vinted-listing-category-fields';
 
 /** Ausschließlich Browser-/Oberflächentests; keine vermeintlichen Vinted-Stammdaten. */
 export function listingCategoryFixture(categoryId = 1223): VintedListingCategoryFields {

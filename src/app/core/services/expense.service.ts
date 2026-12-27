@@ -106,7 +106,7 @@ export class ExpenseService {
       }
       return { data: expense, error: null };
     } catch (cause: unknown) {
-      return { data: null, error: this.syncStatus.melde('Speichern der Ausgabe', cause) };
+      return { data: null, error: this.syncStatus.report('Speichern der Ausgabe', cause) };
     }
   }
 
@@ -218,7 +218,7 @@ export class ExpenseService {
       return true;
     } catch (cause: unknown) {
       if (!this.isLatestRequest(workspaceId, requestId)) return false;
-      const error = this.syncStatus.melde('Laden der Ausgaben', cause);
+      const error = this.syncStatus.report('Laden der Ausgaben', cause);
       this.loadError.set(error);
       return false;
     } finally {
@@ -263,7 +263,7 @@ export class ExpenseService {
       }
       return { data: updated, error: null };
     } catch (cause: unknown) {
-      return { data: null, error: this.syncStatus.melde('Ändern der Ausgabe', cause) };
+      return { data: null, error: this.syncStatus.report('Ändern der Ausgabe', cause) };
     }
   }
 

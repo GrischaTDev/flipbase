@@ -63,10 +63,10 @@
       table-actions
       variant="ghost"
       size="slim"
-      [ariaPressed]="suppliersService.zeigeArchivierte()"
+      [ariaPressed]="suppliersService.showArchived()"
       (clicked)="toggleArchivedVisibility()"
     >
-      {{ suppliersService.zeigeArchivierte() ? 'Archivierte ausblenden' : 'Archivierte anzeigen' }}
+      {{ suppliersService.showArchived() ? 'Archivierte ausblenden' : 'Archivierte anzeigen' }}
     </app-button>
 
     <div table-content class="overflow-x-auto">

@@ -60,7 +60,7 @@ export class DealCalculatorComponent {
    * zeichnet - hell, mit fremder Schrift. Deshalb uebernimmt
    * `app-custom-select`, und die Eintraege stehen hier.
    */
-  readonly zustandsOptionen: SelectOption<string>[] = [
+  readonly conditionOptions: SelectOption<string>[] = [
     { value: 'new', label: 'Neu / OVP' },
     { value: 'like_new', label: 'Wie neu' },
     { value: 'very_good', label: 'Sehr gut' },

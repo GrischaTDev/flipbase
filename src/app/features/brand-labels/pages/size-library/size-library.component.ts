@@ -260,10 +260,10 @@ export class SizeLibraryComponent {
       this.pending() ||
       (this.form.dirty &&
         !(await this.confirmAction({
-          titel: 'Nicht gespeicherte Eingaben verwerfen?',
+          title: 'Nicht gespeicherte Eingaben verwerfen?',
           text: '',
           keepEditingPrimary: true,
-          gefahr: true,
+          destructive: true,
         })))
     )
       return;
@@ -322,12 +322,12 @@ export class SizeLibraryComponent {
       this.saving() ||
       this.pending() ||
       !(await this.confirmAction({
-        titel: reference.archived
+        title: reference.archived
           ? 'Größentabelle wiederherstellen?'
           : 'Größentabelle archivieren?',
         text: '',
-        bestaetigenText: reference.archived ? 'Wiederherstellen' : 'Archivieren',
-        gefahr: !reference.archived,
+        confirmLabel: reference.archived ? 'Wiederherstellen' : 'Archivieren',
+        destructive: !reference.archived,
       }))
     )
       return;
@@ -384,11 +384,11 @@ export class SizeLibraryComponent {
       this.saving() ||
       ((this.pending() || this.form.dirty) &&
         !(await this.confirmAction({
-          titel: 'Antwortstatus neu laden und lokale Eingaben verwerfen?',
+          title: 'Antwortstatus neu laden und lokale Eingaben verwerfen?',
           text: '',
-          bestaetigenText: 'Antwortstatus neu laden',
+          confirmLabel: 'Antwortstatus neu laden',
           keepEditingPrimary: true,
-          gefahr: true,
+          destructive: true,
         })))
     )
       return;

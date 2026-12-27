@@ -69,13 +69,13 @@ export class DeletionMonitorComponent {
     if (this.busy() || this.pending()) return;
     this.busy.set(item.id);
     try {
-      const accepted = await this.confirm.frage({
-        titel: 'Prüfung für M-' + item.id + ' bestätigen?',
+      const accepted = await this.confirm.ask({
+        title: 'Prüfung für M-' + item.id + ' bestätigen?',
         text:
           item.kind === 'open'
             ? 'Die Bearbeitung ist weiterhin offen. Die Belege werden für die Prüfung benötigt.'
             : 'Die Chatsperre ist nach erneuter Prüfung weiterhin erforderlich.',
-        bestaetigenText: 'Prüfung bestätigen',
+        confirmLabel: 'Prüfung bestätigen',
       });
       if (!accepted || this.destroy.destroyed) return;
       await this.api.request('review', {

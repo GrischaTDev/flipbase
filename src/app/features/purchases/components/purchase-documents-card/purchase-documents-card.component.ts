@@ -176,11 +176,11 @@ export class PurchaseDocumentsCardComponent implements OnInit {
   }
 
   async removeDocument(document: PurchaseDocument): Promise<void> {
-    const confirmed = await this.dialog.frage({
-      titel: 'Beleg entfernen?',
+    const confirmed = await this.dialog.ask({
+      title: 'Beleg entfernen?',
       text: `„${document.original_file_name}“ wird aus diesem Einkauf entfernt. Die Änderung bleibt in der Chronik nachvollziehbar.`,
-      bestaetigenText: 'Beleg entfernen',
-      gefahr: true,
+      confirmLabel: 'Beleg entfernen',
+      destructive: true,
     });
     if (!confirmed) return;
     this.errorMessage.set(null);

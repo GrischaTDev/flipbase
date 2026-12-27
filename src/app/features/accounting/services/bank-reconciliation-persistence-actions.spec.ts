@@ -101,16 +101,16 @@ describe('BankReconciliationService – bestätigte Persistenz', () => {
   });
 
   it('ändert Ignorieren erst nach bestätigtem Datenbankerfolg', async () => {
-    const antwort = deferred<{ data: number | null; error: Error | null }>();
-    rpc.mockReturnValueOnce(antwort.promise);
+    const response = deferred<{ data: number | null; error: Error | null }>();
+    rpc.mockReturnValueOnce(response.promise);
     service.transactions.set([transaction('20000000-0000-4000-8000-000000000001')]);
 
-    const ergebnisPromise = service.ignoreTransaction(service.transactions()[0].id);
+    const resultPromise = service.ignoreTransaction(service.transactions()[0].id);
 
     expect(service.transactions()[0].status).toBe('matched');
-    antwort.resolve({ data: 1, error: null });
-    const ergebnis = await ergebnisPromise;
-    expect(ergebnis.status).toBe('success');
+    response.resolve({ data: 1, error: null });
+    const result = await resultPromise;
+    expect(result.status).toBe('success');
     expect(service.transactions()[0].status).toBe('ignored');
   });
 
@@ -118,28 +118,28 @@ describe('BankReconciliationService – bestätigte Persistenz', () => {
     rpc.mockResolvedValueOnce({ data: null, error: new Error('offline') });
     service.transactions.set([transaction('20000000-0000-4000-8000-000000000002')]);
 
-    const ergebnis = await service.ignoreTransaction(service.transactions()[0].id);
+    const result = await service.ignoreTransaction(service.transactions()[0].id);
 
-    expect(ergebnis).toMatchObject({
+    expect(result).toMatchObject({
       status: 'failed',
       problem: { reportedBySyncStatus: true },
     });
     expect(service.transactions()[0].status).toBe('matched');
-    expect(syncStatus.fehler()).toHaveLength(1);
+    expect(syncStatus.failures()).toHaveLength(1);
   });
 
   it('bucht Banktransaktion und Shop-Zahlung gemeinsam DB-first', async () => {
-    const antwort = deferred<{ data: object | null; error: Error | null }>();
-    rpc.mockReturnValueOnce(antwort.promise);
+    const response = deferred<{ data: object | null; error: Error | null }>();
+    rpc.mockReturnValueOnce(response.promise);
     service.transactions.set([transaction('20000000-0000-4000-8000-000000000003')]);
 
-    const ergebnisPromise = service.bookTransaction(service.transactions()[0].id);
+    const resultPromise = service.bookTransaction(service.transactions()[0].id);
 
     expect(service.transactions()[0].status).toBe('matched');
     expect(orders()[0].paymentStatus).toBe('pending');
-    antwort.resolve({ data: {}, error: null });
-    const ergebnis = await ergebnisPromise;
-    expect(ergebnis.status).toBe('success');
+    response.resolve({ data: {}, error: null });
+    const result = await resultPromise;
+    expect(result.status).toBe('success');
     expect(service.transactions()[0].status).toBe('booked');
     expect(orders()[0].paymentStatus).toBe('paid');
     expect(rpc).toHaveBeenCalledWith(
@@ -152,9 +152,9 @@ describe('BankReconciliationService – bestätigte Persistenz', () => {
     rpc.mockResolvedValueOnce({ data: null, error: null });
     service.transactions.set([transaction('20000000-0000-4000-8000-000000000004')]);
 
-    const ergebnis = await service.resetStatement();
+    const result = await service.resetStatement();
 
-    expect(ergebnis.status).toBe('failed');
+    expect(result.status).toBe('failed');
     expect(service.transactions()).toHaveLength(1);
   });
 
@@ -186,21 +186,21 @@ describe('BankReconciliationService – bestätigte Persistenz', () => {
     workspace.set(null);
     service.transactions.set([transaction('20000000-0000-4000-8000-000000000007')]);
 
-    const ergebnis = await service.ignoreTransaction(service.transactions()[0].id);
+    const result = await service.ignoreTransaction(service.transactions()[0].id);
 
-    expect(ergebnis).toMatchObject({
+    expect(result).toMatchObject({
       status: 'failed',
       problem: { reportedBySyncStatus: true },
     });
     expect(service.transactions()).toEqual([]);
     expect(rpc).not.toHaveBeenCalled();
-    expect(syncStatus.fehler()).toHaveLength(1);
+    expect(syncStatus.failures()).toHaveLength(1);
   });
 
   it('weist eine manuelle Zuordnung mit unbekannter ID ohne DB-Erfolg ab', async () => {
-    const ergebnis = await service.manualAssign('unbekannt', transaction('quelle').match!);
+    const result = await service.manualAssign('unbekannt', transaction('quelle').match!);
 
-    expect(ergebnis).toMatchObject({
+    expect(result).toMatchObject({
       status: 'failed',
       problem: { reportedBySyncStatus: false },
     });
@@ -214,12 +214,12 @@ describe('BankReconciliationService – bestätigte Persistenz', () => {
     ]);
     rpc.mockResolvedValue({ data: null, error: new Error('gemeinsamer Netzwerkfehler') });
 
-    const ergebnis = await service.bookAllExactMatches();
+    const result = await service.bookAllExactMatches();
 
-    expect(ergebnis).toMatchObject({ status: 'failed', bookedCount: 0, failedCount: 2 });
-    expect(ergebnis.problems).toHaveLength(2);
-    expect(ergebnis.problems.every(({ reportedBySyncStatus }) => reportedBySyncStatus)).toBe(true);
-    expect(syncStatus.fehler()).toHaveLength(1);
+    expect(result).toMatchObject({ status: 'failed', bookedCount: 0, failedCount: 2 });
+    expect(result.problems).toHaveLength(2);
+    expect(result.problems.every(({ reportedBySyncStatus }) => reportedBySyncStatus)).toBe(true);
+    expect(syncStatus.failures()).toHaveLength(1);
   });
   it('ändert bei manueller Zuordnung nur die gewählte ungebookte Bankzeile', async () => {
     const tx = transaction('20000000-0000-4000-8000-000000000011');

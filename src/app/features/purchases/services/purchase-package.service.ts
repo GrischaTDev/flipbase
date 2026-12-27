@@ -117,15 +117,19 @@ export class PurchasePackageService {
       }
       captured = rows as InventoryItem[];
     } catch (cause: unknown) {
-      const error = this.syncStatus.melde('Paketinhalt erfassen', cause);
-      return { data: null, error, reportedBySyncStatus: this.syncStatus.istZentralGemeldet(error) };
+      const error = this.syncStatus.report('Paketinhalt erfassen', cause);
+      return {
+        data: null,
+        error,
+        reportedBySyncStatus: this.syncStatus.isCentrallyReported(error),
+      };
     }
     // Ein fehlgeschlagenes Nachladen macht eine bereits gespeicherte Erfassung nicht rückgängig.
     if (this.workspaceService.currentWorkspace()?.id === workspaceId) {
       try {
         await this.inventory.refreshInventory(workspaceId);
       } catch (cause: unknown) {
-        this.syncStatus.melde('Inventar nach Paketerfassung laden', cause);
+        this.syncStatus.report('Inventar nach Paketerfassung laden', cause);
       }
     }
     return { data: captured, error: null, reportedBySyncStatus: false };

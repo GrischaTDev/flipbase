@@ -164,8 +164,8 @@ class RenderedPurchaseEntryFormComponent {
     supplier_reference: new FormControl('', { nonNullable: true }),
     notes: new FormControl('', { nonNullable: true }),
   });
-  readonly lieferantenOptionen = signal([]);
-  readonly quellenOptionen = signal([]);
+  readonly supplierOptions = signal([]);
+  readonly sourceOptions = signal([]);
   readonly pricingMode = signal<'individual' | 'total'>('individual');
   readonly purchaseLines = signal([]);
   readonly purchaseBasePrice = signal<number | null>(null);
@@ -228,7 +228,7 @@ Component({
 
 beforeAll(() => TestBed.resetTestingModule());
 
-const einkauf: Purchase = {
+const purchaseFixture: Purchase = {
   id: 'purchase-1',
   workspace_id: 'workspace-1',
   type: 'single',
@@ -248,7 +248,7 @@ interface CreateProblem {
   readonly reportedBySyncStatus: boolean;
 }
 
-interface CreateAntwort {
+interface CreateResponse {
   readonly status: 'success' | 'partial' | 'failed';
   readonly data: Purchase | null;
   readonly error: Error | null;
@@ -256,23 +256,23 @@ interface CreateAntwort {
   readonly problems: readonly CreateProblem[];
 }
 
-function erstelleKomponente(vorhandener: Purchase | null = null) {
+function createComponent(existingPurchase: Purchase | null = null) {
   const toast = new ToastService();
   const syncStatus = new SyncStatusService();
   const created = { emit: vi.fn() };
   const closed = { emit: vi.fn() };
   const purchaseService = {
-    createPurchase: vi.fn(async (): Promise<CreateAntwort> => ({
+    createPurchase: vi.fn(async (): Promise<CreateResponse> => ({
       status: 'success',
-      data: einkauf,
+      data: purchaseFixture,
       error: null,
       reportedBySyncStatus: false,
       problems: [],
     })),
     updatePurchase: vi.fn(async (): Promise<{ error: Error | null }> => ({ error: null })),
-    ersetzeZusatzkosten: vi.fn(async (): Promise<{ error: Error | null }> => ({ error: null })),
+    replaceAdditionalCosts: vi.fn(async (): Promise<{ error: Error | null }> => ({ error: null })),
     updatePurchaseDraft: vi.fn(async () => ({
-      data: einkauf,
+      data: purchaseFixture,
       error: null,
       reportedBySyncStatus: false,
     })),
@@ -292,7 +292,7 @@ function erstelleKomponente(vorhandener: Purchase | null = null) {
         reportedBySyncStatus: boolean;
       }> => ({
         data: {
-          purchaseId: einkauf.id,
+          purchaseId: purchaseFixture.id,
           totalPurchaseCost: 50,
           allocatedTotalCost: 50,
           entryStatus: 'finalized' as const,
@@ -343,12 +343,12 @@ function erstelleKomponente(vorhandener: Purchase | null = null) {
       }),
     ),
   };
-  const komponente = Object.create(
+  const component = Object.create(
     PurchaseEntryFormComponent.prototype,
   ) as PurchaseEntryFormComponent;
 
-  Object.assign(komponente, {
-    purchase: () => vorhandener,
+  Object.assign(component, {
+    purchase: () => existingPurchase,
     requestId: 'test-request-id',
     purchaseService,
     purchaseCostingService,
@@ -386,7 +386,7 @@ function erstelleKomponente(vorhandener: Purchase | null = null) {
     areAdditionalCostsValid: signal(true),
     purchaseBasePrice: signal<number | null>(50),
     purchaseLines: signal([]),
-    hasPackages: () => komponente.purchaseLines().some((line) => line.isPackage),
+    hasPackages: () => component.purchaseLines().some((line) => line.isPackage),
     baselinePurchaseLines: signal([]),
     baselineCostDrafts: signal([]),
     form: new FormGroup({
@@ -421,7 +421,7 @@ function erstelleKomponente(vorhandener: Purchase | null = null) {
   });
 
   return {
-    komponente,
+    component,
     toast,
     syncStatus,
     created,
@@ -447,7 +447,7 @@ function pendingDocument(name: string): PendingPurchaseDocument {
 
 describe('normal purchase entry buffer recovery', () => {
   function bufferedComponent() {
-    const setup = erstelleKomponente();
+    const setup = createComponent();
     const draft: OfflinePurchaseDraft = {
       schemaVersion: 1,
       draftId: 'draft-a',
@@ -466,7 +466,7 @@ describe('normal purchase entry buffer recovery', () => {
       queue: vi.fn(async () => undefined),
       transfer: vi.fn(async () => ({
         status: 'success',
-        data: einkauf,
+        data: purchaseFixture,
         error: null,
         reportedBySyncStatus: false,
         problems: [],
@@ -484,7 +484,7 @@ describe('normal purchase entry buffer recovery', () => {
       ),
     };
     const persistReview = vi.fn(async () => undefined);
-    Object.assign(setup.komponente, {
+    Object.assign(setup.component, {
       bufferEnabled: true,
       reviewQueue: Promise.resolve(),
       persistOfflineReview: persistReview,
@@ -502,7 +502,7 @@ describe('normal purchase entry buffer recovery', () => {
                 : undefined,
       },
     });
-    setup.komponente.offlineDraft.set(draft);
+    setup.component.offlineDraft.set(draft);
     return { ...setup, draft, transfer, store, persistReview };
   }
 
@@ -519,19 +519,19 @@ describe('normal purchase entry buffer recovery', () => {
       return { ...draft, review, revision: draft.revision + 1 };
     });
     Object.assign(state.transfer, { saveReview });
-    const internal = state.komponente as unknown as { persistOfflineReview(): Promise<void> };
+    const internal = state.component as unknown as { persistOfflineReview(): Promise<void> };
     internal.persistOfflineReview = (
       PurchaseEntryFormComponent.prototype as unknown as { persistOfflineReview(): Promise<void> }
     ).persistOfflineReview;
     const backgroundSave = internal.persistOfflineReview();
     let explicitSave: Promise<void> | undefined;
     try {
-      await vi.waitFor(() => expect(state.komponente.offlineSaving()).toBe(true));
-      expect(state.komponente.canSaveDraft()).toBe(true);
-      explicitSave = state.komponente.onSubmit();
-      expect(state.komponente.isSubmitting()).toBe(true);
-      expect(state.komponente.canSaveDraft()).toBe(false);
-      await state.komponente.onSubmit();
+      await vi.waitFor(() => expect(state.component.offlineSaving()).toBe(true));
+      expect(state.component.canSaveDraft()).toBe(true);
+      explicitSave = state.component.onSubmit();
+      expect(state.component.isSubmitting()).toBe(true);
+      expect(state.component.canSaveDraft()).toBe(false);
+      await state.component.onSubmit();
       expect(state.transfer.queue).not.toHaveBeenCalled();
       expect(saveReview).toHaveBeenCalledOnce();
       releaseReview();
@@ -549,34 +549,38 @@ describe('normal purchase entry buffer recovery', () => {
   it('does not queue or create when finalizing offline', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const state = bufferedComponent();
-    await state.komponente.onFinalize();
+    await state.component.onFinalize();
     expect(state.transfer.queue).not.toHaveBeenCalled();
     expect(state.purchaseService.createPurchase).not.toHaveBeenCalled();
     expect(state.purchaseCostingService.finalizePurchase).not.toHaveBeenCalled();
-    expect(state.komponente.errorMessage()).toContain('Internetverbindung');
+    expect(state.component.errorMessage()).toContain('Internetverbindung');
   });
 
   it('saves online with the same request ID when an unsubmitted buffer exceeds capacity', async () => {
     const state = bufferedComponent();
     state.persistReview.mockRejectedValue(new Error('capacity exhausted'));
-    await state.komponente.onSubmit();
+    await state.component.onSubmit();
     expect(state.transfer.queue).not.toHaveBeenCalled();
     expect(state.purchaseService.createPurchase).toHaveBeenCalledOnce();
     expect(state.purchaseService.createPurchase).toHaveBeenCalledWith(
       expect.objectContaining({ request_id: 'test-request-id' }),
     );
     expect(state.store.remove).toHaveBeenCalledWith(state.draft.draftId, state.draft.revision);
-    expect(state.store.attachOnlinePurchase).toHaveBeenCalledWith(state.draft, einkauf.id, []);
+    expect(state.store.attachOnlinePurchase).toHaveBeenCalledWith(
+      state.draft,
+      purchaseFixture.id,
+      [],
+    );
   });
 
   it('never bypasses an unknown submitted request after a buffer capacity error', async () => {
     const state = bufferedComponent();
     state.transfer.getAttempt.mockResolvedValue({ state: 'outcome_unknown' });
     state.persistReview.mockRejectedValue(new Error('capacity exhausted'));
-    await state.komponente.onSubmit();
+    await state.component.onSubmit();
     expect(state.purchaseService.createPurchase).not.toHaveBeenCalled();
     expect(state.transfer.queue).not.toHaveBeenCalled();
-    expect(state.komponente.errorMessage()).toContain('capacity exhausted');
+    expect(state.component.errorMessage()).toContain('capacity exhausted');
   });
 
   it.each([null, 'rejected', 'outcome_unknown'])(
@@ -584,26 +588,29 @@ describe('normal purchase entry buffer recovery', () => {
     async (attemptState) => {
       const state = bufferedComponent();
       state.transfer.getAttempt.mockResolvedValue(attemptState ? { state: attemptState } : null);
-      await state.komponente.discardUnsubmittedBuffer();
+      await state.component.discardUnsubmittedBuffer();
       expect(state.store.remove).toHaveBeenCalledTimes(attemptState === 'outcome_unknown' ? 0 : 1);
     },
   );
 
   it('adopts a confirmed purchase after document failure and updates it on the next normal save', async () => {
     const state = bufferedComponent();
-    state.transfer.getAttempt.mockResolvedValue({ state: 'confirmed', purchaseId: einkauf.id });
+    state.transfer.getAttempt.mockResolvedValue({
+      state: 'confirmed',
+      purchaseId: purchaseFixture.id,
+    });
     state.transfer.transfer.mockRejectedValue(new Error('document forbidden'));
-    Object.assign(state.purchaseService, { getPurchaseById: vi.fn(async () => einkauf) });
-    state.komponente.pendingDocuments.set([pendingDocument('invoice.pdf')]);
-    await state.komponente.onSubmit();
-    expect(state.komponente.persistedDraft()?.id).toBe(einkauf.id);
+    Object.assign(state.purchaseService, { getPurchaseById: vi.fn(async () => purchaseFixture) });
+    state.component.pendingDocuments.set([pendingDocument('invoice.pdf')]);
+    await state.component.onSubmit();
+    expect(state.component.persistedDraft()?.id).toBe(purchaseFixture.id);
     expect(state.created.emit).not.toHaveBeenCalled();
-    state.komponente.form.controls.notes.setValue('Corrected document');
-    await state.komponente.onSubmit();
+    state.component.form.controls.notes.setValue('Corrected document');
+    await state.component.onSubmit();
     expect(state.purchaseService.updatePurchaseDraft).toHaveBeenCalledOnce();
     expect(state.transfer.queue).toHaveBeenCalledTimes(1);
     expect(state.documentService.upload).toHaveBeenCalledOnce();
-    expect(state.created.emit).toHaveBeenCalledWith(einkauf.id);
+    expect(state.created.emit).toHaveBeenCalledWith(purchaseFixture.id);
   });
 
   it('maps submitted lines once while retaining reordered, changed and newly added rows', () => {
@@ -623,15 +630,15 @@ describe('normal purchase entry buffer recovery', () => {
     };
     const second = { ...original, draftId: 'second', titleSnapshot: 'Second' };
     const newLine = { ...original, draftId: 'new', titleSnapshot: 'New' };
-    state.komponente.purchaseLines.set([
+    state.component.purchaseLines.set([
       second,
       newLine,
       { ...original, titleSnapshot: 'Changed after save' },
     ]);
     const rebaseDraftIds = vi.fn();
-    Object.assign(state.komponente, { lineEditor: () => ({ rebaseDraftIds }) });
+    Object.assign(state.component, { lineEditor: () => ({ rebaseDraftIds }) });
     const purchase = {
-      ...einkauf,
+      ...purchaseFixture,
       purchase_lines: [second, original].map((line) => ({
         id: `server-${line.draftId}`,
         catalog_product_id: null,
@@ -646,12 +653,12 @@ describe('normal purchase entry buffer recovery', () => {
         is_package: false,
       })),
     } as unknown as Purchase;
-    const component = state.komponente as unknown as {
+    const component = state.component as unknown as {
       adoptPersistedLineIds(purchase: Purchase, submitted: readonly PurchaseLineDraft[]): void;
     };
     component.adoptPersistedLineIds(purchase, [original, second]);
     expect(
-      state.komponente.purchaseLines().map((line) => [line.draftId, line.titleSnapshot]),
+      state.component.purchaseLines().map((line) => [line.draftId, line.titleSnapshot]),
     ).toEqual([
       ['server-second', 'Second'],
       ['new', 'New'],
@@ -683,19 +690,19 @@ function renderPurchaseEntryForm() {
 
 describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   it('öffnet die volle Artikelseite mit gesichertem Einkaufsentwurf', () => {
-    const { komponente } = erstelleKomponente();
+    const { component } = createComponent();
     const navigate = vi.fn();
     const begin = vi.fn(() => 'return-token');
     const lines = [{ titleSnapshot: 'Bestehender Artikel', draftId: 'line-1' }];
-    Object.assign(komponente, {
+    Object.assign(component, {
       router: { url: '/purchases/new', navigate },
       workspace: { currentWorkspace: () => ({ id: 'workspace-1' }) },
       productReturn: { begin },
       lineEditor: () => ({ getDrafts: () => lines }),
     });
-    komponente.form.controls.notes.setValue('Bitte Lieferung prüfen');
+    component.form.controls.notes.setValue('Bitte Lieferung prüfen');
 
-    komponente.openProductCreation(null);
+    component.openProductCreation(null);
 
     expect(begin).toHaveBeenCalledWith(
       '/purchases/new',
@@ -712,9 +719,9 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('stellt den Entwurf wieder her und fügt den erstellten Artikel einmal hinzu', async () => {
-    const { komponente } = erstelleKomponente();
+    const { component } = createComponent();
     const draft = {
-      form: { ...komponente.form.getRawValue(), notes: 'Entwurf mit Karton' },
+      form: { ...component.form.getRawValue(), notes: 'Entwurf mit Karton' },
       lines: [],
       costs: [],
       formDirty: true,
@@ -722,35 +729,35 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
     const product = { id: 'product-1', workspace_id: 'workspace-1', title: 'Neuer Schuh' };
     const consume = vi.fn().mockReturnValueOnce({ draft, createdProductId: product.id });
     const editor = { resetToLines: vi.fn(), productCreated: vi.fn() };
-    Object.assign(komponente, {
+    Object.assign(component, {
       router: { url: '/purchases/new' },
       productReturn: { consume },
       catalog: { loadProducts: vi.fn(async () => undefined), products: () => [product] },
     });
 
     await (
-      komponente as unknown as {
+      component as unknown as {
         restoreProductReturn(editor: unknown, workspaceId: string): Promise<void>;
       }
     ).restoreProductReturn(editor, 'workspace-1');
 
-    expect(komponente.form.controls.notes.value).toBe('Entwurf mit Karton');
-    expect(komponente.form.dirty).toBe(true);
+    expect(component.form.controls.notes.value).toBe('Entwurf mit Karton');
+    expect(component.form.dirty).toBe(true);
     expect(editor.resetToLines).toHaveBeenCalledWith([]);
     expect(editor.productCreated).toHaveBeenCalledExactlyOnceWith(product);
     expect(consume).toHaveBeenCalledWith('/purchases/new', 'workspace-1');
   });
 
   it('kann einen wiederhergestellten Eigenbeleg ohne Verkäufer speichern', async () => {
-    const { komponente } = erstelleKomponente();
+    const { component } = createComponent();
     const draft = {
-      form: { ...komponente.form.getRawValue(), receipt_mode: 'self', supplier_id: null },
+      form: { ...component.form.getRawValue(), receipt_mode: 'self', supplier_id: null },
       lines: [],
       costs: [],
       formDirty: true,
     };
     const editor = { resetToLines: vi.fn() };
-    Object.assign(komponente, {
+    Object.assign(component, {
       router: { url: '/purchases/new' },
       productReturn: {
         consume: vi.fn().mockReturnValueOnce({ draft, createdProductId: null }),
@@ -758,35 +765,35 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
     });
 
     await (
-      komponente as unknown as {
+      component as unknown as {
         restoreProductReturn(editor: unknown, workspaceId: string): Promise<void>;
       }
     ).restoreProductReturn(editor, 'workspace-1');
 
-    expect(komponente.form.controls.supplier_id.hasError('required')).toBe(false);
-    expect(komponente.canSaveDraft()).toBe(true);
+    expect(component.form.controls.supplier_id.hasError('required')).toBe(false);
+    expect(component.canSaveDraft()).toBe(true);
   });
 
   it('wechselt ohne Pflichtverkäufer zum Eigenbeleg und stellt die Verkäuferpflicht wieder her', () => {
-    const { komponente } = erstelleKomponente();
+    const { component } = createComponent();
 
-    komponente.setReceiptMode('self');
-    expect(komponente.form.controls.supplier_id.value).toBeNull();
-    expect(komponente.form.controls.supplier_id.hasError('required')).toBe(false);
-    expect(komponente.form.valid).toBe(true);
+    component.setReceiptMode('self');
+    expect(component.form.controls.supplier_id.value).toBeNull();
+    expect(component.form.controls.supplier_id.hasError('required')).toBe(false);
+    expect(component.form.valid).toBe(true);
 
-    komponente.form.controls.seller_name.setValue('@vintage_user');
-    komponente.setReceiptMode('external');
-    expect(komponente.form.controls.seller_name.value).toBe('');
-    expect(komponente.form.controls.supplier_id.hasError('required')).toBe(true);
+    component.form.controls.seller_name.setValue('@vintage_user');
+    component.setReceiptMode('external');
+    expect(component.form.controls.seller_name.value).toBe('');
+    expect(component.form.controls.supplier_id.hasError('required')).toBe(true);
   });
 
   it('speichert einen Eigenbeleg-Einkauf ohne Verkäuferstammsatz', async () => {
-    const { komponente, purchaseService } = erstelleKomponente();
-    komponente.setReceiptMode('self');
-    komponente.form.controls.seller_name.setValue('@vintage_user');
+    const { component, purchaseService } = createComponent();
+    component.setReceiptMode('self');
+    component.form.controls.seller_name.setValue('@vintage_user');
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(purchaseService.createPurchase).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -799,20 +806,20 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('bewahrt den Verkäufer-Snapshot eines bestehenden Entwurfs bei archiviertem Verkäufer', async () => {
-    const vorhandener: Purchase = {
-      ...einkauf,
+    const existingPurchase: Purchase = {
+      ...purchaseFixture,
       supplier_id: 'archived-supplier',
       seller_type: 'private',
       seller_name: 'Bekannte Verkäuferin',
       seller_city: 'Berlin',
     };
-    const { komponente, purchaseService } = erstelleKomponente(vorhandener);
-    komponente.form.controls.supplier_id.setValue('archived-supplier');
+    const { component, purchaseService } = createComponent(existingPurchase);
+    component.form.controls.supplier_id.setValue('archived-supplier');
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(purchaseService.updatePurchaseDraft).toHaveBeenCalledWith(
-      vorhandener.id,
+      existingPurchase.id,
       expect.objectContaining({
         seller_type: 'private',
         seller_name: 'Bekannte Verkäuferin',
@@ -836,48 +843,48 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('lädt vorgemerkte Belege erst nach erfolgreicher Einkaufserstellung hoch', async () => {
-    const { komponente, purchaseService, documentService } = erstelleKomponente();
-    komponente.pendingDocuments.set([pendingDocument('rechnung.pdf')]);
+    const { component, purchaseService, documentService } = createComponent();
+    component.pendingDocuments.set([pendingDocument('rechnung.pdf')]);
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(purchaseService.createPurchase).toHaveBeenCalledBefore(documentService.upload);
     expect(documentService.upload).toHaveBeenCalledWith(
-      einkauf.id,
+      purchaseFixture.id,
       expect.objectContaining({ name: 'rechnung.pdf' }),
       'invoice',
     );
-    expect(komponente.pendingDocuments()).toEqual([]);
+    expect(component.pendingDocuments()).toEqual([]);
   });
 
   it('behält nur fehlgeschlagene Belege für einen erneuten Versuch', async () => {
-    const { komponente, documentService, created, closed } = erstelleKomponente();
+    const { component, documentService, created, closed } = createComponent();
     documentService.upload
       .mockResolvedValueOnce({ data: null, error: null })
       .mockResolvedValueOnce({ data: null, error: new Error('Upload fehlgeschlagen') });
-    komponente.pendingDocuments.set([
+    component.pendingDocuments.set([
       pendingDocument('rechnung.pdf'),
       pendingDocument('quittung.pdf'),
     ]);
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
-    expect(komponente.pendingDocuments()).toEqual([
+    expect(component.pendingDocuments()).toEqual([
       expect.objectContaining({
         file: expect.objectContaining({ name: 'quittung.pdf' }),
         status: 'error',
         error: 'Upload fehlgeschlagen',
       }),
     ]);
-    expect(komponente.persistedDraft()?.id).toBe(einkauf.id);
+    expect(component.persistedDraft()?.id).toBe(purchaseFixture.id);
     expect(created.emit).not.toHaveBeenCalled();
     expect(closed.emit).not.toHaveBeenCalled();
   });
 
   it('setzt nach dem Speichern dieselbe Maske zurück und erkennt neue Änderungen', async () => {
-    const { komponente } = erstelleKomponente(einkauf);
+    const { component } = createComponent(purchaseFixture);
     const resetToLines = vi.fn();
-    Object.assign(komponente, {
+    Object.assign(component, {
       lineEditor: () => ({
         lineRows: { invalid: false },
         resetToLines,
@@ -885,35 +892,39 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         hasUnsavedChanges: () => false,
       }),
     });
-    await komponente.onSubmit();
-    komponente.form.controls.title.setValue('Verworfene Änderung');
-    komponente.form.markAsDirty();
-    komponente.errorMessage.set('Alter Fehler');
+    await component.onSubmit();
+    component.form.controls.title.setValue('Verworfene Änderung');
+    component.form.markAsDirty();
+    component.errorMessage.set('Alter Fehler');
 
-    komponente.resetToPurchase({ ...einkauf, title: 'Gespeicherter Einkauf', purchase_price: 80 });
+    component.resetToPurchase({
+      ...purchaseFixture,
+      title: 'Gespeicherter Einkauf',
+      purchase_price: 80,
+    });
 
-    expect(komponente.form.controls.title.value).toBe('Gespeicherter Einkauf');
-    expect(komponente.form.controls.purchase_price.value).toBe(80);
-    expect(komponente.form.pristine).toBe(true);
-    expect(komponente.errorMessage()).toBeNull();
+    expect(component.form.controls.title.value).toBe('Gespeicherter Einkauf');
+    expect(component.form.controls.purchase_price.value).toBe(80);
+    expect(component.form.pristine).toBe(true);
+    expect(component.errorMessage()).toBeNull();
     expect(resetToLines).toHaveBeenCalledWith([]);
-    expect(komponente.hasUnsavedChanges()).toBe(false);
-    komponente.form.controls.title.setValue('Neue Änderung');
-    komponente.form.markAsDirty();
-    expect(komponente.hasUnsavedChanges()).toBe(true);
+    expect(component.hasUnsavedChanges()).toBe(false);
+    component.form.controls.title.setValue('Neue Änderung');
+    component.form.markAsDirty();
+    expect(component.hasUnsavedChanges()).toBe(true);
   });
 
   it('stellt beim Wiederöffnen den Warenwert aus allen vorhandenen Positionen wieder her', () => {
-    const vorhandener: Purchase = {
-      ...einkauf,
+    const existingPurchase: Purchase = {
+      ...purchaseFixture,
       entry_status: 'capturing',
       pricing_mode: 'individual',
       purchase_price: null,
       purchase_lines: [
         {
           id: 'line-received',
-          workspace_id: einkauf.workspace_id,
-          purchase_id: einkauf.id,
+          workspace_id: purchaseFixture.workspace_id,
+          purchase_id: purchaseFixture.id,
           catalog_product_id: 'product-1',
           title_snapshot: 'Bereits erfasster Artikel',
           line_kind: 'quantity',
@@ -927,20 +938,20 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         },
       ],
     };
-    const { komponente } = erstelleKomponente(vorhandener);
+    const { component } = createComponent(existingPurchase);
 
-    komponente.resetToPurchase(vorhandener);
+    component.resetToPurchase(existingPurchase);
 
-    expect(komponente.form.controls.purchase_price.value).toBe(50);
-    expect(komponente.purchaseBasePrice()).toBe(50);
-    expect(komponente.purchaseLines()).toEqual([
+    expect(component.form.controls.purchase_price.value).toBe(50);
+    expect(component.purchaseBasePrice()).toBe(50);
+    expect(component.purchaseLines()).toEqual([
       expect.objectContaining({
         titleSnapshot: 'Bereits erfasster Artikel',
         lineTotal: 50,
         structuralLocked: true,
       }),
     ]);
-    expect(komponente.form.controls.purchase_price.disabled).toBe(true);
+    expect(component.form.controls.purchase_price.disabled).toBe(true);
   });
 
   beforeEach(() => vi.useFakeTimers());
@@ -1017,10 +1028,10 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('aktualisiert den Warenwert unmittelbar aus den Positionen', () => {
-    const { komponente } = erstelleKomponente();
-    komponente.purchaseBasePrice.set(null);
+    const { component } = createComponent();
+    component.purchaseBasePrice.set(null);
 
-    komponente.onPurchaseLinesChanged([
+    component.onPurchaseLinesChanged([
       {
         catalogProductId: 'product-1',
         titleSnapshot: 'Schuhe',
@@ -1034,15 +1045,15 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    expect(komponente.purchaseBasePrice()).toBe(25);
-    expect(komponente.form.controls.purchase_price.value).toBe(25);
+    expect(component.purchaseBasePrice()).toBe(25);
+    expect(component.form.controls.purchase_price.value).toBe(25);
   });
 
   it('laesst eine leere Beschreibung auch im Speicherpayload leer', async () => {
-    const { komponente, purchaseService } = erstelleKomponente();
-    komponente.form.controls.notes.setValue('');
+    const { component, purchaseService } = createComponent();
+    component.form.controls.notes.setValue('');
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(purchaseService.createPurchase).toHaveBeenCalledWith(
       expect.objectContaining({ title: '', notes: null }),
@@ -1050,8 +1061,8 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('oeffnet den gemeinsamen Kosteneditor mit dem aktuellen Entwurf', () => {
-    const { komponente } = erstelleKomponente();
-    const kosten: readonly PurchaseCostDraft[] = [
+    const { component } = createComponent();
+    const costs: readonly PurchaseCostDraft[] = [
       {
         type: 'shipping',
         amount: 7.5,
@@ -1060,19 +1071,19 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         targetPurchaseLineId: null,
       },
     ];
-    komponente.costDrafts.set(kosten);
+    component.costDrafts.set(costs);
 
-    komponente.openCostEditor();
+    component.openCostEditor();
 
-    expect(komponente.initialCostDrafts()).toEqual(kosten);
-    expect(komponente.costDialogOpen()).toBe(true);
-    expect(komponente.form.dirty).toBe(false);
+    expect(component.initialCostDrafts()).toEqual(costs);
+    expect(component.costDialogOpen()).toBe(true);
+    expect(component.form.dirty).toBe(false);
   });
 
   it('uebernimmt Kosten erst aus dem gespeicherten Dialogentwurf', () => {
-    const { komponente } = erstelleKomponente();
-    komponente.openCostEditor();
-    const wert: PurchaseCostOverviewValue = {
+    const { component } = createComponent();
+    component.openCostEditor();
+    const value: PurchaseCostOverviewValue = {
       discountAmount: 12,
       costs: [
         {
@@ -1085,17 +1096,17 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       ],
     };
 
-    komponente.onCostOverviewSaved(wert);
+    component.onCostOverviewSaved(value);
 
-    expect(komponente.form.controls.discount_amount.value).toBe(12);
-    expect(komponente.costDrafts()).toEqual(wert.costs);
-    expect(komponente.costDialogOpen()).toBe(false);
-    expect(komponente.form.dirty).toBe(true);
+    expect(component.form.controls.discount_amount.value).toBe(12);
+    expect(component.costDrafts()).toEqual(value.costs);
+    expect(component.costDialogOpen()).toBe(false);
+    expect(component.form.dirty).toBe(true);
   });
 
   it('behandelt geladene Positionen und Kosten erst nach einer echten Aenderung als dirty', () => {
-    const { komponente } = erstelleKomponente(einkauf);
-    const linien = [
+    const { component } = createComponent(purchaseFixture);
+    const lines = [
       {
         draftId: 'line-1',
         catalogProductId: null,
@@ -1109,7 +1120,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         estimatedMarketValue: null,
       },
     ];
-    const kosten: readonly PurchaseCostDraft[] = [
+    const costs: readonly PurchaseCostDraft[] = [
       {
         type: 'shipping',
         amount: 5,
@@ -1118,48 +1129,48 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         targetPurchaseLineId: null,
       },
     ];
-    Object.assign(komponente, {
-      baselinePurchaseLines: signal(linien),
-      baselineCostDrafts: signal(kosten),
+    Object.assign(component, {
+      baselinePurchaseLines: signal(lines),
+      baselineCostDrafts: signal(costs),
     });
-    komponente.purchaseLines.set(linien);
-    komponente.costDrafts.set(kosten);
-    komponente.form.markAsPristine();
+    component.purchaseLines.set(lines);
+    component.costDrafts.set(costs);
+    component.form.markAsPristine();
 
-    expect(komponente.hasUnsavedChanges()).toBe(false);
+    expect(component.hasUnsavedChanges()).toBe(false);
 
-    komponente.openCostEditor();
-    komponente.costDialogOpen.set(false);
-    expect(komponente.hasUnsavedChanges()).toBe(false);
+    component.openCostEditor();
+    component.costDialogOpen.set(false);
+    expect(component.hasUnsavedChanges()).toBe(false);
 
-    komponente.onCostsChanged([{ ...kosten[0], amount: 6 }]);
-    expect(komponente.hasUnsavedChanges()).toBe(true);
+    component.onCostsChanged([{ ...costs[0], amount: 6 }]);
+    expect(component.hasUnsavedChanges()).toBe(true);
 
-    komponente.onCostsChanged(kosten);
-    komponente.onPurchaseLinesChanged([{ ...linien[0], orderedQuantity: 2 }]);
-    expect(komponente.hasUnsavedChanges()).toBe(true);
+    component.onCostsChanged(costs);
+    component.onPurchaseLinesChanged([{ ...lines[0], orderedQuantity: 2 }]);
+    expect(component.hasUnsavedChanges()).toBe(true);
   });
 
   it('speichert ohne Verkäufer keinen Entwurf', async () => {
-    const { komponente, purchaseService, purchaseCostingService } = erstelleKomponente();
-    komponente.form.patchValue({
+    const { component, purchaseService, purchaseCostingService } = createComponent();
+    component.form.patchValue({
       title: '',
       supplier_id: null,
     });
-    await komponente.onSubmit();
+    await component.onSubmit();
     expect(purchaseService.createPurchase).not.toHaveBeenCalled();
     expect(purchaseCostingService.finalizePurchase).not.toHaveBeenCalled();
   });
 
   it('speichert Beschreibung, Quelle und den Snapshot des gewählten Verkäufers', async () => {
-    const { komponente, purchaseService } = erstelleKomponente();
-    komponente.form.patchValue({
+    const { component, purchaseService } = createComponent();
+    component.form.patchValue({
       notes: 'Vinted-Jacke',
       source_id: 'source-vinted',
       supplier_id: 'supplier-nord',
     });
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(purchaseService.createPurchase).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1176,20 +1187,20 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('bewahrt technische Bestands- und Versandwerte beim Bearbeiten', async () => {
-    const vorhandener: Purchase = {
-      ...einkauf,
+    const existingPurchase: Purchase = {
+      ...purchaseFixture,
       type: 'pallet',
       shipment_status: 'arrived',
       tracking_status: 'delivered',
       cost_allocation_mode: 'value_weighted',
     };
-    const { komponente, purchaseService } = erstelleKomponente(vorhandener);
-    komponente.form.controls.type.setValue('pallet');
+    const { component, purchaseService } = createComponent(existingPurchase);
+    component.form.controls.type.setValue('pallet');
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(purchaseService.updatePurchaseDraft).toHaveBeenCalledWith(
-      vorhandener.id,
+      existingPurchase.id,
       expect.objectContaining({
         type: 'pallet',
         shipment_status: 'arrived',
@@ -1200,9 +1211,9 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('schließt die Erfassung erst über die atomare Finalisierung ab', async () => {
-    const { komponente, purchaseService, purchaseCostingService, created, closed } =
-      erstelleKomponente();
-    komponente.onPurchaseLinesChanged([
+    const { component, purchaseService, purchaseCostingService, created, closed } =
+      createComponent();
+    component.onPurchaseLinesChanged([
       {
         draftId: 'draft-console',
         catalogProductId: null,
@@ -1217,17 +1228,17 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    await komponente.onFinalize();
+    await component.onFinalize();
 
     expect(purchaseCostingService.finalizePurchase).toHaveBeenCalledWith(
-      einkauf.workspace_id,
-      einkauf.id,
+      purchaseFixture.workspace_id,
+      purchaseFixture.id,
     );
     expect(purchaseService.refreshAfterCostingChange).toHaveBeenCalledWith(
-      einkauf.workspace_id,
-      einkauf.id,
+      purchaseFixture.workspace_id,
+      purchaseFixture.id,
       expect.objectContaining({
-        purchaseId: einkauf.id,
+        purchaseId: purchaseFixture.id,
         entryStatus: 'finalized',
         totalPurchaseCost: 50,
       }),
@@ -1237,11 +1248,11 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('meldet einen fehlenden Eigenbeleg nach erfolgreichem Abschluss mit Wiederholungsweg', async () => {
-    const { komponente, purchaseService, purchaseCostingService, selfReceipts, toast, closed } =
-      erstelleKomponente();
+    const { component, purchaseService, purchaseCostingService, selfReceipts, toast, closed } =
+      createComponent();
     purchaseService.createPurchase.mockResolvedValue({
       status: 'success',
-      data: { ...einkauf, receipt_mode: 'self', supplier_id: null },
+      data: { ...purchaseFixture, receipt_mode: 'self', supplier_id: null },
       error: null,
       reportedBySyncStatus: false,
       problems: [],
@@ -1249,8 +1260,8 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
     selfReceipts.ensureForFinalizedPurchase.mockResolvedValue({
       error: new Error('Belegspeicher nicht erreichbar'),
     });
-    komponente.setReceiptMode('self');
-    komponente.onPurchaseLinesChanged([
+    component.setReceiptMode('self');
+    component.onPurchaseLinesChanged([
       {
         draftId: 'draft-console',
         catalogProductId: null,
@@ -1265,10 +1276,10 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    await komponente.onFinalize();
+    await component.onFinalize();
 
     expect(purchaseCostingService.finalizePurchase).toHaveBeenCalledOnce();
-    expect(selfReceipts.ensureForFinalizedPurchase).toHaveBeenCalledWith(einkauf.id);
+    expect(selfReceipts.ensureForFinalizedPurchase).toHaveBeenCalledWith(purchaseFixture.id);
     expect(closed.emit).toHaveBeenCalledOnce();
     expect(toast.toasts()).toEqual(
       expect.arrayContaining([
@@ -1278,18 +1289,18 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('legt beim Abschließen keinen positionslosen Einkauf an', async () => {
-    const { komponente, purchaseService, purchaseCostingService } = erstelleKomponente();
+    const { component, purchaseService, purchaseCostingService } = createComponent();
 
-    await komponente.onFinalize();
+    await component.onFinalize();
 
     expect(purchaseService.createPurchase).not.toHaveBeenCalled();
     expect(purchaseCostingService.finalizePurchase).not.toHaveBeenCalled();
-    expect(komponente.errorMessage()).toContain('Einkaufsposition');
+    expect(component.errorMessage()).toContain('Einkaufsposition');
   });
 
   it('behält den vollständigen Entwurf offen, wenn die Finalisierung fehlschlägt', async () => {
-    const { komponente, purchaseCostingService, created, closed } = erstelleKomponente();
-    komponente.onPurchaseLinesChanged([
+    const { component, purchaseCostingService, created, closed } = createComponent();
+    component.onPurchaseLinesChanged([
       {
         draftId: 'draft-console',
         catalogProductId: null,
@@ -1309,18 +1320,18 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       reportedBySyncStatus: false,
     });
 
-    await komponente.onFinalize();
+    await component.onFinalize();
 
-    expect(komponente.form.controls.title.value).toBe('Konsole');
-    expect(komponente.errorMessage()).toContain('Kostenaufteilung');
+    expect(component.form.controls.title.value).toBe('Konsole');
+    expect(component.errorMessage()).toContain('Kostenaufteilung');
     expect(created.emit).not.toHaveBeenCalled();
     expect(closed.emit).not.toHaveBeenCalled();
   });
 
   it('zeigt einen zentral gemeldeten Speicherfehler ohne Erfolg, Schließen oder doppelten Toast', async () => {
-    const { komponente, toast, syncStatus, purchaseCostingService, created, closed } =
-      erstelleKomponente();
-    komponente.onPurchaseLinesChanged([
+    const { component, toast, syncStatus, purchaseCostingService, created, closed } =
+      createComponent();
+    component.onPurchaseLinesChanged([
       {
         draftId: 'draft-console',
         catalogProductId: null,
@@ -1334,7 +1345,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         estimatedMarketValue: null,
       },
     ]);
-    const centralError = syncStatus.melde(
+    const centralError = syncStatus.report(
       'Finalisieren des Einkaufs',
       new Error('Der Einkauf konnte nicht gespeichert werden.'),
     );
@@ -1344,9 +1355,9 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       reportedBySyncStatus: true,
     });
 
-    await komponente.onFinalize();
+    await component.onFinalize();
 
-    expect(komponente.errorMessage()).toContain('Der Einkauf konnte nicht gespeichert werden.');
+    expect(component.errorMessage()).toContain('Der Einkauf konnte nicht gespeichert werden.');
     expect(toast.toasts()).toEqual([]);
     expect(created.emit).not.toHaveBeenCalled();
     expect(closed.emit).not.toHaveBeenCalled();
@@ -1354,26 +1365,26 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
 
   it('lädt die Kostenherkunft und speichert auch eine alleinige Änderung der Zuordnung', async () => {
     const existing: Purchase = {
-      ...einkauf,
+      ...purchaseFixture,
       entry_status: 'draft',
       costs: [
         { id: 'cost-unknown', type: 'shipping', amount: 5, tax_treatment: null },
         { id: 'cost-expense', type: 'transport', amount: 7, tax_treatment: 'expense' },
       ],
     };
-    const { komponente, purchaseService } = erstelleKomponente(existing);
-    komponente.resetToPurchase(existing);
-    expect(komponente.costDrafts().map((cost) => cost.taxTreatment)).toEqual([null, 'expense']);
-    expect(komponente.hasUnsavedChanges()).toBe(false);
-    komponente.onCostsChanged(
-      komponente
+    const { component, purchaseService } = createComponent(existing);
+    component.resetToPurchase(existing);
+    expect(component.costDrafts().map((cost) => cost.taxTreatment)).toEqual([null, 'expense']);
+    expect(component.hasUnsavedChanges()).toBe(false);
+    component.onCostsChanged(
+      component
         .costDrafts()
         .map((cost, index) => (index === 0 ? { ...cost, taxTreatment: 'purchase_price' } : cost)),
     );
-    expect(komponente.hasUnsavedChanges()).toBe(true);
-    await komponente.onSubmit();
+    expect(component.hasUnsavedChanges()).toBe(true);
+    await component.onSubmit();
     expect(purchaseService.updatePurchaseDraft).toHaveBeenCalledWith(
-      einkauf.id,
+      purchaseFixture.id,
       expect.objectContaining({
         initial_costs: [
           expect.objectContaining({ taxTreatment: 'purchase_price' }),
@@ -1384,12 +1395,12 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('überschreibt vor dem Finalisierungs-Retry denselben Draft atomar mit allen Änderungen', async () => {
-    const { komponente, purchaseService, purchaseCostingService, created, closed } =
-      erstelleKomponente();
+    const { component, purchaseService, purchaseCostingService, created, closed } =
+      createComponent();
     const persistedLine = {
       id: 'line-persisted',
-      workspace_id: einkauf.workspace_id,
-      purchase_id: einkauf.id,
+      workspace_id: purchaseFixture.workspace_id,
+      purchase_id: purchaseFixture.id,
       catalog_product_id: null,
       title_snapshot: 'Konsole',
       line_kind: 'individual' as const,
@@ -1404,7 +1415,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
     purchaseService.createPurchase.mockResolvedValue({
       status: 'success',
       data: {
-        ...einkauf,
+        ...purchaseFixture,
         entry_status: 'draft',
         purchase_lines: [persistedLine],
         costs: [
@@ -1429,7 +1440,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       })
       .mockResolvedValueOnce({
         data: {
-          purchaseId: einkauf.id,
+          purchaseId: purchaseFixture.id,
           totalPurchaseCost: 75,
           allocatedTotalCost: 75,
           entryStatus: 'finalized',
@@ -1438,7 +1449,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         error: null,
         reportedBySyncStatus: false,
       });
-    komponente.onPurchaseLinesChanged([
+    component.onPurchaseLinesChanged([
       {
         draftId: 'line-draft',
         catalogProductId: null,
@@ -1452,7 +1463,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         estimatedMarketValue: null,
       },
     ]);
-    komponente.onCostsChanged([
+    component.onCostsChanged([
       {
         type: 'shipping',
         amount: 5,
@@ -1462,12 +1473,12 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    await komponente.onFinalize();
+    await component.onFinalize();
 
-    expect(komponente.purchaseLines()[0]?.draftId).toBe(persistedLine.id);
-    expect(komponente.costDrafts()[0]?.targetPurchaseLineId).toBe(persistedLine.id);
-    komponente.form.controls.notes.setValue('Konsole mit Zubehör');
-    komponente.onPurchaseLinesChanged([
+    expect(component.purchaseLines()[0]?.draftId).toBe(persistedLine.id);
+    expect(component.costDrafts()[0]?.targetPurchaseLineId).toBe(persistedLine.id);
+    component.form.controls.notes.setValue('Konsole mit Zubehör');
+    component.onPurchaseLinesChanged([
       {
         draftId: persistedLine.id,
         catalogProductId: null,
@@ -1481,7 +1492,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         estimatedMarketValue: 90,
       },
     ]);
-    komponente.onCostsChanged([
+    component.onCostsChanged([
       {
         type: 'shipping',
         amount: 5,
@@ -1491,12 +1502,12 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    await komponente.onFinalize();
+    await component.onFinalize();
 
     expect(purchaseService.createPurchase).toHaveBeenCalledOnce();
     expect(purchaseService.updatePurchaseDraft).toHaveBeenCalledOnce();
     expect(purchaseService.updatePurchaseDraft).toHaveBeenCalledWith(
-      einkauf.id,
+      purchaseFixture.id,
       expect.objectContaining({
         title: '',
         purchase_lines: [
@@ -1528,14 +1539,14 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('speichert nach einem Finalisierungsfehler denselben Draft statt einen zweiten Einkauf anzulegen', async () => {
-    const { komponente, purchaseService, purchaseCostingService, created, closed } =
-      erstelleKomponente();
+    const { component, purchaseService, purchaseCostingService, created, closed } =
+      createComponent();
     purchaseCostingService.finalizePurchase.mockResolvedValue({
       data: null,
       error: new Error('Finalisierung vorübergehend fehlgeschlagen.'),
       reportedBySyncStatus: false,
     });
-    komponente.onPurchaseLinesChanged([
+    component.onPurchaseLinesChanged([
       {
         draftId: 'line-draft',
         catalogProductId: null,
@@ -1550,14 +1561,14 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    await komponente.onFinalize();
-    komponente.form.controls.notes.setValue('Konsole als gespeicherter Draft');
-    await komponente.onSubmit();
+    await component.onFinalize();
+    component.form.controls.notes.setValue('Konsole als gespeicherter Draft');
+    await component.onSubmit();
 
     expect(purchaseService.createPurchase).toHaveBeenCalledOnce();
     expect(purchaseService.updatePurchaseDraft).toHaveBeenCalledOnce();
     expect(purchaseService.updatePurchaseDraft).toHaveBeenCalledWith(
-      einkauf.id,
+      purchaseFixture.id,
       expect.objectContaining({ title: '', notes: 'Konsole als gespeicherter Draft' }),
     );
     expect(purchaseCostingService.finalizePurchase).toHaveBeenCalledOnce();
@@ -1566,9 +1577,9 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('meldet einen nur teilweise gespeicherten Entwurf nicht als abgeschlossen', async () => {
-    const { komponente, purchaseService, purchaseCostingService, created, closed } =
-      erstelleKomponente();
-    komponente.onPurchaseLinesChanged([
+    const { component, purchaseService, purchaseCostingService, created, closed } =
+      createComponent();
+    component.onPurchaseLinesChanged([
       {
         draftId: 'draft-console',
         catalogProductId: null,
@@ -1584,7 +1595,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
     ]);
     purchaseService.createPurchase.mockResolvedValue({
       status: 'partial',
-      data: einkauf,
+      data: purchaseFixture,
       error: null,
       reportedBySyncStatus: false,
       problems: [
@@ -1596,16 +1607,16 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       ],
     });
 
-    await komponente.onFinalize();
+    await component.onFinalize();
 
     expect(purchaseCostingService.finalizePurchase).not.toHaveBeenCalled();
-    expect(komponente.errorMessage()).toContain('Entwurf wurde gespeichert');
+    expect(component.errorMessage()).toContain('Entwurf wurde gespeichert');
     expect(created.emit).not.toHaveBeenCalled();
     expect(closed.emit).not.toHaveBeenCalled();
   });
 
   it('schließt den Einkaufsdialog bei einem Speicherfehler nicht', async () => {
-    const { komponente, toast, created, closed, purchaseService } = erstelleKomponente();
+    const { component, toast, created, closed, purchaseService } = createComponent();
     purchaseService.createPurchase.mockResolvedValue({
       status: 'failed',
       data: null,
@@ -1614,10 +1625,10 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       problems: [],
     });
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
-    expect(komponente.isSubmitting()).toBe(false);
-    expect(komponente.form.controls.title.value).toBe('Konsole');
+    expect(component.isSubmitting()).toBe(false);
+    expect(component.form.controls.title.value).toBe('Konsole');
     expect(created.emit).not.toHaveBeenCalled();
     expect(closed.emit).not.toHaveBeenCalled();
     expect(toast.toasts()[0]).toMatchObject({
@@ -1629,14 +1640,14 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('erklärt eine ungültige Direktzuordnung und speichert keinen Entwurf stillschweigend', async () => {
-    const { komponente, purchaseService } = erstelleKomponente();
-    komponente.areAdditionalCostsValid.set(false);
+    const { component, purchaseService } = createComponent();
+    component.areAdditionalCostsValid.set(false);
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(purchaseService.createPurchase).not.toHaveBeenCalled();
-    expect(komponente.errorMessage()).toContain('Direkte Zusatzkosten');
-    expect(komponente.errorMessage()).toContain('Zielposition');
+    expect(component.errorMessage()).toContain('Direkte Zusatzkosten');
+    expect(component.errorMessage()).toContain('Zielposition');
   });
 
   it('bietet neue Positions-Draft-IDs als direkte Zuordnungsziele an', () => {
@@ -1651,15 +1662,15 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         SyncStatusService,
       ],
     });
-    const komponente = TestBed.runInInjectionContext(() => new PurchaseEntryFormComponent());
-    Object.assign(komponente, {
+    const component = TestBed.runInInjectionContext(() => new PurchaseEntryFormComponent());
+    Object.assign(component, {
       purchase: () => ({
-        ...einkauf,
+        ...purchaseFixture,
         purchase_lines: [
           {
             id: 'line-old',
             workspace_id: 'workspace-1',
-            purchase_id: einkauf.id,
+            purchase_id: purchaseFixture.id,
             catalog_product_id: null,
             line_kind: 'individual',
             ordered_quantity: 1,
@@ -1674,7 +1685,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       }),
     });
 
-    komponente.onPurchaseLinesChanged([
+    component.onPurchaseLinesChanged([
       {
         draftId: 'draft-camera',
         catalogProductId: null,
@@ -1689,9 +1700,9 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    expect(komponente.purchaseLineOptions()).toEqual([{ value: 'draft-camera', label: 'Kamera' }]);
+    expect(component.purchaseLineOptions()).toEqual([{ value: 'draft-camera', label: 'Kamera' }]);
 
-    komponente.onCostsChanged([
+    component.onCostsChanged([
       {
         type: 'shipping',
         amount: 5,
@@ -1701,20 +1712,20 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    komponente.onPurchaseLinesChanged([]);
+    component.onPurchaseLinesChanged([]);
 
-    expect(komponente.purchaseLineOptions()).toEqual([]);
-    expect(komponente.areAdditionalCostsValid()).toBe(false);
-    expect(komponente.canSaveDraft()).toBe(false);
+    expect(component.purchaseLineOptions()).toEqual([]);
+    expect(component.areAdditionalCostsValid()).toBe(false);
+    expect(component.canSaveDraft()).toBe(false);
   });
 
   it('beendet den Ladezustand und hält den Einkaufsdialog bei einer Ausnahme geöffnet', async () => {
-    const { komponente, toast, created, closed, purchaseService } = erstelleKomponente();
+    const { component, toast, created, closed, purchaseService } = createComponent();
     purchaseService.createPurchase.mockRejectedValue(new Error('Dienst nicht erreichbar'));
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
-    expect(komponente.isSubmitting()).toBe(false);
+    expect(component.isSubmitting()).toBe(false);
     expect(created.emit).not.toHaveBeenCalled();
     expect(closed.emit).not.toHaveBeenCalled();
     expect(toast.toasts()[0]).toMatchObject({
@@ -1726,11 +1737,11 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('bestätigt einen neuen Einkauf und schließt erst nach Erfolg', async () => {
-    const { komponente, toast, created, closed } = erstelleKomponente();
+    const { component, toast, created, closed } = createComponent();
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
-    expect(created.emit).toHaveBeenCalledWith(einkauf.id);
+    expect(created.emit).toHaveBeenCalledWith(purchaseFixture.id);
     expect(closed.emit).toHaveBeenCalledOnce();
     expect(toast.toasts()[0]).toMatchObject({
       type: 'success',
@@ -1739,9 +1750,9 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('übergibt die vollständige Mengenposition beim Anlegen an den Dienst', async () => {
-    const { komponente, purchaseService } = erstelleKomponente();
-    komponente.form.controls.type.setValue('lot');
-    komponente.onPurchaseLinesChanged([
+    const { component, purchaseService } = createComponent();
+    component.form.controls.type.setValue('lot');
+    component.onPurchaseLinesChanged([
       {
         catalogProductId: 'catalog-led',
         titleSnapshot: 'LED-Lampe',
@@ -1755,7 +1766,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(purchaseService.createPurchase).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1779,10 +1790,10 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('berechnet den Kopfpreis aus den bereits ausgefüllten Positionspreisen, auch wenn eine weitere Position noch unbepreist ist', () => {
-    const { komponente } = erstelleKomponente();
-    komponente.form.controls.purchase_price.setValue(null);
+    const { component } = createComponent();
+    component.form.controls.purchase_price.setValue(null);
 
-    komponente.onPurchaseLinesChanged([
+    component.onPurchaseLinesChanged([
       {
         catalogProductId: 'catalog-open',
         titleSnapshot: 'Noch unbepreiste Ware',
@@ -1807,14 +1818,14 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    expect(komponente.form.controls.purchase_price.value).toBe(45);
-    expect(komponente.purchaseBasePrice()).toBe(45);
+    expect(component.form.controls.purchase_price.value).toBe(45);
+    expect(component.purchaseBasePrice()).toBe(45);
   });
 
   it('setzt den abgeleiteten Kopfpreis auf null zurück, sobald alle Positionen entfernt wurden', () => {
-    const { komponente } = erstelleKomponente();
+    const { component } = createComponent();
 
-    komponente.onPurchaseLinesChanged([
+    component.onPurchaseLinesChanged([
       {
         catalogProductId: 'catalog-camera',
         titleSnapshot: 'Kamera',
@@ -1827,18 +1838,18 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         estimatedMarketValue: null,
       },
     ]);
-    expect(komponente.purchaseBasePrice()).toBe(30);
+    expect(component.purchaseBasePrice()).toBe(30);
 
-    komponente.onPurchaseLinesChanged([]);
-    expect(komponente.form.controls.purchase_price.value).toBeNull();
-    expect(komponente.purchaseBasePrice()).toBeNull();
+    component.onPurchaseLinesChanged([]);
+    expect(component.form.controls.purchase_price.value).toBeNull();
+    expect(component.purchaseBasePrice()).toBeNull();
   });
 
   it('summiert ausdrücklich bepreiste Nullpositionen zu einem echten Kopfpreis von null Euro', () => {
-    const { komponente } = erstelleKomponente();
-    komponente.form.controls.purchase_price.setValue(null);
+    const { component } = createComponent();
+    component.form.controls.purchase_price.setValue(null);
 
-    komponente.onPurchaseLinesChanged([
+    component.onPurchaseLinesChanged([
       {
         catalogProductId: 'catalog-free',
         titleSnapshot: 'Kostenlose Ware',
@@ -1852,13 +1863,13 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    expect(komponente.form.controls.purchase_price.value).toBe(0);
+    expect(component.form.controls.purchase_price.value).toBe(0);
   });
 
   it('sperrt den aus normalen Positionssummen abgeleiteten Kopfpreis', () => {
-    const { komponente } = erstelleKomponente();
+    const { component } = createComponent();
 
-    komponente.onPurchaseLinesChanged([
+    component.onPurchaseLinesChanged([
       {
         catalogProductId: 'catalog-camera',
         titleSnapshot: 'Kamera',
@@ -1872,17 +1883,17 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    expect(komponente.form.controls.purchase_price.value).toBe(25);
-    expect(komponente.form.controls.purchase_price.disabled).toBe(true);
+    expect(component.form.controls.purchase_price.value).toBe(25);
+    expect(component.form.controls.purchase_price.disabled).toBe(true);
   });
 
   it('bewahrt den manuellen Mystery-Kopfpreis bei Marktwertänderungen', () => {
-    const { komponente } = erstelleKomponente();
-    komponente.form.controls.type.setValue('mystery_pack');
-    komponente.form.controls.pricing_mode.setValue('total');
-    komponente.form.controls.purchase_price.setValue(60);
+    const { component } = createComponent();
+    component.form.controls.type.setValue('mystery_pack');
+    component.form.controls.pricing_mode.setValue('total');
+    component.form.controls.purchase_price.setValue(60);
 
-    komponente.onPurchaseLinesChanged([
+    component.onPurchaseLinesChanged([
       {
         catalogProductId: null,
         titleSnapshot: 'Mystery-Figur',
@@ -1895,7 +1906,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         estimatedMarketValue: 12,
       },
     ]);
-    komponente.onPurchaseLinesChanged([
+    component.onPurchaseLinesChanged([
       {
         catalogProductId: null,
         titleSnapshot: 'Mystery-Figur',
@@ -1909,16 +1920,16 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    expect(komponente.form.controls.purchase_price.value).toBe(60);
-    expect(komponente.form.controls.purchase_price.disabled).toBe(false);
+    expect(component.form.controls.purchase_price.value).toBe(60);
+    expect(component.form.controls.purchase_price.disabled).toBe(false);
   });
 
   it('speichert unbepreiste Mystery-Zeilen mit dem manuellen Kopfpreis', async () => {
-    const { komponente, purchaseService } = erstelleKomponente();
-    komponente.form.controls.type.setValue('mystery_pack');
-    komponente.form.controls.pricing_mode.setValue('total');
-    komponente.form.controls.purchase_price.setValue(45);
-    komponente.onPurchaseLinesChanged([
+    const { component, purchaseService } = createComponent();
+    component.form.controls.type.setValue('mystery_pack');
+    component.form.controls.pricing_mode.setValue('total');
+    component.form.controls.purchase_price.setValue(45);
+    component.onPurchaseLinesChanged([
       {
         catalogProductId: null,
         titleSnapshot: 'Mystery-Comic',
@@ -1932,7 +1943,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(purchaseService.createPurchase).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1950,11 +1961,11 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('speichert eine leere Mystery Box mit Kopfpreis und Zusatzkosten als Entwurf', async () => {
-    const { komponente, purchaseService } = erstelleKomponente();
-    komponente.form.controls.type.setValue('mystery_pack');
-    komponente.form.controls.pricing_mode.setValue('total');
-    komponente.form.controls.purchase_price.setValue(100);
-    komponente.onCostsChanged([
+    const { component, purchaseService } = createComponent();
+    component.form.controls.type.setValue('mystery_pack');
+    component.form.controls.pricing_mode.setValue('total');
+    component.form.controls.purchase_price.setValue(100);
+    component.onCostsChanged([
       {
         type: 'shipping',
         amount: 10,
@@ -1964,8 +1975,8 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    expect(komponente.form.valid).toBe(true);
-    await komponente.onSubmit();
+    expect(component.form.valid).toBe(true);
+    await component.onSubmit();
 
     expect(purchaseService.createPurchase).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1978,51 +1989,51 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('markiert eine bewusst gewählte Einkaufsart als ungespeicherte Änderung', () => {
-    const { komponente } = erstelleKomponente();
+    const { component } = createComponent();
 
-    komponente.selectPurchaseType('mystery_pack');
+    component.selectPurchaseType('mystery_pack');
 
-    expect(komponente.form.controls.type.dirty).toBe(true);
-    expect(komponente.hasUnsavedChanges()).toBe(true);
+    expect(component.form.controls.type.dirty).toBe(true);
+    expect(component.hasUnsavedChanges()).toBe(true);
   });
 
   it('berücksichtigt unfertige Positionen und blockiert paralleles Einkaufsspeichern', async () => {
-    const { komponente, purchaseService } = erstelleKomponente();
-    Object.assign(komponente, {
+    const { component, purchaseService } = createComponent();
+    Object.assign(component, {
       lineEditor: () => ({
         lineRows: { invalid: false },
         hasUnsavedChanges: () => true,
       }),
     });
 
-    expect(komponente.hasUnsavedChanges()).toBe(true);
-    komponente.isSubmitting.set(true);
-    expect(komponente.isSaving()).toBe(true);
-    await komponente.onSubmit();
+    expect(component.hasUnsavedChanges()).toBe(true);
+    component.isSubmitting.set(true);
+    expect(component.isSaving()).toBe(true);
+    await component.onSubmit();
     expect(purchaseService.createPurchase).not.toHaveBeenCalled();
   });
 
   it('beruecksichtigt einen unfertigen Kostenentwurf beim Verlassen', () => {
-    const { komponente } = erstelleKomponente();
-    Object.assign(komponente, {
+    const { component } = createComponent();
+    Object.assign(component, {
       costOverviewDialog: () => ({ hasUnsavedChanges: () => true }),
     });
 
-    expect(komponente.hasUnsavedChanges()).toBe(true);
+    expect(component.hasUnsavedChanges()).toBe(true);
   });
 
   it('berücksichtigt einen ungespeicherten Bezugsquellendialog', () => {
-    const { komponente } = erstelleKomponente();
-    Object.assign(komponente, {
+    const { component } = createComponent();
+    Object.assign(component, {
       sourceDialog: () => ({ hasUnsavedChanges: () => true }),
     });
 
-    expect(komponente.hasUnsavedChanges()).toBe(true);
+    expect(component.hasUnsavedChanges()).toBe(true);
   });
 
   it('speichert eine nach dem Bepreisen wieder geleerte Position als offenen Entwurf', async () => {
-    const { komponente, purchaseService } = erstelleKomponente();
-    komponente.onPurchaseLinesChanged([
+    const { component, purchaseService } = createComponent();
+    component.onPurchaseLinesChanged([
       {
         catalogProductId: 'catalog-open',
         titleSnapshot: 'Zunächst bepreiste Ware',
@@ -2035,7 +2046,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
         estimatedMarketValue: null,
       },
     ]);
-    komponente.onPurchaseLinesChanged([
+    component.onPurchaseLinesChanged([
       {
         catalogProductId: 'catalog-open',
         titleSnapshot: 'Wieder unbepreiste Ware',
@@ -2049,19 +2060,19 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       },
     ]);
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(purchaseService.createPurchase).toHaveBeenCalledOnce();
     expect(purchaseService.createPurchase).toHaveBeenCalledWith(
       expect.objectContaining({ purchase_price: null }),
     );
-    expect(komponente.errorMessage()).toBeNull();
+    expect(component.errorMessage()).toBeNull();
   });
 
   it('bestätigt das Speichern eines vorhandenen Einkaufs', async () => {
-    const { komponente, toast, created, closed } = erstelleKomponente(einkauf);
+    const { component, toast, created, closed } = createComponent(purchaseFixture);
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(created.emit).toHaveBeenCalledOnce();
     expect(closed.emit).toHaveBeenCalledOnce();
@@ -2072,13 +2083,13 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('erzeugt für einen zentral gemeldeten Einkaufsfehler keinen zweiten Toast', async () => {
-    const { komponente, toast, purchaseService } = erstelleKomponente();
+    const { component, toast, purchaseService } = createComponent();
     const syncStatus = new SyncStatusService();
-    const error = syncStatus.melde(
+    const error = syncStatus.report(
       'Speichern des Einkaufs',
       new Error('Keine Berechtigung für dieses Konto.'),
     );
-    Object.assign(komponente, { syncStatus });
+    Object.assign(component, { syncStatus });
     purchaseService.createPurchase.mockResolvedValue({
       status: 'failed',
       data: null,
@@ -2087,16 +2098,16 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       problems: [],
     });
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(toast.toasts()).toEqual([]);
   });
 
   it('schließt nach persistiertem Einkauf mit Teilproblem ohne grünen Vollerfolg', async () => {
-    const { komponente, toast, created, closed, purchaseService } = erstelleKomponente();
+    const { component, toast, created, closed, purchaseService } = createComponent();
     purchaseService.createPurchase.mockResolvedValue({
       status: 'partial',
-      data: einkauf,
+      data: purchaseFixture,
       error: null,
       reportedBySyncStatus: false,
       problems: [
@@ -2108,7 +2119,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       ],
     });
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(created.emit).toHaveBeenCalledOnce();
     expect(closed.emit).toHaveBeenCalledOnce();
@@ -2122,10 +2133,10 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
   });
 
   it('schließt bei einem zentral gemeldeten Teilproblem ohne zweiten Feature-Toast', async () => {
-    const { komponente, toast, created, closed, purchaseService } = erstelleKomponente();
+    const { component, toast, created, closed, purchaseService } = createComponent();
     purchaseService.createPurchase.mockResolvedValue({
       status: 'partial',
-      data: einkauf,
+      data: purchaseFixture,
       error: null,
       reportedBySyncStatus: true,
       problems: [
@@ -2137,7 +2148,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
       ],
     });
 
-    await komponente.onSubmit();
+    await component.onSubmit();
 
     expect(created.emit).toHaveBeenCalledOnce();
     expect(closed.emit).toHaveBeenCalledOnce();

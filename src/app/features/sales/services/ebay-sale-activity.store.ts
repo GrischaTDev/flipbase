@@ -13,8 +13,8 @@ import type {
   EbayStockReservation,
   EbaySaleNotificationAction,
 } from '../../../../../supabase/functions/_shared/ebay-sale-draft-contracts';
-import { EbayOrderImportApiService } from '../../marketplaces/services/ebay-order-import-api.service';
-import { EbayAccountApiService } from '../../marketplaces/services/ebay-account-api.service';
+import { EbayOrderImportApiService } from '../../marketplaces/ebay/services/ebay-order-import-api.service';
+import { EbayAccountApiService } from '../../marketplaces/ebay/services/ebay-account-api.service';
 
 export function ebayDraftStateLabel(state: string): string {
   const labels: Readonly<Record<string, string>> = {

@@ -1,40 +1,40 @@
 import { Injectable, computed, signal } from '@angular/core';
 
 /** Ein Vorgang, der nicht in die Datenbank geschrieben werden konnte. */
-export interface SyncFehler {
+export interface SyncFailure {
   /** Laufende Kennung, damit Meldungen gezielt geschlossen werden koennen. */
   readonly id: number;
   /** Was der Nutzer tun wollte, in seiner Sprache. Zum Beispiel "Einkauf speichern". */
-  readonly vorgang: string;
+  readonly operation: string;
   /** Verstaendliche Ursache. */
-  readonly meldung: string;
+  readonly message: string;
   /** Technische Fehlerkennung, falls vorhanden. */
   readonly code?: string;
-  readonly zeitpunkt: string;
+  readonly occurredAt: string;
   /** Kennung einer zusammengehörigen Nutzeraktion, falls vorhanden. */
-  readonly aktionsId?: number;
+  readonly actionId?: number;
   /** Stabiler, fachlich normalisierter Schlüssel zur Batch-Deduplizierung. */
-  readonly deduplizierungsSchluessel: string;
+  readonly deduplicationKey: string;
 }
 
 /** Kennzeichnet mehrere technische Vorgänge als eine Nutzeraktion. */
-export interface SyncFehlerAktion {
+export interface SyncFailureAction {
   readonly id: number;
 }
 
-interface AktiveFehlerAktion {
-  readonly geseheneSchluessel: Set<string>;
-  readonly ersteFehler: Map<string, SyncFehler>;
+interface ActiveFailureAction {
+  readonly seenKeys: Set<string>;
+  readonly firstFailures: Map<string, SyncFailure>;
 }
 
 /** Fehler, der bereits als Sync-Status sichtbar gemacht wurde. */
-export class ZentralGemeldeterFehler extends Error {
+export class CentrallyReportedError extends Error {
   constructor(
-    readonly syncFehler: SyncFehler,
+    readonly syncFailure: SyncFailure,
     options?: ErrorOptions,
   ) {
-    super(`${syncFehler.vorgang} fehlgeschlagen: ${syncFehler.meldung}`, options);
-    this.name = 'ZentralGemeldeterFehler';
+    super(`${syncFailure.operation} fehlgeschlagen: ${syncFailure.message}`, options);
+    this.name = 'CentrallyReportedError';
   }
 }
 
@@ -51,9 +51,9 @@ export class ZentralGemeldeterFehler extends Error {
   providedIn: 'root',
 })
 export class SyncStatusService {
-  private naechsteId = 1;
-  private naechsteAktionsId = 1;
-  private readonly aktiveFehlerAktionen = new Map<number, AktiveFehlerAktion>();
+  private nextId = 1;
+  private nextActionId = 1;
+  private readonly activeFailureActions = new Map<number, ActiveFailureAction>();
 
   /**
    * Fehlercodes, die bedeuten können: Die Anmeldung gilt nicht mehr.
@@ -66,18 +66,18 @@ export class SyncStatusService {
    * deshalb nur Bescheid gesagt; ob wirklich abgemeldet wird, entscheidet der
    * `AuthService` nach einer Nachfrage beim Server.
    */
-  private static readonly SITZUNGS_CODES = new Set(['42501', 'PGRST301', 'PGRST303']);
+  private static readonly SESSION_ERROR_CODES = new Set(['42501', 'PGRST301', 'PGRST303']);
 
-  private beiVerdacht: (() => void) | null = null;
+  private suspectedSessionEndHandler: (() => void) | null = null;
 
   /** Alle offenen, noch nicht weggeklickten Fehler. */
-  readonly fehler = signal<SyncFehler[]>([]);
+  readonly failures = signal<SyncFailure[]>([]);
 
-  readonly hatFehler = computed<boolean>(() => this.fehler().length > 0);
-  readonly anzahl = computed<number>(() => this.fehler().length);
+  readonly hasFailures = computed<boolean>(() => this.failures().length > 0);
+  readonly count = computed<number>(() => this.failures().length);
 
   /** Der jüngste Fehler – für eine kompakte Anzeige im Header. */
-  readonly neuesterFehler = computed<SyncFehler | null>(() => this.fehler()[0] ?? null);
+  readonly latestFailure = computed<SyncFailure | null>(() => this.failures()[0] ?? null);
 
   /**
    * Meldet einen fehlgeschlagenen Schreibvorgang.
@@ -86,58 +86,58 @@ export class SyncStatusService {
    * @param ursache Der Fehler von Supabase oder eine geworfene Ausnahme.
    * @returns Ein `Error` mit verständlichem Text, den der Aufrufer zurückgeben kann.
    */
-  melde(vorgang: string, ursache: unknown, aktion?: SyncFehlerAktion): ZentralGemeldeterFehler {
-    const { meldung, code } = this.deute(ursache);
-    const deduplizierungsSchluessel = this.deduplizierungsSchluessel(vorgang, code, meldung);
-    const aktiveAktion =
-      aktion === undefined ? undefined : this.aktiveFehlerAktionen.get(aktion.id);
-    const vorhandener = aktiveAktion?.geseheneSchluessel.has(deduplizierungsSchluessel)
-      ? aktiveAktion.ersteFehler.get(deduplizierungsSchluessel)
+  report(operation: string, cause: unknown, action?: SyncFailureAction): CentrallyReportedError {
+    const { message, code } = this.interpret(cause);
+    const deduplicationKey = this.deduplicationKey(operation, code, message);
+    const activeAction =
+      action === undefined ? undefined : this.activeFailureActions.get(action.id);
+    const existingEntry = activeAction?.seenKeys.has(deduplicationKey)
+      ? activeAction.firstFailures.get(deduplicationKey)
       : undefined;
 
-    if (vorhandener) return new ZentralGemeldeterFehler(vorhandener, { cause: ursache });
+    if (existingEntry) return new CentrallyReportedError(existingEntry, { cause: cause });
 
-    const eintrag: SyncFehler = {
-      id: this.naechsteId++,
-      vorgang,
-      meldung,
+    const entry: SyncFailure = {
+      id: this.nextId++,
+      operation,
+      message,
       code,
-      zeitpunkt: new Date().toISOString(),
-      aktionsId: aktion?.id,
-      deduplizierungsSchluessel,
+      occurredAt: new Date().toISOString(),
+      actionId: action?.id,
+      deduplicationKey,
     };
 
-    aktiveAktion?.geseheneSchluessel.add(deduplizierungsSchluessel);
-    aktiveAktion?.ersteFehler.set(deduplizierungsSchluessel, eintrag);
+    activeAction?.seenKeys.add(deduplicationKey);
+    activeAction?.firstFailures.set(deduplicationKey, entry);
 
     // Offene Fehler bleiben bis zum ausdrücklichen Schließen erhalten.
-    this.fehler.update((liste) => [eintrag, ...liste]);
+    this.failures.update((list) => [entry, ...list]);
 
-    if (code && SyncStatusService.SITZUNGS_CODES.has(code)) {
-      this.beiVerdacht?.();
+    if (code && SyncStatusService.SESSION_ERROR_CODES.has(code)) {
+      this.suspectedSessionEndHandler?.();
     }
 
-    return new ZentralGemeldeterFehler(eintrag, { cause: ursache });
+    return new CentrallyReportedError(entry, { cause: cause });
   }
 
   /** Erstellt einen eindeutigen Kontext für eine zusammenhängende Nutzeraktion. */
-  neueFehlerAktion(): SyncFehlerAktion {
-    const aktion = { id: this.naechsteAktionsId++ };
-    this.aktiveFehlerAktionen.set(aktion.id, {
-      geseheneSchluessel: new Set<string>(),
-      ersteFehler: new Map<string, SyncFehler>(),
+  startFailureAction(): SyncFailureAction {
+    const action = { id: this.nextActionId++ };
+    this.activeFailureActions.set(action.id, {
+      seenKeys: new Set<string>(),
+      firstFailures: new Map<string, SyncFailure>(),
     });
-    return aktion;
+    return action;
   }
 
   /** Beendet einen Batch und gibt sein internes Deduplizierungsgedächtnis frei. */
-  beendeFehlerAktion(aktion: SyncFehlerAktion): void {
-    this.aktiveFehlerAktionen.delete(aktion.id);
+  endFailureAction(action: SyncFailureAction): void {
+    this.activeFailureActions.delete(action.id);
   }
 
   /** Prüft die Herkunft ohne Fehlermeldungstexte vergleichen zu müssen. */
-  istZentralGemeldet(ursache: unknown): ursache is ZentralGemeldeterFehler {
-    return ursache instanceof ZentralGemeldeterFehler;
+  isCentrallyReported(cause: unknown): cause is CentrallyReportedError {
+    return cause instanceof CentrallyReportedError;
   }
 
   /**
@@ -145,71 +145,68 @@ export class SyncStatusService {
    * beendete Anmeldung hindeutet. Es gibt genau einen Empfänger – den
    * `AuthService`.
    */
-  beiSitzungsverdacht(empfaenger: () => void): void {
-    this.beiVerdacht = empfaenger;
+  onSuspectedSessionEnd(handler: () => void): void {
+    this.suspectedSessionEndHandler = handler;
   }
 
-  verwerfen(id: number): void {
-    this.fehler.update((liste) => liste.filter((f) => f.id !== id));
+  dismiss(id: number): void {
+    this.failures.update((list) => list.filter((f) => f.id !== id));
   }
 
-  alleVerwerfen(): void {
-    this.fehler.set([]);
+  dismissAll(): void {
+    this.failures.set([]);
   }
 
-  private deduplizierungsSchluessel(
-    vorgang: string,
-    code: string | undefined,
-    meldung: string,
-  ): string {
-    return JSON.stringify([vorgang, code ?? null, meldung]);
+  private deduplicationKey(operation: string, code: string | undefined, message: string): string {
+    return JSON.stringify([operation, code ?? null, message]);
   }
 
   /** Übersetzt technische Fehler in verständliche Sätze. */
-  private deute(ursache: unknown): { meldung: string; code?: string } {
-    if (ursache === null || ursache === undefined) {
-      return { meldung: 'Unbekannter Fehler.' };
+  private interpret(cause: unknown): { message: string; code?: string } {
+    if (cause === null || cause === undefined) {
+      return { message: 'Unbekannter Fehler.' };
     }
 
-    const objekt = ursache as { code?: string; message?: string };
-    const code = typeof objekt.code === 'string' ? objekt.code : undefined;
-    const roh = typeof objekt.message === 'string' ? objekt.message : String(ursache);
+    const errorObject = cause as { code?: string; message?: string };
+    const code = typeof errorObject.code === 'string' ? errorObject.code : undefined;
+    const rawMessage =
+      typeof errorObject.message === 'string' ? errorObject.message : String(cause);
 
     // Ein Steuerberater hat bewusst nur Lesezugriff; das ist kein Sitzungsproblem.
-    if (roh === 'accountant_read_only')
+    if (rawMessage === 'accountant_read_only')
       return {
-        meldung: 'Als Steuerberater hast du nur Lesezugriff.',
+        message: 'Als Steuerberater hast du nur Lesezugriff.',
         code: 'accountant_read_only',
       };
 
     switch (code) {
       case '42501':
-        return { meldung: 'Keine Berechtigung für dieses Konto.', code };
+        return { message: 'Keine Berechtigung für dieses Konto.', code };
       case '23505':
-        return { meldung: 'Ein Eintrag mit diesen Daten existiert bereits.', code };
+        return { message: 'Ein Eintrag mit diesen Daten existiert bereits.', code };
       case '23503':
-        return { meldung: 'Ein verknüpfter Datensatz fehlt oder wurde gelöscht.', code };
+        return { message: 'Ein verknüpfter Datensatz fehlt oder wurde gelöscht.', code };
       case '23502':
-        return { meldung: 'Ein Pflichtfeld ist nicht ausgefüllt.', code };
+        return { message: 'Ein Pflichtfeld ist nicht ausgefüllt.', code };
       case '22P02':
-        return { meldung: 'Ein Wert hat ein ungültiges Format.', code };
+        return { message: 'Ein Wert hat ein ungültiges Format.', code };
       case 'PGRST116':
       case 'P0002':
-        return { meldung: 'Der Datensatz wurde nicht gefunden.', code };
+        return { message: 'Der Datensatz wurde nicht gefunden.', code };
       case 'PGRST204':
       case 'PGRST200':
-        return { meldung: 'Die Datenbankstruktur passt nicht zur Anwendung.', code };
+        return { message: 'Die Datenbankstruktur passt nicht zur Anwendung.', code };
       default:
         break;
     }
 
-    if (/failed to fetch|networkerror|load failed/i.test(roh)) {
+    if (/failed to fetch|networkerror|load failed/i.test(rawMessage)) {
       return {
-        meldung: 'Keine Verbindung zur Datenbank. Läuft der Supabase-Dienst?',
+        message: 'Keine Verbindung zur Datenbank. Läuft der Supabase-Dienst?',
         code,
       };
     }
 
-    return { meldung: roh || 'Unbekannter Fehler.', code };
+    return { message: rawMessage || 'Unbekannter Fehler.', code };
   }
 }

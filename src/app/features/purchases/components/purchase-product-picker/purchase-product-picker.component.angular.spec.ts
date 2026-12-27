@@ -159,7 +159,7 @@ describe('PurchaseProductPickerComponent', () => {
       selectionChange: 'selection',
     };
     bridgeBindings(ModalShellComponent, ['title', 'size'], ['closed']);
-    bridgeBindings(ModalDialogDirective, ['dialogTitel', 'schliesstBeiKlickAussen']);
+    bridgeBindings(ModalDialogDirective, ['dialogTitle', 'closesOnOutsideClick']);
     bridgeBindings(TextFieldComponent, [
       'label',
       'placeholder',

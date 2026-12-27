@@ -18,7 +18,7 @@ const workspace: Workspace = {
   created_at: '2026-08-24T10:00:00.000Z',
 };
 
-const gespeicherterArtikel: InventoryItem = {
+const savedItem: InventoryItem = {
   id: '22222222-2222-4222-8222-222222222222',
   workspace_id: workspace.id,
   purchase_id: '33333333-3333-4333-8333-333333333333',
@@ -37,12 +37,12 @@ const gespeicherterArtikel: InventoryItem = {
   created_at: '2026-08-24T10:01:00.000Z',
 };
 
-interface SupabaseAntwort {
+interface SupabaseResponse {
   readonly data: InventoryItem | null;
   readonly error: { code: string; message: string } | null;
 }
 
-function injiziereDienst(client: unknown) {
+function injectService(client: unknown) {
   const syncStatus = new SyncStatusService();
   const injector = Injector.create({
     providers: [
@@ -54,13 +54,13 @@ function injiziereDienst(client: unknown) {
   });
 
   return {
-    dienst: runInInjectionContext(injector, () => new InventoryService()),
+    service: runInInjectionContext(injector, () => new InventoryService()),
     syncStatus,
   };
 }
 
-function verzoegerteAntwort<T>() {
-  let resolve!: (wert: T) => void;
+function delayedResponse<T>() {
+  let resolve!: (value: T) => void;
   const promise = new Promise<T>((promiseResolve) => {
     resolve = promiseResolve;
   });
@@ -69,130 +69,130 @@ function verzoegerteAntwort<T>() {
 
 describe('Bestandsaktualisierung nach Reservierung', () => {
   it('erhält bereits geladene Zeilen während eines gezielten Hintergrundabrufs', async () => {
-    const pending = verzoegerteAntwort<{ data: null; error: { code: string; message: string } }>();
-    const { dienst } = injiziereDienst({ from: () => listQuery(() => pending.promise) });
-    dienst.items.set([gespeicherterArtikel]);
-    dienst.loadedWorkspaceId.set(workspace.id);
-    const refresh = dienst.loadInventory(workspace.id, true);
-    expect(dienst.items()).toEqual([gespeicherterArtikel]);
-    expect(dienst.loadedWorkspaceId()).toBe(workspace.id);
+    const pending = delayedResponse<{ data: null; error: { code: string; message: string } }>();
+    const { service } = injectService({ from: () => listQuery(() => pending.promise) });
+    service.items.set([savedItem]);
+    service.loadedWorkspaceId.set(workspace.id);
+    const refresh = service.loadInventory(workspace.id, true);
+    expect(service.items()).toEqual([savedItem]);
+    expect(service.loadedWorkspaceId()).toBe(workspace.id);
     pending.resolve({ data: null, error: { code: 'offline', message: 'Nicht erreichbar' } });
     await refresh;
-    expect(dienst.items()).toEqual([gespeicherterArtikel]);
+    expect(service.items()).toEqual([savedItem]);
   });
 });
 describe('Archivmetadaten im geladenen Inventar', () => {
   it('aktualisiert Liste und Detail ohne Buchungsdaten anzutasten und ignoriert fremde Workspaces', () => {
-    const { dienst } = injiziereDienst({});
+    const { service } = injectService({});
     const sold: InventoryItem = {
-      ...gespeicherterArtikel,
+      ...savedItem,
       status: 'sold',
       sale_state: 'sold',
       allocated_purchase_cost: 12,
     };
-    dienst.items.set([sold]);
-    dienst.selectedItem.set(sold);
-    dienst.applyArchiveMetadata('fremd', sold.id, { archived_at: 'wrong', archived_by: 'wrong' });
-    expect(dienst.items()).toEqual([sold]);
-    dienst.applyArchiveMetadata(workspace.id, sold.id, {
+    service.items.set([sold]);
+    service.selectedItem.set(sold);
+    service.applyArchiveMetadata('fremd', sold.id, { archived_at: 'wrong', archived_by: 'wrong' });
+    expect(service.items()).toEqual([sold]);
+    service.applyArchiveMetadata(workspace.id, sold.id, {
       archived_at: '2026-09-05T12:00:00Z',
       archived_by: 'actor',
     });
-    expect(dienst.items()[0]).toEqual({
+    expect(service.items()[0]).toEqual({
       ...sold,
       archived_at: '2026-09-05T12:00:00Z',
       archived_by: 'actor',
     });
-    expect(dienst.selectedItem()).toEqual(dienst.items()[0]);
-    dienst.applyArchiveMetadata(workspace.id, sold.id, { archived_at: null, archived_by: null });
-    expect(dienst.selectedItem()).toEqual({ ...sold, archived_at: null, archived_by: null });
+    expect(service.selectedItem()).toEqual(service.items()[0]);
+    service.applyArchiveMetadata(workspace.id, sold.id, { archived_at: null, archived_by: null });
+    expect(service.selectedItem()).toEqual({ ...sold, archived_at: null, archived_by: null });
   });
 });
 
-function erstelleDienst(artikelAntwort: SupabaseAntwort) {
-  const aufrufe: { tabelle: string; payload: unknown }[] = [];
+function createService(itemResponse: SupabaseResponse) {
+  const calls: { table: string; payload: unknown }[] = [];
 
   const client = {
-    from(tabelle: string) {
-      if (tabelle === 'inventory_items') {
+    from(table: string) {
+      if (table === 'inventory_items') {
         return {
           insert(payload: unknown) {
-            aufrufe.push({ tabelle, payload });
+            calls.push({ table, payload });
             return {
               select() {
-                return { single: async () => artikelAntwort };
+                return { single: async () => itemResponse };
               },
             };
           },
         };
       }
 
-      if (tabelle === 'activity_logs') {
+      if (table === 'activity_logs') {
         return {
           async insert(payload: unknown) {
-            aufrufe.push({ tabelle, payload });
+            calls.push({ table, payload });
             return { error: null };
           },
         };
       }
 
-      throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+      throw new Error(`Unerwartete Tabelle: ${table}`);
     },
   };
 
-  const { dienst, syncStatus } = injiziereDienst(client);
+  const { service, syncStatus } = injectService(client);
 
   return {
-    dienst,
-    aufrufe,
+    service,
+    calls,
     syncStatus,
   };
 }
 
 describe('InventoryService – abhängige Schreibvorgänge', () => {
   it('lässt bei überlappenden Detailaufrufen nur den neuesten Artikel samt Kosten und Verlauf gewinnen', async () => {
-    const artikelA = {
-      ...gespeicherterArtikel,
+    const itemA = {
+      ...savedItem,
       id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       title: 'Artikel A',
       costs: [{ id: 'kosten-a', type: 'repair', amount: 11 }],
     };
-    const artikelB = {
-      ...gespeicherterArtikel,
+    const itemB = {
+      ...savedItem,
       id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
       title: 'Artikel B',
       costs: [{ id: 'kosten-b', type: 'cleaning', amount: 22 }],
     };
-    const antwortA = verzoegerteAntwort<{ data: typeof artikelA; error: null }>();
-    const antwortB = verzoegerteAntwort<{ data: typeof artikelB; error: null }>();
-    const antworten = new Map([
-      [artikelA.id, antwortA],
-      [artikelB.id, antwortB],
+    const responseA = delayedResponse<{ data: typeof itemA; error: null }>();
+    const responseB = delayedResponse<{ data: typeof itemB; error: null }>();
+    const responses = new Map([
+      [itemA.id, responseA],
+      [itemB.id, responseB],
     ]);
     const client = {
-      from(tabelle: string) {
-        if (tabelle === 'inventory_items') {
+      from(table: string) {
+        if (table === 'inventory_items') {
           return {
             select() {
               let itemId = '';
               const query = {
-                eq(spalte: string, wert: string) {
-                  if (spalte === 'id') itemId = wert;
+                eq(column: string, value: string) {
+                  if (column === 'id') itemId = value;
                   return query;
                 },
-                single: () => antworten.get(itemId)?.promise,
+                single: () => responses.get(itemId)?.promise,
               };
               return query;
             },
           };
         }
-        if (tabelle === 'inventory_item_sale_states') {
+        if (table === 'inventory_item_sale_states') {
           return {
             select() {
               let itemId = '';
               const query = {
-                eq(spalte: string, wert: string) {
-                  if (spalte === 'inventory_item_id') itemId = wert;
+                eq(column: string, value: string) {
+                  if (column === 'inventory_item_id') itemId = value;
                   return query;
                 },
                 then(resolve: (value: unknown) => void) {
@@ -214,13 +214,13 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
             },
           };
         }
-        if (tabelle === 'activity_logs') {
+        if (table === 'activity_logs') {
           return {
             select() {
               let itemId = '';
               const query = {
-                eq(spalte: string, wert: string) {
-                  if (spalte === 'inventory_item_id') itemId = wert;
+                eq(column: string, value: string) {
+                  if (column === 'inventory_item_id') itemId = value;
                   return query;
                 },
                 order: async () => ({
@@ -240,43 +240,43 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
             },
           };
         }
-        throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+        throw new Error(`Unerwartete Tabelle: ${table}`);
       },
     };
-    const { dienst } = injiziereDienst(client);
+    const { service } = injectService(client);
 
-    const ladenA = dienst.getItemById(artikelA.id);
-    const ladenB = dienst.getItemById(artikelB.id);
-    antwortB.resolve({ data: artikelB, error: null });
-    await ladenB;
-    antwortA.resolve({ data: artikelA, error: null });
-    await ladenA;
+    const loadA = service.getItemById(itemA.id);
+    const loadB = service.getItemById(itemB.id);
+    responseB.resolve({ data: itemB, error: null });
+    await loadB;
+    responseA.resolve({ data: itemA, error: null });
+    await loadA;
 
-    expect(dienst.selectedItem()?.id).toBe(artikelB.id);
-    expect(dienst.itemCosts()).toEqual(artikelB.costs);
-    expect(dienst.activityLogs()).toEqual([
-      expect.objectContaining({ inventory_item_id: artikelB.id }),
+    expect(service.selectedItem()?.id).toBe(itemB.id);
+    expect(service.itemCosts()).toEqual(itemB.costs);
+    expect(service.activityLogs()).toEqual([
+      expect.objectContaining({ inventory_item_id: itemB.id }),
     ]);
   });
 
   it('merged den bestandswirksamen View-Zustand anhand der Artikel-ID', async () => {
     let updatePayload: Record<string, unknown> | null = null;
     const client = {
-      from(tabelle: string) {
-        if (tabelle === 'inventory_items') {
+      from(table: string) {
+        if (table === 'inventory_items') {
           return {
-            ...listQuery(() => ({ data: [gespeicherterArtikel], error: null })),
+            ...listQuery(() => ({ data: [savedItem], error: null })),
             update(payload: unknown) {
               updatePayload = payload as Record<string, unknown>;
               return { eq: async () => ({ error: null, count: 1 }) };
             },
           };
         }
-        if (tabelle === 'inventory_item_sale_states') {
+        if (table === 'inventory_item_sale_states') {
           return listQuery(() => ({
             data: [
               {
-                inventory_item_id: gespeicherterArtikel.id,
+                inventory_item_id: savedItem.id,
                 workspace_id: workspace.id,
                 sale_state: 'legacy_sold_unverified',
                 active_sale_count: 0,
@@ -286,28 +286,28 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
             error: null,
           }));
         }
-        throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+        throw new Error(`Unerwartete Tabelle: ${table}`);
       },
     };
-    const { dienst } = injiziereDienst(client);
+    const { service } = injectService(client);
 
-    await dienst.loadInventory(workspace.id);
+    await service.loadInventory(workspace.id);
 
-    expect(dienst.items()[0]).toMatchObject({
-      id: gespeicherterArtikel.id,
+    expect(service.items()[0]).toMatchObject({
+      id: savedItem.id,
       sale_state: 'legacy_sold_unverified',
       active_sale_count: 0,
       active_sale_id: null,
     });
-    expect(dienst.items()[0]).not.toHaveProperty('inventory_item_id');
+    expect(service.items()[0]).not.toHaveProperty('inventory_item_id');
 
     const sellableItem = {
-      ...dienst.items()[0],
+      ...service.items()[0],
       status: 'ready' as const,
       sale_state: 'no_active_sale' as const,
     };
-    dienst.items.set([sellableItem]);
-    await dienst.updateItem(gespeicherterArtikel.id, sellableItem);
+    service.items.set([sellableItem]);
+    await service.updateItem(savedItem.id, sellableItem);
 
     expect(updatePayload).not.toHaveProperty('inventory_item_id');
     expect(updatePayload).not.toHaveProperty('sale_state');
@@ -316,55 +316,55 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
   });
 
   it('blockiert generische Service-Mutationen für verkaufte und widersprüchliche Artikel', async () => {
-    const { dienst } = injiziereDienst({
+    const { service } = injectService({
       from: () => {
         throw new Error('Datenbankzugriff darf nicht stattfinden');
       },
     });
     const lockedItem: InventoryItem = {
-      ...gespeicherterArtikel,
+      ...savedItem,
       status: 'sold',
       sale_state: 'multiple_active_sales',
     };
-    dienst.items.set([lockedItem]);
-    dienst.selectedItem.set(lockedItem);
+    service.items.set([lockedItem]);
+    service.selectedItem.set(lockedItem);
 
     const results = await Promise.all([
-      dienst.updateItem(lockedItem.id, { title: 'Manipuliert' }),
-      dienst.updateItemStatus(lockedItem.id, 'ready'),
-      dienst.addItemCost(lockedItem.id, 'other', 1),
-      dienst.deleteItemCost(lockedItem.id, 'cost-1'),
-      dienst.deleteItem(lockedItem.id),
+      service.updateItem(lockedItem.id, { title: 'Manipuliert' }),
+      service.updateItemStatus(lockedItem.id, 'ready'),
+      service.addItemCost(lockedItem.id, 'other', 1),
+      service.deleteItemCost(lockedItem.id, 'cost-1'),
+      service.deleteItem(lockedItem.id),
     ]);
 
     expect(results.every(({ error }) => error?.message.includes('Korrekturvorgang'))).toBe(true);
-    expect(dienst.items()[0]).toEqual(lockedItem);
+    expect(service.items()[0]).toEqual(lockedItem);
   });
 
   it('blockiert generische Service-Mutationen auch bei fehlendem Verkaufszustand', async () => {
-    const { dienst } = injiziereDienst({
+    const { service } = injectService({
       from: () => {
         throw new Error('Datenbankzugriff darf nicht stattfinden');
       },
     });
     const lockedItem: InventoryItem = {
-      ...gespeicherterArtikel,
+      ...savedItem,
       status: 'ready',
       sale_state: undefined,
     };
-    dienst.items.set([lockedItem]);
-    dienst.selectedItem.set(lockedItem);
+    service.items.set([lockedItem]);
+    service.selectedItem.set(lockedItem);
 
     const results = await Promise.all([
-      dienst.updateItem(lockedItem.id, { title: 'Manipuliert' }),
-      dienst.updateItemStatus(lockedItem.id, 'listed'),
-      dienst.addItemCost(lockedItem.id, 'other', 1),
-      dienst.deleteItemCost(lockedItem.id, 'cost-1'),
-      dienst.deleteItem(lockedItem.id),
+      service.updateItem(lockedItem.id, { title: 'Manipuliert' }),
+      service.updateItemStatus(lockedItem.id, 'listed'),
+      service.addItemCost(lockedItem.id, 'other', 1),
+      service.deleteItemCost(lockedItem.id, 'cost-1'),
+      service.deleteItem(lockedItem.id),
     ]);
 
     expect(results.every(({ error }) => error?.message.includes('Korrekturvorgang'))).toBe(true);
-    expect(dienst.items()[0]).toEqual(lockedItem);
+    expect(service.items()[0]).toEqual(lockedItem);
   });
 
   it.each([
@@ -381,10 +381,10 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
   ] as const)(
     'merged beim kalten Supabase-Detailaufruf %s und blockiert generische Mutationen',
     async (_label, saleState, status, activeSaleCount, activeSaleId) => {
-      const rawItem: InventoryItem = { ...gespeicherterArtikel, status };
+      const rawItem: InventoryItem = { ...savedItem, status };
       const client = {
-        from(tabelle: string) {
-          if (tabelle === 'inventory_items') {
+        from(table: string) {
+          if (table === 'inventory_items') {
             return {
               select() {
                 const query = {
@@ -398,7 +398,7 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
               },
             };
           }
-          if (tabelle === 'inventory_item_sale_states') {
+          if (table === 'inventory_item_sale_states') {
             return {
               select() {
                 const query = {
@@ -432,7 +432,7 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
               },
             };
           }
-          if (tabelle === 'activity_logs') {
+          if (table === 'activity_logs') {
             return {
               select() {
                 const query = {
@@ -444,13 +444,13 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
               insert: async () => ({ error: null }),
             };
           }
-          throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+          throw new Error(`Unerwartete Tabelle: ${table}`);
         },
       };
-      const { dienst } = injiziereDienst(client);
+      const { service } = injectService(client);
 
-      const detail = await dienst.getItemById(rawItem.id);
-      const mutation = await dienst.updateItemStatus(rawItem.id, 'ready');
+      const detail = await service.getItemById(rawItem.id);
+      const mutation = await service.updateItemStatus(rawItem.id, 'ready');
 
       expect(detail).toMatchObject({
         id: rawItem.id,
@@ -458,28 +458,28 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
         active_sale_count: activeSaleCount,
         active_sale_id: activeSaleId,
       });
-      expect(dienst.selectedItem()).toEqual(detail);
+      expect(service.selectedItem()).toEqual(detail);
       expect(mutation.error?.message).toContain('Korrekturvorgang');
     },
   );
 
   it('veröffentlicht beim kalten Supabase-Detailaufruf keinen Artikel ohne sicheren View-Zustand', async () => {
     const client = {
-      from(tabelle: string) {
-        if (tabelle === 'inventory_items') {
+      from(table: string) {
+        if (table === 'inventory_items') {
           return {
             select() {
               return {
                 eq() {
                   return {
-                    single: async () => ({ data: gespeicherterArtikel, error: null }),
+                    single: async () => ({ data: savedItem, error: null }),
                   };
                 },
               };
             },
           };
         }
-        if (tabelle === 'inventory_item_sale_states') {
+        if (table === 'inventory_item_sale_states') {
           return {
             select() {
               return {
@@ -491,59 +491,59 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
             },
           };
         }
-        throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+        throw new Error(`Unerwartete Tabelle: ${table}`);
       },
     };
-    const { dienst, syncStatus } = injiziereDienst(client);
+    const { service, syncStatus } = injectService(client);
 
-    const detail = await dienst.getItemById(gespeicherterArtikel.id);
+    const detail = await service.getItemById(savedItem.id);
 
     expect(detail).toBeNull();
-    expect(dienst.selectedItem()).toBeNull();
-    expect(syncStatus.hatFehler()).toBe(true);
+    expect(service.selectedItem()).toBeNull();
+    expect(syncStatus.hasFailures()).toBe(true);
   });
 
   it('aktualisiert lokale Signale erst nach bestätigter Legacy-Klärung', async () => {
-    let rpcAntwortAufloesen!: (wert: unknown) => void;
-    const offeneAntwort = new Promise((resolve) => {
-      rpcAntwortAufloesen = resolve;
+    let resolveRpcResponse!: (value: unknown) => void;
+    const pendingResponse = new Promise((resolve) => {
+      resolveRpcResponse = resolve;
     });
-    const rpc = vi.fn(() => offeneAntwort);
+    const rpc = vi.fn(() => pendingResponse);
     const client = { rpc };
-    const { dienst } = injiziereDienst(client);
+    const { service } = injectService(client);
     const legacyItem: InventoryItem = {
-      ...gespeicherterArtikel,
+      ...savedItem,
       status: 'sold',
       sale_state: 'legacy_sold_unverified',
       active_sale_count: 0,
       active_sale_id: null,
     };
-    dienst.items.set([legacyItem]);
-    dienst.selectedItem.set(legacyItem);
+    service.items.set([legacyItem]);
+    service.selectedItem.set(legacyItem);
 
-    const klaerung = dienst.resolveLegacySoldItem(legacyItem.id);
+    const resolution = service.resolveLegacySoldItem(legacyItem.id);
     expect(rpc).toHaveBeenCalledWith('resolve_legacy_sold_item', {
       p_workspace_id: workspace.id,
       p_inventory_item_id: legacyItem.id,
       p_action: 'restore_stock',
       p_reason: 'Historische Statuskorrektur: Artikel ist noch vorhanden.',
     });
-    expect(dienst.items()[0].status).toBe('sold');
+    expect(service.items()[0].status).toBe('sold');
 
-    rpcAntwortAufloesen({
+    resolveRpcResponse({
       data: { inventory_item: { ...legacyItem, status: 'ready' } },
       error: null,
     });
-    const ergebnis = await klaerung;
+    const result = await resolution;
 
-    expect(ergebnis.error).toBeNull();
-    expect(dienst.items()[0]).toMatchObject({
+    expect(result.error).toBeNull();
+    expect(service.items()[0]).toMatchObject({
       status: 'ready',
       sale_state: 'no_active_sale',
       active_sale_count: 0,
       active_sale_id: null,
     });
-    expect(dienst.selectedItem()?.status).toBe('ready');
+    expect(service.selectedItem()?.status).toBe('ready');
   });
 
   it('behält lokale Signale bei, wenn die Legacy-Klärung scheitert', async () => {
@@ -553,112 +553,112 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
         error: { code: '22023', message: 'Korrektur erforderlich' },
       }),
     };
-    const { dienst } = injiziereDienst(client);
+    const { service } = injectService(client);
     const legacyItem: InventoryItem = {
-      ...gespeicherterArtikel,
+      ...savedItem,
       status: 'sold',
       sale_state: 'legacy_sold_unverified',
     };
-    dienst.items.set([legacyItem]);
-    dienst.selectedItem.set(legacyItem);
+    service.items.set([legacyItem]);
+    service.selectedItem.set(legacyItem);
 
-    const ergebnis = await dienst.resolveLegacySoldItem(legacyItem.id);
+    const result = await service.resolveLegacySoldItem(legacyItem.id);
 
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(dienst.items()[0]).toEqual(legacyItem);
-    expect(dienst.selectedItem()).toEqual(legacyItem);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(service.items()[0]).toEqual(legacyItem);
+    expect(service.selectedItem()).toEqual(legacyItem);
   });
 
   it('veröffentlicht einen neuen Artikel nicht während das Datenbank-Insert noch offen ist', async () => {
-    let insertAbschliessen!: (antwort: SupabaseAntwort) => void;
-    const offeneAntwort = new Promise<SupabaseAntwort>((resolve) => {
-      insertAbschliessen = resolve;
+    let completeInsert!: (response: SupabaseResponse) => void;
+    const pendingResponse = new Promise<SupabaseResponse>((resolve) => {
+      completeInsert = resolve;
     });
     const client = {
-      from(tabelle: string) {
-        if (tabelle === 'inventory_items') {
+      from(table: string) {
+        if (table === 'inventory_items') {
           return {
             insert() {
               return {
                 select() {
-                  return { single: () => offeneAntwort };
+                  return { single: () => pendingResponse };
                 },
               };
             },
           };
         }
-        if (tabelle === 'activity_logs') {
+        if (table === 'activity_logs') {
           return { insert: async () => ({ error: null }) };
         }
-        throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+        throw new Error(`Unerwartete Tabelle: ${table}`);
       },
     };
-    const { dienst } = injiziereDienst(client);
-    dienst.loadedWorkspaceId.set(workspace.id);
+    const { service } = injectService(client);
+    service.loadedWorkspaceId.set(workspace.id);
 
-    const ergebnisPromise = dienst.createItem({
+    const resultPromise = service.createItem({
       title: 'Testartikel',
       condition: 'used',
       allocated_purchase_cost: 0,
     });
 
-    expect(dienst.items()).toEqual([]);
-    insertAbschliessen({ data: gespeicherterArtikel, error: null });
-    await ergebnisPromise;
-    expect(dienst.items()).toEqual([expect.objectContaining({ id: gespeicherterArtikel.id })]);
+    expect(service.items()).toEqual([]);
+    completeInsert({ data: savedItem, error: null });
+    await resultPromise;
+    expect(service.items()).toEqual([expect.objectContaining({ id: savedItem.id })]);
   });
 
   it('speichert den Artikel vor dem Aktivitätsprotokoll und verwendet dessen echte ID', async () => {
-    const { dienst, aufrufe, syncStatus } = erstelleDienst({
-      data: gespeicherterArtikel,
+    const { service, calls, syncStatus } = createService({
+      data: savedItem,
       error: null,
     });
-    dienst.loadedWorkspaceId.set(workspace.id);
+    service.loadedWorkspaceId.set(workspace.id);
 
-    const ergebnis = await dienst.createItem({
-      purchase_id: gespeicherterArtikel.purchase_id,
+    const result = await service.createItem({
+      purchase_id: savedItem.purchase_id,
       title: 'Testartikel',
       condition: 'used',
       allocated_purchase_cost: 0,
       expected_value: 20,
     });
 
-    expect(ergebnis.error).toBeNull();
-    expect(aufrufe.map(({ tabelle }) => tabelle)).toEqual(['inventory_items', 'activity_logs']);
-    expect(aufrufe[1].payload).toMatchObject({
-      inventory_item_id: gespeicherterArtikel.id,
+    expect(result.error).toBeNull();
+    expect(calls.map(({ table }) => table)).toEqual(['inventory_items', 'activity_logs']);
+    expect(calls[1].payload).toMatchObject({
+      inventory_item_id: savedItem.id,
     });
-    expect(dienst.items().map(({ id }) => id)).toEqual([gespeicherterArtikel.id]);
-    expect(syncStatus.hatFehler()).toBe(false);
+    expect(service.items().map(({ id }) => id)).toEqual([savedItem.id]);
+    expect(syncStatus.hasFailures()).toBe(false);
   });
 
   it('entfernt den vorläufigen Artikel und schreibt kein Protokoll, wenn der Artikel fehlschlägt', async () => {
-    const { dienst, aufrufe } = erstelleDienst({
+    const { service, calls } = createService({
       data: null,
       error: { code: '23503', message: 'purchase missing' },
     });
 
-    const ergebnis = await dienst.createItem({
-      purchase_id: gespeicherterArtikel.purchase_id,
+    const result = await service.createItem({
+      purchase_id: savedItem.purchase_id,
       title: 'Testartikel',
       condition: 'used',
       allocated_purchase_cost: 0,
     });
 
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(aufrufe.map(({ tabelle }) => tabelle)).toEqual(['inventory_items']);
-    expect(dienst.items()).toEqual([]);
-    expect(dienst.activityLogs()).toEqual([]);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(calls.map(({ table }) => table)).toEqual(['inventory_items']);
+    expect(service.items()).toEqual([]);
+    expect(service.activityLogs()).toEqual([]);
   });
 
   it('protokolliert einen Statuswechsel erst nach erfolgreicher Datenbankänderung', async () => {
-    const aufrufe: string[] = [];
+    const calls: string[] = [];
     const client = {
-      from(tabelle: string) {
-        if (tabelle === 'inventory_items') {
+      from(table: string) {
+        if (table === 'inventory_items') {
           return {
             update() {
-              aufrufe.push('inventory_items');
+              calls.push('inventory_items');
               return {
                 async eq() {
                   return { error: { code: '42501', message: 'denied' } };
@@ -667,32 +667,32 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
             },
           };
         }
-        if (tabelle === 'activity_logs') {
+        if (table === 'activity_logs') {
           return {
             async insert() {
-              aufrufe.push('activity_logs');
+              calls.push('activity_logs');
               return { error: null };
             },
           };
         }
-        throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+        throw new Error(`Unerwartete Tabelle: ${table}`);
       },
     };
-    const { dienst } = injiziereDienst(client);
-    dienst.items.set([gespeicherterArtikel]);
+    const { service } = injectService(client);
+    service.items.set([savedItem]);
 
-    const ergebnis = await dienst.updateItemStatus(gespeicherterArtikel.id, 'ready');
+    const result = await service.updateItemStatus(savedItem.id, 'ready');
 
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(aufrufe).toEqual(['inventory_items']);
-    expect(dienst.items()[0].status).toBe('received');
-    expect(dienst.activityLogs()).toEqual([]);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(calls).toEqual(['inventory_items']);
+    expect(service.items()[0].status).toBe('received');
+    expect(service.activityLogs()).toEqual([]);
   });
 
   it('übernimmt Artikeländerungen erst nach erfolgreicher Datenbankänderung', async () => {
     const client = {
-      from(tabelle: string) {
-        if (tabelle !== 'inventory_items') throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+      from(table: string) {
+        if (table !== 'inventory_items') throw new Error(`Unerwartete Tabelle: ${table}`);
         return {
           update() {
             return {
@@ -704,27 +704,27 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
         };
       },
     };
-    const { dienst } = injiziereDienst(client);
-    dienst.items.set([gespeicherterArtikel]);
-    dienst.selectedItem.set(gespeicherterArtikel);
+    const { service } = injectService(client);
+    service.items.set([savedItem]);
+    service.selectedItem.set(savedItem);
 
-    const ergebnis = await dienst.updateItem(gespeicherterArtikel.id, {
+    const result = await service.updateItem(savedItem.id, {
       is_public_store: true,
     });
 
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(dienst.items()[0].is_public_store).toBeUndefined();
-    expect(dienst.selectedItem()?.is_public_store).toBeUndefined();
+    expect(result.error).toBeInstanceOf(Error);
+    expect(service.items()[0].is_public_store).toBeUndefined();
+    expect(service.selectedItem()?.is_public_store).toBeUndefined();
   });
 
   it('sendet abgeleitete Verkaufszustände nicht an inventory_items', async () => {
-    let gesendeterPayload: Record<string, unknown> | null = null;
+    let sentPayload: Record<string, unknown> | null = null;
     const client = {
-      from(tabelle: string) {
-        if (tabelle !== 'inventory_items') throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+      from(table: string) {
+        if (table !== 'inventory_items') throw new Error(`Unerwartete Tabelle: ${table}`);
         return {
           update(payload: unknown) {
-            gesendeterPayload = payload as Record<string, unknown>;
+            sentPayload = payload as Record<string, unknown>;
             return {
               async eq() {
                 return { error: null, count: 1 };
@@ -734,106 +734,106 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
         };
       },
     };
-    const { dienst } = injiziereDienst(client);
+    const { service } = injectService(client);
 
-    const ergebnis = await dienst.updateItem(gespeicherterArtikel.id, {
+    const result = await service.updateItem(savedItem.id, {
       title: 'Aktualisierter Titel',
       sale_state: 'sold',
       active_sale_count: 1,
       active_sale_id: '55555555-5555-4555-8555-555555555555',
     });
 
-    expect(ergebnis.error).toBeNull();
-    expect(gesendeterPayload).toMatchObject({
+    expect(result.error).toBeNull();
+    expect(sentPayload).toMatchObject({
       title: 'Aktualisierter Titel',
       updated_at: expect.any(String),
     });
-    expect(gesendeterPayload).not.toHaveProperty('sale_state');
-    expect(gesendeterPayload).not.toHaveProperty('active_sale_count');
-    expect(gesendeterPayload).not.toHaveProperty('active_sale_id');
+    expect(sentPayload).not.toHaveProperty('sale_state');
+    expect(sentPayload).not.toHaveProperty('active_sale_count');
+    expect(sentPayload).not.toHaveProperty('active_sale_id');
   });
 
   it('behandelt Updates ohne betroffene Artikelzeile als Fehler', async () => {
     const client = {
-      from(tabelle: string) {
-        if (tabelle !== 'inventory_items') throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+      from(table: string) {
+        if (table !== 'inventory_items') throw new Error(`Unerwartete Tabelle: ${table}`);
         return {
-          update(_payload: unknown, optionen?: { count?: string }) {
+          update(_payload: unknown, options?: { count?: string }) {
             return {
               eq: async () => ({
                 error: null,
-                count: optionen?.count === 'exact' ? 0 : undefined,
+                count: options?.count === 'exact' ? 0 : undefined,
               }),
             };
           },
         };
       },
     };
-    const { dienst, syncStatus } = injiziereDienst(client);
-    dienst.items.set([gespeicherterArtikel]);
-    dienst.selectedItem.set(gespeicherterArtikel);
+    const { service, syncStatus } = injectService(client);
+    service.items.set([savedItem]);
+    service.selectedItem.set(savedItem);
 
-    const artikelErgebnis = await dienst.updateItem(gespeicherterArtikel.id, {
+    const itemResult = await service.updateItem(savedItem.id, {
       is_public_store: true,
     });
-    const statusErgebnis = await dienst.updateItemStatus(gespeicherterArtikel.id, 'ready');
+    const statusResult = await service.updateItemStatus(savedItem.id, 'ready');
 
-    expect(artikelErgebnis.error).toBeInstanceOf(Error);
-    expect(statusErgebnis.error).toBeInstanceOf(Error);
-    expect(dienst.items()[0]).toMatchObject({ status: 'received' });
-    expect(dienst.items()[0].is_public_store).toBeUndefined();
-    expect(syncStatus.fehler()).toHaveLength(2);
+    expect(itemResult.error).toBeInstanceOf(Error);
+    expect(statusResult.error).toBeInstanceOf(Error);
+    expect(service.items()[0]).toMatchObject({ status: 'received' });
+    expect(service.items()[0].is_public_store).toBeUndefined();
+    expect(syncStatus.failures()).toHaveLength(2);
   });
 
   it('übernimmt bei Artikelkosten die Datenbank-ID und protokolliert danach', async () => {
-    const gespeicherteKosten: ItemCost = {
+    const savedCosts: ItemCost = {
       id: '44444444-4444-4444-8444-444444444444',
-      inventory_item_id: gespeicherterArtikel.id,
+      inventory_item_id: savedItem.id,
       type: 'repair',
       amount: 4.5,
       description: 'Schalter',
       created_at: '2026-08-24T10:02:00.000Z',
     };
-    const aufrufe: string[] = [];
+    const calls: string[] = [];
     const client = {
-      from(tabelle: string) {
-        if (tabelle === 'item_costs') {
+      from(table: string) {
+        if (table === 'item_costs') {
           return {
             insert() {
-              aufrufe.push('item_costs');
+              calls.push('item_costs');
               return {
                 select() {
-                  return { single: async () => ({ data: gespeicherteKosten, error: null }) };
+                  return { single: async () => ({ data: savedCosts, error: null }) };
                 },
               };
             },
           };
         }
-        if (tabelle === 'activity_logs') {
+        if (table === 'activity_logs') {
           return {
             async insert() {
-              aufrufe.push('activity_logs');
+              calls.push('activity_logs');
               return { error: null };
             },
           };
         }
-        throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+        throw new Error(`Unerwartete Tabelle: ${table}`);
       },
     };
-    const { dienst } = injiziereDienst(client);
-    dienst.items.set([gespeicherterArtikel]);
+    const { service } = injectService(client);
+    service.items.set([savedItem]);
 
-    const ergebnis = await dienst.addItemCost(gespeicherterArtikel.id, 'repair', 4.5, 'Schalter');
+    const result = await service.addItemCost(savedItem.id, 'repair', 4.5, 'Schalter');
 
-    expect(ergebnis.error).toBeNull();
-    expect(aufrufe).toEqual(['item_costs', 'activity_logs']);
-    expect(dienst.itemCosts().map(({ id }) => id)).toEqual([gespeicherteKosten.id]);
+    expect(result.error).toBeNull();
+    expect(calls).toEqual(['item_costs', 'activity_logs']);
+    expect(service.itemCosts().map(({ id }) => id)).toEqual([savedCosts.id]);
   });
 
   it('bricht bei leerer Artikelkosten-Antwort vor lokalem Erfolg und Aktivitätsprotokoll ab', async () => {
     const client = {
-      from(tabelle: string) {
-        if (tabelle === 'item_costs') {
+      from(table: string) {
+        if (table === 'item_costs') {
           return {
             insert() {
               return {
@@ -844,41 +844,41 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
             },
           };
         }
-        if (tabelle === 'activity_logs') {
+        if (table === 'activity_logs') {
           return { insert: async () => ({ error: null }) };
         }
-        throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+        throw new Error(`Unerwartete Tabelle: ${table}`);
       },
     };
-    const { dienst, syncStatus } = injiziereDienst(client);
-    dienst.items.set([gespeicherterArtikel]);
+    const { service, syncStatus } = injectService(client);
+    service.items.set([savedItem]);
 
-    const ergebnis = await dienst.addItemCost(gespeicherterArtikel.id, 'repair', 4.5, 'Schalter');
+    const result = await service.addItemCost(savedItem.id, 'repair', 4.5, 'Schalter');
 
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(dienst.itemCosts()).toEqual([]);
-    expect(dienst.activityLogs()).toEqual([]);
-    expect(syncStatus.hatFehler()).toBe(true);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(service.itemCosts()).toEqual([]);
+    expect(service.activityLogs()).toEqual([]);
+    expect(syncStatus.hasFailures()).toBe(true);
   });
 
   it('behält Artikelkosten bei, wenn das Löschen in der Datenbank fehlschlägt', async () => {
-    const kosten: ItemCost = {
+    const costs: ItemCost = {
       id: '44444444-4444-4444-8444-444444444444',
-      inventory_item_id: gespeicherterArtikel.id,
+      inventory_item_id: savedItem.id,
       type: 'repair',
       amount: 4.5,
       description: null,
       created_at: '2026-08-24T10:02:00.000Z',
     };
-    let geloeschteId = '';
+    let deletedId = '';
     const client = {
-      from(tabelle: string) {
-        if (tabelle !== 'item_costs') throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+      from(table: string) {
+        if (table !== 'item_costs') throw new Error(`Unerwartete Tabelle: ${table}`);
         return {
           delete() {
             return {
-              async eq(_spalte: string, id: string) {
-                geloeschteId = id;
+              async eq(_column: string, id: string) {
+                deletedId = id;
                 return { error: { code: '42501', message: 'denied' } };
               },
             };
@@ -886,22 +886,22 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
         };
       },
     };
-    const { dienst } = injiziereDienst(client);
-    dienst.itemCosts.set([kosten]);
-    dienst.items.set([{ ...gespeicherterArtikel, costs: [kosten] }]);
+    const { service } = injectService(client);
+    service.itemCosts.set([costs]);
+    service.items.set([{ ...savedItem, costs: [costs] }]);
 
-    const ergebnis = await dienst.deleteItemCost(gespeicherterArtikel.id, kosten.id!);
+    const result = await service.deleteItemCost(savedItem.id, costs.id!);
 
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(geloeschteId).toBe(kosten.id!);
-    expect(dienst.itemCosts()).toEqual([kosten]);
-    expect(dienst.items()[0].costs).toEqual([kosten]);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(deletedId).toBe(costs.id!);
+    expect(service.itemCosts()).toEqual([costs]);
+    expect(service.items()[0].costs).toEqual([costs]);
   });
 
   it('behält einen Artikel bei, wenn das Löschen in der Datenbank fehlschlägt', async () => {
     const client = {
-      from(tabelle: string) {
-        if (tabelle !== 'inventory_items') throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+      from(table: string) {
+        if (table !== 'inventory_items') throw new Error(`Unerwartete Tabelle: ${table}`);
         return {
           delete() {
             return {
@@ -913,65 +913,65 @@ describe('InventoryService – abhängige Schreibvorgänge', () => {
         };
       },
     };
-    const { dienst } = injiziereDienst(client);
-    dienst.items.set([gespeicherterArtikel]);
-    dienst.selectedItem.set(gespeicherterArtikel);
+    const { service } = injectService(client);
+    service.items.set([savedItem]);
+    service.selectedItem.set(savedItem);
 
-    const ergebnis = await dienst.deleteItem(gespeicherterArtikel.id);
+    const result = await service.deleteItem(savedItem.id);
 
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(dienst.items()).toEqual([gespeicherterArtikel]);
-    expect(dienst.selectedItem()).toEqual(gespeicherterArtikel);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(service.items()).toEqual([savedItem]);
+    expect(service.selectedItem()).toEqual(savedItem);
   });
 
   it('behandelt Löschvorgänge ohne betroffene Zeile als Fehler', async () => {
-    const kosten: ItemCost = {
+    const costs: ItemCost = {
       id: '44444444-4444-4444-8444-444444444444',
-      inventory_item_id: gespeicherterArtikel.id,
+      inventory_item_id: savedItem.id,
       type: 'repair',
       amount: 4.5,
       description: null,
       created_at: '2026-08-24T10:02:00.000Z',
     };
     const client = {
-      from(tabelle: string) {
-        if (tabelle !== 'item_costs' && tabelle !== 'inventory_items') {
-          throw new Error(`Unerwartete Tabelle: ${tabelle}`);
+      from(table: string) {
+        if (table !== 'item_costs' && table !== 'inventory_items') {
+          throw new Error(`Unerwartete Tabelle: ${table}`);
         }
         return {
-          delete(optionen?: { count?: string }) {
+          delete(options?: { count?: string }) {
             return {
               eq: async () => ({
                 error: null,
-                count: optionen?.count === 'exact' ? 0 : undefined,
+                count: options?.count === 'exact' ? 0 : undefined,
               }),
             };
           },
         };
       },
     };
-    const { dienst, syncStatus } = injiziereDienst(client);
-    dienst.itemCosts.set([kosten]);
-    dienst.items.set([{ ...gespeicherterArtikel, costs: [kosten] }]);
-    dienst.selectedItem.set(gespeicherterArtikel);
+    const { service, syncStatus } = injectService(client);
+    service.itemCosts.set([costs]);
+    service.items.set([{ ...savedItem, costs: [costs] }]);
+    service.selectedItem.set(savedItem);
 
-    const kostenErgebnis = await dienst.deleteItemCost(gespeicherterArtikel.id, kosten.id!);
-    const artikelErgebnis = await dienst.deleteItem(gespeicherterArtikel.id);
+    const costResult = await service.deleteItemCost(savedItem.id, costs.id!);
+    const itemResult = await service.deleteItem(savedItem.id);
 
-    expect(kostenErgebnis.error).toBeInstanceOf(Error);
-    expect(artikelErgebnis.error).toBeInstanceOf(Error);
-    expect(dienst.itemCosts()).toEqual([kosten]);
-    expect(dienst.items()).toHaveLength(1);
-    expect(dienst.selectedItem()).toEqual(gespeicherterArtikel);
-    expect(syncStatus.fehler()).toHaveLength(2);
+    expect(costResult.error).toBeInstanceOf(Error);
+    expect(itemResult.error).toBeInstanceOf(Error);
+    expect(service.itemCosts()).toEqual([costs]);
+    expect(service.items()).toHaveLength(1);
+    expect(service.selectedItem()).toEqual(savedItem);
+    expect(syncStatus.failures()).toHaveLength(2);
   });
 });
 
 describe('Paketinhalt im Inventar', () => {
   it.each([null, 0, 10])('behält Einzelkosten %s beim Laden samt Zusatzkosten', (cost) => {
-    const { dienst } = injiziereDienst({});
-    const enriched = dienst.enrichItemTotals({
-      ...gespeicherterArtikel,
+    const { service } = injectService({});
+    const enriched = service.enrichItemTotals({
+      ...savedItem,
       source_package_line_id: 'package',
       allocated_purchase_cost: cost,
       total_item_cost: 999,
@@ -981,22 +981,22 @@ describe('Paketinhalt im Inventar', () => {
     expect(enriched.allocated_purchase_cost).toBe(cost);
     expect(enriched.total_item_cost).toBe(cost === null ? undefined : cost + 2);
     expect(enriched.profit_potential).toBe(cost === null ? undefined : 18 - cost);
-    expect(enriched.purchase_id).toBe(gespeicherterArtikel.purchase_id);
+    expect(enriched.purchase_id).toBe(savedItem.purchase_id);
     expect(enriched.source_package_line_id).toBe('package');
   });
   it('speichert eine Artikeländerung mit NULL und blockiert das Ablösen der Herkunft', async () => {
     const update = vi.fn(() => ({ eq: vi.fn(async () => ({ error: null, count: 1 })) }));
-    const { dienst } = injiziereDienst({ from: () => ({ update }) });
+    const { service } = injectService({ from: () => ({ update }) });
     const content = {
-      ...gespeicherterArtikel,
+      ...savedItem,
       allocated_purchase_cost: null,
       source_package_line_id: 'package',
     };
-    dienst.items.set([content]);
-    dienst.selectedItem.set(content);
+    service.items.set([content]);
+    service.selectedItem.set(content);
     expect(
       (
-        await dienst.updateItem(content.id, {
+        await service.updateItem(content.id, {
           title: 'Neue Beschreibung',
           allocated_purchase_cost: null,
         })
@@ -1006,7 +1006,7 @@ describe('Paketinhalt im Inventar', () => {
       expect.objectContaining({ allocated_purchase_cost: null }),
       { count: 'exact' },
     );
-    expect(dienst.selectedItem()).toMatchObject({
+    expect(service.selectedItem()).toMatchObject({
       title: 'Neue Beschreibung',
       allocated_purchase_cost: null,
       source_package_line_id: 'package',
@@ -1017,7 +1017,7 @@ describe('Paketinhalt im Inventar', () => {
       { source_package_line_id: null },
       { purchase_line_id: 'other' },
     ]) {
-      expect((await dienst.updateItem(content.id, updates)).error?.message).toContain('Herkunft');
+      expect((await service.updateItem(content.id, updates)).error?.message).toContain('Herkunft');
     }
     expect(update).toHaveBeenCalledTimes(1);
   });
@@ -1025,9 +1025,9 @@ describe('Paketinhalt im Inventar', () => {
 
 describe('InventoryService – Kategorie und Marke', () => {
   it('sendet beim Anlegen Verweise und keinen abgeleiteten Text', async () => {
-    const { dienst, aufrufe } = erstelleDienst({
+    const { service, calls } = createService({
       data: {
-        ...gespeicherterArtikel,
+        ...savedItem,
         category_id: 'el-6-6',
         category: 'Elektronik > Computer > Laptops',
         brand_id: 'brand-1',
@@ -1036,7 +1036,7 @@ describe('InventoryService – Kategorie und Marke', () => {
       error: null,
     });
 
-    const ergebnis = await dienst.createItem({
+    const result = await service.createItem({
       title: 'Laptop',
       condition: 'used',
       categoryId: 'el-6-6',
@@ -1044,11 +1044,11 @@ describe('InventoryService – Kategorie und Marke', () => {
       allocated_purchase_cost: 0,
     });
 
-    const insertPayload = aufrufe.find(({ tabelle }) => tabelle === 'inventory_items')?.payload;
+    const insertPayload = calls.find(({ table }) => table === 'inventory_items')?.payload;
     expect(insertPayload).toMatchObject({ category_id: 'el-6-6', brand_id: 'brand-1' });
     expect(insertPayload).not.toHaveProperty('category');
     expect(insertPayload).not.toHaveProperty('brand');
-    expect(ergebnis.data).toMatchObject({
+    expect(result.data).toMatchObject({
       category: 'Elektronik > Computer > Laptops',
       brand: 'Lenovo',
     });
@@ -1074,24 +1074,24 @@ describe('InventoryService – Kategorie und Marke', () => {
     const select = vi.fn(() => ({
       eq: () => ({ maybeSingle }),
     }));
-    const { dienst } = injiziereDienst({
+    const { service } = injectService({
       from: () => ({ update, select }),
     });
     const oldItem = {
-      ...gespeicherterArtikel,
+      ...savedItem,
       category_id: 'old-category',
       category: 'Alt',
       brand_id: 'old-brand',
       brand: 'Alt',
     };
-    dienst.items.set([oldItem]);
+    service.items.set([oldItem]);
 
-    const ergebnis = await dienst.updateItem(oldItem.id, {
+    const result = await service.updateItem(oldItem.id, {
       categoryId: 'el-6-6',
       brandId: null,
     });
 
-    expect(ergebnis.error).toBeNull();
+    expect(result.error).toBeNull();
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({ category_id: 'el-6-6', brand_id: null }),
       { count: 'exact' },
@@ -1099,7 +1099,7 @@ describe('InventoryService – Kategorie und Marke', () => {
     expect(update.mock.calls[0]?.[0]).not.toHaveProperty('categoryId');
     expect(update.mock.calls[0]?.[0]).not.toHaveProperty('brandId');
     expect(select).toHaveBeenCalledWith('category_id, category, brand_id, brand');
-    expect(dienst.items()[0]).toMatchObject({
+    expect(service.items()[0]).toMatchObject({
       category_id: 'el-6-6',
       category: 'Elektronik > Computer > Laptops',
       brand_id: null,
@@ -1112,18 +1112,18 @@ describe('InventoryService – Kategorie und Marke', () => {
       eq: vi.fn(async () => ({ error: null, count: 1 })),
     }));
     const select = vi.fn();
-    const { dienst } = injiziereDienst({ from: () => ({ update, select }) });
+    const { service } = injectService({ from: () => ({ update, select }) });
     const oldItem = {
-      ...gespeicherterArtikel,
+      ...savedItem,
       category_id: 'old-category',
       brand_id: 'old-brand',
     };
-    dienst.items.set([oldItem]);
+    service.items.set([oldItem]);
 
-    await dienst.updateItem(oldItem.id, { title: 'Neu' });
+    await service.updateItem(oldItem.id, { title: 'Neu' });
 
     expect(select).not.toHaveBeenCalled();
-    expect(dienst.items()[0]).toMatchObject({
+    expect(service.items()[0]).toMatchObject({
       title: 'Neu',
       category_id: 'old-category',
       brand_id: 'old-brand',

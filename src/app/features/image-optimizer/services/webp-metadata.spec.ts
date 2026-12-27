@@ -56,8 +56,8 @@ describe('WebP-Chunks lesen', () => {
   // Leser, der nur den Dateianfang ansieht, findet sie nie - deshalb muss der
   // Aufrufer hier die ganze Datei uebergeben.
   it('findet Metadaten auch hinter grossen Bilddaten', () => {
-    const bild = new Array(5000).fill(0x42);
-    const result = readWebpChunks(webp(chunk('VP8L', bild), chunk('EXIF', tiffBlock)));
+    const image = new Array(5000).fill(0x42);
+    const result = readWebpChunks(webp(chunk('VP8L', image), chunk('EXIF', tiffBlock)));
 
     expect(result.exif && [...result.exif]).toEqual(tiffBlock);
   });
@@ -118,23 +118,23 @@ describe('WebP-Chunks lesen', () => {
 });
 
 describe('Angegebene Herkunft aus XMP lesen', () => {
-  const wert = 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';
+  const value = 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';
 
   it('liest die Attribut-Schreibweise', () => {
-    const xmp = `<rdf:Description rdf:about="" Iptc4xmpExt:DigitalSourceType="${wert}"/>`;
+    const xmp = `<rdf:Description rdf:about="" Iptc4xmpExt:DigitalSourceType="${value}"/>`;
 
-    expect(readDigitalSourceType(xmp)).toBe(wert);
+    expect(readDigitalSourceType(xmp)).toBe(value);
   });
 
   it('liest die Element-Schreibweise', () => {
-    const xmp = `<Iptc4xmpExt:DigitalSourceType>${wert}</Iptc4xmpExt:DigitalSourceType>`;
+    const xmp = `<Iptc4xmpExt:DigitalSourceType>${value}</Iptc4xmpExt:DigitalSourceType>`;
 
-    expect(readDigitalSourceType(xmp)).toBe(wert);
+    expect(readDigitalSourceType(xmp)).toBe(value);
   });
 
   // Der Namensraumpraefix ist frei waehlbar; "Iptc4xmpExt" ist nur ueblich.
   it('haengt nicht am ueblichen Namensraumpraefix', () => {
-    expect(readDigitalSourceType(`<x:Description ext:DigitalSourceType="${wert}"/>`)).toBe(wert);
+    expect(readDigitalSourceType(`<x:Description ext:DigitalSourceType="${value}"/>`)).toBe(value);
   });
 
   it('liefert null, wenn nichts dasteht', () => {

@@ -100,7 +100,7 @@ import { PlatformOperatorService } from '../../core/services/platform-operator.s
 import { PwaService } from '../../core/services/pwa.service';
 import { ModalDialogDirective } from '../../shared/directives/modal-dialog.directive';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
-import { VintedInboxUnreadCountStore } from '../../features/marketplaces/services/vinted-inbox-unread-count.store';
+import { VintedInboxUnreadCountStore } from '../../features/marketplaces/vinted/messages/services/vinted-inbox-unread-count.store';
 import {
   isVintedWorkspaceRoute,
   isVintedNavigationActive,

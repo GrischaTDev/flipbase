@@ -330,7 +330,7 @@ export class TeamSettingsComponent {
         ...this.selection(value),
       );
       if (error) {
-        if (!this.syncStatus.istZentralGemeldet(error)) this.toast.error(error.message);
+        if (!this.syncStatus.isCentrallyReported(error)) this.toast.error(error.message);
         return;
       }
       this.toast.success('Rolle wurde geändert.');
@@ -339,11 +339,11 @@ export class TeamSettingsComponent {
     }
   }
   async onRemoveMember(memberId: string): Promise<void> {
-    const confirmed = await this.dialog.frage({
-      titel: 'Mitglied entfernen?',
+    const confirmed = await this.dialog.ask({
+      title: 'Mitglied entfernen?',
       text: 'Die Person verliert damit den Zugriff auf dieses Konto.',
-      bestaetigenText: 'Entfernen',
-      gefahr: true,
+      confirmLabel: 'Entfernen',
+      destructive: true,
     });
     if (!confirmed) return;
     const { error } = await this.memberService.removeMember(memberId);

@@ -634,6 +634,24 @@ docker exec supabase-caddy caddy reload --config /etc/caddy/Caddyfile --adapter 
 cd /opt/supabase && sh run.sh recreate caddy
 ```
 
+### Supabase-Update zurücknehmen
+
+Seit dem 18. Dezember 2026 läuft Supabase 0.8.6. Der vorherige Stand 0.8.0 liegt
+auf dem Server unter `/opt/supabase/backups/vor-0.8.6`. Das Skript
+`/root/flipbase-wartung-20261218/rollback.sh` stellt nur die Dienste zurück,
+keine Daten:
+
+- Compose-Datei, Versionsangabe, Envoy-Konfiguration und die gemeinsame
+  Startdatei der Edge Functions kommen aus der Sicherung.
+- Die alte Storage-Version braucht für Uploads den eindeutigen Index
+  `bucketid_objname` auf `storage.objects`. Das Skript legt ihn an. Vor einem
+  erneuten Update muss er wieder weg.
+
+Vor einem Rückfall eine Sicherung anlegen und die gesicherten Dateien mit dem
+laufenden Stand vergleichen: Spätere Änderungen an der Compose-Datei oder an
+`volumes/functions/main/index.ts` würde das Skript überschreiben. Der Ablauf
+wurde im Dezember an einer lokalen Kopie geprüft, nicht auf dem Server.
+
 ## Sitzungsdauer
 
 Supabase Auth erzwingt zwei unabhängige Grenzen. Beide gehören in die

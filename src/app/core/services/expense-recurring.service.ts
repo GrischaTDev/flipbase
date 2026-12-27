@@ -74,7 +74,7 @@ export class ExpenseRecurringService {
       return true;
     } catch (cause: unknown) {
       if (!this.isLatestRequest(workspaceId, requestId)) return false;
-      const error = this.syncStatus.melde('Laden der wiederkehrenden Ausgaben', cause);
+      const error = this.syncStatus.report('Laden der wiederkehrenden Ausgaben', cause);
       this.loadError.set(error);
       return false;
     } finally {
@@ -109,7 +109,7 @@ export class ExpenseRecurringService {
     } catch (cause: unknown) {
       return {
         data: null,
-        error: this.syncStatus.melde('Speichern der wiederkehrenden Ausgabe', cause),
+        error: this.syncStatus.report('Speichern der wiederkehrenden Ausgabe', cause),
       };
     }
   }
@@ -138,7 +138,7 @@ export class ExpenseRecurringService {
     } catch (cause: unknown) {
       return {
         data: null,
-        error: this.syncStatus.melde('Ändern der wiederkehrenden Ausgabe', cause),
+        error: this.syncStatus.report('Ändern der wiederkehrenden Ausgabe', cause),
       };
     }
   }
@@ -204,7 +204,7 @@ export class ExpenseRecurringService {
     } catch (cause: unknown) {
       return {
         count: 0,
-        error: this.syncStatus.melde('Erzeugen fälliger Ausgaben', cause),
+        error: this.syncStatus.report('Erzeugen fälliger Ausgaben', cause),
       };
     }
   }

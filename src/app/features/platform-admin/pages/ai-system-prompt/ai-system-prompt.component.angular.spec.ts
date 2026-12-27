@@ -48,7 +48,7 @@ describe('AiSystemPromptComponent', () => {
         { provide: ActivatedRoute, useValue: { paramMap: params } },
         { provide: AiSystemPromptService, useValue: service },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
-        { provide: ConfirmDialogService, useValue: { frage: vi.fn(async () => confirmed) } },
+        { provide: ConfirmDialogService, useValue: { ask: vi.fn(async () => confirmed) } },
       ],
     }).compileComponents();
     if (prepared)

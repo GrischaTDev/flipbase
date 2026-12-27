@@ -65,7 +65,6 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
   readonly error = input<string | null>(null);
   readonly value = model<number | null>(null);
 
-  // Canonical English Inputs
   readonly placeholder = input<string>('');
   readonly step = input<number>(1);
   readonly min = input<number | null>(null);
@@ -81,38 +80,20 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
   /** Kompatibilität für bestehende Aufrufer; visuelle Stepper werden nicht mehr gerendert. */
   readonly showStepper = input(false);
 
-  // Backward-compatible German Inputs (legacy aliases)
-  readonly platzhalter = input<string>('');
-  readonly schritt = input<number | null>(null);
-  readonly minimum = input<number | null>(null);
-  readonly maximum = input<number | null>(null);
-  readonly einheit = input<string>('');
-  readonly feldId = input<string>('');
-  readonly beschriftung = input<string>('');
-  readonly alsBetrag = input<boolean>(false);
-
   readonly isAccessorDisabled = signal<boolean>(false);
 
   private readonly generatedId = `fb-num-${++nextUniqueId}`;
 
-  // Effective unified properties
-  readonly effectiveId = computed(() => this.id() || this.feldId() || this.generatedId);
-  readonly effectivePlaceholder = computed(() => this.placeholder() || this.platzhalter());
-  readonly effectiveStep = computed(() => this.schritt() ?? this.step());
-  readonly effectiveMin = computed(() => this.min() ?? this.minimum());
-  readonly effectiveMax = computed(() => this.max() ?? this.maximum());
-  readonly effectiveUnit = computed(() => this.unit() || this.einheit());
-  readonly effectiveAriaLabel = computed(() => this.ariaLabel() || this.beschriftung());
-  readonly effectiveAsCurrency = computed(() => this.asCurrency() || this.alsBetrag());
+  readonly effectiveId = computed(() => this.id() || this.generatedId);
   readonly effectiveDisabled = computed(() => this.disabled() || this.isAccessorDisabled());
 
   readonly isAtMin = computed(() => {
-    const minVal = this.effectiveMin();
+    const minVal = this.min();
     return minVal !== null && (this.value() ?? 0) <= minVal;
   });
 
   readonly isAtMax = computed(() => {
-    const maxVal = this.effectiveMax();
+    const maxVal = this.max();
     return maxVal !== null && (this.value() ?? 0) >= maxVal;
   });
 
@@ -141,8 +122,8 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
       }
     });
     effect(() => {
-      this.effectiveMin();
-      this.effectiveMax();
+      this.min();
+      this.max();
       this.onValidatorChange();
     });
   }
@@ -167,8 +148,8 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
   validate(_control: AbstractControl): ValidationErrors | null {
     const amount = this.parseAmount(this.inputControl.value);
     if (amount === null) return this.inputControl.value.trim() ? { number: true } : null;
-    const minimum = this.effectiveMin();
-    const maximum = this.effectiveMax();
+    const minimum = this.min();
+    const maximum = this.max();
     if (minimum !== null && amount < minimum) return { min: { min: minimum, actual: amount } };
     if (maximum !== null && amount > maximum) return { max: { max: maximum, actual: amount } };
     return null;
@@ -211,32 +192,19 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
   }
 
   increment(): void {
-    this.setValue(this.clamp((this.value() ?? 0) + this.effectiveStep()));
+    this.setValue(this.clamp((this.value() ?? 0) + this.step()));
   }
 
   decrement(): void {
-    this.setValue(this.clamp((this.value() ?? 0) - this.effectiveStep()));
-  }
-
-  // Legacy method aliases
-  zaehleHoch(): void {
-    this.increment();
-  }
-
-  zaehleRunter(): void {
-    this.decrement();
-  }
-
-  onVerlassen(): void {
-    this.handleBlur();
+    this.setValue(this.clamp((this.value() ?? 0) - this.step()));
   }
 
   private clamp(val: number): number {
-    const stepVal = this.effectiveStep();
+    const stepVal = this.step();
     const decimalPlaces = (String(stepVal).split('.')[1] || '').length;
     let result = Number(val.toFixed(decimalPlaces));
-    const minVal = this.effectiveMin();
-    const maxVal = this.effectiveMax();
+    const minVal = this.min();
+    const maxVal = this.max();
     if (minVal !== null) result = Math.max(minVal, result);
     if (maxVal !== null) result = Math.min(maxVal, result);
     return result;

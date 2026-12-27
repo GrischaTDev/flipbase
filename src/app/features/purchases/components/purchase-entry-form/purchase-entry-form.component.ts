@@ -21,7 +21,7 @@ import {
 import { PurchaseSellerDialogComponent } from '../../../sellers/components/purchase-seller-dialog/purchase-seller-dialog.component';
 import { ReactiveFormsModule } from '@angular/forms';
 import {
-  beschreibePurchaseProblem,
+  describePurchaseProblem,
   CreatePurchaseResult,
   PurchaseService,
 } from '../../../../core/services/purchase.service';
@@ -118,12 +118,12 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
   readonly purchase = input<Purchase | null>(null);
 
   /** Quellen und Lieferanten kommen aus den Stammdaten und aendern sich zur Laufzeit. */
-  readonly quellenOptionen = computed<SelectOption<string | null>[]>(() => [
+  readonly sourceOptions = computed<SelectOption<string | null>[]>(() => [
     { value: null, label: '-- Quelle wählen --' },
     ...this.sourcesService.sources().map((q) => ({ value: q.id, label: q.name })),
   ]);
 
-  readonly lieferantenOptionen = computed<SelectOption<string | null>[]>(() => [
+  readonly supplierOptions = computed<SelectOption<string | null>[]>(() => [
     { value: null, label: '-- Verkäufer wählen --' },
     ...this.suppliersService.suppliers().map((l) => ({ value: l.id, label: l.name })),
   ]);
@@ -174,7 +174,7 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
    * diese Bremse haette jede solche Neuberechnung das Formular
    * zurueckgesetzt - mitten im Tippen.
    */
-  private befuelltFuer: string | null = null;
+  private filledFor: string | null = null;
 
   constructor() {
     super();
@@ -195,9 +195,9 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
         void this.restoreEntry(editor, workspaceId);
     });
     effect(() => {
-      const vorhandener = this.purchase();
-      if (!vorhandener || this.befuelltFuer === vorhandener.id) return;
-      untracked(() => this.resetToPurchase(vorhandener));
+      const existingPurchase = this.purchase();
+      if (!existingPurchase || this.filledFor === existingPurchase.id) return;
+      untracked(() => this.resetToPurchase(existingPurchase));
     });
     effect(() => {
       const editor = this.lineEditor();
@@ -439,8 +439,8 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
       );
   }
 
-  resetToPurchase(vorhandener: Purchase): void {
-    this.befuelltFuer = vorhandener.id;
+  resetToPurchase(existingPurchase: Purchase): void {
+    this.filledFor = existingPurchase.id;
     this.completed.set(false);
     this.persistedDraft.set(null);
     this.pendingDocuments.set([]);
@@ -449,7 +449,7 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
     this.sourceDialogOpen.set(false);
     this.costDialogOpen.set(false);
 
-    this.resetDraftValues(vorhandener);
+    this.resetDraftValues(existingPurchase);
   }
 
   async onSubmit(): Promise<void> {
@@ -540,25 +540,21 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
     this.errorMessage.set(null);
 
     const f = this.form.getRawValue();
-    const vorhandener = this.persistedDraft() ?? this.purchase();
+    const existingPurchase = this.persistedDraft() ?? this.purchase();
     const supplier = f.supplier_id
       ? this.suppliersService.suppliers().find((entry) => entry.id === f.supplier_id)
       : undefined;
-    const payload = this.purchasePayload(vorhandener, supplier, (number) =>
+    const payload = this.purchasePayload(existingPurchase, supplier, (number) =>
       this.trackingService.autoDetectCarrier(number),
     );
 
-    let speicherergebnis: { error: Error | null };
-    let anlegeergebnis: CreatePurchaseResult | null = null;
-    let aenderungsergebnis: Awaited<ReturnType<PurchaseService['updatePurchaseDraft']>> | null =
-      null;
+    let saveResult: { error: Error | null };
+    let createResult: CreatePurchaseResult | null = null;
+    let updateResult: Awaited<ReturnType<PurchaseService['updatePurchaseDraft']>> | null = null;
     try {
-      if (vorhandener) {
-        aenderungsergebnis = await this.purchaseService.updatePurchaseDraft(
-          vorhandener.id,
-          payload,
-        );
-        speicherergebnis = { error: aenderungsergebnis.error };
+      if (existingPurchase) {
+        updateResult = await this.purchaseService.updatePurchaseDraft(existingPurchase.id, payload);
+        saveResult = { error: updateResult.error };
       } else {
         let useBuffer = Boolean(this.offlineDraft()) || this.bufferEnabled;
         if (useBuffer) {
@@ -577,19 +573,19 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
           payload.request_id = this.requestId;
         }
         if (useBuffer && this.offlineDraft()) {
-          anlegeergebnis = await this.localReview.transfer(payload, this.pendingDocuments);
+          createResult = await this.localReview.transfer(payload, this.pendingDocuments);
           if (
-            anlegeergebnis.data &&
+            createResult.data &&
             this.injector.get(OfflinePurchaseTransferService).lastCompletion() === 'newer_revision'
           ) {
             this.offlineConfirmed.set(false);
-            this.persistedDraft.set(anlegeergebnis.data);
-            this.adoptPersistedLineIds(anlegeergebnis.data, purchaseLines);
+            this.persistedDraft.set(createResult.data);
+            this.adoptPersistedLineIds(createResult.data, purchaseLines);
             this.offlineDraft.update((current) =>
               current
                 ? {
                     ...current,
-                    purchaseId: anlegeergebnis?.data?.id ?? null,
+                    purchaseId: createResult?.data?.id ?? null,
                     state: 'review_required',
                   }
                 : null,
@@ -601,22 +597,22 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
             return;
           }
         } else {
-          anlegeergebnis = await this.purchaseService.createPurchase(payload);
+          createResult = await this.purchaseService.createPurchase(payload);
           const bufferedDraft = this.offlineDraft();
-          if (anlegeergebnis.data && bufferedDraft) {
-            this.persistedDraft.set(anlegeergebnis.data);
+          if (createResult.data && bufferedDraft) {
+            this.persistedDraft.set(createResult.data);
             try {
               await this.injector
                 .get(OfflinePurchaseDraftStore)
-                .attachOnlinePurchase(bufferedDraft, anlegeergebnis.data.id);
+                .attachOnlinePurchase(bufferedDraft, createResult.data.id);
             } catch {
               // Der bestätigte Online-Erfolg bleibt in der Maske erhalten, auch wenn der Gerätespeicher nicht schreiben kann.
             }
           }
         }
-        speicherergebnis = { error: anlegeergebnis.error };
+        saveResult = { error: createResult.error };
       }
-    } catch (ursache: unknown) {
+    } catch (cause: unknown) {
       const draft = this.offlineDraft();
       if (draft) {
         try {
@@ -637,22 +633,22 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
           // Ohne bestätigte Serverdaten bleibt der unveränderliche Versuch für die nächste Prüfung erhalten.
         }
       }
-      speicherergebnis = { error: purchaseActionError(ursache) };
+      saveResult = { error: purchaseActionError(cause) };
     }
-    const { error } = speicherergebnis;
+    const { error } = saveResult;
 
-    if (anlegeergebnis?.status === 'partial') {
+    if (createResult?.status === 'partial') {
       this.isSubmitting.set(false);
-      this.persistedDraft.set(anlegeergebnis.data);
-      this.adoptPersistedLineIds(anlegeergebnis.data);
-      if (!(await this.uploadPendingDocuments(anlegeergebnis.data.id))) return;
-      const ungemeldeteProbleme = anlegeergebnis.problems.filter(
+      this.persistedDraft.set(createResult.data);
+      this.adoptPersistedLineIds(createResult.data);
+      if (!(await this.uploadPendingDocuments(createResult.data.id))) return;
+      const unreportedProblems = createResult.problems.filter(
         (problem) => !problem.reportedBySyncStatus,
       );
-      if (ungemeldeteProbleme.length > 0) {
+      if (unreportedProblems.length > 0) {
         this.toast.warning(
           'Einkauf wurde angelegt, aber nicht vollständig.',
-          ungemeldeteProbleme.map(beschreibePurchaseProblem).join('\n'),
+          unreportedProblems.map(describePurchaseProblem).join('\n'),
         );
       }
       if (finalizeAfterSave) {
@@ -662,7 +658,7 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
         return;
       }
       this.completed?.set(true);
-      this.created.emit(anlegeergebnis.data.id);
+      this.created.emit(createResult.data.id);
       this.closed.emit();
       return;
     }
@@ -670,38 +666,40 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
     if (error) {
       this.isSubmitting.set(false);
       this.errorMessage.set(error.message);
-      if (!anlegeergebnis?.reportedBySyncStatus) {
-        this.meldeFehlerWennNichtSynchronisiert(
-          vorhandener
+      if (!createResult?.reportedBySyncStatus) {
+        this.reportErrorUnlessSynced(
+          existingPurchase
             ? 'Einkauf konnte nicht gespeichert werden.'
             : 'Einkauf konnte nicht angelegt werden.',
           error,
         );
       }
     } else {
-      const gespeicherterEntwurf = aenderungsergebnis?.data ?? anlegeergebnis?.data ?? vorhandener;
-      if (!gespeicherterEntwurf) {
+      const savedDraft = updateResult?.data ?? createResult?.data ?? existingPurchase;
+      if (!savedDraft) {
         this.isSubmitting.set(false);
         this.errorMessage.set('Der gespeicherte Einkauf wurde nicht zurückgegeben.');
         return;
       }
-      this.persistedDraft.set(gespeicherterEntwurf);
-      this.adoptPersistedLineIds(gespeicherterEntwurf, purchaseLines);
+      this.persistedDraft.set(savedDraft);
+      this.adoptPersistedLineIds(savedDraft, purchaseLines);
       this.capturePersistedBaseline();
       const uploadedDocumentIds = this.pendingDocuments().map((document) => document.id);
-      if (!(await this.uploadPendingDocuments(gespeicherterEntwurf.id))) {
+      if (!(await this.uploadPendingDocuments(savedDraft.id))) {
         this.isSubmitting.set(false);
         return;
       }
       if (finalizeAfterSave) {
-        await this.finalizePersistedDraft(gespeicherterEntwurf);
+        await this.finalizePersistedDraft(savedDraft);
         return;
       }
       this.isSubmitting.set(false);
-      this.toast.success(vorhandener ? 'Einkauf wurde gespeichert.' : 'Einkauf wurde angelegt.');
-      await this.clearConfirmedBuffer(gespeicherterEntwurf.id, uploadedDocumentIds);
+      this.toast.success(
+        existingPurchase ? 'Einkauf wurde gespeichert.' : 'Einkauf wurde angelegt.',
+      );
+      await this.clearConfirmedBuffer(savedDraft.id, uploadedDocumentIds);
       this.completed?.set(true);
-      this.created.emit(gespeicherterEntwurf.id);
+      this.created.emit(savedDraft.id);
       this.closed.emit();
     }
   }
@@ -733,10 +731,7 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
 
     if (result.error) {
       this.errorMessage.set(result.error.message);
-      this.meldeFehlerWennNichtSynchronisiert(
-        'Erfassung konnte nicht abgeschlossen werden.',
-        result.error,
-      );
+      this.reportErrorUnlessSynced('Erfassung konnte nicht abgeschlossen werden.', result.error);
       return;
     }
 
@@ -772,7 +767,7 @@ export class PurchaseEntryFormComponent extends PurchaseDraftForm {
       this.bufferEnabled = false;
   }
 
-  private meldeFehlerWennNichtSynchronisiert(title: string, error: Error): void {
-    if (!this.syncStatus.istZentralGemeldet(error)) this.toast.error(title, error.message);
+  private reportErrorUnlessSynced(title: string, error: Error): void {
+    if (!this.syncStatus.isCentrallyReported(error)) this.toast.error(title, error.message);
   }
 }

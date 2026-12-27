@@ -145,7 +145,7 @@ export class ResearchService {
    * Die Oberflaeche zeigt danach einen Hinweis statt einer leeren Liste, die
    * wie ein Suchergebnis aussieht.
    */
-  readonly marktdatenAngebunden = signal<boolean>(false);
+  readonly marketDataConnected = signal<boolean>(false);
 
   async executeResearch(
     queryText: string,
@@ -170,7 +170,7 @@ export class ResearchService {
       //
       // Lieber keine Zahl als eine ausgedachte.
       const comps = (await this.ebayApiService.searchSoldItems(queryText, limit)) ?? [];
-      this.marktdatenAngebunden.set(comps.length > 0);
+      this.marketDataConnected.set(comps.length > 0);
 
       this.currentComparisonItems.set(comps);
       const summary = this.calculateSummary(comps, estimatedCost, queryText);

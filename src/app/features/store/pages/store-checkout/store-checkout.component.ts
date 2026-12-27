@@ -141,28 +141,28 @@ export class StoreCheckoutComponent {
             : undefined,
         notes: val.notes || undefined,
       };
-      const ergebnis = await this.storeService.placeOrder(customerInfo, attempt);
+      const result = await this.storeService.placeOrder(customerInfo, attempt);
 
-      if (ergebnis.status === 'failed') {
-        if (!this.syncStatus.istZentralGemeldet(ergebnis.error)) {
-          this.toast.error('Bestellung konnte nicht aufgegeben werden.', ergebnis.error.message);
+      if (result.status === 'failed') {
+        if (!this.syncStatus.isCentrallyReported(result.error)) {
+          this.toast.error('Bestellung konnte nicht aufgegeben werden.', result.error.message);
         }
         return;
       }
 
       this.checkoutAttempt = null;
-      if (ergebnis.status === 'partial') {
+      if (result.status === 'partial') {
         this.toast.warning(
           'Bestellung wurde aufgegeben, aber nicht vollständig nachbearbeitet.',
-          ergebnis.problems.map((problem) => problem.message).join(' '),
+          result.problems.map((problem) => problem.message).join(' '),
         );
       } else {
         this.toast.success('Bestellung wurde aufgegeben.');
       }
 
       try {
-        const navigiert = await this.router.navigate(['/shop/order-success', ergebnis.order.id]);
-        if (!navigiert) {
+        const navigated = await this.router.navigate(['/shop/order-success', result.order.id]);
+        if (!navigated) {
           this.toast.info('Bestellung gespeichert, Seite konnte nicht gewechselt werden.');
         }
       } catch (error: unknown) {
@@ -174,7 +174,7 @@ export class StoreCheckoutComponent {
       }
     } catch (error: unknown) {
       this.logger.error('Order submission error:', error);
-      if (!this.syncStatus.istZentralGemeldet(error)) {
+      if (!this.syncStatus.isCentrallyReported(error)) {
         this.toast.error(
           'Bestellung konnte nicht aufgegeben werden.',
           error instanceof Error ? error.message : String(error),

@@ -499,11 +499,11 @@ export class ImageOptimizerComponent {
     if (this.isBusy() || this.images().length === 0) return;
 
     const count = this.images().length;
-    const confirmed = await this.confirm.frage({
-      titel: 'Alle Bilder entfernen?',
+    const confirmed = await this.confirm.ask({
+      title: 'Alle Bilder entfernen?',
       text: `${count} Bild(er) werden aus dem Bildoptimierer entfernt. Die Dateien auf deinem Rechner bleiben unberührt. Bereits gesetzte Ausschnitte gehen verloren.`,
-      bestaetigenText: 'Alle entfernen',
-      gefahr: true,
+      confirmLabel: 'Alle entfernen',
+      destructive: true,
     });
     if (!confirmed) return;
 

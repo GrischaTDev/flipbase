@@ -20,7 +20,7 @@ import { WebPushService } from './core/services/web-push.service';
 
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  const dateien: Record<string, string> = {
+  const files: Record<string, string> = {
     './button.component.scss': 'src/app/shared/components/button/button.component.scss',
     './button.component.html': 'src/app/shared/components/button/button.component.html',
     './pwa-update-notice.component.html':
@@ -44,9 +44,9 @@ beforeAll(async () => {
       'src/app/features/store/components/store-cart-drawer/store-cart-drawer.component.html',
   };
   await ɵresolveComponentResources(async (url) => {
-    const datei = dateien[url];
-    if (!datei) throw new Error(`Unbekannte Test-Ressource: ${url}`);
-    return readFile(resolve(datei), { encoding: 'utf8' });
+    const file = files[url];
+    if (!file) throw new Error(`Unbekannte Test-Ressource: ${url}`);
+    return readFile(resolve(file), { encoding: 'utf8' });
   });
 });
 

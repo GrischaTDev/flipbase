@@ -225,7 +225,7 @@ describe('Datenschutzanfragen', () => {
           useValue: { markRead, reload: vi.fn(async () => undefined) },
         },
         { provide: ToastService, useValue: toast },
-        { provide: ConfirmDialogService, useValue: { frage: confirm } },
+        { provide: ConfirmDialogService, useValue: { ask: confirm } },
       ],
     }).compileComponents();
     const navigate = vi
@@ -645,7 +645,7 @@ describe('Datenschutzanfragen', () => {
   it('hebt keine Löschsperre nach abgebrochener Bestätigung auf', async () => {
     const { click, calls, confirm } = await render({ admin: true, section: 'holds' });
     await click('Sperre aufheben');
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ gefahr: true }));
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ destructive: true }));
     expect(calls('release')).toHaveLength(0);
   });
 

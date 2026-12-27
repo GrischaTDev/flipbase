@@ -18,24 +18,24 @@ import { Purchase } from '../models/flipbase.models';
  * sie das naechste Laden ueberlebt.
  */
 describe('Zusatzkosten und Sendungsangaben', () => {
-  function baue<T>(prototyp: object, felder: Record<string, unknown>): T {
-    const dienst = Object.create(prototyp) as T;
-    Object.assign(dienst as object, felder);
-    return dienst;
+  function build<T>(prototype: object, fields: Record<string, unknown>): T {
+    const service = Object.create(prototype) as T;
+    Object.assign(service as object, fields);
+    return service;
   }
 
-  interface Eintrag {
-    tabelle: string;
-    aktion: 'insert' | 'update' | 'delete' | 'rpc';
-    werte: unknown;
+  interface Entry {
+    table: string;
+    action: 'insert' | 'update' | 'delete' | 'rpc';
+    values: unknown;
   }
 
   /** Ein Supabase-Doppel, das mitschreibt, was tatsaechlich abgeschickt wird. */
-  function datenbankDoppel() {
-    const protokoll: Eintrag[] = [];
+  function databaseDouble() {
+    const log: Entry[] = [];
     const client = {
-      rpc: (funktion: string, payload: Record<string, unknown>) => {
-        protokoll.push({ tabelle: funktion, aktion: 'rpc', werte: payload });
+      rpc: (functionName: string, payload: Record<string, unknown>) => {
+        log.push({ table: functionName, action: 'rpc', values: payload });
         const purchase = payload['p_purchase'] as Record<string, unknown>;
         const expenses = (payload['p_expenses'] as Record<string, unknown>[]) ?? [];
         return Promise.resolve({
@@ -51,40 +51,40 @@ describe('Zusatzkosten und Sendungsangaben', () => {
           error: null,
         });
       },
-      from: (tabelle: string) => ({
-        insert: (werte: unknown) => {
-          protokoll.push({ tabelle, aktion: 'insert', werte });
-          const antwort = Promise.resolve({ data: null, error: null });
-          return Object.assign(antwort, {
+      from: (table: string) => ({
+        insert: (values: unknown) => {
+          log.push({ table, action: 'insert', values });
+          const response = Promise.resolve({ data: null, error: null });
+          return Object.assign(response, {
             select: () => {
-              const zeilen = (Array.isArray(werte) ? werte : [werte]).map((wert, index) => ({
-                ...((wert ?? {}) as Record<string, unknown>),
+              const lines = (Array.isArray(values) ? values : [values]).map((value, index) => ({
+                ...((value ?? {}) as Record<string, unknown>),
                 id: `db-kosten-${index + 1}`,
               }));
-              return Object.assign(Promise.resolve({ data: zeilen, error: null }), {
+              return Object.assign(Promise.resolve({ data: lines, error: null }), {
                 single: () => Promise.resolve({ data: { id: 'db-neu' }, error: null }),
               });
             },
           });
         },
-        update: (werte: unknown) => {
-          protokoll.push({ tabelle, aktion: 'update', werte });
+        update: (values: unknown) => {
+          log.push({ table, action: 'update', values });
           return { eq: () => Promise.resolve({ error: null }) };
         },
         delete: () => {
-          protokoll.push({ tabelle, aktion: 'delete', werte: null });
+          log.push({ table, action: 'delete', values: null });
           return { eq: () => Promise.resolve({ error: null }) };
         },
       }),
     };
-    return { protokoll, client };
+    return { log, client };
   }
 
-  function zeilen(protokoll: Eintrag[], tabelle: string, aktion: Eintrag['aktion']) {
-    return protokoll.filter((e) => e.tabelle === tabelle && e.aktion === aktion);
+  function lines(log: Entry[], table: string, action: Entry['action']) {
+    return log.filter((e) => e.table === table && e.action === action);
   }
 
-  const einkauf: Purchase = {
+  const purchase: Purchase = {
     id: 'p-1',
     workspace_id: 'ws-1',
     type: 'lot',
@@ -94,15 +94,15 @@ describe('Zusatzkosten und Sendungsangaben', () => {
     cost_allocation_mode: 'even',
   };
 
-  function dienstMit(liste: Purchase[]) {
-    const { protokoll, client } = datenbankDoppel();
-    const purchasesRaw = signal<Purchase[]>(liste);
-    const selectedPurchaseRaw = signal<Purchase | null>(liste[0] ?? null);
+  function createServiceWith(list: Purchase[]) {
+    const { log, client } = databaseDouble();
+    const purchasesRaw = signal<Purchase[]>(list);
+    const selectedPurchaseRaw = signal<Purchase | null>(list[0] ?? null);
     return {
-      protokoll,
+      log,
       purchasesRaw,
       selectedPurchaseRaw,
-      dienst: baue<PurchaseService>(PurchaseService.prototype, {
+      service: build<PurchaseService>(PurchaseService.prototype, {
         changeCount: signal(0),
         loadedWorkspaceId: signal<string | null>(null),
         isLoading: signal(false),
@@ -111,7 +111,7 @@ describe('Zusatzkosten und Sendungsangaben', () => {
         selectedPurchase: selectedPurchaseRaw.asReadonly(),
         sourcesService: { sources: () => [] },
         suppliersService: { suppliers: () => [] },
-        syncStatus: { melde: (_b: string, f: unknown) => new Error(String(f)) },
+        syncStatus: { report: (_b: string, f: unknown) => new Error(String(f)) },
         supabase: { client },
       }),
     };
@@ -122,8 +122,8 @@ describe('Zusatzkosten und Sendungsangaben', () => {
       // Der Detaildialog zeigt seine Zeilen aus `selectedPurchase.costs`.
       // Nur die Gesamtsumme zu aktualisieren laesst dort weiterhin allein
       // den alten Eintrag stehen und wirkt wie ein Ueberschreiben.
-      const mitVersand: Purchase = {
-        ...einkauf,
+      const withShipping: Purchase = {
+        ...purchase,
         total_purchase_cost: 242.9,
         costs: [
           {
@@ -136,12 +136,12 @@ describe('Zusatzkosten und Sendungsangaben', () => {
           },
         ],
       };
-      const { dienst, protokoll, selectedPurchaseRaw } = dienstMit([mitVersand]);
+      const { service, log, selectedPurchaseRaw } = createServiceWith([withShipping]);
 
-      await dienst.addPurchaseCost('p-1', 'travel', 7.1, 'Abholung', 'expense');
+      await service.addPurchaseCost('p-1', 'travel', 7.1, 'Abholung', 'expense');
 
       expect(selectedPurchaseRaw()?.costs).toEqual([
-        mitVersand.costs?.[0],
+        withShipping.costs?.[0],
         {
           id: 'db-neu',
           workspace_id: 'ws-1',
@@ -153,7 +153,7 @@ describe('Zusatzkosten und Sendungsangaben', () => {
         },
       ]);
       expect(selectedPurchaseRaw()?.total_purchase_cost).toBe(250);
-      expect(zeilen(protokoll, 'purchase_costs', 'insert')[0].werte).toEqual({
+      expect(lines(log, 'purchase_costs', 'insert')[0].values).toEqual({
         workspace_id: 'ws-1',
         purchase_id: 'p-1',
         type: 'travel',
@@ -166,8 +166,8 @@ describe('Zusatzkosten und Sendungsangaben', () => {
     it.each(['purchase_price', 'expense', null] as const)(
       'übernimmt die bestätigte Kostenherkunft %s in den lokalen Einkauf',
       async (taxTreatment) => {
-        const { dienst, selectedPurchaseRaw } = dienstMit([einkauf]);
-        const result = await dienst.ersetzeZusatzkosten('p-1', [
+        const { service, selectedPurchaseRaw } = createServiceWith([purchase]);
+        const result = await service.replaceAdditionalCosts('p-1', [
           { type: 'shipping', amount: 8, taxTreatment },
         ]);
         expect(result.error).toBeNull();
@@ -176,8 +176,8 @@ describe('Zusatzkosten und Sendungsangaben', () => {
     );
 
     it('übernimmt eine ungültige Kostenherkunft aus der Datenbank nicht in die Anzeige', async () => {
-      const { dienst, selectedPurchaseRaw } = dienstMit([einkauf]);
-      Object.assign(dienst, {
+      const { service, selectedPurchaseRaw } = createServiceWith([purchase]);
+      Object.assign(service, {
         supabase: {
           client: {
             from: () => ({
@@ -201,23 +201,23 @@ describe('Zusatzkosten und Sendungsangaben', () => {
           },
         },
       });
-      const result = await dienst.ersetzeZusatzkosten('p-1', [{ type: 'shipping', amount: 8 }]);
+      const result = await service.replaceAdditionalCosts('p-1', [{ type: 'shipping', amount: 8 }]);
       expect(result.error?.message).toContain('Kostenherkunft ist ungültig');
-      expect(selectedPurchaseRaw()).toEqual(einkauf);
+      expect(selectedPurchaseRaw()).toEqual(purchase);
     });
 
     it('schreibt eine nachgetragene Kostenzeile in die Datenbank', async () => {
       // Der gemeldete Fall: Kosten im Bearbeiten-Dialog eintragen, speichern,
       // und nichts passiert.
-      const { dienst, protokoll } = dienstMit([einkauf]);
+      const { service, log } = createServiceWith([purchase]);
 
-      await dienst.ersetzeZusatzkosten('p-1', [
+      await service.replaceAdditionalCosts('p-1', [
         { type: 'shipping', amount: 12.9, description: 'DHL Paket' },
       ]);
 
-      const eingefuegt = zeilen(protokoll, 'purchase_costs', 'insert');
-      expect(eingefuegt).toHaveLength(1);
-      expect(eingefuegt[0].werte).toEqual([
+      const inserted = lines(log, 'purchase_costs', 'insert');
+      expect(inserted).toHaveLength(1);
+      expect(inserted[0].values).toEqual([
         {
           workspace_id: 'ws-1',
           purchase_id: 'p-1',
@@ -227,33 +227,35 @@ describe('Zusatzkosten und Sendungsangaben', () => {
           tax_treatment: null,
         },
       ]);
-      expect(zeilen(protokoll, 'purchases', 'update')).toHaveLength(0);
+      expect(lines(log, 'purchases', 'update')).toHaveLength(0);
     });
 
     it('raeumt die alten Zeilen weg, statt sie zu verdoppeln', async () => {
       // Der Dialog schickt immer die vollstaendige Liste. Ohne Aufraeumen
       // stuende nach dem zweiten Speichern jede Position doppelt da.
-      const { dienst, protokoll } = dienstMit([einkauf]);
+      const { service, log } = createServiceWith([purchase]);
 
-      await dienst.ersetzeZusatzkosten('p-1', [{ type: 'travel', amount: 8, description: null }]);
+      await service.replaceAdditionalCosts('p-1', [
+        { type: 'travel', amount: 8, description: null },
+      ]);
 
-      expect(zeilen(protokoll, 'purchase_costs', 'delete')).toHaveLength(1);
+      expect(lines(log, 'purchase_costs', 'delete')).toHaveLength(1);
     });
 
     it('loescht auch dann, wenn die letzte Kostenzeile entfernt wurde', async () => {
-      const { dienst, protokoll } = dienstMit([einkauf]);
+      const { service, log } = createServiceWith([purchase]);
 
-      await dienst.ersetzeZusatzkosten('p-1', []);
+      await service.replaceAdditionalCosts('p-1', []);
 
-      expect(zeilen(protokoll, 'purchase_costs', 'delete')).toHaveLength(1);
-      expect(zeilen(protokoll, 'purchase_costs', 'insert')).toHaveLength(0);
+      expect(lines(log, 'purchase_costs', 'delete')).toHaveLength(1);
+      expect(lines(log, 'purchase_costs', 'insert')).toHaveLength(0);
     });
 
     it('zieht die Gesamtkosten der Anzeige sofort nach', async () => {
       // Sonst zeigt die Kachel bis zum naechsten Laden den alten Betrag.
-      const { dienst, purchasesRaw } = dienstMit([einkauf]);
+      const { service, purchasesRaw } = createServiceWith([purchase]);
 
-      await dienst.ersetzeZusatzkosten('p-1', [
+      await service.replaceAdditionalCosts('p-1', [
         { type: 'shipping', amount: 12.9, description: null },
         { type: 'travel', amount: 7.1, description: null },
       ]);
@@ -262,14 +264,14 @@ describe('Zusatzkosten und Sendungsangaben', () => {
     });
 
     it('deutet Zusatzkosten bei unbekanntem Warenpreis nicht als vollstaendige Gesamtkosten', async () => {
-      const unbekannt: Purchase = {
-        ...einkauf,
+      const unknownPurchase: Purchase = {
+        ...purchase,
         purchase_price: null,
         total_purchase_cost: null,
       };
-      const { dienst, purchasesRaw } = dienstMit([unbekannt]);
+      const { service, purchasesRaw } = createServiceWith([unknownPurchase]);
 
-      await dienst.ersetzeZusatzkosten('p-1', [
+      await service.replaceAdditionalCosts('p-1', [
         { type: 'shipping', amount: 12.9, description: null },
       ]);
 
@@ -277,9 +279,9 @@ describe('Zusatzkosten und Sendungsangaben', () => {
     });
 
     it('haengt die neuen Kostenzeilen an den geoeffneten Einkauf', async () => {
-      const { dienst, selectedPurchaseRaw } = dienstMit([einkauf]);
+      const { service, selectedPurchaseRaw } = createServiceWith([purchase]);
 
-      await dienst.ersetzeZusatzkosten('p-1', [
+      await service.replaceAdditionalCosts('p-1', [
         { type: 'customs', amount: 19, description: 'Zoll' },
       ]);
 
@@ -290,14 +292,14 @@ describe('Zusatzkosten und Sendungsangaben', () => {
     it('uebernimmt die Datenbank-IDs der ersetzten Kostenzeilen', async () => {
       // Ohne ID blendet die Detailansicht den Loeschbutton fuer diese Zeile
       // aus, obwohl die Zeile bereits in der Datenbank gespeichert ist.
-      const { dienst, selectedPurchaseRaw } = dienstMit([einkauf]);
+      const { service, selectedPurchaseRaw } = createServiceWith([purchase]);
 
-      await dienst.ersetzeZusatzkosten('p-1', [
+      await service.replaceAdditionalCosts('p-1', [
         { type: 'shipping', amount: 12.9, description: 'DHL' },
         { type: 'packaging', amount: 3.5, description: 'Karton' },
       ]);
 
-      expect(selectedPurchaseRaw()?.costs?.map((kosten) => kosten.id)).toEqual([
+      expect(selectedPurchaseRaw()?.costs?.map((costs) => costs.id)).toEqual([
         'db-kosten-1',
         'db-kosten-2',
       ]);
@@ -305,83 +307,83 @@ describe('Zusatzkosten und Sendungsangaben', () => {
 
     it('speichert eine nachgetragene Sendungsnummer', async () => {
       // Das Feld stand im Bearbeiten-Dialog, wurde aber nie mitgeschickt.
-      const { dienst, protokoll } = dienstMit([einkauf]);
+      const { service, log } = createServiceWith([purchase]);
 
-      await dienst.updatePurchase('p-1', {
+      await service.updatePurchase('p-1', {
         tracking_number: '00340434161094042557',
         tracking_carrier: 'dhl',
       });
 
-      const werte = zeilen(protokoll, 'purchases', 'update')[0].werte as Record<string, unknown>;
-      expect(werte['tracking_number']).toBe('00340434161094042557');
-      expect(werte['tracking_carrier']).toBe('dhl');
+      const values = lines(log, 'purchases', 'update')[0].values as Record<string, unknown>;
+      expect(values['tracking_number']).toBe('00340434161094042557');
+      expect(values['tracking_carrier']).toBe('dhl');
     });
 
     it('setzt eine nachgetragene Sendung auf unterwegs', async () => {
       // Ohne das bliebe sie auf 'pending' stehen - und die Zustellmeldung, die
       // die Artikel auf 'eingetroffen' setzt, haette nie einen Anlass.
-      const { dienst, protokoll } = dienstMit([einkauf]);
+      const { service, log } = createServiceWith([purchase]);
 
-      await dienst.updatePurchase('p-1', { tracking_number: '00340434161094042557' });
+      await service.updatePurchase('p-1', { tracking_number: '00340434161094042557' });
 
-      const werte = zeilen(protokoll, 'purchases', 'update')[0].werte as Record<string, unknown>;
-      expect(werte['tracking_status']).toBe('in_transit');
+      const values = lines(log, 'purchases', 'update')[0].values as Record<string, unknown>;
+      expect(values['tracking_status']).toBe('in_transit');
     });
 
     it('setzt eine geloeschte Sendungsnummer wieder zurueck', async () => {
-      const mitSendung: Purchase = {
-        ...einkauf,
+      const withShipment: Purchase = {
+        ...purchase,
         tracking_number: '123',
         tracking_status: 'in_transit',
       };
-      const { dienst, protokoll } = dienstMit([mitSendung]);
+      const { service, log } = createServiceWith([withShipment]);
 
-      await dienst.updatePurchase('p-1', { tracking_number: null });
+      await service.updatePurchase('p-1', { tracking_number: null });
 
-      const werte = zeilen(protokoll, 'purchases', 'update')[0].werte as Record<string, unknown>;
-      expect(werte['tracking_status']).toBe('pending');
-      expect(werte['tracking_carrier']).toBe(null);
+      const values = lines(log, 'purchases', 'update')[0].values as Record<string, unknown>;
+      expect(values['tracking_status']).toBe('pending');
+      expect(values['tracking_carrier']).toBe(null);
     });
 
     it('ruehrt den Sendungsstatus nicht an, wenn die Nummer gar nicht im Spiel war', async () => {
       // Eine Preiskorrektur darf eine laufende Sendung nicht zuruecksetzen.
-      const unterwegs: Purchase = {
-        ...einkauf,
+      const inTransit: Purchase = {
+        ...purchase,
         tracking_number: '123',
         tracking_status: 'out_for_delivery',
       };
-      const { dienst, protokoll } = dienstMit([unterwegs]);
+      const { service, log } = createServiceWith([inTransit]);
 
-      await dienst.updatePurchase('p-1', { purchase_price: 249.9 });
+      await service.updatePurchase('p-1', { purchase_price: 249.9 });
 
-      const werte = zeilen(protokoll, 'purchases', 'update')[0].werte as Record<string, unknown>;
-      expect(werte['tracking_status']).toBeUndefined();
+      const values = lines(log, 'purchases', 'update')[0].values as Record<string, unknown>;
+      expect(values['tracking_status']).toBeUndefined();
     });
 
     it('loescht die vorhandene Sendungsnummer nicht bei einer Preiskorrektur', async () => {
       // Der Schreibbefehl laesst weg, was `undefined` ist. Ein leeres Feld
       // gegen `null` zu tauschen haette hier die laufende Sendung geloescht.
-      const unterwegs: Purchase = { ...einkauf, tracking_number: '123', tracking_carrier: 'dhl' };
-      const { dienst, protokoll } = dienstMit([unterwegs]);
+      const inTransit: Purchase = { ...purchase, tracking_number: '123', tracking_carrier: 'dhl' };
+      const { service, log } = createServiceWith([inTransit]);
 
-      await dienst.updatePurchase('p-1', { purchase_price: 249.9 });
+      await service.updatePurchase('p-1', { purchase_price: 249.9 });
 
-      const werte = zeilen(protokoll, 'purchases', 'update')[0].werte as Record<string, unknown>;
-      expect(werte['tracking_number']).toBeUndefined();
-      expect(werte['tracking_carrier']).toBeUndefined();
+      const values = lines(log, 'purchases', 'update')[0].values as Record<string, unknown>;
+      expect(values['tracking_number']).toBeUndefined();
+      expect(values['tracking_carrier']).toBeUndefined();
     });
   });
 
   describe('Beim Anlegen', () => {
     /** Ein Dienst mit allem, was `createPurchase` anfasst. */
-    function anlegeDienst() {
-      const { protokoll, client } = datenbankDoppel();
+    function createCreationService() {
+      const { log, client } = databaseDouble();
       const purchasesRaw = signal<Purchase[]>([]);
       const selectedPurchaseRaw = signal<Purchase | null>(null);
       return {
-        protokoll,
+        log,
         purchasesRaw,
-        dienst: baue<PurchaseService>(PurchaseService.prototype, {
+        service: build<PurchaseService>(PurchaseService.prototype, {
           changeCount: signal(0),
           loadedWorkspaceId: signal<string | null>(null),
           isLoading: signal(false),
@@ -391,7 +393,7 @@ describe('Zusatzkosten und Sendungsangaben', () => {
           workspaceService: { currentWorkspace: () => ({ id: 'ws-1' }) },
           sourcesService: { sources: () => [] },
           suppliersService: { suppliers: () => [] },
-          syncStatus: { melde: (_b: string, f: unknown) => new Error(String(f)) },
+          syncStatus: { report: (_b: string, f: unknown) => new Error(String(f)) },
           webhookService: { sendPurchaseNotification: () => undefined },
           inventory: { createItem: () => Promise.resolve({ data: null, error: null }) },
           supabase: { client },
@@ -403,9 +405,9 @@ describe('Zusatzkosten und Sendungsangaben', () => {
       // Bis hierhin wurden sie nur zur Gesamtsumme addiert. Weil die Liste
       // beim Laden aus Preis plus Kostenzeilen neu rechnet, war der Betrag
       // nach dem naechsten Aufruf wieder verschwunden.
-      const { dienst, protokoll } = anlegeDienst();
+      const { service, log } = createCreationService();
 
-      await dienst.createPurchase({
+      await service.createPurchase({
         type: 'lot',
         title: 'Konvolut Werkzeug',
         purchase_date: '2026-08-21',
@@ -416,9 +418,9 @@ describe('Zusatzkosten und Sendungsangaben', () => {
         ],
       });
 
-      const aufruf = zeilen(protokoll, 'create_purchase', 'rpc');
-      expect(aufruf).toHaveLength(1);
-      expect((aufruf[0].werte as { p_expenses: unknown[] }).p_expenses).toEqual([
+      const call = lines(log, 'create_purchase', 'rpc');
+      expect(call).toHaveLength(1);
+      expect((call[0].values as { p_expenses: unknown[] }).p_expenses).toEqual([
         {
           type: 'shipping',
           amount: 12.9,
@@ -442,9 +444,9 @@ describe('Zusatzkosten und Sendungsangaben', () => {
       // Der Einkauf laeuft bis zur Antwort der Datenbank unter einer
       // Behelfskennung. Wuerden die Kosten daran haengen, zeigte der
       // Fremdschluessel ins Leere.
-      const { dienst } = anlegeDienst();
+      const { service } = createCreationService();
 
-      const ergebnis = await dienst.createPurchase({
+      const result = await service.createPurchase({
         type: 'lot',
         title: 'Konvolut',
         purchase_date: '2026-08-21',
@@ -452,13 +454,13 @@ describe('Zusatzkosten und Sendungsangaben', () => {
         initial_costs: [{ type: 'shipping', amount: 5 }],
       });
 
-      expect(ergebnis.data?.costs?.[0].purchase_id).toBe('db-neu');
+      expect(result.data?.costs?.[0].purchase_id).toBe('db-neu');
     });
 
     it('schreibt keine Kostenzeile ohne Betrag', async () => {
-      const { dienst, protokoll } = anlegeDienst();
+      const { service, log } = createCreationService();
 
-      await dienst.createPurchase({
+      await service.createPurchase({
         type: 'lot',
         title: 'Konvolut',
         purchase_date: '2026-08-21',
@@ -466,8 +468,8 @@ describe('Zusatzkosten und Sendungsangaben', () => {
         initial_costs: [{ type: 'shipping', amount: 0 }],
       });
 
-      const aufruf = zeilen(protokoll, 'create_purchase', 'rpc');
-      expect((aufruf[0].werte as { p_expenses: unknown[] }).p_expenses).toEqual([]);
+      const call = lines(log, 'create_purchase', 'rpc');
+      expect((call[0].values as { p_expenses: unknown[] }).p_expenses).toEqual([]);
     });
   });
 });

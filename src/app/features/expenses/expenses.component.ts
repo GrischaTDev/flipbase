@@ -357,11 +357,11 @@ export class ExpensesComponent {
   }
 
   async removeExpense(expense: Expense): Promise<void> {
-    const confirmed = await this.dialog.frage({
-      titel: 'Ausgabe löschen?',
+    const confirmed = await this.dialog.ask({
+      title: 'Ausgabe löschen?',
       text: `„${expense.title}“ wird aus der aktiven Ausgabenliste entfernt.`,
-      bestaetigenText: 'Löschen',
-      gefahr: true,
+      confirmLabel: 'Löschen',
+      destructive: true,
     });
     if (!confirmed) return;
     await this.expenseService.remove(expense.id);

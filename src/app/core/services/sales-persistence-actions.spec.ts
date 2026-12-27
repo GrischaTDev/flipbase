@@ -9,7 +9,7 @@ import { SalesService } from './sales.service';
 import { SyncStatusService } from './sync-status.service';
 
 const workspace = { id: 'workspace-1', name: 'Test-Workspace' };
-const artikel: InventoryItem = {
+const item: InventoryItem = {
   id: 'item-1',
   workspace_id: workspace.id,
   title: 'Testartikel',
@@ -17,10 +17,10 @@ const artikel: InventoryItem = {
   status: 'ready',
   allocated_purchase_cost: 20,
 };
-const verkauf: Sale = {
+const sale: Sale = {
   id: 'sale-1',
   workspace_id: workspace.id,
-  inventory_item_id: artikel.id,
+  inventory_item_id: item.id,
   platform: 'kleinanzeigen',
   sale_price: 50,
   sale_date: '2026-08-24',
@@ -31,7 +31,7 @@ const verkauf: Sale = {
   net_profit: 30,
   roi: 150,
 };
-const rechnung: Invoice = {
+const invoice: Invoice = {
   id: 'invoice-1',
   invoiceNumber: 'RE-2026-0001',
   orderNumber: 'order-1',
@@ -64,11 +64,11 @@ const rechnung: Invoice = {
 describe('Verkaufsnahe Schreibvorgänge', () => {
   it('legt einen Verkauf bei abgelehnter Datenbankspeicherung nicht lokal an', async () => {
     const syncStatus = new SyncStatusService();
-    const dienst = Object.create(SalesService.prototype) as SalesService;
-    Object.assign(dienst, {
+    const service = Object.create(SalesService.prototype) as SalesService;
+    Object.assign(service, {
       workspaceService: { currentWorkspace: () => workspace },
       inventoryService: {
-        items: signal([artikel]),
+        items: signal([item]),
         updateItemStatus: async () => ({ error: null }),
       },
       profitEngine: {
@@ -92,22 +92,22 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
       },
     });
 
-    const ergebnis = await dienst.createSale({
-      inventory_item_id: artikel.id,
+    const result = await service.createSale({
+      inventory_item_id: item.id,
       platform: 'kleinanzeigen',
       sale_price: 50,
       sale_date: '2026-08-24',
     });
 
-    expect(ergebnis.data).toBeNull();
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(dienst.sales()).toEqual([]);
+    expect(result.data).toBeNull();
+    expect(result.error).toBeInstanceOf(Error);
+    expect(service.sales()).toEqual([]);
   });
 
   it('belässt eine Retoure bei abgelehnter Datenbankspeicherung außerhalb des lokalen Zustands', async () => {
     const syncStatus = new SyncStatusService();
-    const dienst = Object.create(ReturnService.prototype) as ReturnService;
-    Object.assign(dienst, {
+    const service = Object.create(ReturnService.prototype) as ReturnService;
+    Object.assign(service, {
       workspaceService: { currentWorkspace: () => workspace },
       syncStatus,
       supabase: {
@@ -121,23 +121,23 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
       },
     });
 
-    const ergebnis = await dienst.processReturn({
-      sale: verkauf,
-      item: artikel,
+    const result = await service.processReturn({
+      sale: sale,
+      item: item,
       reason: 'buyer_remorse',
       refundAmount: 50,
       isFullRefund: true,
       restockAction: 'restock_ready',
     });
 
-    expect(ergebnis.status).toBe('error');
-    expect(ergebnis.data).toBeNull();
+    expect(result.status).toBe('error');
+    expect(result.data).toBeNull();
   });
 
   it('merkt eine E-Mail erst nach bestätigter Datenbankspeicherung als versendet vor', async () => {
     const syncStatus = new SyncStatusService();
-    const dienst = Object.create(InvoiceService.prototype) as InvoiceService;
-    Object.assign(dienst, {
+    const service = Object.create(InvoiceService.prototype) as InvoiceService;
+    Object.assign(service, {
       workspaceService: { currentWorkspace: () => workspace },
       syncStatus,
       sentEmails: signal([]),
@@ -154,29 +154,29 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
       },
     });
 
-    const ergebnis = await dienst.prepareConfirmationEmail(rechnung);
+    const result = await service.prepareConfirmationEmail(invoice);
 
-    expect(ergebnis.success).toBe(false);
-    expect(ergebnis.error).toBeInstanceOf(Error);
-    expect(dienst.sentEmails()).toEqual([]);
+    expect(result.success).toBe(false);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(service.sentEmails()).toEqual([]);
   });
 
   it('übernimmt einen atomar persistierten Verkauf ohne lokalen Status-Nachschritt', async () => {
     const syncStatus = new SyncStatusService();
     const recordSale = vi.fn(async () => ({
       data: {
-        sale: { ...verkauf, id: 'sale-db-1' },
+        sale: { ...sale, id: 'sale-db-1' },
         sale_lines: [],
         lot_allocations: [],
         stock_movements: [],
       },
       error: null,
     }));
-    const dienst = Object.create(SalesService.prototype) as SalesService;
-    Object.assign(dienst, {
+    const service = Object.create(SalesService.prototype) as SalesService;
+    Object.assign(service, {
       workspaceService: { currentWorkspace: () => workspace },
       inventoryService: {
-        items: signal([artikel]),
+        items: signal([item]),
         refreshInventory: vi.fn(async () => undefined),
       },
       stockService: { refreshPositions: vi.fn(async () => undefined) },
@@ -196,33 +196,33 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
       },
     });
 
-    const ergebnis = await dienst.createSale({
-      inventory_item_id: artikel.id,
+    const result = await service.createSale({
+      inventory_item_id: item.id,
       platform: 'kleinanzeigen',
       sale_price: 50,
       sale_date: '2026-08-24',
     });
-    expect(ergebnis).toMatchObject({ error: null, data: { id: 'sale-db-1' } });
-    expect(dienst.sales().map((sale) => sale.id)).toEqual(['sale-db-1']);
+    expect(result).toMatchObject({ error: null, data: { id: 'sale-db-1' } });
+    expect(service.sales().map((sale) => sale.id)).toEqual(['sale-db-1']);
     expect(recordSale).toHaveBeenCalledOnce();
   });
 
   it('übernimmt eine persistierte Retoure trotz fehlendem Nachschritt lokal', async () => {
     const syncStatus = new SyncStatusService();
-    const planeArtikelstatusNachholung = vi.fn();
-    const dienst = Object.create(ReturnService.prototype) as ReturnService;
-    Object.assign(dienst, {
+    const scheduleItemStatusRetry = vi.fn();
+    const service = Object.create(ReturnService.prototype) as ReturnService;
+    Object.assign(service, {
       workspaceService: { currentWorkspace: () => workspace },
       syncStatus,
       salesService: {
         recordReturn: async () => ({
           data: {
-            sale: { ...verkauf, returned_at: '2026-08-24T12:00:00.000Z' },
+            sale: { ...sale, returned_at: '2026-08-24T12:00:00.000Z' },
             returnRecord: {
               id: 'return-db-1',
               workspace_id: workspace.id,
-              sale_id: verkauf.id,
-              inventory_item_id: artikel.id,
+              sale_id: sale.id,
+              inventory_item_id: item.id,
               credit_note_number: 'GS-2026-0001',
               return_date: '2026-08-24',
               reason: 'buyer_remorse',
@@ -240,31 +240,31 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
       },
     });
 
-    const ergebnis = await dienst.processReturn({
-      sale: verkauf,
-      item: artikel,
+    const result = await service.processReturn({
+      sale: sale,
+      item: item,
       reason: 'buyer_remorse',
       refundAmount: 50,
       isFullRefund: true,
       restockAction: 'restock_ready',
     });
 
-    expect(ergebnis).toMatchObject({ status: 'success', data: { id: 'return-db-1' } });
-    expect(planeArtikelstatusNachholung).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ status: 'success', data: { id: 'return-db-1' } });
+    expect(scheduleItemStatusRetry).not.toHaveBeenCalled();
   });
 
   it('bietet weder direkten Löschpfad noch lokale Nachholwarteschlange an', () => {
     expect('deleteSale' in SalesService.prototype).toBe(false);
     expect('retryPendingFollowUps' in SalesService.prototype).toBe(false);
-    expect('planeArtikelstatusNachholung' in SalesService.prototype).toBe(false);
+    expect('scheduleItemStatusRetry' in SalesService.prototype).toBe(false);
   });
 
   it('weist die freie Änderung eines gebuchten Verkaufs ohne Datenbankzugriff zurück', async () => {
     const from = vi.fn();
     const syncStatus = new SyncStatusService();
-    const dienst = Object.create(SalesService.prototype) as SalesService;
-    Object.assign(dienst, {
-      sales: signal<Sale[]>([verkauf]),
+    const service = Object.create(SalesService.prototype) as SalesService;
+    Object.assign(service, {
+      sales: signal<Sale[]>([sale]),
       profitEngine: {
         calculateProfit: vi.fn(() => 25),
         calculateRoi: vi.fn(() => 100),
@@ -273,9 +273,9 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
       supabase: { client: { from } },
     });
 
-    const ergebnis = await dienst.updateSale(verkauf.id, { platform_fee: 5 });
+    const result = await service.updateSale(sale.id, { platform_fee: 5 });
 
-    expect(ergebnis).toMatchObject({
+    expect(result).toMatchObject({
       data: null,
       status: 'error',
       error: expect.objectContaining({
@@ -283,21 +283,21 @@ describe('Verkaufsnahe Schreibvorgänge', () => {
       }),
     });
     expect(from).not.toHaveBeenCalled();
-    expect(dienst.sales()).toEqual([verkauf]);
+    expect(service.sales()).toEqual([sale]);
   });
 
   it('weist den alten direkten Retourenvermerk ohne Datenbankzugriff zurück', async () => {
     const from = vi.fn();
-    const dienst = Object.create(SalesService.prototype) as SalesService;
-    Object.assign(dienst, {
-      sales: signal<Sale[]>([verkauf]),
+    const service = Object.create(SalesService.prototype) as SalesService;
+    Object.assign(service, {
+      sales: signal<Sale[]>([sale]),
       supabase: { client: { from } },
     });
 
-    const ergebnis = await dienst.markiereAlsRetourniert(verkauf.id, verkauf.sale_price);
+    const result = await service.markAsReturned(sale.id, sale.sale_price);
 
-    expect(ergebnis.error?.message).toContain('atomaren Retourenpfad');
+    expect(result.error?.message).toContain('atomaren Retourenpfad');
     expect(from).not.toHaveBeenCalled();
-    expect(dienst.sales()).toEqual([verkauf]);
+    expect(service.sales()).toEqual([sale]);
   });
 });

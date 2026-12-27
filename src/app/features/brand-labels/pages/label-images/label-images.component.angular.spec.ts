@@ -86,7 +86,7 @@ describe('LabelImagesComponent: Bildverwaltung und Rechtewechsel', () => {
   it('friert Bildrechte und Request-ID für Freigabewiederholung ein', async () => {
     const { component, service } = setup();
     await settle();
-    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(true);
     await component.begin(image);
     component.form.controls.attribution.setValue('Geänderter Nachweis');
     service.setPermission
@@ -121,7 +121,7 @@ describe('LabelImagesComponent: Bildverwaltung und Rechtewechsel', () => {
   it('entfernt private Angaben bei 42501 während einer Freigabeänderung', async () => {
     const { component, service } = setup();
     await settle();
-    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(true);
     await component.begin(image);
     service.setPermission.mockRejectedValueOnce(new LabelRpcError('forbidden'));
     await component.permission(image, 'revoked');
@@ -167,9 +167,9 @@ describe('LabelImagesComponent: Bildverwaltung und Rechtewechsel', () => {
     const dialog = TestBed.inject(ConfirmDialogService);
     await component.begin(image);
     const approval = component.permission(image, 'approved', true);
-    expect(dialog.anfrage()?.bestaetigenText).toBe('Bildrechte bestätigen');
+    expect(dialog.request()?.confirmLabel).toBe('Bildrechte bestätigen');
     component.form.controls.attribution.setValue('Neuer Nachweis');
-    dialog.antworte(true);
+    dialog.answer(true);
     await approval;
     expect(service.setPermission).not.toHaveBeenCalled();
     expect(component.form.controls.attribution.value).toBe('Neuer Nachweis');
@@ -177,7 +177,7 @@ describe('LabelImagesComponent: Bildverwaltung und Rechtewechsel', () => {
   it('verwirft die späte Freigabebestätigung nach Rollenentzug', async () => {
     const { component, service, operator } = setup();
     await settle();
-    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'ask').mockResolvedValue(true);
     const result = deferred<void>();
     service.setPermission.mockReturnValueOnce(result.promise);
     const saving = component.permission(image, 'revoked');

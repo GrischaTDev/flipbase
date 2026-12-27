@@ -42,7 +42,7 @@ it('behält den direkt geöffneten Einkauf beim Laden der Liste und verwirft ihn
     providers: [
       { provide: SupabaseService, useValue: { client } },
       { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
-      { provide: InventoryService, useValue: { istGeladen: () => false } },
+      { provide: InventoryService, useValue: { isLoaded: () => false } },
       ...[WebhookService, StockService, SourcesService, SuppliersService, SyncStatusService].map(
         (provide) => ({ provide, useValue: {} }),
       ),
@@ -84,7 +84,7 @@ it('zeigt einen vorbereiteten Einkauf sofort und im nächsten Konto nicht mehr',
     providers: [
       { provide: SupabaseService, useValue: { client } },
       { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
-      { provide: InventoryService, useValue: { istGeladen: () => false } },
+      { provide: InventoryService, useValue: { isLoaded: () => false } },
       ...[WebhookService, StockService, SourcesService, SuppliersService, SyncStatusService].map(
         (provide) => ({ provide, useValue: {} }),
       ),

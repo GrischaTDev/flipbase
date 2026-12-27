@@ -33,7 +33,7 @@ import { marketplacePlatformLabel } from '../../../../shared/models/marketplace-
 
 import { DashboardFocusStore } from '../../services/dashboard-focus.store';
 import { DashboardOverviewStore } from '../../services/dashboard-overview.store';
-import { VintedInboxUnreadCountStore } from '../../../marketplaces/services/vinted-inbox-unread-count.store';
+import { VintedInboxUnreadCountStore } from '../../../marketplaces/vinted/messages/services/vinted-inbox-unread-count.store';
 
 interface Target {
   label: string;

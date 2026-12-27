@@ -193,7 +193,7 @@ describe('BetaApplicationsComponent', () => {
             deleteRejected,
           },
         },
-        { provide: ConfirmDialogService, useValue: { frage: confirmDelete } },
+        { provide: ConfirmDialogService, useValue: { ask: confirmDelete } },
       ],
     }).compileComponents();
   });
@@ -431,7 +431,7 @@ describe('BetaApplicationsComponent', () => {
     fixture.detectChanges();
 
     expect(confirmDelete).toHaveBeenCalledWith(
-      expect.objectContaining({ titel: 'Abgelehnte Bewerbung löschen?', gefahr: true }),
+      expect.objectContaining({ title: 'Abgelehnte Bewerbung löschen?', destructive: true }),
     );
     expect(deleteRejected).toHaveBeenCalledWith('a1');
     expect(fixture.nativeElement.textContent).not.toContain('Anna Beispiel');

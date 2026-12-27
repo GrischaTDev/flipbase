@@ -6,7 +6,7 @@ import {
   mockMarketplace,
   workspaceId,
 } from './support/marketplace-account-fixture';
-import { emptyVintedListingContent } from '../src/app/features/marketplaces/models/vinted-listing-content';
+import { emptyVintedListingContent } from '../src/app/features/marketplaces/vinted/listings/models/vinted-listing-content';
 import { listingCategoryFixture } from './support/vinted-listing-category-fixture';
 
 // Termine folgen der Gerätezeitzone; die erwarteten Zeitpunkte beziehen sich auf Berlin.

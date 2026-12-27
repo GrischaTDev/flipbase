@@ -6,7 +6,7 @@ import { SourcesService } from './sources.service';
 import { SuppliersService } from './suppliers.service';
 import { SyncStatusService } from './sync-status.service';
 
-const quelle: Source = {
+const source: Source = {
   id: 'source-1',
   workspace_id: 'workspace-1',
   name: 'Flohmarkt',
@@ -15,7 +15,7 @@ const quelle: Source = {
   is_active: true,
 };
 
-const lieferant: Supplier = {
+const supplier: Supplier = {
   id: 'supplier-1',
   workspace_id: 'workspace-1',
   name: 'Händler',
@@ -24,58 +24,58 @@ const lieferant: Supplier = {
   is_active: true,
 };
 
-type Aktion = 'anlegen' | 'ändern' | 'archivieren' | 'löschen';
+type Action = 'anlegen' | 'ändern' | 'archivieren' | 'löschen';
 
-function fehlerClient(stammdatenTabelle: 'sources' | 'suppliers') {
+function failingClient(masterDataTable: 'sources' | 'suppliers') {
   return {
-    from(tabelle: string) {
-      if (tabelle === 'purchases') {
+    from(table: string) {
+      if (table === 'purchases') {
         return {
           select: () => ({
             eq: async () => ({ count: 0, error: null }),
           }),
         };
       }
-      if (tabelle !== stammdatenTabelle) throw new Error(`Unerwartete Tabelle: ${tabelle}`);
-      const antwort = { data: null, error: { code: '42501', message: 'denied' } };
+      if (table !== masterDataTable) throw new Error(`Unerwartete Tabelle: ${table}`);
+      const response = { data: null, error: { code: '42501', message: 'denied' } };
       return {
-        insert: () => ({ select: () => ({ single: async () => antwort }) }),
-        update: () => ({ eq: async () => antwort }),
-        delete: () => ({ eq: async () => antwort }),
+        insert: () => ({ select: () => ({ single: async () => response }) }),
+        update: () => ({ eq: async () => response }),
+        delete: () => ({ eq: async () => response }),
       };
     },
   };
 }
 
-function erstelleQuellenDienst() {
-  const dienst = Object.create(SourcesService.prototype) as SourcesService;
-  Object.assign(dienst, {
-    supabase: { client: fehlerClient('sources') },
+function createSourcesService() {
+  const service = Object.create(SourcesService.prototype) as SourcesService;
+  Object.assign(service, {
+    supabase: { client: failingClient('sources') },
     syncStatus: new SyncStatusService(),
     workspaceService: { currentWorkspace: signal({ id: 'workspace-1' }) },
-    sources: signal<Source[]>([quelle]),
-    zeigeArchivierte: signal(false),
+    sources: signal<Source[]>([source]),
+    showArchived: signal(false),
   });
-  return { dienst };
+  return { service };
 }
 
-function erstelleLieferantenDienst() {
-  const dienst = Object.create(SuppliersService.prototype) as SuppliersService;
-  Object.assign(dienst, {
-    supabase: { client: fehlerClient('suppliers') },
+function createSuppliersService() {
+  const service = Object.create(SuppliersService.prototype) as SuppliersService;
+  Object.assign(service, {
+    supabase: { client: failingClient('suppliers') },
     syncStatus: new SyncStatusService(),
     workspaceService: { currentWorkspace: signal({ id: 'workspace-1' }) },
-    suppliers: signal<Supplier[]>([lieferant]),
-    zeigeArchivierte: signal(false),
+    suppliers: signal<Supplier[]>([supplier]),
+    showArchived: signal(false),
   });
-  return { dienst };
+  return { service };
 }
 
 describe('Stammdatenservices – bestätigte lokale Zustände', () => {
   it('speichert Verkäuferkontakte strukturiert ohne alten Profilverweis', async () => {
     let insertPayload: Record<string, unknown> | null = null;
-    const dienst = Object.create(SuppliersService.prototype) as SuppliersService;
-    Object.assign(dienst, {
+    const service = Object.create(SuppliersService.prototype) as SuppliersService;
+    Object.assign(service, {
       supabase: {
         client: {
           from: () => ({
@@ -95,7 +95,7 @@ describe('Stammdatenservices – bestätigte lokale Zustände', () => {
       suppliers: signal<Supplier[]>([]),
     });
 
-    const result = await dienst.createSupplier({
+    const result = await service.createSupplier({
       seller_type: 'business',
       name: ' Close Vintage ',
       contact_person: ' Ada Beispiel ',
@@ -127,8 +127,8 @@ describe('Stammdatenservices – bestätigte lokale Zustände', () => {
 
   it('löscht explizit geleerte strukturierte Kontakt- und Adressfelder', async () => {
     let updatePayload: Record<string, unknown> | null = null;
-    const strukturierterLieferant: Supplier = {
-      ...lieferant,
+    const structuredSupplier: Supplier = {
+      ...supplier,
       seller_type: 'business',
       contact_person: 'Ada Beispiel',
       country_code: 'DE',
@@ -141,8 +141,8 @@ describe('Stammdatenservices – bestätigte lokale Zustände', () => {
       website: 'https://example.com',
       notes: 'Rückruf vormittags',
     };
-    const dienst = Object.create(SuppliersService.prototype) as SuppliersService;
-    Object.assign(dienst, {
+    const service = Object.create(SuppliersService.prototype) as SuppliersService;
+    Object.assign(service, {
       supabase: {
         client: {
           from: () => ({
@@ -154,10 +154,10 @@ describe('Stammdatenservices – bestätigte lokale Zustände', () => {
         },
       },
       syncStatus: new SyncStatusService(),
-      suppliers: signal<Supplier[]>([strukturierterLieferant]),
+      suppliers: signal<Supplier[]>([structuredSupplier]),
     });
 
-    const result = await dienst.updateSupplier(strukturierterLieferant.id, {
+    const result = await service.updateSupplier(structuredSupplier.id, {
       seller_type: 'business',
       contact_person: null,
       street: null,
@@ -183,7 +183,7 @@ describe('Stammdatenservices – bestätigte lokale Zustände', () => {
         notes: 'Rückruf vormittags',
       }),
     );
-    expect(dienst.suppliers()[0]).toEqual(
+    expect(service.suppliers()[0]).toEqual(
       expect.objectContaining({
         contact_person: null,
         street: null,
@@ -196,39 +196,39 @@ describe('Stammdatenservices – bestätigte lokale Zustände', () => {
     );
   });
 
-  it.each<Aktion>(['anlegen', 'ändern', 'archivieren', 'löschen'])(
+  it.each<Action>(['anlegen', 'ändern', 'archivieren', 'löschen'])(
     'übernimmt Quellen beim %s erst nach Datenbankerfolg',
-    async (aktion) => {
-      const { dienst } = erstelleQuellenDienst();
-      const ergebnis =
-        aktion === 'anlegen'
-          ? await dienst.createSource('Kleinanzeigen')
-          : aktion === 'ändern'
-            ? await dienst.updateSource(quelle.id, { name: 'Geändert' })
-            : aktion === 'archivieren'
-              ? await dienst.setSourceArchiviert(quelle.id, false)
-              : await dienst.deleteSource(quelle.id);
+    async (action) => {
+      const { service } = createSourcesService();
+      const result =
+        action === 'anlegen'
+          ? await service.createSource('Kleinanzeigen')
+          : action === 'ändern'
+            ? await service.updateSource(source.id, { name: 'Geändert' })
+            : action === 'archivieren'
+              ? await service.setSourceArchived(source.id, false)
+              : await service.deleteSource(source.id);
 
-      expect(ergebnis.error).toBeInstanceOf(Error);
-      expect(dienst.sources()).toEqual([quelle]);
+      expect(result.error).toBeInstanceOf(Error);
+      expect(service.sources()).toEqual([source]);
     },
   );
 
-  it.each<Aktion>(['anlegen', 'ändern', 'archivieren', 'löschen'])(
+  it.each<Action>(['anlegen', 'ändern', 'archivieren', 'löschen'])(
     'übernimmt Lieferanten beim %s erst nach Datenbankerfolg',
-    async (aktion) => {
-      const { dienst } = erstelleLieferantenDienst();
-      const ergebnis =
-        aktion === 'anlegen'
-          ? await dienst.createSupplier('Neu')
-          : aktion === 'ändern'
-            ? await dienst.updateSupplier(lieferant.id, { name: 'Geändert' })
-            : aktion === 'archivieren'
-              ? await dienst.setSupplierArchiviert(lieferant.id, false)
-              : await dienst.deleteSupplier(lieferant.id);
+    async (action) => {
+      const { service } = createSuppliersService();
+      const result =
+        action === 'anlegen'
+          ? await service.createSupplier('Neu')
+          : action === 'ändern'
+            ? await service.updateSupplier(supplier.id, { name: 'Geändert' })
+            : action === 'archivieren'
+              ? await service.setSupplierArchived(supplier.id, false)
+              : await service.deleteSupplier(supplier.id);
 
-      expect(ergebnis.error).toBeInstanceOf(Error);
-      expect(dienst.suppliers()).toEqual([lieferant]);
+      expect(result.error).toBeInstanceOf(Error);
+      expect(service.suppliers()).toEqual([supplier]);
     },
   );
 });

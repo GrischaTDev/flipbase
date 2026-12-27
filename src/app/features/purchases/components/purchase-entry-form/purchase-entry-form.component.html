@@ -43,7 +43,7 @@
               <app-custom-select
                 label="Verkäufer"
                 formControlName="supplier_id"
-                [options]="lieferantenOptionen()"
+                [options]="supplierOptions()"
                 ariaLabel="Verkäufer auswählen"
                 placeholder="Verkäufer auswählen"
                 actionLabel="Verkäufer erstellen"
@@ -56,7 +56,7 @@
             class="min-w-0"
             label="Bezugsquelle"
             formControlName="source_id"
-            [options]="quellenOptionen()"
+            [options]="sourceOptions()"
             ariaLabel="Bezugsquelle auswählen"
             placeholder="Bezugsquelle auswählen"
             actionLabel="Bezugsquelle erstellen"

@@ -252,13 +252,13 @@ describe('NumberingSettingsComponent', () => {
     component.form.markAsDirty();
     component.form.controls.prefix.setValue('BEST');
     const cancel = component.selectEntity('sale');
-    expect(dialog.anfrage()?.keepEditingPrimary).toBe(true);
-    dialog.antworte(false);
+    expect(dialog.request()?.keepEditingPrimary).toBe(true);
+    dialog.answer(false);
     await cancel;
     expect(component.entity()).toBe('purchase');
     expect(component.form.controls.prefix.value).toBe('BEST');
     const change = component.selectEntity('sale');
-    dialog.antworte(true);
+    dialog.answer(true);
     await change;
     expect(component.entity()).toBe('sale');
     expect(component.dirty()).toBe(false);

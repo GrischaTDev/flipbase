@@ -442,7 +442,7 @@ export class CompanyProfileService {
         context === readContext(this.workspaceService) &&
         this.isCurrentWorkspace(workspaceId)
       ) {
-        this.syncStatus.melde('Laden des Unternehmenslogos', cause);
+        this.syncStatus.report('Laden des Unternehmenslogos', cause);
       }
     }
   }
@@ -453,14 +453,14 @@ export class CompanyProfileService {
   ): Promise<void> {
     try {
       const { error } = await storage.remove([path]);
-      if (error) this.syncStatus.melde('Aufräumen des Unternehmenslogos', error);
+      if (error) this.syncStatus.report('Aufräumen des Unternehmenslogos', error);
     } catch (cause: unknown) {
-      this.syncStatus.melde('Aufräumen des Unternehmenslogos', cause);
+      this.syncStatus.report('Aufräumen des Unternehmenslogos', cause);
     }
   }
 
   private asError(action: string, cause: unknown): Error {
-    return this.syncStatus.melde(action, cause);
+    return this.syncStatus.report(action, cause);
   }
 
   private reportedFailure<T>(action: string, cause: unknown): MutationResult<T> {
@@ -468,7 +468,7 @@ export class CompanyProfileService {
     return {
       data: null,
       error,
-      reportedBySyncStatus: this.syncStatus.istZentralGemeldet(error),
+      reportedBySyncStatus: this.syncStatus.isCentrallyReported(error),
     };
   }
 

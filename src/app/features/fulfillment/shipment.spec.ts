@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { deadlineTime, vintedShipment } from './shipment';
-import type { VintedShippingLabel } from '../marketplaces/models/vinted-shipping-label';
+import type { VintedShippingLabel } from '../marketplaces/vinted/sales/models/vinted-shipping-label';
 const account = {
   id: 'a',
   workspace_id: 'w',

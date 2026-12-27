@@ -21,7 +21,7 @@ import { SalePlatformsService } from '../../core/services/sale-platforms.service
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
 import { BetaDiscordService } from '../beta-discord/services/beta-discord.service';
-import { VintedInboxUnreadCountStore } from '../marketplaces/services/vinted-inbox-unread-count.store';
+import { VintedInboxUnreadCountStore } from '../marketplaces/vinted/messages/services/vinted-inbox-unread-count.store';
 import { EbaySaleActivityStore } from '../sales/services/ebay-sale-activity.store';
 import { SaleDraftService } from '../sales/services/sale-draft.service';
 import { DashboardComponent } from './dashboard.component';

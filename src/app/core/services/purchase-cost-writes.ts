@@ -42,13 +42,13 @@ export async function insertPurchaseCosts(
   { supabase, syncStatus }: PurchaseWriteTarget,
   workspaceId: string,
   purchaseId: string,
-  zeilen: PurchaseCost[],
+  lines: PurchaseCost[],
 ): Promise<{ error: Error | null; reportedBySyncStatus: boolean }> {
-  if (zeilen.length === 0) return { error: null, reportedBySyncStatus: false };
+  if (lines.length === 0) return { error: null, reportedBySyncStatus: false };
 
   try {
     const { error } = await supabase.client.from('purchase_costs').insert(
-      zeilen.map((z) => ({
+      lines.map((z) => ({
         workspace_id: workspaceId,
         purchase_id: purchaseId,
         type: z.type,
@@ -58,13 +58,13 @@ export async function insertPurchaseCosts(
     );
     if (error) {
       return {
-        error: syncStatus.melde('Speichern der Zusatzkosten', error),
+        error: syncStatus.report('Speichern der Zusatzkosten', error),
         reportedBySyncStatus: true,
       };
     }
   } catch (e: unknown) {
     return {
-      error: syncStatus.melde('Speichern der Zusatzkosten', e),
+      error: syncStatus.report('Speichern der Zusatzkosten', e),
       reportedBySyncStatus: true,
     };
   }
@@ -89,7 +89,7 @@ export async function replacePurchaseCosts(
   { supabase, syncStatus }: PurchaseWriteTarget,
   records: PurchaseRecords,
   purchaseId: string,
-  kosten: AdditionalPurchaseCosts,
+  costs: AdditionalPurchaseCosts,
 ): Promise<{ error: Error | null }> {
   const purchase = findLoadedPurchase(records, purchaseId);
   if (!purchase) return { error: new Error('Der Einkauf wurde nicht gefunden.') };
@@ -97,7 +97,7 @@ export async function replacePurchaseCosts(
   // Leerzeilen aus dem Formular sind keine Kosten. Sie wegzulassen ist
   // wichtiger als es aussieht: Eine Zeile mit 0 EUR haette sonst dauerhaft
   // in der Kostenaufstellung des Einkaufs gestanden.
-  const zeilen: PurchaseCost[] = kosten
+  const lines: PurchaseCost[] = costs
     .filter((k) => Number(k.amount) > 0)
     .map((k) => ({
       workspace_id: purchase.workspace_id,
@@ -108,35 +108,35 @@ export async function replacePurchaseCosts(
       tax_treatment: k.taxTreatment ?? null,
     }));
 
-  const summe = zeilen.reduce((acc, z) => acc + z.amount, 0);
-  let gespeicherteZeilen = zeilen.map((zeile, index) => ({
-    ...zeile,
+  const total = lines.reduce((acc, z) => acc + z.amount, 0);
+  let savedLines = lines.map((line, index) => ({
+    ...line,
     id: `cost-${Date.now()}-${index}`,
   }));
 
-  const anwenden = (p: Purchase): Purchase => ({
+  const applyChange = (p: Purchase): Purchase => ({
     ...p,
-    costs: gespeicherteZeilen,
+    costs: savedLines,
     total_purchase_cost:
-      p.purchase_price === null ? null : Number((Number(p.purchase_price) + summe).toFixed(2)),
+      p.purchase_price === null ? null : Number((Number(p.purchase_price) + total).toFixed(2)),
     updated_at: new Date().toISOString(),
   });
 
   try {
-    const { error: loeschFehler } = await supabase.client
+    const { error: deleteError } = await supabase.client
       .from('purchase_costs')
       .delete()
       .eq('purchase_id', purchaseId);
 
-    if (loeschFehler) {
-      return { error: syncStatus.melde('Aendern der Zusatzkosten', loeschFehler) };
+    if (deleteError) {
+      return { error: syncStatus.report('Aendern der Zusatzkosten', deleteError) };
     }
 
-    if (zeilen.length > 0) {
-      const { data, error: schreibFehler } = await supabase.client
+    if (lines.length > 0) {
+      const { data, error: writeError } = await supabase.client
         .from('purchase_costs')
         .insert(
-          zeilen.map((z) => ({
+          lines.map((z) => ({
             workspace_id: purchase.workspace_id,
             purchase_id: purchaseId,
             type: z.type,
@@ -147,21 +147,21 @@ export async function replacePurchaseCosts(
         )
         .select('id, purchase_id, type, amount, description, tax_treatment, created_at');
 
-      if (schreibFehler) {
-        return { error: syncStatus.melde('Aendern der Zusatzkosten', schreibFehler) };
+      if (writeError) {
+        return { error: syncStatus.report('Aendern der Zusatzkosten', writeError) };
       }
 
-      gespeicherteZeilen = (data ?? []).map((zeile) => ({
-        ...zeile,
-        amount: Number(zeile.amount),
-        tax_treatment: parsePurchaseCostTaxTreatment(zeile.tax_treatment),
+      savedLines = (data ?? []).map((line) => ({
+        ...line,
+        amount: Number(line.amount),
+        tax_treatment: parsePurchaseCostTaxTreatment(line.tax_treatment),
       }));
     }
   } catch (e: unknown) {
-    return { error: syncStatus.melde('Aendern der Zusatzkosten', e) };
+    return { error: syncStatus.report('Aendern der Zusatzkosten', e) };
   }
 
-  applyPurchaseChange(records, purchaseId, anwenden);
+  applyPurchaseChange(records, purchaseId, applyChange);
   return { error: null };
 }
 
@@ -194,14 +194,14 @@ export async function addPurchaseCost(
       .single();
 
     if (error) {
-      return { error: syncStatus.melde('Hinzufügen der Einkaufskosten', error) };
+      return { error: syncStatus.report('Hinzufügen der Einkaufskosten', error) };
     }
     costId = data.id;
   } catch (e: unknown) {
-    return { error: syncStatus.melde('Hinzufügen der Einkaufskosten', e) };
+    return { error: syncStatus.report('Hinzufügen der Einkaufskosten', e) };
   }
 
-  const neueKosten: PurchaseCost = {
+  const newCosts: PurchaseCost = {
     id: costId,
     workspace_id: purchase.workspace_id,
     purchase_id: purchaseId,
@@ -210,16 +210,16 @@ export async function addPurchaseCost(
     description: description?.trim() || null,
     tax_treatment: taxTreatment,
   };
-  const anwenden = (purchase: Purchase): Purchase => ({
+  const applyChange = (purchase: Purchase): Purchase => ({
     ...purchase,
-    costs: [...(purchase.costs ?? []), neueKosten],
+    costs: [...(purchase.costs ?? []), newCosts],
     total_purchase_cost:
       purchase.purchase_price === null
         ? null
         : Number(((purchase.total_purchase_cost ?? purchase.purchase_price) + amount).toFixed(2)),
   });
 
-  applyPurchaseChange(records, purchaseId, anwenden);
+  applyPurchaseChange(records, purchaseId, applyChange);
 
   return { error: null };
 }
@@ -236,10 +236,10 @@ export async function saveCostAllocationMode(
       .eq('id', purchaseId);
 
     if (error) {
-      return { error: syncStatus.melde('Aktualisieren des Verteilungsmodus', error) };
+      return { error: syncStatus.report('Aktualisieren des Verteilungsmodus', error) };
     }
   } catch (e: unknown) {
-    return { error: syncStatus.melde('Aktualisieren des Verteilungsmodus', e) };
+    return { error: syncStatus.report('Aktualisieren des Verteilungsmodus', e) };
   }
 
   return { error: null };
@@ -252,10 +252,10 @@ export async function removePurchaseCost(
   try {
     const { error } = await supabase.client.from('purchase_costs').delete().eq('id', costId);
     if (error) {
-      return { error: syncStatus.melde('Löschen der Einkaufskosten', error) };
+      return { error: syncStatus.report('Löschen der Einkaufskosten', error) };
     }
   } catch (e: unknown) {
-    return { error: syncStatus.melde('Löschen der Einkaufskosten', e) };
+    return { error: syncStatus.report('Löschen der Einkaufskosten', e) };
   }
 
   return { error: null };

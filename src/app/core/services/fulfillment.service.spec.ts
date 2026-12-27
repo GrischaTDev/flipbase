@@ -127,10 +127,10 @@ describe('Fulfillment & Smart Bundling Engine (Chapter 27)', () => {
   it('should bundle multiple orders into single combined order', async () => {
     const candidate = service.bundleCandidates()[0];
     const initialOrdersCount = service.orders().length;
-    const ergebnis = await service.bundleOrders(candidate);
-    const bundled = ergebnis.data;
+    const result = await service.bundleOrders(candidate);
+    const bundled = result.data;
 
-    expect(ergebnis.error).toBeNull();
+    expect(result.error).toBeNull();
     if (!bundled) throw new Error('Das Sammelpaket fehlt.');
     expect(bundled.is_bundled).toBe(true);
     expect(bundled.item_title).toContain('SAMMELPAKET');
@@ -140,12 +140,12 @@ describe('Fulfillment & Smart Bundling Engine (Chapter 27)', () => {
 
   it('should unbundle a bundled order back to individual shipments', async () => {
     const candidate = service.bundleCandidates()[0];
-    const ergebnis = await service.bundleOrders(candidate);
-    const bundled = ergebnis.data;
+    const result = await service.bundleOrders(candidate);
+    const bundled = result.data;
 
     if (!bundled) throw new Error('Das Sammelpaket fehlt.');
-    const unbundleErgebnis = await service.unbundleOrder(bundled.id);
-    expect(unbundleErgebnis.error).toBeNull();
+    const unbundleResult = await service.unbundleOrder(bundled.id);
+    expect(unbundleResult.error).toBeNull();
     expect(service.orders().some((o) => o.id === bundled.id)).toBe(false);
   });
 
@@ -154,7 +154,7 @@ describe('Fulfillment & Smart Bundling Engine (Chapter 27)', () => {
     // "00340434" beginnt - dem echten DHL-Format. Damit war die Erfindung
     // festgeschrieben. Es wurde nie eine Marke gekauft, aber die Nummer landete
     // auf dem Etikett und damit beim Kaeufer.
-    expect(service.zustellerAngebunden).toBe(false);
+    expect(service.carrierConnected).toBe(false);
     await expect(service.purchaseShippingLabel()).rejects.toThrow();
   });
 
@@ -162,31 +162,31 @@ describe('Fulfillment & Smart Bundling Engine (Chapter 27)', () => {
     // Der ehrliche Weg: Marke beim Zusteller kaufen, echte Nummer eintragen.
     const order = service.orders()[0];
 
-    const ergebnis = await service.markAsShipped(order.id, '00340434161094015902', 'dhl');
+    const result = await service.markAsShipped(order.id, '00340434161094015902', 'dhl');
 
-    expect(ergebnis.error).toBeNull();
-    const aktualisiert = service.orders().find((o) => o.id === order.id);
-    expect(aktualisiert?.tracking_number).toBe('00340434161094015902');
+    expect(result.error).toBeNull();
+    const updated = service.orders().find((o) => o.id === order.id);
+    expect(updated?.tracking_number).toBe('00340434161094015902');
   });
 
   it('erfindet beim Versand keine Sendungsnummer', async () => {
     const order = service.orders()[0];
 
-    const ergebnis = await service.markAsShipped(order.id, '   ', 'dhl');
+    const result = await service.markAsShipped(order.id, '   ', 'dhl');
 
-    expect(ergebnis.data).toBeNull();
-    expect(ergebnis.error?.message).toContain('Sendungsnummer');
+    expect(result.data).toBeNull();
+    expect(result.error?.message).toContain('Sendungsnummer');
     expect(service.orders().find((o) => o.id === order.id)?.status).toBe('ready_to_pack');
   });
 
   it('übernimmt den Zustellstatus erst nach bestätigter Datenbankänderung', async () => {
     const order = { ...service.orders()[0], status: 'shipped' as const };
     service.orders.set([order]);
-    let bestaetigeDatenbank!: (value: { error: null; count: number }) => void;
-    const datenbankAntwort = new Promise<{ error: null; count: number }>((resolve) => {
-      bestaetigeDatenbank = resolve;
+    let confirmDatabase!: (value: { error: null; count: number }) => void;
+    const databaseResponse = new Promise<{ error: null; count: number }>((resolve) => {
+      confirmDatabase = resolve;
     });
-    const workspaceEq = vi.fn(() => datenbankAntwort);
+    const workspaceEq = vi.fn(() => databaseResponse);
     const idEq = vi.fn(() => ({ eq: workspaceEq }));
     const update = vi.fn(() => ({ eq: idEq }));
     Object.assign(service, {
@@ -194,13 +194,13 @@ describe('Fulfillment & Smart Bundling Engine (Chapter 27)', () => {
       workspaceService: { currentWorkspace: () => ({ id: order.workspace_id }) },
     });
 
-    const vorgang = service.markAsDelivered(order.id);
+    const operation = service.markAsDelivered(order.id);
 
     expect(service.orders()[0].status).toBe('shipped');
-    bestaetigeDatenbank({ error: null, count: 1 });
-    const ergebnis = await vorgang;
+    confirmDatabase({ error: null, count: 1 });
+    const result = await operation;
 
-    expect(ergebnis).toMatchObject({ error: null, reportedBySyncStatus: false });
+    expect(result).toMatchObject({ error: null, reportedBySyncStatus: false });
     expect(service.orders()[0].status).toBe('delivered');
   });
 
@@ -219,35 +219,35 @@ describe('Fulfillment & Smart Bundling Engine (Chapter 27)', () => {
       syncStatus,
     });
 
-    const ergebnis = await service.markAsDelivered(order.id);
+    const result = await service.markAsDelivered(order.id);
 
-    expect(ergebnis).toMatchObject({ data: null, reportedBySyncStatus: true });
+    expect(result).toMatchObject({ data: null, reportedBySyncStatus: true });
     expect(service.orders()[0].status).toBe('shipped');
-    expect(syncStatus.fehler()[0].vorgang).toBe('Markieren der Sendung als zugestellt');
+    expect(syncStatus.failures()[0].operation).toBe('Markieren der Sendung als zugestellt');
   });
 
   it('übernimmt beim Bündeln ausschließlich die von der RPC zurückgegebene UUID', async () => {
     const candidate = service.bundleCandidates()[0];
-    const echteId = '7f7d9ca8-f1e6-4c4f-b5d6-4d0dc32a3cd9';
-    const datenbankBündel: ShippingOrder = {
+    const realId = '7f7d9ca8-f1e6-4c4f-b5d6-4d0dc32a3cd9';
+    const databaseBundle: ShippingOrder = {
       ...candidate.orders[0],
-      id: echteId,
+      id: realId,
       order_number: 'BUNDLE-2x-ORD-1001',
       item_title: 'SAMMELPAKET (2 Artikel)',
       is_bundled: true,
       bundled_order_ids: candidate.orders.map((order) => order.id),
       bundled_item_titles: candidate.orders.map((order) => order.item_title),
     };
-    const rpc = vi.fn(async () => ({ data: datenbankBündel, error: null }));
+    const rpc = vi.fn(async () => ({ data: databaseBundle, error: null }));
     Object.assign(service, {
       supabase: { client: { rpc } },
       workspaceService: { currentWorkspace: () => ({ id: candidate.orders[0].workspace_id }) },
     });
 
-    const ergebnis = await service.bundleOrders(candidate);
+    const result = await service.bundleOrders(candidate);
 
-    expect(ergebnis).toEqual({ data: datenbankBündel, error: null });
-    expect(service.orders().map((order) => order.id)).toContain(echteId);
+    expect(result).toEqual({ data: databaseBundle, error: null });
+    expect(service.orders().map((order) => order.id)).toContain(realId);
     expect(service.orders().map((order) => order.id)).not.toContain(candidate.orders[0].id);
     expect(rpc).toHaveBeenCalledWith(
       'bundle_shipping_orders',
@@ -260,7 +260,7 @@ describe('Fulfillment & Smart Bundling Engine (Chapter 27)', () => {
 
   it('belässt den lokalen Bestand beim fehlgeschlagenen atomaren Bündeln unverändert', async () => {
     const candidate = service.bundleCandidates()[0];
-    const vorher = service.orders();
+    const before = service.orders();
     Object.assign(service, {
       supabase: {
         client: { rpc: vi.fn(async () => ({ data: null, error: new Error('offline') })) },
@@ -268,11 +268,11 @@ describe('Fulfillment & Smart Bundling Engine (Chapter 27)', () => {
       workspaceService: { currentWorkspace: () => ({ id: candidate.orders[0].workspace_id }) },
     });
 
-    const ergebnis = await service.bundleOrders(candidate);
+    const result = await service.bundleOrders(candidate);
 
-    expect(ergebnis.data).toBeNull();
-    expect(ergebnis.error).not.toBeNull();
-    expect(service.orders()).toEqual(vorher);
+    expect(result.data).toBeNull();
+    expect(result.error).not.toBeNull();
+    expect(service.orders()).toEqual(before);
   });
 
   it('übernimmt ein verspätetes Sammelpaket nicht in den neuen Workspace', async () => {
@@ -333,63 +333,63 @@ describe('Fulfillment & Smart Bundling Engine (Chapter 27)', () => {
 
   it('stellt beim Auflösen die ausschließlich von der RPC zurückgegebenen Originalaufträge wieder her', async () => {
     const original = service.orders()[0];
-    const bündel: ShippingOrder = {
+    const bundle: ShippingOrder = {
       ...original,
       id: '7f7d9ca8-f1e6-4c4f-b5d6-4d0dc32a3cd9',
       is_bundled: true,
       bundled_order_ids: [original.id],
       bundled_item_titles: [original.item_title],
     };
-    const wiederhergestellt: ShippingOrder = {
+    const restored: ShippingOrder = {
       ...original,
       id: '52eeea31-b6e3-4ee7-bf98-20552fd3302d',
     };
-    service.orders.set([bündel]);
-    const rpc = vi.fn(async () => ({ data: [wiederhergestellt], error: null }));
+    service.orders.set([bundle]);
+    const rpc = vi.fn(async () => ({ data: [restored], error: null }));
     Object.assign(service, {
       supabase: { client: { rpc } },
-      workspaceService: { currentWorkspace: () => ({ id: bündel.workspace_id }) },
+      workspaceService: { currentWorkspace: () => ({ id: bundle.workspace_id }) },
     });
 
-    const ergebnis = await service.unbundleOrder(bündel.id);
+    const result = await service.unbundleOrder(bundle.id);
 
-    expect(ergebnis).toEqual({ data: [wiederhergestellt], error: null });
-    expect(service.orders()).toEqual([wiederhergestellt]);
+    expect(result).toEqual({ data: [restored], error: null });
+    expect(service.orders()).toEqual([restored]);
     expect(rpc).toHaveBeenCalledWith('unbundle_shipping_order', {
-      p_workspace_id: bündel.workspace_id,
-      p_bundled_order_id: bündel.id,
+      p_workspace_id: bundle.workspace_id,
+      p_bundled_order_id: bundle.id,
     });
   });
 
   it('behält beim Bündeln die gemeinsame sale_id eines Sammelpakets', async () => {
-    const ausgang = service.bundleCandidates()[0];
+    const initialCandidate = service.bundleCandidates()[0];
     const candidate = {
-      ...ausgang,
-      orders: ausgang.orders.map((order) => ({ ...order, sale_id: 'sale-gleich' })),
+      ...initialCandidate,
+      orders: initialCandidate.orders.map((order) => ({ ...order, sale_id: 'sale-gleich' })),
     };
 
-    const ergebnis = await service.bundleOrders(candidate);
+    const result = await service.bundleOrders(candidate);
 
-    expect(ergebnis.data?.sale_id).toBe('sale-gleich');
+    expect(result.data?.sale_id).toBe('sale-gleich');
   });
 
   it('setzt die sale_id bei gemischten Quellverkäufen bewusst zurück', async () => {
-    const ausgang = service.bundleCandidates()[0];
+    const initialCandidate = service.bundleCandidates()[0];
     const candidate = {
-      ...ausgang,
-      orders: ausgang.orders.map((order, index) => ({
+      ...initialCandidate,
+      orders: initialCandidate.orders.map((order, index) => ({
         ...order,
         sale_id: index === 0 ? 'sale-a' : 'sale-b',
       })),
     };
 
-    const ergebnis = await service.bundleOrders(candidate);
+    const result = await service.bundleOrders(candidate);
 
-    expect(ergebnis.data?.sale_id).toBeNull();
+    expect(result.data?.sale_id).toBeNull();
   });
 
   it('bewahrt eine leere sale_id beim Reload als null', async () => {
-    const datenbankZeile = {
+    const databaseRow = {
       ...service.orders()[0],
       sale_id: null,
       customer: service.orders()[0].customer,
@@ -399,7 +399,7 @@ describe('Fulfillment & Smart Bundling Engine (Chapter 27)', () => {
         return {
           select: () => ({
             eq: () => ({
-              order: async () => ({ data: [datenbankZeile], error: null }),
+              order: async () => ({ data: [databaseRow], error: null }),
             }),
           }),
         };

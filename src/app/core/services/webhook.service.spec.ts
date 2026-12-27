@@ -203,14 +203,14 @@ describe('Webhook & Notification Service', () => {
         title: 'Zweite',
         message: 'Test',
       });
-      const vorher = webhookService.unreadCount();
+      const before = webhookService.unreadCount();
       const id = webhookService.notifications()[0].id;
 
       webhookService.markAsRead(id);
 
-      expect(webhookService.unreadCount()).toBe(vorher - 1);
+      expect(webhookService.unreadCount()).toBe(before - 1);
       expect(webhookService.notifications().find((n) => n.id === id)?.read).toBe(true);
-      expect(webhookService.notifications().filter((n) => !n.read).length).toBe(vorher - 1);
+      expect(webhookService.notifications().filter((n) => !n.read).length).toBe(before - 1);
     });
 
     it('aendert nichts, wenn die Meldung schon gelesen ist', () => {
@@ -221,19 +221,19 @@ describe('Webhook & Notification Service', () => {
       });
       const id = webhookService.notifications()[0].id;
       webhookService.markAsRead(id);
-      const zwischenstand = webhookService.unreadCount();
+      const snapshot = webhookService.unreadCount();
 
       webhookService.markAsRead(id);
 
-      expect(webhookService.unreadCount()).toBe(zwischenstand);
+      expect(webhookService.unreadCount()).toBe(snapshot);
     });
 
     it('laesst eine unbekannte Kennung wirkungslos', () => {
-      const vorher = webhookService.unreadCount();
+      const before = webhookService.unreadCount();
 
       webhookService.markAsRead('gibt-es-nicht');
 
-      expect(webhookService.unreadCount()).toBe(vorher);
+      expect(webhookService.unreadCount()).toBe(before);
     });
   });
 });

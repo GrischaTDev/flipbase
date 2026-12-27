@@ -1,7 +1,7 @@
 import type { Tables, Json } from '../../core/models/supabase.types';
 import type { ShippingOrder } from '../../core/models/fulfillment.models';
-import type { VintedShippingLabel } from '../marketplaces/models/vinted-shipping-label';
-import { vintedShippingLabelErrorMessage } from '../marketplaces/models/vinted-shipping-label';
+import type { VintedShippingLabel } from '../marketplaces/vinted/sales/models/vinted-shipping-label';
+import { vintedShippingLabelErrorMessage } from '../marketplaces/vinted/sales/models/vinted-shipping-label';
 
 export const defaultOptions = {
   auto_fetch: true,

@@ -347,12 +347,12 @@ export class PartnerManagementComponent {
   async toggle(c: Promotion) {
     const action = c.active ? 'deaktivieren' : 'aktivieren';
     if (
-      await this.dialogs.frage({
-        titel: c.code + ' ' + action + '?',
+      await this.dialogs.ask({
+        title: c.code + ' ' + action + '?',
         text: c.active
           ? 'Der Code gilt danach nicht mehr für neue Buchungen.'
           : 'Der Code kann erneut eingelöst werden.',
-        bestaetigenText: c.active ? 'Deaktivieren' : 'Aktivieren',
+        confirmLabel: c.active ? 'Deaktivieren' : 'Aktivieren',
       })
     )
       await this.service.save(
@@ -363,10 +363,10 @@ export class PartnerManagementComponent {
   async pay(p: Partner & { amount: number; items: number[] }) {
     if (
       p.amount <= 0 ||
-      !(await this.dialogs.frage({
-        titel: 'Auszahlung bestätigen?',
+      !(await this.dialogs.ask({
+        title: 'Auszahlung bestätigen?',
         text: 'Hast du ' + money(p.amount) + ' bereits an ' + p.name + ' überwiesen?',
-        bestaetigenText: 'Als ausgezahlt markieren',
+        confirmLabel: 'Als ausgezahlt markieren',
       }))
     )
       return;

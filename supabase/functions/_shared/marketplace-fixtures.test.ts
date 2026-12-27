@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMarketplaceFixtures } from '../../../src/app/features/marketplaces/testing/marketplace-fixtures.ts';
+import { createMarketplaceFixtures } from '../../../src/app/features/marketplaces/shared/testing/marketplace-fixtures.ts';
 
 test('fixtureRecordsCarryWorkspaceAndConnection', () => {
   const fixtures = createMarketplaceFixtures();

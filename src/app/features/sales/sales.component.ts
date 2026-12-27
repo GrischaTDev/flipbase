@@ -436,7 +436,7 @@ export class SalesComponent {
         this.companySettingsMessage.set(
           error instanceof CompanyDocumentError ? error.message : null,
         );
-        if (!result.reportedBySyncStatus && !this.syncStatus.istZentralGemeldet(error)) {
+        if (!result.reportedBySyncStatus && !this.syncStatus.isCentrallyReported(error)) {
           this.toast.error('Rechnung konnte nicht erstellt werden.', error.message);
         }
         return;
@@ -448,9 +448,9 @@ export class SalesComponent {
         this.toast.success('Rechnung wurde erstellt.');
         this.list.reload();
       }
-    } catch (ursache: unknown) {
-      const error = ursache instanceof Error ? ursache : new Error('Unbekannter Fehler');
-      if (!this.syncStatus.istZentralGemeldet(error)) {
+    } catch (cause: unknown) {
+      const error = cause instanceof Error ? cause : new Error('Unbekannter Fehler');
+      if (!this.syncStatus.isCentrallyReported(error)) {
         this.toast.error('Rechnung konnte nicht erstellt werden.', error.message);
       }
     } finally {
@@ -551,9 +551,9 @@ export class SalesComponent {
     this.isProcessingReturn.set(true);
     const val = this.returnForm.getRawValue();
 
-    let ergebnis: Awaited<ReturnType<ReturnService['processReturn']>>;
+    let result: Awaited<ReturnType<ReturnService['processReturn']>>;
     try {
-      ergebnis = await this.returnService.processReturn({
+      result = await this.returnService.processReturn({
         sale,
         bookingKey: this.refundBookingKey,
         item: sale.inventory_item,
@@ -563,30 +563,28 @@ export class SalesComponent {
         restockAction: val.restockAction,
         notes: val.notes?.trim() || undefined,
       });
-    } catch (ursache: unknown) {
-      ergebnis = {
+    } catch (cause: unknown) {
+      result = {
         data: null,
         error:
-          ursache instanceof Error
-            ? ursache
-            : new Error('Die Retoure konnte nicht erfasst werden.'),
+          cause instanceof Error ? cause : new Error('Die Retoure konnte nicht erfasst werden.'),
         status: 'error',
       };
     } finally {
       this.isProcessingReturn.set(false);
     }
 
-    if (ergebnis.error) {
-      if (!this.syncStatus.istZentralGemeldet(ergebnis.error)) {
-        this.toast.error('Retoure konnte nicht erfasst werden.', ergebnis.error.message);
+    if (result.error) {
+      if (!this.syncStatus.isCentrallyReported(result.error)) {
+        this.toast.error('Retoure konnte nicht erfasst werden.', result.error.message);
       }
       return;
     }
 
     this.closeReturnModal();
-    this.activeInvoice.set(ergebnis.data?.creditNoteInvoice ?? null);
+    this.activeInvoice.set(result.data?.creditNoteInvoice ?? null);
     this.toast.success('Retoure wurde erfasst.');
-    if (!ergebnis.data?.creditNoteInvoice) {
+    if (!result.data?.creditNoteInvoice) {
       this.toast.warning(
         'Erstattung gebucht, Gutschrift nicht verfügbar.',
         'Für diese Retoure sind keine vollständigen Unternehmensdaten gespeichert. Prüfe Einstellungen → Unternehmen vor der nächsten Belegerstellung.',

@@ -48,7 +48,7 @@ describe('PlatformSystemComponent', () => {
       switches.set([updated]);
       return updated;
     });
-    const frage = vi.fn(async () => confirm);
+    const ask = vi.fn(async () => confirm);
     await TestBed.configureTestingModule({
       imports: [PlatformSystemComponent],
       providers: [
@@ -63,7 +63,7 @@ describe('PlatformSystemComponent', () => {
           },
         },
         provideRouter([]),
-        { provide: ConfirmDialogService, useValue: { frage } },
+        { provide: ConfirmDialogService, useValue: { ask } },
         {
           provide: SniperBrowserService,
           useValue: {
@@ -169,7 +169,7 @@ describe('PlatformSystemComponent', () => {
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
     fixture.detectChanges();
-    return { fixture, element: fixture.nativeElement as HTMLElement, set, frage };
+    return { fixture, element: fixture.nativeElement as HTMLElement, set, ask };
   }
 
   const button = (element: HTMLElement, feature: string) =>
@@ -204,7 +204,7 @@ describe('PlatformSystemComponent', () => {
   });
 
   it('schaltet einen Bereich erst nach Bestätigung mit Wartungstext ab', async () => {
-    const { fixture, element, set, frage } = await render(true);
+    const { fixture, element, set, ask } = await render(true);
     const input = element.querySelector<HTMLInputElement>('[data-feature="vinted"] input')!;
     input.value = 'Bis 18 Uhr';
     input.dispatchEvent(new Event('input'));
@@ -214,7 +214,7 @@ describe('PlatformSystemComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(frage).toHaveBeenCalledOnce();
+    expect(ask).toHaveBeenCalledOnce();
     expect(set).toHaveBeenCalledWith('vinted', false, 'Bis 18 Uhr');
     expect(element.querySelector('[data-feature="vinted"]')?.textContent).toContain('Geschlossen');
     expect(button(element, 'vinted').textContent?.trim()).toBe('Einschalten');

@@ -92,13 +92,13 @@ describe('Schaerfen', () => {
 
   it('verstaerkt den Sprung an einer Kante', () => {
     const data = edge();
-    const dunkelVorher = data[4]; // Pixel (1,0), noch auf der dunklen Seite
-    const hellVorher = data[8]; // Pixel (2,0), schon auf der hellen Seite
+    const darkBefore = data[4]; // Pixel (1,0), noch auf der dunklen Seite
+    const brightBefore = data[8]; // Pixel (2,0), schon auf der hellen Seite
 
     applySharpening(data, 4, 3, 1);
 
-    expect(data[4]).toBeLessThan(dunkelVorher);
-    expect(data[8]).toBeGreaterThan(hellVorher);
+    expect(data[4]).toBeLessThan(darkBefore);
+    expect(data[8]).toBeGreaterThan(brightBefore);
   });
 
   it('laesst eine gleichmaessige Flaeche in Ruhe', () => {

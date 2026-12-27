@@ -13,7 +13,7 @@ import { join } from 'node:path';
  * nicht zu sehen. Deshalb dieser Test - er ist die einzige Stelle, an der die
  * Auslieferungs-Konfiguration ueberhaupt geprueft wird.
  */
-const datei = readFileSync(join(process.cwd(), 'docker', 'security-headers.conf'), 'utf-8');
+const file = readFileSync(join(process.cwd(), 'docker', 'security-headers.conf'), 'utf-8');
 
 /**
  * Nur die Header-Zeile, nicht die Kommentare darueber - in denen stehen die
@@ -21,17 +21,17 @@ const datei = readFileSync(join(process.cwd(), 'docker', 'security-headers.conf'
  * faelschlich fuendig.
  */
 const csp =
-  datei.split('\n').find((zeile) => zeile.startsWith('add_header Content-Security-Policy')) ?? '';
+  file.split('\n').find((line) => line.startsWith('add_header Content-Security-Policy')) ?? '';
 
 describe('Content-Security-Policy der ausgelieferten App', () => {
   it('erlaubt blob: unter connect-src', () => {
-    const richtlinie = csp.match(/connect-src[^;]*/)?.[0] ?? '';
-    expect(richtlinie).toContain('blob:');
+    const policy = csp.match(/connect-src[^;]*/)?.[0] ?? '';
+    expect(policy).toContain('blob:');
   });
 
   it('erlaubt blob: weiterhin auch unter img-src', () => {
-    const richtlinie = csp.match(/img-src[^;]*/)?.[0] ?? '';
-    expect(richtlinie).toContain('blob:');
+    const policy = csp.match(/img-src[^;]*/)?.[0] ?? '';
+    expect(policy).toContain('blob:');
   });
 
   it('laesst default-src auf self stehen', () => {

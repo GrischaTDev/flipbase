@@ -63,16 +63,16 @@ export class StoreOrderSuccessComponent {
       const result = await this.invoiceService.generateInvoiceForOrder(ord);
       if (result.error || !result.data) {
         const error = result.error ?? new Error('Die Rechnung konnte nicht erstellt werden.');
-        if (!result.reportedBySyncStatus && !this.syncStatus.istZentralGemeldet(error)) {
+        if (!result.reportedBySyncStatus && !this.syncStatus.isCentrallyReported(error)) {
           this.toast.error('Rechnung konnte nicht erstellt werden.', error.message);
         }
         return;
       }
       this.activeInvoice.set(result.data);
       if (result.created) this.toast.success('Rechnung wurde erstellt.');
-    } catch (ursache: unknown) {
-      const error = ursache instanceof Error ? ursache : new Error('Unbekannter Fehler');
-      if (!this.syncStatus.istZentralGemeldet(error)) {
+    } catch (cause: unknown) {
+      const error = cause instanceof Error ? cause : new Error('Unbekannter Fehler');
+      if (!this.syncStatus.isCentrallyReported(error)) {
         this.toast.error('Rechnung konnte nicht erstellt werden.', error.message);
       }
     } finally {

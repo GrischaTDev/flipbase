@@ -1,4 +1,4 @@
-import { VintedProfileEditorComponent } from '../../src/app/features/marketplaces/components/vinted-profile-editor/vinted-profile-editor.component';
+import { VintedProfileEditorComponent } from '../../src/app/features/marketplaces/vinted/accounts/components/vinted-profile-editor/vinted-profile-editor.component';
 import { CustomCheckboxComponent } from '../../src/app/shared/components/custom-checkbox/custom-checkbox.component';
 import { CustomSelectComponent } from '../../src/app/shared/components/custom-select/custom-select.component';
 import { ModalShellComponent } from '../../src/app/shared/components/modal-shell/modal-shell.component';
@@ -9,7 +9,7 @@ import { TextFieldComponent } from '../../src/app/shared/components/text-field/t
 export const vintedProfileEditorRendering = [
   {
     type: VintedProfileEditorComponent,
-    path: 'src/app/features/marketplaces/components/vinted-profile-editor/vinted-profile-editor.component.ts',
+    path: 'src/app/features/marketplaces/vinted/accounts/components/vinted-profile-editor/vinted-profile-editor.component.ts',
   },
   {
     type: CustomCheckboxComponent,

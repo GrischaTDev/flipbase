@@ -128,7 +128,7 @@ function createWorkspaceHarness(
     providers: [
       { provide: SupabaseService, useValue: { client: { from } } },
       { provide: WorkspaceService, useValue: { currentWorkspace } },
-      { provide: SyncStatusService, useValue: { melde: (_label: string, cause: Error) => cause } },
+      { provide: SyncStatusService, useValue: { report: (_label: string, cause: Error) => cause } },
       { provide: AuthService, useValue: { currentUser: () => ({ id: 'user-1' }) } },
       { provide: ExpenseRecurringService, useValue: recurring },
     ],

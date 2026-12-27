@@ -27,9 +27,9 @@ describe('Purchase & Cost Allocation Engine (Phase 2)', () => {
       const totalInvest = paletteCost + transportCost; // 1600 €
       const itemCount = 100;
 
-      const anteile = profitEngine.allocateCosts(totalInvest, new Array(itemCount).fill(1));
-      expect(anteile.every((a) => a === 16.0)).toBe(true);
-      expect(anteile.reduce((s, a) => s + Math.round(a * 100), 0)).toBe(totalInvest * 100);
+      const shares = profitEngine.allocateCosts(totalInvest, new Array(itemCount).fill(1));
+      expect(shares.every((a) => a === 16.0)).toBe(true);
+      expect(shares.reduce((s, a) => s + Math.round(a * 100), 0)).toBe(totalInvest * 100);
     });
 
     it('Mode: Value-Weighted (Wertgewichtet) -> proportional to expected market value', () => {
@@ -62,8 +62,8 @@ describe('Purchase & Cost Allocation Engine (Phase 2)', () => {
 
       // Ohne erwartete Werte wird gleichmäßig verteilt, statt jedem Artikel 0 €
       // zu geben - sonst verschwände der gesamte Einkaufspreis aus der Rechnung.
-      const ohneWerte = profitEngine.allocateCosts(1000, [0, 0]);
-      expect(ohneWerte).toEqual([500, 500]);
+      const withoutValues = profitEngine.allocateCosts(1000, [0, 0]);
+      expect(withoutValues).toEqual([500, 500]);
     });
   });
 });

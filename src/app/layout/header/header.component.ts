@@ -75,10 +75,10 @@ import { ToastService } from '../../shared/components/toast/toast.service';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { AccountCreditUsageService } from '../../features/subscriptions/account-credit-usage.service';
-import { MarketplaceFeedbackNotificationStore } from '../../features/marketplaces/services/marketplace-feedback-notification.store';
-import { MarketplaceFavoriteNotificationStore } from '../../features/marketplaces/services/marketplace-favorite-notification.store';
-import { MarketplaceMessageNotificationStore } from '../../features/marketplaces/services/marketplace-message-notification.store';
-import { VintedActionOverviewMenuComponent } from '../../features/marketplaces/components/vinted-action-overview-menu/vinted-action-overview-menu.component';
+import { MarketplaceFeedbackNotificationStore } from '../../features/marketplaces/vinted/accounts/services/marketplace-feedback-notification.store';
+import { MarketplaceFavoriteNotificationStore } from '../../features/marketplaces/vinted/messages/services/marketplace-favorite-notification.store';
+import { MarketplaceMessageNotificationStore } from '../../features/marketplaces/vinted/messages/services/marketplace-message-notification.store';
+import { VintedActionOverviewMenuComponent } from '../../features/marketplaces/vinted/actions/components/vinted-action-overview-menu/vinted-action-overview-menu.component';
 
 import {
   SegmentedChoiceComponent,
@@ -507,7 +507,7 @@ export class HeaderComponent {
    * Das Markieren laeuft ueber den Dienst, damit der Zaehler an der Glocke
    * mitzieht und der Zustand das naechste Laden ueberlebt.
    */
-  async oeffneBenachrichtigung(notif: AppNotification): Promise<void> {
+  async openNotification(notif: AppNotification): Promise<void> {
     // Das Fenster schließt sofort, sonst zeigt es während des Speicherns und des Kontowechsels schon andere Meldungen.
     this.isNotificationDropdownOpen.set(false);
     this.isUpdatingNotifications.set(true);
@@ -540,9 +540,9 @@ export class HeaderComponent {
           );
         }
       }
-    } catch (ursache: unknown) {
-      const error = ursache instanceof Error ? ursache : new Error('Unbekannter Fehler');
-      if (!this.syncStatus.istZentralGemeldet(error)) {
+    } catch (cause: unknown) {
+      const error = cause instanceof Error ? cause : new Error('Unbekannter Fehler');
+      if (!this.syncStatus.isCentrallyReported(error)) {
         this.toast.error('Benachrichtigung konnte nicht aktualisiert werden.', error.message);
       }
     } finally {
@@ -550,7 +550,7 @@ export class HeaderComponent {
     }
 
     if (!notif.link) {
-      await this.dialog.zeigeHinweis(notif.title, notif.details || notif.message);
+      await this.dialog.showNotice(notif.title, notif.details || notif.message);
     }
   }
 
@@ -574,9 +574,9 @@ export class HeaderComponent {
       this.toast.success('Alle Benachrichtigungen wurden als gelesen markiert.');
       // Nach dem erfolgreichen Markieren gibt es im Fenster nichts mehr zu tun.
       this.isNotificationDropdownOpen.set(false);
-    } catch (ursache: unknown) {
-      const error = ursache instanceof Error ? ursache : new Error('Unbekannter Fehler');
-      if (!this.syncStatus.istZentralGemeldet(error)) {
+    } catch (cause: unknown) {
+      const error = cause instanceof Error ? cause : new Error('Unbekannter Fehler');
+      if (!this.syncStatus.isCentrallyReported(error)) {
         this.toast.error('Benachrichtigungen konnten nicht aktualisiert werden.', error.message);
       }
     } finally {
@@ -602,9 +602,9 @@ export class HeaderComponent {
           ? 'Die Auswahl wurde gelöscht.'
           : 'Benachrichtigungsverlauf wurde gelöscht.',
       );
-    } catch (ursache: unknown) {
-      const error = ursache instanceof Error ? ursache : new Error('Unbekannter Fehler');
-      if (!this.syncStatus.istZentralGemeldet(error)) {
+    } catch (cause: unknown) {
+      const error = cause instanceof Error ? cause : new Error('Unbekannter Fehler');
+      if (!this.syncStatus.isCentrallyReported(error)) {
         this.toast.error('Benachrichtigungsverlauf konnte nicht gelöscht werden.', error.message);
       }
     } finally {

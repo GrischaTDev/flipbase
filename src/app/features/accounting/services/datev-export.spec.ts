@@ -36,8 +36,8 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
     engine = runInInjectionContext(injector, () => new TaxEngineService());
   });
 
-  const ergebnis = (
-    ueberschreibungen: Partial<TaxCalculationResult & DatevShippingBasis> = {},
+  const result = (
+    overrides: Partial<TaxCalculationResult & DatevShippingBasis> = {},
   ): TaxCalculationResult & DatevShippingBasis => ({
     calculation_status: 'complete',
     tax_purchase_cost: 230,
@@ -57,16 +57,16 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
     invoice_clause: '',
     shipping_revenue: 0,
     shipping_cost: 0,
-    ...ueberschreibungen,
+    ...overrides,
   });
 
   /** Zerlegt den erzeugten Stapel in Kopfzeile, Spaltenüberschriften und Buchungen. */
-  const zerlege = (csv: string) => {
-    const zeilen = csv.split('\r\n');
+  const splitLine = (csv: string) => {
+    const lines = csv.split('\r\n');
     return {
-      kopf: zeilen[0].split(';'),
-      spalten: zeilen[1].split(';'),
-      buchungen: zeilen.slice(2),
+      header: lines[0].split(';'),
+      columns: lines[1].split(';'),
+      bookings: lines.slice(2),
     };
   };
 
@@ -74,22 +74,22 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
     it('schreibt das Datum als TTMM, nicht als MMTT', () => {
       // 2026-08-17 muss als "1708" erscheinen (17. August).
       // Zuvor stand dort "0817" - das liest DATEV als Tag 08, Monat 17.
-      const { buchungen } = zerlege(
-        engine.generateDatevCsv([ergebnis({ sale_date: '2026-08-17' })]),
+      const { bookings } = splitLine(
+        engine.generateDatevCsv([result({ sale_date: '2026-08-17' })]),
       );
-      const felder = buchungen[0].split(';');
-      const belegdatum = felder[engine.datevSpalten.indexOf('Belegdatum')];
+      const fields = bookings[0].split(';');
+      const belegdatum = fields[engine.datevColumns.indexOf('Belegdatum')];
 
       expect(belegdatum).toBe('1708');
     });
 
     it('füllt einstellige Tage und Monate auf zwei Stellen auf', () => {
-      const { buchungen } = zerlege(
-        engine.generateDatevCsv([ergebnis({ sale_date: '2026-03-05' })]),
+      const { bookings } = splitLine(
+        engine.generateDatevCsv([result({ sale_date: '2026-03-05' })]),
       );
-      const felder = buchungen[0].split(';');
+      const fields = bookings[0].split(';');
 
-      expect(felder[engine.datevSpalten.indexOf('Belegdatum')]).toBe('0503');
+      expect(fields[engine.datevColumns.indexOf('Belegdatum')]).toBe('0503');
     });
   });
 
@@ -98,25 +98,25 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
       // Ein Verkauf ist: Bank (1200) an Erlöse (8200).
       // Zuvor stand das Erlöskonto im Feld "Konto" mit Kennzeichen S -
       // damit landete der Umsatz auf der falschen Seite.
-      const { buchungen } = zerlege(engine.generateDatevCsv([ergebnis()]));
-      const felder = buchungen[0].split(';');
+      const { bookings } = splitLine(engine.generateDatevCsv([result()]));
+      const fields = bookings[0].split(';');
 
-      expect(felder[engine.datevSpalten.indexOf('Konto')]).toBe('1200');
-      expect(felder[engine.datevSpalten.indexOf('Gegenkonto (ohne BU-Schlüssel)')]).toBe('8200');
-      expect(felder[engine.datevSpalten.indexOf('Soll/Haben-Kennzeichen')]).toBe('"S"');
+      expect(fields[engine.datevColumns.indexOf('Konto')]).toBe('1200');
+      expect(fields[engine.datevColumns.indexOf('Gegenkonto (ohne BU-Schlüssel)')]).toBe('8200');
+      expect(fields[engine.datevColumns.indexOf('Soll/Haben-Kennzeichen')]).toBe('"S"');
     });
 
     it('nutzt je Steuermodus das richtige Erlöskonto', () => {
-      const faelle: readonly [TaxCalculationResult['tax_mode'], string][] = [
+      const cases: readonly [TaxCalculationResult['tax_mode'], string][] = [
         ['diff_25a', '8200'],
         ['kleinunternehmer_19', '8195'],
         ['regular_19', '8400'],
       ];
 
-      for (const [modus, konto] of faelle) {
-        const { buchungen } = zerlege(engine.generateDatevCsv([ergebnis({ tax_mode: modus })]));
-        const felder = buchungen[0].split(';');
-        expect(felder[engine.datevSpalten.indexOf('Gegenkonto (ohne BU-Schlüssel)')]).toBe(konto);
+      for (const [modus, account] of cases) {
+        const { bookings } = splitLine(engine.generateDatevCsv([result({ tax_mode: modus })]));
+        const fields = bookings[0].split(';');
+        expect(fields[engine.datevColumns.indexOf('Gegenkonto (ohne BU-Schlüssel)')]).toBe(account);
       }
     });
   });
@@ -124,57 +124,57 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
   describe('EXTF-Kopfzeile (Audit 4.5)', () => {
     it('hat die von DATEV geforderten 31 Felder', () => {
       // Zuvor waren es 10 - DATEV kann die Datei damit nicht einlesen.
-      const { kopf } = zerlege(engine.generateDatevCsv([ergebnis()]));
+      const { header } = splitLine(engine.generateDatevCsv([result()]));
 
-      expect(kopf.length).toBe(31);
+      expect(header.length).toBe(31);
     });
 
     it('beginnt mit Kennung, Version und Formatkategorie', () => {
-      const { kopf } = zerlege(engine.generateDatevCsv([ergebnis()]));
+      const { header } = splitLine(engine.generateDatevCsv([result()]));
 
-      expect(kopf[0]).toBe('"EXTF"');
-      expect(kopf[1]).toBe('700');
-      expect(kopf[2]).toBe('21'); // Buchungsstapel
-      expect(kopf[3]).toBe('"Buchungsstapel"');
-      expect(kopf[4]).toBe('13'); // Formatversion
+      expect(header[0]).toBe('"EXTF"');
+      expect(header[1]).toBe('700');
+      expect(header[2]).toBe('21'); // Buchungsstapel
+      expect(header[3]).toBe('"Buchungsstapel"');
+      expect(header[4]).toBe('13'); // Formatversion
     });
 
     it('enthält Wirtschaftsjahresbeginn und Zeitraum im DATEV-Datumsformat', () => {
-      const { kopf } = zerlege(engine.generateDatevCsv([ergebnis({ sale_date: '2026-08-17' })]));
+      const { header } = splitLine(engine.generateDatevCsv([result({ sale_date: '2026-08-17' })]));
 
-      expect(kopf[12]).toBe('20260101'); // Wirtschaftsjahresbeginn
-      expect(kopf[13]).toBe('4'); // Sachkontenlaenge
-      expect(kopf[14]).toBe('20260817'); // Datum von
-      expect(kopf[15]).toBe('20260817'); // Datum bis
+      expect(header[12]).toBe('20260101'); // Wirtschaftsjahresbeginn
+      expect(header[13]).toBe('4'); // Sachkontenlaenge
+      expect(header[14]).toBe('20260817'); // Datum von
+      expect(header[15]).toBe('20260817'); // Datum bis
     });
 
     it('übernimmt Kanzleidaten und schreibt die EXTF-Felder der Version 13', () => {
-      const { kopf } = zerlege(
-        engine.generateDatevCsv([ergebnis()], {
-          beraternummer: '20941',
-          mandantennummer: '10854',
+      const { header } = splitLine(
+        engine.generateDatevCsv([result()], {
+          advisorNumber: '20941',
+          clientNumber: '10854',
           skrStandard: 'SKR04',
-          bezeichnung: 'Juni 2026',
+          description: 'Juni 2026',
         }),
       );
-      expect(kopf[5]).toMatch(/^\d{17}$/);
-      expect(kopf.slice(10, 12)).toEqual(['20941', '10854']);
-      expect(kopf[16]).toBe('"Juni 2026"');
-      expect(kopf.slice(19, 22)).toEqual(['0', '1', '"EUR"']);
-      expect(kopf[26]).toBe('"04"');
+      expect(header[5]).toMatch(/^\d{17}$/);
+      expect(header.slice(10, 12)).toEqual(['20941', '10854']);
+      expect(header[16]).toBe('"Juni 2026"');
+      expect(header.slice(19, 22)).toEqual(['0', '1', '"EUR"']);
+      expect(header[26]).toBe('"04"');
     });
     it('ersetzt ungültige Daten nicht durch den Jahresanfang', () => {
-      expect(() => engine.generateDatevCsv([ergebnis({ sale_date: '2026-02-30' })])).toThrow(
+      expect(() => engine.generateDatevCsv([result({ sale_date: '2026-02-30' })])).toThrow(
         'Verkaufsdatum',
       );
     });
 
     it('kommt ohne Buchungen zurecht', () => {
       const csv = engine.generateDatevCsv([]);
-      const { kopf, buchungen } = zerlege(csv);
+      const { header, bookings } = splitLine(csv);
 
-      expect(kopf.length).toBe(31);
-      expect(buchungen.filter((z) => z.trim().length > 0).length).toBe(0);
+      expect(header.length).toBe(31);
+      expect(bookings.filter((z) => z.trim().length > 0).length).toBe(0);
     });
   });
 
@@ -188,8 +188,8 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
       text: 'Rückgabe; März',
     };
     const options = {
-      beraternummer: '12345',
-      mandantennummer: '12',
+      advisorNumber: '12345',
+      clientNumber: '12',
       skrStandard: 'SKR04' as const,
     };
     const [head, names, posting] = engine.closeCsv([row], options).split('\r\n');
@@ -208,72 +208,80 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
   });
   describe('Spaltenüberschriften', () => {
     it('führt die Pflichtspalten in der von DATEV erwarteten Reihenfolge', () => {
-      const { spalten } = zerlege(engine.generateDatevCsv([ergebnis()]));
+      const { columns } = splitLine(engine.generateDatevCsv([result()]));
 
-      expect(spalten[0]).toBe('Umsatz (ohne Soll/Haben-Kz)');
-      expect(spalten[1]).toBe('Soll/Haben-Kennzeichen');
-      expect(spalten[2]).toBe('WKZ Umsatz');
-      expect(spalten[6]).toBe('Konto');
-      expect(spalten[7]).toBe('Gegenkonto (ohne BU-Schlüssel)');
+      expect(columns[0]).toBe('Umsatz (ohne Soll/Haben-Kz)');
+      expect(columns[1]).toBe('Soll/Haben-Kennzeichen');
+      expect(columns[2]).toBe('WKZ Umsatz');
+      expect(columns[6]).toBe('Konto');
+      expect(columns[7]).toBe('Gegenkonto (ohne BU-Schlüssel)');
     });
   });
 
   describe('Beträge', () => {
     it('schreibt Beträge mit Komma als Dezimaltrenner und ohne Vorzeichen', () => {
-      const { buchungen } = zerlege(engine.generateDatevCsv([ergebnis({ gross_revenue: 1234.5 })]));
-      const felder = buchungen[0].split(';');
+      const { bookings } = splitLine(engine.generateDatevCsv([result({ gross_revenue: 1234.5 })]));
+      const fields = bookings[0].split(';');
 
-      expect(felder[0]).toBe('1234,50');
+      expect(fields[0]).toBe('1234,50');
     });
 
     it('stoppt widersprüchliche Versandbeträge vor der Sollbuchung', () => {
       expect(() =>
-        engine.generateDatevCsv([ergebnis({ gross_revenue: 5, shipping_revenue: 10 })]),
+        engine.generateDatevCsv([result({ gross_revenue: 5, shipping_revenue: 10 })]),
       ).toThrow('Versandbeträge');
     });
     it('bucht den Brutto-Verkaufserlös einschließlich Käufer-Versand', () => {
-      const { buchungen } = zerlege(engine.generateDatevCsv([ergebnis({ gross_revenue: 42.98 })]));
+      const { bookings } = splitLine(engine.generateDatevCsv([result({ gross_revenue: 42.98 })]));
 
-      expect(buchungen[0].split(';')[0]).toBe('42,98');
+      expect(bookings[0].split(';')[0]).toBe('42,98');
     });
 
     it.each([
       {
         skrStandard: 'SKR03' as const,
-        bankkonto: '1200',
-        frachtkonto: '4730',
-        erloeskonto: '8200',
+        bankAccount: '1200',
+        shippingAccount: '4730',
+        revenueAccount: '8200',
       },
       {
         skrStandard: 'SKR04' as const,
-        bankkonto: '1800',
-        frachtkonto: '6740',
-        erloeskonto: '4200',
+        bankAccount: '1800',
+        shippingAccount: '6740',
+        revenueAccount: '4200',
       },
     ])(
       'trennt Warenumsatz, Käufer-Versand und Ausgangsfracht für $skrStandard',
-      ({ skrStandard, bankkonto, frachtkonto, erloeskonto }) => {
-        const { buchungen } = zerlege(
+      ({ skrStandard, bankAccount, shippingAccount, revenueAccount }) => {
+        const { bookings } = splitLine(
           engine.generateDatevCsv(
-            [ergebnis({ gross_revenue: 42.98, shipping_revenue: 2.99, shipping_cost: 5.19 })],
+            [result({ gross_revenue: 42.98, shipping_revenue: 2.99, shipping_cost: 5.19 })],
             { skrStandard },
           ),
         );
-        const konto = engine.datevSpalten.indexOf('Konto');
-        const gegenkonto = engine.datevSpalten.indexOf('Gegenkonto (ohne BU-Schlüssel)');
-        const sollHaben = engine.datevSpalten.indexOf('Soll/Haben-Kennzeichen');
-        const datum = engine.datevSpalten.indexOf('Belegdatum');
-        const beleg = engine.datevSpalten.indexOf('Belegfeld 1');
-        const text = engine.datevSpalten.indexOf('Buchungstext');
-        const rows = buchungen.map((booking) => booking.split(';'));
+        const account = engine.datevColumns.indexOf('Konto');
+        const contraAccount = engine.datevColumns.indexOf('Gegenkonto (ohne BU-Schlüssel)');
+        const debitCreditFlag = engine.datevColumns.indexOf('Soll/Haben-Kennzeichen');
+        const date = engine.datevColumns.indexOf('Belegdatum');
+        const documentField = engine.datevColumns.indexOf('Belegfeld 1');
+        const text = engine.datevColumns.indexOf('Buchungstext');
+        const rows = bookings.map((booking) => booking.split(';'));
 
         expect(rows).toHaveLength(3);
         expect(rows.map((row) => row[0])).toEqual(['39,99', '2,99', '5,19']);
-        expect(rows.map((row) => row[konto])).toEqual([bankkonto, bankkonto, frachtkonto]);
-        expect(rows.map((row) => row[gegenkonto])).toEqual([erloeskonto, erloeskonto, bankkonto]);
-        expect(rows.map((row) => row[sollHaben])).toEqual(['"S"', '"S"', '"S"']);
-        expect(rows.map((row) => row[datum])).toEqual(['1708', '1708', '1708']);
-        expect(new Set(rows.map((row) => row[beleg]))).toEqual(
+        expect(rows.map((row) => row[account])).toEqual([
+          bankAccount,
+          bankAccount,
+          shippingAccount,
+        ]);
+        expect(rows.map((row) => row[contraAccount])).toEqual([
+          revenueAccount,
+          revenueAccount,
+          bankAccount,
+        ]);
+        expect(rows.map((row) => row[debitCreditFlag])).toEqual(['"S"', '"S"', '"S"']);
+        expect(rows.map((row) => row[date])).toEqual(['1708', '1708', '1708']);
+        expect(new Set(rows.map((row) => row[documentField]))).toEqual(
           new Set(['"a1b2c3d4-e5f6-0000-0000-000000000001"']),
         );
         expect(rows.map((row) => row[text])).toEqual([
@@ -325,7 +333,7 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
   describe('Schutz vor Formeln in CSV-Dateien (Audit 4.7)', () => {
     it('entschärft einen Artikeltitel, der als Formel gelesen würde', () => {
       const csv = engine.generateEurCsv([
-        ergebnis({ item_title: '=HYPERLINK("http://boese.example")' }),
+        result({ item_title: '=HYPERLINK("http://boese.example")' }),
       ]);
 
       expect(csv).not.toMatch(/;"?=HYPERLINK/);
@@ -333,25 +341,25 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
     });
 
     it('entschärft auch +, - und @ am Zeilenanfang', () => {
-      for (const zeichen of ['+', '-', '@']) {
-        const csv = engine.generateEurCsv([ergebnis({ item_title: `${zeichen}1+1` })]);
-        expect(csv).toContain(`'${zeichen}1+1`);
+      for (const character of ['+', '-', '@']) {
+        const csv = engine.generateEurCsv([result({ item_title: `${character}1+1` })]);
+        expect(csv).toContain(`'${character}1+1`);
       }
     });
 
     it('lässt harmlose Titel unverändert', () => {
-      const csv = engine.generateEurCsv([ergebnis({ item_title: 'Sony PlayStation 5' })]);
+      const csv = engine.generateEurCsv([result({ item_title: 'Sony PlayStation 5' })]);
 
       expect(csv).toContain('Sony PlayStation 5');
       expect(csv).not.toContain("'Sony");
     });
 
     it('schützt auch den DATEV-Buchungstext', () => {
-      const { buchungen } = zerlege(
-        engine.generateDatevCsv([ergebnis({ item_title: '=SUM(A1:A9)' })]),
+      const { bookings } = splitLine(
+        engine.generateDatevCsv([result({ item_title: '=SUM(A1:A9)' })]),
       );
 
-      expect(buchungen[0]).not.toMatch(/;"?=SUM/);
+      expect(bookings[0]).not.toMatch(/;"?=SUM/);
     });
   });
 });

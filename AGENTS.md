@@ -361,6 +361,11 @@ Keine Dateien unsortiert auf oberster Ebene.
 - **`features/`** — nach Themen gruppiert, je mit `components/`, `models/`,
   `services/`, `[feature].component.ts`, `[feature].routes.ts`. Was nur ein
   Feature braucht, gehört strikt dorthin.
+- **`features/marketplaces/`** — zuerst nach Plattform getrennt: `vinted/`, `ebay/`,
+  `kleinanzeigen/`; `overview/` ist die Seite über alle Plattformen, `shared/` enthält
+  nur, was mehrere Plattformen nutzen. `vinted/` ist zusätzlich nach Themen geteilt:
+  `accounts/`, `listings/`, `photos/`, `messages/`, `sales/`, `statistics/`, `actions/`.
+  Darunter liegen wie üblich `components/`, `models/`, `services/`.
 
 Statische Dateien: `public/images/` (bevorzugt `.svg`/`.webp`), `public/icons/`,
 `public/fonts/`, `public/sounds/`. Direkt in `public/`: `favicon.ico`,

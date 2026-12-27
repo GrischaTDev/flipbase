@@ -1,6 +1,6 @@
 import { DestroyRef, EnvironmentInjector, Injectable, effect, inject, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
-import { SyncFehlerAktion, SyncStatusService } from './sync-status.service';
+import { SyncFailureAction, SyncStatusService } from './sync-status.service';
 import { CatalogProductMedia, ItemMedia } from '../models/flipbase.models';
 import { ProductMediaDetails } from '../models/product-media.models';
 import { WorkspaceService } from './workspace.service';
@@ -245,7 +245,7 @@ export class MediaService {
         if (entry.path && entry.signedUrl && !entry.error) urls[entry.path] = entry.signedUrl;
       }
     } catch (error: unknown) {
-      this.melde('Vorbereiten der Bilder', error);
+      this.report('Vorbereiten der Bilder', error);
     }
     return urls;
   }
@@ -293,7 +293,7 @@ export class MediaService {
     } catch (error: unknown) {
       if (generation !== this.synchronizeContext()) return;
       paths.forEach((path) => this.scheduleRetry(path));
-      this.melde('Laden der Bildvorschau', error);
+      this.report('Laden der Bildvorschau', error);
     } finally {
       if (generation === this.synchronizeContext())
         paths.forEach((path) => this.pendingSignatures.delete(path));
@@ -317,14 +317,14 @@ export class MediaService {
         (entry) => !this.workspace || entry.workspace_id === this.workspace.currentWorkspace()?.id,
       );
     } catch (error: unknown) {
-      throw this.melde('Laden der Produktbilder', error);
+      throw this.report('Laden der Produktbilder', error);
     }
   }
 
   async uploadProductMedia(
     productId: string,
     file: File,
-    action?: SyncFehlerAktion,
+    action?: SyncFailureAction,
     details?: ProductMediaDetails,
   ): Promise<{ data: CatalogProductMedia | null; error: Error | null }> {
     const generation = this.synchronizeContext();
@@ -382,7 +382,7 @@ export class MediaService {
       uploadedPath = null;
       return { data, error: null };
     } catch (error: unknown) {
-      let failure = this.melde('Speichern des Produktbilds', error, action);
+      let failure = this.report('Speichern des Produktbilds', error, action);
       if (uploadedPath && generation === this.synchronizeContext()) {
         try {
           const { error: rollbackError } = await this.supabase.client.storage
@@ -390,7 +390,7 @@ export class MediaService {
             .remove([uploadedPath]);
           if (rollbackError) throw rollbackError;
         } catch (rollbackError: unknown) {
-          failure = this.melde(
+          failure = this.report(
             'Aufräumen des fehlgeschlagenen Bilduploads',
             new Error(
               `${failure.message} Nicht entfernt: ${uploadedPath}. ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`,
@@ -431,11 +431,11 @@ export class MediaService {
         throw error ?? new Error('Die Bildangaben konnten nicht gespeichert werden.');
       return { data, error: null, reportedBySyncStatus: false };
     } catch (cause: unknown) {
-      const error = this.melde('Speichern der Bildangaben', cause);
+      const error = this.report('Speichern der Bildangaben', cause);
       return {
         data: null,
         error,
-        reportedBySyncStatus: this.syncStatus?.istZentralGemeldet(error) ?? false,
+        reportedBySyncStatus: this.syncStatus?.isCentrallyReported(error) ?? false,
       };
     }
   }
@@ -483,17 +483,17 @@ export class MediaService {
             if (generation === this.synchronizeContext())
               removed.forEach((entry) => this.invalidateMediaUrl(entry.storage_path));
           } catch (error: unknown) {
-            this.melde('Aufräumen entfernter Produktbilder', error);
+            this.report('Aufräumen entfernter Produktbilder', error);
           }
         }
       }
       return { data: result, error: null, reportedBySyncStatus: false };
     } catch (cause: unknown) {
-      const error = this.melde('Speichern der Bilderliste', cause);
+      const error = this.report('Speichern der Bilderliste', cause);
       return {
         data: null,
         error,
-        reportedBySyncStatus: this.syncStatus?.istZentralGemeldet(error) ?? false,
+        reportedBySyncStatus: this.syncStatus?.isCentrallyReported(error) ?? false,
       };
     }
   }
@@ -523,12 +523,12 @@ export class MediaService {
       if (error) {
         // Ohne Meldung faenden sich einfach keine Bilder - nicht zu
         // unterscheiden von einem Artikel, der nie welche hatte.
-        this.melde('Laden der Bilder', error);
+        this.report('Laden der Bilder', error);
       } else if (data && data.length > 0) {
         return data as unknown as ItemMedia[];
       }
     } catch (e: unknown) {
-      this.melde('Laden der Bilder', e);
+      this.report('Laden der Bilder', e);
     }
 
     return [];
@@ -541,7 +541,7 @@ export class MediaService {
     itemId: string,
     file: File,
     isPrimary = false,
-    fehlerAktion?: SyncFehlerAktion,
+    failureAction?: SyncFailureAction,
   ): Promise<{ data: ItemMedia | null; error: Error | null }> {
     let preparedFile: File;
     try {
@@ -549,7 +549,7 @@ export class MediaService {
         ? await prepareProductImage(file)
         : file;
     } catch (cause: unknown) {
-      return { data: null, error: this.melde('Verarbeiten des Bildes', cause, fehlerAktion) };
+      return { data: null, error: this.report('Verarbeiten des Bildes', cause, failureAction) };
     }
     const cleanFileName = preparedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
     const storagePath = `${itemId}/${Date.now()}_${cleanFileName}`;
@@ -559,12 +559,12 @@ export class MediaService {
         if (error) throw error;
         return failure;
       } catch (error: unknown) {
-        return this.melde(
+        return this.report(
           'Aufräumen des fehlgeschlagenen Bilduploads',
           new Error(
             `${failure.message} Nicht entfernt: ${storagePath}. ${error instanceof Error ? error.message : String(error)}`,
           ),
-          fehlerAktion,
+          failureAction,
         );
       }
     };
@@ -592,7 +592,7 @@ export class MediaService {
           if (uploadError) {
             resolve({
               data: null,
-              error: this.melde('Hochladen des Bildes', uploadError, fehlerAktion),
+              error: this.report('Hochladen des Bildes', uploadError, failureAction),
             });
             return;
           }
@@ -600,15 +600,15 @@ export class MediaService {
 
           {
             if (isPrimary) {
-              const { error: hauptbildResetFehler } = await this.supabase.client
+              const { error: primaryImageResetError } = await this.supabase.client
                 .from('item_media')
                 .update({ is_primary: false })
                 .eq('inventory_item_id', itemId);
-              if (hauptbildResetFehler) {
-                const failure = this.melde(
+              if (primaryImageResetError) {
+                const failure = this.report(
                   'Zurücksetzen des bisherigen Hauptbilds',
-                  hauptbildResetFehler,
-                  fehlerAktion,
+                  primaryImageResetError,
+                  failureAction,
                 );
                 resolve({
                   data: null,
@@ -632,7 +632,7 @@ export class MediaService {
               .single();
 
             if (dbError || !inserted) {
-              const failure = this.melde('Speichern des Bildeintrags', dbError, fehlerAktion);
+              const failure = this.report('Speichern des Bildeintrags', dbError, failureAction);
               resolve({
                 data: null,
                 error: await removeFailedUpload(failure),
@@ -646,7 +646,7 @@ export class MediaService {
             return;
           }
         } catch (e: unknown) {
-          const failure = this.melde('Hochladen des Bildes', e, fehlerAktion);
+          const failure = this.report('Hochladen des Bildes', e, failureAction);
           resolve({ data: null, error: uploaded ? await removeFailedUpload(failure) : failure });
           return;
         }
@@ -659,10 +659,10 @@ export class MediaService {
   }
 
   /** Meldet einen Fehler und liefert ihn zurueck - auch ohne SyncStatus. */
-  private melde(vorgang: string, ursache: unknown, aktion?: SyncFehlerAktion): Error {
+  private report(operation: string, cause: unknown, action?: SyncFailureAction): Error {
     return (
-      this.syncStatus?.melde(vorgang, ursache, aktion) ??
-      new Error(`${vorgang} fehlgeschlagen: ${String(ursache)}`)
+      this.syncStatus?.report(operation, cause, action) ??
+      new Error(`${operation} fehlgeschlagen: ${String(cause)}`)
     );
   }
 
@@ -671,26 +671,29 @@ export class MediaService {
    */
   async deleteMedia(itemId: string, mediaId: string): Promise<{ error: Error | null }> {
     try {
-      const { data: medium, error: leseFehler } = await this.supabase.client
+      const { data: medium, error: readError } = await this.supabase.client
         .from('item_media')
         .select('storage_path')
         .eq('id', mediaId)
         .eq('inventory_item_id', itemId)
         .maybeSingle();
-      if (leseFehler) return { error: this.melde('Prüfen des Bildeintrags', leseFehler) };
+      if (readError) return { error: this.report('Prüfen des Bildeintrags', readError) };
       if (!medium) {
         return {
-          error: this.melde('Prüfen des Bildeintrags', new Error('Das Bild wurde nicht gefunden.')),
+          error: this.report(
+            'Prüfen des Bildeintrags',
+            new Error('Das Bild wurde nicht gefunden.'),
+          ),
         };
       }
 
       const storagePath = medium.storage_path;
       if (!storagePath.startsWith('data:')) {
-        const { error: storageFehler } = await this.supabase.client.storage
+        const { error: storageError } = await this.supabase.client.storage
           .from(BUCKET)
           .remove([storagePath]);
-        if (storageFehler) {
-          return { error: this.melde('Löschen der Bilddatei', storageFehler) };
+        if (storageError) {
+          return { error: this.report('Löschen der Bilddatei', storageError) };
         }
       }
       const { error, count } = await this.supabase.client
@@ -698,17 +701,17 @@ export class MediaService {
         .delete({ count: 'exact' })
         .eq('id', mediaId)
         .eq('inventory_item_id', itemId);
-      if (error) return { error: this.melde('Löschen des Bildeintrags', error) };
+      if (error) return { error: this.report('Löschen des Bildeintrags', error) };
       if (count === 0) {
         return {
-          error: this.melde('Löschen des Bildeintrags', {
+          error: this.report('Löschen des Bildeintrags', {
             code: 'PGRST116',
             message: 'Das Bild wurde nicht gefunden.',
           }),
         };
       }
     } catch (err: unknown) {
-      return { error: this.melde('Löschen des Bildes', err) };
+      return { error: this.report('Löschen des Bildes', err) };
     }
 
     return { error: null };
@@ -719,25 +722,25 @@ export class MediaService {
    */
   async setPrimary(itemId: string, mediaId: string): Promise<{ error: Error | null }> {
     try {
-      const { data: medium, error: leseFehler } = await this.supabase.client
+      const { data: medium, error: readError } = await this.supabase.client
         .from('item_media')
         .select('id')
         .eq('id', mediaId)
         .eq('inventory_item_id', itemId)
         .maybeSingle();
-      if (leseFehler) return { error: this.melde('Prüfen des Hauptbilds', leseFehler) };
+      if (readError) return { error: this.report('Prüfen des Hauptbilds', readError) };
       if (!medium) {
         return {
-          error: this.melde('Prüfen des Hauptbilds', new Error('Das Bild wurde nicht gefunden.')),
+          error: this.report('Prüfen des Hauptbilds', new Error('Das Bild wurde nicht gefunden.')),
         };
       }
 
-      const { error: zuruecksetzFehler } = await this.supabase.client
+      const { error: resetError } = await this.supabase.client
         .from('item_media')
         .update({ is_primary: false })
         .eq('inventory_item_id', itemId);
-      if (zuruecksetzFehler) {
-        return { error: this.melde('Zurücksetzen des bisherigen Hauptbilds', zuruecksetzFehler) };
+      if (resetError) {
+        return { error: this.report('Zurücksetzen des bisherigen Hauptbilds', resetError) };
       }
 
       const { error, count } = await this.supabase.client
@@ -745,17 +748,17 @@ export class MediaService {
         .update({ is_primary: true }, { count: 'exact' })
         .eq('id', mediaId)
         .eq('inventory_item_id', itemId);
-      if (error) return { error: this.melde('Festlegen des Hauptbilds', error) };
+      if (error) return { error: this.report('Festlegen des Hauptbilds', error) };
       if (count === 0) {
         return {
-          error: this.melde('Festlegen des Hauptbilds', {
+          error: this.report('Festlegen des Hauptbilds', {
             code: 'PGRST116',
             message: 'Das Bild wurde nicht gefunden.',
           }),
         };
       }
     } catch (err: unknown) {
-      return { error: this.melde('Festlegen des Hauptbilds', err) };
+      return { error: this.report('Festlegen des Hauptbilds', err) };
     }
 
     return { error: null };

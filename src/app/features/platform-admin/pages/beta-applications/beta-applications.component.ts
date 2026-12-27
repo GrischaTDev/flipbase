@@ -316,15 +316,15 @@ export class BetaApplicationsComponent implements OnInit {
 
   async withdraw(application: BetaApplication): Promise<void> {
     if (this.processingId()) return;
-    const confirmed = await this.confirmDialog.frage({
-      titel: 'Freigabe zurückziehen und löschen?',
+    const confirmed = await this.confirmDialog.ask({
+      title: 'Freigabe zurückziehen und löschen?',
       text:
         'Die Einladung von ' +
         application.email +
         ' wird ungültig. Das noch nicht registrierte Konto und die Bewerbung werden gelöscht. Danach ist eine neue Bewerbung mit dieser E-Mail möglich.',
-      bestaetigenText: 'Zurückziehen und löschen',
-      abbrechenText: 'Abbrechen',
-      gefahr: true,
+      confirmLabel: 'Zurückziehen und löschen',
+      cancelLabel: 'Abbrechen',
+      destructive: true,
     });
     if (!confirmed || this.processingId()) return;
     this.processingId.set(application.id);
@@ -347,12 +347,12 @@ export class BetaApplicationsComponent implements OnInit {
     if (!application || this.processingId()) return;
     if (
       change.action === 'end' &&
-      !(await this.confirmDialog.frage({
-        titel: 'Beta jetzt beenden?',
+      !(await this.confirmDialog.ask({
+        title: 'Beta jetzt beenden?',
         text: 'Der Zugang zur Anwendung wird sofort beendet. Konto und Daten bleiben erhalten.',
-        bestaetigenText: 'Beta beenden',
-        abbrechenText: 'Abbrechen',
-        gefahr: true,
+        confirmLabel: 'Beta beenden',
+        cancelLabel: 'Abbrechen',
+        destructive: true,
       }))
     )
       return;
@@ -371,12 +371,12 @@ export class BetaApplicationsComponent implements OnInit {
   }
 
   async deleteRejected(application: BetaApplication): Promise<void> {
-    const confirmed = await this.confirmDialog.frage({
-      titel: 'Abgelehnte Bewerbung löschen?',
+    const confirmed = await this.confirmDialog.ask({
+      title: 'Abgelehnte Bewerbung löschen?',
       text: `Die Bewerbung von ${this.applicantName(application)} (${application.email}) wird dauerhaft gelöscht. Danach kann sich diese E-Mail-Adresse erneut für die Beta bewerben.`,
-      bestaetigenText: 'Löschen',
-      abbrechenText: 'Abbrechen',
-      gefahr: true,
+      confirmLabel: 'Löschen',
+      cancelLabel: 'Abbrechen',
+      destructive: true,
     });
     if (!confirmed) return;
 

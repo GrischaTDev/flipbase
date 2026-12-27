@@ -4,7 +4,7 @@ import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
 import { SyncStatusService } from './sync-status.service';
 import { Source } from '../models/flipbase.models';
-import { nurAktive } from './master-data-filter';
+import { activeOnly } from './master-data-filter';
 
 @Injectable({
   providedIn: 'root',
@@ -48,10 +48,10 @@ export class SourcesService {
    * an einer Stelle vergessen, tauchen archivierte Eintraege in Auswahllisten
    * wieder auf - der haeufigste Fehler bei dieser Bauweise.
    */
-  readonly zeigeArchivierte = signal<boolean>(false);
+  readonly showArchived = signal<boolean>(false);
 
   /** Nur waehlbare Quellen - fuer Auswahllisten in Formularen. */
-  readonly aktiveSources = computed<Source[]>(() => nurAktive(this.sources()));
+  readonly activeSources = computed<Source[]>(() => activeOnly(this.sources()));
 
   async loadSources(workspaceId: string): Promise<void> {
     const version = ++this.sourceVersion;
@@ -61,7 +61,7 @@ export class SourcesService {
       this.workspaceService.currentWorkspace()?.id === workspaceId;
     try {
       let query = this.supabase.client.from('sources').select('*').eq('workspace_id', workspaceId);
-      if (!this.zeigeArchivierte()) query = query.eq('is_active', true);
+      if (!this.showArchived()) query = query.eq('is_active', true);
       const { data, error } = await query
         .order('is_default', { ascending: false })
         .order('name', { ascending: true });
@@ -70,7 +70,7 @@ export class SourcesService {
       this.sources.set((data ?? []) as Source[]);
     } catch (error: unknown) {
       if (stillCurrent()) {
-        this.syncStatus.melde('Laden der Quellen', error);
+        this.syncStatus.report('Laden der Quellen', error);
       }
     } finally {
       if (version === this.sourceVersion) this.isLoading.set(false);
@@ -108,7 +108,7 @@ export class SourcesService {
         .single();
 
       if (dbError) {
-        return { data: null, error: this.syncStatus.melde('Speichern der Quelle', dbError) };
+        return { data: null, error: this.syncStatus.report('Speichern der Quelle', dbError) };
       }
       if (!dbSrc) return { data: null, error: new Error('Quelle wurde nicht zurückgegeben') };
 
@@ -123,7 +123,7 @@ export class SourcesService {
       }
       return { data: finalSrc, error: null };
     } catch (e) {
-      return { data: null, error: this.syncStatus.melde('Anlegen der Quelle', e) };
+      return { data: null, error: this.syncStatus.report('Anlegen der Quelle', e) };
     }
   }
 
@@ -136,11 +136,11 @@ export class SourcesService {
    */
   async updateSource(
     sourceId: string,
-    aenderungen: Partial<Pick<Source, 'name' | 'type' | 'is_default'>>,
+    requestedChanges: Partial<Pick<Source, 'name' | 'type' | 'is_default'>>,
   ): Promise<{ error: Error | null }> {
     const changes = {
-      ...aenderungen,
-      ...(aenderungen.name !== undefined ? { name: aenderungen.name.trim() } : {}),
+      ...requestedChanges,
+      ...(requestedChanges.name !== undefined ? { name: requestedChanges.name.trim() } : {}),
     };
     if (changes.name !== undefined && !changes.name) {
       return { error: new Error('Der Name darf nicht leer sein') };
@@ -148,11 +148,8 @@ export class SourcesService {
     return this.persistSourceUpdate(sourceId, changes, 'Ändern der Quelle');
   }
 
-  async setSourceArchiviert(
-    sourceId: string,
-    archiviert: boolean,
-  ): Promise<{ error: Error | null }> {
-    return this.persistSourceUpdate(sourceId, { is_active: !archiviert }, 'Archivieren der Quelle');
+  async setSourceArchived(sourceId: string, archived: boolean): Promise<{ error: Error | null }> {
+    return this.persistSourceUpdate(sourceId, { is_active: !archived }, 'Archivieren der Quelle');
   }
 
   /**
@@ -207,7 +204,7 @@ export class SourcesService {
         offset += page.length;
       }
     } catch (error: unknown) {
-      return { data: [], error: this.syncStatus.melde('Laden der Stammdatenquellen', error) };
+      return { data: [], error: this.syncStatus.report('Laden der Stammdatenquellen', error) };
     }
   }
 
@@ -238,19 +235,19 @@ export class SourcesService {
           const remaining = list.filter(
             (source) => source.id !== sourceId && source.workspace_id === workspaceId,
           );
-          return this.zeigeArchivierte() || saved.is_active !== false
+          return this.showArchived() || saved.is_active !== false
             ? [...remaining, saved]
             : remaining;
         });
       }
       return { error: null };
     } catch (error: unknown) {
-      return { error: this.syncStatus.melde(action, error) };
+      return { error: this.syncStatus.report(action, error) };
     }
   }
 
   /** Zählt die Einkäufe, die auf diese Quelle verweisen. */
-  async zaehleVerknuepfteEinkaeufe(
+  async countLinkedPurchases(
     sourceId: string,
   ): Promise<{ count: number | null; error: Error | null }> {
     try {
@@ -261,14 +258,14 @@ export class SourcesService {
       if (error) {
         return {
           count: null,
-          error: this.syncStatus.melde('Prüfen der verknüpften Einkäufe', error),
+          error: this.syncStatus.report('Prüfen der verknüpften Einkäufe', error),
         };
       }
       return { count: count ?? 0, error: null };
     } catch (e) {
       return {
         count: null,
-        error: this.syncStatus.melde('Prüfen der verknüpften Einkäufe', e),
+        error: this.syncStatus.report('Prüfen der verknüpften Einkäufe', e),
       };
     }
   }
@@ -282,14 +279,14 @@ export class SourcesService {
    * die Sicherung.
    */
   async deleteSource(sourceId: string): Promise<{ error: Error | null }> {
-    const pruefung = await this.zaehleVerknuepfteEinkaeufe(sourceId);
-    if (pruefung.error) return { error: pruefung.error };
-    const verknuepft = pruefung.count ?? 0;
+    const check = await this.countLinkedPurchases(sourceId);
+    if (check.error) return { error: check.error };
+    const linked = check.count ?? 0;
 
-    if (verknuepft > 0) {
+    if (linked > 0) {
       return {
         error: new Error(
-          `An dieser Quelle ${verknuepft === 1 ? 'hängt 1 Einkauf' : `hängen ${verknuepft} Einkäufe`}. ` +
+          `An dieser Quelle ${linked === 1 ? 'hängt 1 Einkauf' : `hängen ${linked} Einkäufe`}. ` +
             'Endgültiges Löschen würde die Herkunftsangabe dort entfernen. Archiviere die Quelle stattdessen.',
         ),
       };
@@ -298,10 +295,10 @@ export class SourcesService {
     try {
       const { error } = await this.supabase.client.from('sources').delete().eq('id', sourceId);
       if (error) {
-        return { error: this.syncStatus.melde('Löschen der Quelle', error) };
+        return { error: this.syncStatus.report('Löschen der Quelle', error) };
       }
     } catch (e: unknown) {
-      return { error: this.syncStatus.melde('Löschen der Quelle', e) };
+      return { error: this.syncStatus.report('Löschen der Quelle', e) };
     }
     this.sources.update((list) => list.filter((s) => s.id !== sourceId));
     return { error: null };
@@ -310,10 +307,10 @@ export class SourcesService {
   /**
    * Laedt Quellen des aktiven Workspace neu.
    *
-   * Noetig nach dem Umschalten von `zeigeArchivierte`, weil der Filter in der
+   * Noetig nach dem Umschalten von `showArchived`, weil der Filter in der
    * Datenbankabfrage sitzt und nicht in der Anzeige.
    */
-  async neuLaden(): Promise<void> {
+  async reload(): Promise<void> {
     const ws = this.workspaceService.currentWorkspace();
     if (ws) await this.loadSources(ws.id);
   }

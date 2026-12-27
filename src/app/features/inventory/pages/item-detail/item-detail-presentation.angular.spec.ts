@@ -202,8 +202,8 @@ beforeEach(async () => {
         provide: BusinessEventService,
         useValue: { listEntityEvents: vi.fn(() => new Promise(() => undefined)) },
       },
-      { provide: ConfirmDialogService, useValue: { frage: vi.fn(async () => false) } },
-      { provide: SyncStatusService, useValue: { istZentralGemeldet: () => false } },
+      { provide: ConfirmDialogService, useValue: { ask: vi.fn(async () => false) } },
+      { provide: SyncStatusService, useValue: { isCentrallyReported: () => false } },
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } },
     ],
   });

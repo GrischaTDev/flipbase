@@ -116,6 +116,16 @@ const implicitGlobalPath =
 const marketplaceBrowserBoundary =
   /^src\/app\/features\/marketplaces\/(?:services\/(?:marketplace-api\.service|marketplace-account\.store)\.ts|vinted-workspace\.component\.ts|components\/vinted-account-content\/vinted-account-content\.component\.ts)$/u;
 
+// Plattform- und Themenordner (z. B. vinted/listings) gliedern nur. Für die Zuordnung zählen
+// Art und Name der Datei, sonst träfe schon der Ordnername ein Muster wie „listing“.
+const withoutMarketplaceTopic = (file) =>
+  file.replace(
+    /^(src\/app\/features\/marketplaces\/)(?:vinted|ebay|kleinanzeigen|overview|shared)\/(?:(?!components\/|models\/|services\/|guards\/|data\/|testing\/)[^/]+\/)?/u,
+    '$1',
+  );
+const isMarketplaceBrowserBoundary = (file) =>
+  marketplaceBrowserBoundary.test(withoutMarketplaceTopic(file));
+
 const isSpec = (file) => file.startsWith('src/') && file.endsWith('.spec.ts');
 const isBrowser = (file) =>
   /^e2e\/[^/]+\.spec\.ts$/u.test(file) &&
@@ -127,7 +137,8 @@ const isDocument = (file) =>
 const isLanding = (file) => /^(?:landing\/|scripts\/landing-)/u.test(file);
 const sorted = (values) => [...new Set(values)].sort();
 
-function browserSpecs(file) {
+function browserSpecs(path) {
+  const file = withoutMarketplaceTopic(path);
   if (/^tools\/flipbase-extension\/kleinanzeigen-/u.test(file))
     return ['kleinanzeigen-accounts', 'vinted-kleinanzeigen-transfer'];
   if (
@@ -331,7 +342,7 @@ export function selectAffectedTests(paths, files) {
     if (file.endsWith('.routes.ts') || file.endsWith('.spec.ts')) continue;
     // Direkte Sammleränderungen erhalten unten den Schutzkern. Ihre einzelnen
     // Verbraucher werden nicht erneut zu sämtlichen Fachseiten aufgefächert.
-    if (marketplaceBrowserBoundary.test(file)) continue;
+    if (isMarketplaceBrowserBoundary(file)) continue;
     for (const consumer of runtimeReverse.get(file) ?? []) browserConsumers.add(consumer);
   }
   for (const file of browserConsumers) {
@@ -341,7 +352,7 @@ export function selectAffectedTests(paths, files) {
       file.endsWith('.spec.ts') ||
       isTypeOnlySource(file, files[file]) ||
       (!changed.includes(file) &&
-        (file.endsWith('.routes.ts') || marketplaceBrowserBoundary.test(file)))
+        (file.endsWith('.routes.ts') || isMarketplaceBrowserBoundary(file)))
     )
       continue;
     const specs = browserSpecs(file);
