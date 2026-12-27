@@ -407,6 +407,11 @@ for (const [width, theme] of [
     await expect(view).toContainText('45,00');
     await expect(view).toContainText('42,00');
     await expect(view).toContainText('40,00');
+    await expect(view.locator('[data-stage-discount]')).toHaveText([
+      /^= 10 % bei 50,00\s€$/,
+      /^= 16 % bei 50,00\s€$/,
+      /^= 20 % bei 50,00\s€$/,
+    ]);
     await view.getByRole('tab', { name: 'Nachrichten', exact: true }).click();
     await view.getByRole('button', { name: /^Artikel gekauft/ }).click();
     const purchase = view

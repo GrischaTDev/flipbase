@@ -9,6 +9,17 @@
 - Ein Kleinanzeigen-Browserfall scheiterte unter Last gelegentlich, auch ohne diese Änderung: Der Test meldete den Auftrag als beendet, bevor er die nachgebildete Erweiterung erreicht hatte. Er wartet jetzt darauf.
 - Messwerte und verbleibende Grenzen stehen in Etappe 7 im Plan `docs/implementation/app-start-and-public-pages-plan.md`.
 
+## 2026-12-27 - Juna - Echter Rabatt je Verhandlungsschritt
+
+- Ein Kunde meldete automatische Gegenangebote mit nur 32 Cent Nachlass. Die Automatik war eingeschaltet und rechnete richtig: 10 % Höchstnachlass und ein erster Schritt von 10 % ergeben 1 % vom Preis. Die Schritte wurden offenbar als Rabatt gelesen. Live wurde nur gelesen, keine Einstellung geändert.
+- Unter „Verhandlung“ steht neben jedem Schritt jetzt der tatsächliche Rabatt. Bei festen Beträgen oder Preisgrenzen hängt er vom Artikelpreis ab und bezieht sich auf den Beispielpreis. Berechnung, Standardwerte und gespeicherte Einstellungen bleiben gleich.
+
+## 2026-12-27 - Juna - Leerzustände im Vinted Sniper modernisiert
+
+- Die bisherige verschachtelte dunkle `<app-card>` innerhalb leerer Feed-Spalten im **Vinted Sniper** (`DealFeedSearchComponent`) entfernt und durch zentrierte, rahmenlose Leerzustände direkt auf der Feed-Fläche ersetzt.
+- Aktive leere Feeds zeigen ein ruhiges Live-Emblem mit sanftem Puls, klarer Typografie, Live-Status-Pill (`Live · geprüft …` / `Live-Suche aktiv`) und einem direkten Button **Filter anpassen**, der den Feed-Editor für den jeweiligen Feed öffnet.
+- Startende Feeds, leere Live-Filter-Treffer, pausierte Feeds (mit direktem **Jetzt starten**-Button) sowie der Initialzustand **Noch keine Feeds** (mit **Ersten Feed anlegen**-Button) folgen nun derselben klaren, modernen Darstellung.
+
 ## 2026-12-27 - Juna - Seiten erst zeigen, wenn sie vollständig sind
 
 - Alle Seiten der App samt Formularen, Detailseiten, Einstellungen und Adminbereich erscheinen erst, wenn ihre Werte und Bilder bereitliegen. Die Frist beträgt 0,7 s beim Klick und 1,5 s beim Neuladen; danach erscheint die Seite wie bisher mit Ladezustand (`src/app/layout/prepared-page.resolver.ts`).
