@@ -4,6 +4,11 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-27 - Juna - Offene Zweige geprüft und Supabase-Rückweg dokumentiert
+
+- Acht offene Zweige und den ungesicherten GoLogin-Zwischenstand mit `master` verglichen. Übernommene oder überholte Stände nach Freigabe entfernt; `juna/super-admin-expenses` bleibt als fertige, unveröffentlichte Funktion erhalten.
+- Der Rückweg für das Supabase-Update vom 18. Dezember stand nur in einem nie gemergten Protokolleintrag. Er steht jetzt in `deploy/README.md`. Sicherungsordner und Skript auf dem Server nur gelesen, nichts ausgeführt.
+
 ## 2026-12-27 - Juna - Projektordner und Doku aufgeräumt
 
 - Phase 1 der neuen Aufräumaktion, ohne Funktionsänderung. 228 von 302 Doku-Dateien gelöscht: erledigte Pläne, Prüfberichte, Aufgabenberichte, Entwürfe und Konkurrenzanalysen. Dieses Protokoll enthält nur noch Dezember 2026.
