@@ -219,6 +219,6 @@ Ein einzeln bestandener Fall beweist nicht seine richtige CI-Zuordnung.
 
 Vor Beta-Meilensteinen oder bei begründetem Diagnosebedarf die vollständige
 Regression bewusst starten. `npm run test:e2e:pr` bleibt als Kern-Diagnoselauf,
-`npm run test:e2e:nightly` beziehungsweise „Optional quality checks“ als
+`npm run test:e2e:browsers` beziehungsweise „Optional quality checks“ als
 vollständiger manueller Browserlauf verfügbar. Es gibt keinen täglichen oder
 wöchentlichen Zeitplan.

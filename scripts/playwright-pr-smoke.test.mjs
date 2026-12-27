@@ -534,7 +534,7 @@ for (const { name, paths, full } of [
 
 test('bestehende vollständige Browserregression bleibt mit allen bisherigen Markierungen verfügbar', async () => {
   const complete = await listTests('playwright.config.ts');
-  const marked = await listTests('playwright.nightly.config.ts');
+  const marked = await listTests('playwright.browsers.config.ts');
   assert.ok(marked.selected.length >= 250);
   const actual = new Set(keys(complete.selected));
   for (const entry of marked.selected) assert.ok(actual.has(JSON.stringify(entry)));
@@ -547,7 +547,7 @@ test('bestehende vollständige Browserregression bleibt mit allen bisherigen Mar
 });
 
 test('normale Browserkonfigurationen behalten die gesonderte Produktions-PWA-Grenze', async () => {
-  for (const config of ['playwright.pr.config.ts', 'playwright.nightly.config.ts']) {
+  for (const config of ['playwright.pr.config.ts', 'playwright.browsers.config.ts']) {
     const { selected } = await listTests(config, ['--grep=.*']);
     assert.ok(selected.length > 0);
     assert.ok(

@@ -10,7 +10,7 @@ const ciToolingPaths = new Set([
   'playwright.affected.config.ts',
   'playwright.ui.config.ts',
   'playwright.pr.config.ts',
-  'playwright.nightly.config.ts',
+  'playwright.browsers.config.ts',
   'scripts/deploy-script.test.mjs',
   'scripts/browser-test-selection.mjs',
   'scripts/browser-test-timings.mjs',
