@@ -117,7 +117,7 @@ describe('VintedPhotoStudioComponent', () => {
     expect(toolbox?.textContent).not.toContain('Untergrund glätten');
     expect(
       [...root.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim()),
-    ).toEqual(['Hintergrund', 'Tragebild', 'Optik & Zuschnitt']);
+    ).toEqual(['KI-Hintergrund', 'KI-Tragebild', 'Optik & Zuschnitt']);
 
     root.querySelector<HTMLButtonElement>('#vinted-photo-studio-tab-adjust')?.click();
     fixture.detectChanges();
@@ -127,6 +127,8 @@ describe('VintedPhotoStudioComponent', () => {
     expect(adjustments.textContent).not.toContain('Untergrund glätten');
     expect(adjustments.textContent).not.toContain('Glätten (KI)');
     expect(adjustments.textContent).not.toContain('Alle Fotos glätten');
+    expect(adjustments.textContent).toContain('Licht & Farbe');
+    expect(adjustments.textContent).toContain('Details & Ausrichtung');
     expect(root.querySelector('app-vinted-listing-photo-preview')).toBe(preview);
     const rotateButton = [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
       button.textContent?.includes('90° drehen'),

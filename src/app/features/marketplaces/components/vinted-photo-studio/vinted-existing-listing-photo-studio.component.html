@@ -16,6 +16,7 @@
     studio-background-editor
     [prepare]="prepareBackground"
     [workspaceId]="scope().workspaceId"
+    [photos]="images()"
     [photoKey]="selectedPhoto()?.key ?? ''"
     [seriesPhotoKeys]="photoKeys()"
     [available]="!!selectedPhoto()"
@@ -25,6 +26,7 @@
     acceptLabel="In Mediathek speichern"
     (accepted)="saveBackgrounds([$event])"
     (seriesAccepted)="saveBackgrounds($event)"
+    (photoSelected)="selectPhoto($event)"
     (previewDiscarded)="clearFeedback()"
   />
 </app-vinted-photo-studio>
