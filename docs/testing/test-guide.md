@@ -1,6 +1,6 @@
 # Testleitfaden
 
-Stand: 11. Dezember 2026. Gilt für jede neue Funktion, jeden Fehlerfix und jede
+Stand: 27. Dezember 2026. Gilt für jede neue Funktion, jeden Fehlerfix und jede
 Phase der Aufräumaktion. Ziel ist eine Anwendung, die klug statt viel getestet
 wird: Die kritischen Abläufe sind geschützt, und die GitHub-Prüfung bleibt kurz.
 
@@ -47,14 +47,39 @@ Deshalb steht in der Mitte der Integrationstest, nicht der Browsertest
    ([Playwright](https://playwright.dev/docs/best-practices)).
 8. **Wackelige Tests werden innerhalb einer Woche repariert oder gelöscht.**
    Wiederholen ist keine Dauerlösung.
-9. **Löschen ist erlaubt**, wenn eine andere Ebene dasselbe Risiko abdeckt. Der PR
+9. **Löschen ist erlaubt**, wenn einer der Gründe unter
+   [Tests löschen oder ersetzen](#tests-löschen-oder-ersetzen) zutrifft. Der PR
    nennt den Ersatz oder die Begründung.
 10. **Zeitbudget:** Ein Browserfall bleibt unter 30 Sekunden. Ein normaler PR soll
     auf GitHub unter 10 Minuten bleiben, ein breiter unter 15 Minuten.
+
+## Ein guter Test
+
+- **Produktionscode ausführen**, ein von außen sichtbares Ergebnis prüfen und das
+  fachliche Risiko im Testnamen nennen.
+- **Sollwerte unabhängig festlegen**, möglichst als von Hand geprüfte feste Werte.
+  Ein Test berechnet seine Erwartung nicht mit derselben Logik, die er prüft.
+- **Den Fehler einmal erzeugen.** Bei einem falschen Wert oder einer falschen
+  Verzweigung muss der Test rot werden.
+
+## Tests löschen oder ersetzen
+
+Tests für Geld, Bestand, Verkauf, Retoure, Steuer, Export, Zugriffsrechte und
+frühere Produktionsfehler bleiben erhalten. Löschen darf man einen Test, wenn er
+
+- keinen Produktionscode aufruft,
+- ein vollständiges Duplikat ist,
+- eine entfernte Funktion prüft oder
+- durch einen stärkeren Test für dasselbe Risiko ersetzt ist.
+
+Alter, Laufzeit oder Unbequemlichkeit allein reichen nicht. Eine reine
+Quelltextsuche weicht der Ausführung des betroffenen Codes. Prüfungen privater
+Angular-Schnittstellen weichen sichtbarem Verhalten.
 
 ## Prüfung im PR
 
 Der PR nennt die tatsächlich ausgeführten Tests und begründet neue oder gelöschte
 Browserfälle. Änderungen an Shared Components prüfen deren Vertragstest und
-repräsentative Verbraucher. Die vollständige Regression bleibt manuell verfügbar
+repräsentative Verbraucher. Welche Prüfungen eine Änderung auslöst, steht in
+[Schlanke CI](lean-ci.md). Die vollständige Regression bleibt manuell verfügbar
 und läuft vor größeren Releases.

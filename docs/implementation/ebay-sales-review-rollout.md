@@ -112,8 +112,7 @@ zusätzlich über seinen eigenen vorhandenen Schalter anhalten.
 
 ## Quellen und Prüfgrenzen
 
-Der freigegebene [Gesamtentwurf](../superpowers/specs/2026-10-23-ebay-sales-review-design.md)
-beschreibt Entscheidungen und Abnahmefälle. Die
+Die
 [Worker-Betriebsanleitung](../../services/push-worker/README.md) enthält
 Betriebsfreigaben und den privaten Functionweg. Die offiziellen eBay-Verträge
 beschreiben [Bestellfelder einschließlich Zahlungszeit und Gebühren](https://developer.ebay.com/api-docs/master/sell/fulfillment/openapi/3/sell_fulfillment_v1_oas3.json).

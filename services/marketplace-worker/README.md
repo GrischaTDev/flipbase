@@ -326,12 +326,4 @@ Browser liefert der Worker 410 und die Testseite erlaubt einen neuen Start.
 Ein nicht bestätigter Stopp bleibt gesperrt. Der gezeigte Seiteninhalt wurde
 nicht inhaltlich ausgewertet.
 
-Der Dienst wurde nicht mit einer echten Vinted-Anmeldung gestartet. Ein
-Containerabbild und die Caddy-/Compose-Vorlagen für den Admin-Pilot liegen im
-Repository; auf dem Produktionsserver sind Worker, Token und Proxy noch nicht
-eingerichtet. Die Freigaben und Desktop-/iPad-Prüfungen aus AP04b bleiben offen.
-
-Vor einer Aktivierung müssen die offenen Schritte in AP04b des
-[Vinted-Plans](../../docs/superpowers/plans/2026-09-26-vinted-marketplace.md)
-erfüllt und mit einem isolierten, ausdrücklich freigegebenen Testprofil geprüft
-werden. Geheimnisse gehören ausschließlich in die Serverumgebung.
+Geheimnisse gehören ausschließlich in die Serverumgebung.

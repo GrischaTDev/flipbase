@@ -2,23 +2,13 @@
 
 ## Erneuter Formularabgleich vor weiteren Seitenumbauten
 
-Der [Formularaudit vom 19.10.2026](2026-10-19-apple-form-audit.md) ergänzt und präzisiert diesen Vertrag. Funktional geprüfte Komponenten bedeuten keine vollständige gestalterische Formularabnahme. Vier aktuelle Browsermessungen belegen unter anderem28/30px-Feldhöhen, uneinheitliche Labelgewichte und fehlende sichtbare Press-Rückmeldung. Neue native Kit-Messungen waren wegen des Figma-Zugriffslimits nicht möglich. Vor weiteren Seitenmigrationen gemeinsame Formular-, Schrift-, Abstands- und Aktionsrollen abschließen. Bestehende K-Belege und ausdrückliche F-Webwerte bleiben nach Herkunft getrennt; keine pauschale UIKit-/macOS-Übertragung.
+Funktional geprüfte Komponenten bedeuten keine vollständige gestalterische Formularabnahme. Vier aktuelle Browsermessungen belegen unter anderem28/30px-Feldhöhen, uneinheitliche Labelgewichte und fehlende sichtbare Press-Rückmeldung. Neue native Kit-Messungen waren wegen des Figma-Zugriffslimits nicht möglich. Vor weiteren Seitenmigrationen gemeinsame Formular-, Schrift-, Abstands- und Aktionsrollen abschließen. Bestehende K-Belege und ausdrückliche F-Webwerte bleiben nach Herkunft getrennt; keine pauschale UIKit-/macOS-Übertragung.
 
 Stand: 19.10.2026. Nach der Nutzerkorrektur ersetzt dieser Vertrag die pauschale Kapsel-/Rahmenübertragung des ersten Entwurfs.
 
 ## Anordnung bleibt erhalten
 
 Nutzerklarstellung vom 19.10.2026: Gestaltungsarbeit ist keine Freigabe, Abschnitte oder Spalten zu verschieben. Im Produkteditor gehören die kurzen Eigenschaften auf Desktop weiterhin rechts; Varianten und Suchmaschineneintrag bleiben in der Hauptspalte. Die zwischenzeitliche Verschiebung der Eigenschaften nach links wird zurückgenommen. Apple-Formularhinweise verlangen diese konkrete Verschiebung nicht.
-
-## Lokal ansehen
-
-Die echte App läuft unter [localhost:4201](http://localhost:4201/purchases). Besonders prüfen: Einkäufe, neuer Einkauf mit Verkäufer-Auswahl, Artikel erstellen und Übersicht. Anmeldung und bestehende Daten bleiben erhalten. Automatisierte Prüfungen verwenden ausschließlich simulierte Backend-Antworten.
-
-Start im eigenen Worktree:
-
-    node scripts/start-design-preview.mjs
-
-Nur 127.0.0.1; keine LAN-Freigabe. Der Starter verwendet den normalen App-Einstieg und die bereits autorisierte ignorierte lokale Backend-Konfiguration, falls vorhanden. Andernfalls bleibt die normale Entwicklungskonfiguration bestehen. Kein versioniertes Geheimnis und keine produktive Konfigurationsänderung.
 
 ## Verifizierte Referenzen
 

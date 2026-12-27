@@ -1,15 +1,14 @@
 # Verbindliche Gestaltungsrichtlinie für Flipbase
 
-Stand: 19.10.2026. Diese Fassung ersetzt widersprüchliche ältere Gestaltungsregeln. Sie gilt für die Verwaltungsoberfläche und ihre gemeinsamen Bausteine. [Historische Entscheidungen](admin-ui-guidelines-history.md) bleiben nachvollziehbar, sind aber keine konkurrierende Stilvorgabe.
+Stand: 19.10.2026. Diese Fassung ersetzt widersprüchliche ältere Gestaltungsregeln. Sie gilt für die Verwaltungsoberfläche und ihre gemeinsamen Bausteine. Frühere Fassungen und Messungen stehen nur noch im Git-Verlauf.
 
 ## Grundlage und Rangfolge
 
 1. Ausdrückliche aktuelle Nutzerentscheidungen.
 2. Diese Richtlinie und der [Apple-Rollenvertrag](apple-ui-reference.md).
 3. Gemeinsame Komponenten und zentrale Flipbase-Variablen.
-4. Historische Dokumentation nur zur Erklärung früherer Entscheidungen.
 
-Die Richtung ist Apple-orientiert. AppKit/macOS, UIKit/iPadOS und SwiftUI-Formularstile sind unterschiedliche Referenzen. Es gibt keinen nachgewiesenen allgemeinen Apple-Web-UI-Kit-Standard. Herkunft immer kennzeichnen: **A** dokumentierte Apple-Aussage, **K** konkretes Kit-Beispiel, **M** native Gerätemessung, **F** Flipbase-Webentscheidung. Siehe [Quellen und Formularaudit](2026-10-19-apple-form-audit.md). Keine geschätzten Webmaße als Apple-Original ausgeben.
+Die Richtung ist Apple-orientiert. AppKit/macOS, UIKit/iPadOS und SwiftUI-Formularstile sind unterschiedliche Referenzen. Es gibt keinen nachgewiesenen allgemeinen Apple-Web-UI-Kit-Standard. Herkunft immer kennzeichnen: **A** dokumentierte Apple-Aussage, **K** konkretes Kit-Beispiel, **M** native Gerätemessung, **F** Flipbase-Webentscheidung. Siehe [Rollenvertrag](apple-ui-reference.md). Keine geschätzten Webmaße als Apple-Original ausgeben.
 
 ## Bestehende Anordnung erhalten
 
@@ -170,7 +169,7 @@ Vor Abschluss die geänderten Shared Components **und ihre tatsächlichen Verbra
 
 ## Messnachweis der gemeinsamen Grundlagen
 
-[Gerenderte Werte nach der Umsetzung](apple-form-implementation-measurements.json) dokumentieren die Feld-, Label- und gedrückten Buttonzustände für1440px Maus/834px Touch, jeweils Hell/Dunkel. Der vorherige Zustand bleibt im Formularaudit erhalten. Gemessen unter Windows/Chromium; keine native Gerätemessung.
+[Gerenderte Werte nach der Umsetzung](apple-form-implementation-measurements.json) dokumentieren die Feld-, Label- und gedrückten Buttonzustände für1440px Maus/834px Touch, jeweils Hell/Dunkel. Gemessen unter Windows/Chromium; keine native Gerätemessung.
 
 ## Einheitliche Tabellen in Flipbase
 

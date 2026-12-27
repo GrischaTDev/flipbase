@@ -72,6 +72,18 @@ export default defineConfig({
           statements: 95,
           branches: 90,
         },
+        'src/app/core/utils/cost-basis.ts': {
+          statements: 95,
+          branches: 90,
+        },
+        'src/app/core/utils/lot-cost.ts': {
+          statements: 95,
+          branches: 90,
+        },
+        'src/app/core/utils/sale-metrics.ts': {
+          statements: 95,
+          branches: 90,
+        },
       },
       exclude: [
         'src/app/**/*.spec.ts',

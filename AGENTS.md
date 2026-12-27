@@ -139,7 +139,7 @@ An diesem Projekt arbeiten mehrere KI-Assistenten, teils gleichzeitig.
 
 - **PR-Titel und PR-Beschreibungen immer auf Deutsch.**
 - Für öffentliche Beta-Updates gilt die separate Richtlinie in
-  [`docs/public-beta-updates.md`](docs/public-beta-updates.md). Ein PR oder eine
+  [`docs/beta-updates/public-beta-updates.md`](docs/beta-updates/public-beta-updates.md). Ein PR oder eine
   neue Version allein löst keine öffentliche Ankündigung aus.
 - PR-Titel kurz und eindeutig formulieren, bevorzugt im Conventional-Commit-Stil
   passend zur Hauptänderung, z. B. `feat(ui): zentrales Flipbase-Design einführen`.
@@ -362,9 +362,9 @@ Keine Dateien unsortiert auf oberster Ebene.
   `services/`, `[feature].component.ts`, `[feature].routes.ts`. Was nur ein
   Feature braucht, gehört strikt dorthin.
 
-Statische Dateien: `public/images/` (bevorzugt `.svg`/`.webp`), `public/i18n/`,
-`public/fonts/`, `public/mock-data/`. Direkt in `public/`: `favicon.ico`,
-`robots.txt`, `manifest.webmanifest`.
+Statische Dateien: `public/images/` (bevorzugt `.svg`/`.webp`), `public/icons/`,
+`public/fonts/`, `public/sounds/`. Direkt in `public/`: `favicon.ico`,
+`manifest.webmanifest`, `sw.js`.
 
 ## Angular
 
