@@ -25,7 +25,10 @@ import type {
 import { LastKnownValuesService } from '../../../../core/services/last-known-values.service';
 import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { ebayReadKey, lastEbayReadKey } from '../../models/ebay-read-key';
-import { EbayAccountApiService } from '../../services/ebay-account-api.service';
+import {
+  EbayAccountApiService,
+  isTemporaryEbayFailure,
+} from '../../services/ebay-account-api.service';
 import { summarizeEbayTraffic } from '../../models/ebay-traffic-summary';
 
 @Component({
@@ -139,8 +142,8 @@ export class EbayListingPerformanceComponent {
       this.lastKnown.store(knownKey, report, context);
     } catch (error) {
       if (revision !== this.revision) return;
-      this.lastKnown.forget(knownKey);
-      this.report.set(null);
+      if (!isTemporaryEbayFailure(error)) this.lastKnown.forget(knownKey);
+      this.report.set(this.lastKnown.read<EbayListingPerformanceReport>(knownKey));
       this.error.set(
         error instanceof Error
           ? error.message

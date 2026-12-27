@@ -90,7 +90,9 @@
       </p></app-card
     >
   } @else if (error(); as message) {
-    <app-card title="Trafficdaten nicht verfügbar">
+    <app-card
+      [title]="report() ? 'Trafficdaten nicht aktualisiert' : 'Trafficdaten nicht verfügbar'"
+    >
       <p role="alert" class="text-sm text-fb-critical">{{ message }}</p>
       <app-button class="mt-3" variant="secondary" link="/marketplaces/ebay/connection"
         >Zur Kontoverbindung</app-button

@@ -37,6 +37,10 @@ import {
   parseEbayListingPerformance,
   parseEbayAdvertisingReport,
 } from '../models/ebay-performance-response';
+import { limitParallelReads } from './limit-parallel-reads';
+
+/** Wartezeiten, bis eine beschäftigte Kontoverbindung erneut gefragt wird. */
+const BUSY_RETRY_DELAYS_MS = [1_000, 2_000, 4_000];
 
 const ERROR_MESSAGES: Record<string, string> = {
   invalid_response:
@@ -82,6 +86,17 @@ export class EbayAccountRequestError extends Error {
     super(message);
   }
 }
+
+/** Vorübergehend: Zugang und Zuordnung gelten weiter, ein bekannter Stand darf stehen bleiben. */
+export function isTemporaryEbayFailure(error: unknown): boolean {
+  return (
+    error instanceof EbayAccountRequestError &&
+    [null, 'connection_busy_or_unavailable', 'provider_unavailable', 'request_failed'].includes(
+      error.code,
+    )
+  );
+}
+
 @Injectable({ providedIn: 'root' })
 export class EbayAccountApiService {
   private readonly client = inject(SupabaseService).client;
@@ -90,6 +105,8 @@ export class EbayAccountApiService {
   private readonly activeConnection = workspaceValue<string | null>(this.workspace, null);
   readonly connectionKey = this.activeConnection.asReadonly();
   private statusRevision = 0;
+  private readonly pendingStatistics = new Map<string, PendingRead<unknown>>();
+  private readonly oneStatisticsRead = limitParallelReads(1);
   private async request(body: Record<string, unknown> | FormData): Promise<unknown> {
     const { data, error } = await this.client.functions.invoke('ebay-account', { body });
     if (error) {
@@ -115,6 +132,35 @@ export class EbayAccountApiService {
       );
     }
     return data;
+  }
+  /**
+   * Der Server lässt je Kontoverbindung nur einen Abruf zugleich zu und lehnt weitere ab. Deshalb
+   * laufen die Statistikabrufe nacheinander; ein gleicher noch laufender Abruf wird mitgenutzt.
+   */
+  private readStatistics(body: Record<string, unknown>): Promise<unknown> {
+    const key = JSON.stringify(body);
+    const pending = this.pendingStatistics.get(key) ?? new PendingRead<unknown>();
+    this.pendingStatistics.set(key, pending);
+    return pending.run(this.workspace.readContext(), () =>
+      this.oneStatisticsRead(() => this.requestOnceFree(body)),
+    );
+  }
+  /** Die Ablehnung fällt vor jedem Zugriff auf eBay, ein erneuter Versuch löst nichts doppelt aus. */
+  private async requestOnceFree(body: Record<string, unknown>): Promise<unknown> {
+    const context = this.workspace.readContext();
+    for (const delay of BUSY_RETRY_DELAYS_MS) {
+      try {
+        return await this.request(body);
+      } catch (error) {
+        const busy =
+          error instanceof EbayAccountRequestError &&
+          error.code === 'connection_busy_or_unavailable';
+        if (!busy) throw error;
+        await new Promise<void>((resolve) => setTimeout(resolve, delay));
+        if (context !== this.workspace.readContext()) throw error;
+      }
+    }
+    return this.request(body);
   }
   loadStatus(workspaceId: string) {
     const context = this.workspace.readContext();
@@ -354,21 +400,21 @@ export class EbayAccountApiService {
   }
   async loadTrafficOverview(scope: AccountScope, days: EbayTrafficDays) {
     return parseEbayTrafficOverview(
-      await this.request({ action: 'traffic_overview', ...scope, days }),
+      await this.readStatistics({ action: 'traffic_overview', ...scope, days }),
       scope,
       days,
     );
   }
   async loadListingPerformance(scope: AccountScope, days: EbayTrafficDays) {
     return parseEbayListingPerformance(
-      await this.request({ action: 'listing_performance', ...scope, days }),
+      await this.readStatistics({ action: 'listing_performance', ...scope, days }),
       scope,
       days,
     );
   }
   async loadAdvertisingReport(scope: AccountScope, days: EbayTrafficDays) {
     return parseEbayAdvertisingReport(
-      await this.request({ action: 'advertising_report', ...scope, days }),
+      await this.readStatistics({ action: 'advertising_report', ...scope, days }),
       scope,
       days,
     );

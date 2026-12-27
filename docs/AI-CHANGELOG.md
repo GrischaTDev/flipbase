@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-27 - Juna - eBay-Statistik behält bekannte Zahlen
+
+- Beim Nachmessen von v0.605.1 verschwanden die Zahlen der eBay-Statistik gelegentlich zugunsten von „Trafficdaten nicht verfügbar“. Die Seite fragte Kennzahlen und Artikelauswertung gleichzeitig ab; der Server lässt je Kontoverbindung aber nur einen Abruf zu und lehnte bei zwei von drei gemessenen Öffnungen einen davon ab (409).
+- `EbayAccountApiService` stellt die Statistikabrufe jetzt nacheinander und nutzt einen gleichen laufenden Abruf mit. Ist die Verbindung trotzdem beschäftigt, folgen bis zu drei Wiederholungen nach 1, 2 und 4 Sekunden. Der Server bleibt unverändert.
+- Bei einer vorübergehenden Störung bleiben bekannte Zahlen stehen, darüber erscheint „Trafficdaten nicht aktualisiert“. Fehlende Rechte oder eine abgelaufene eBay-Freigabe entfernen die Zahlen weiterhin.
+
 ## 2026-12-27 - Juna - Letzte sichtbare Ladeeffekte beim Öffnen von Seiten behoben
 
 - Nachmessung von v0.603.2 in der veröffentlichten App zeigte noch einzelne Stellen, die nach dem Öffnen nachrückten. Diese sind behoben: Marktplatz-Übersicht, Tarife, Abonnement, eBay, Versandscheine, Vinted-Übersicht, Vinted-Statistik, Inserate und Vinted Sniper.

@@ -33,7 +33,10 @@ import type {
   EbayTrafficOverview,
   EbayAdvertisingReport,
 } from '../../../../../../supabase/functions/_shared/ebay-contracts';
-import { EbayAccountApiService } from '../../services/ebay-account-api.service';
+import {
+  EbayAccountApiService,
+  isTemporaryEbayFailure,
+} from '../../services/ebay-account-api.service';
 import {
   calculateEbayTrafficChange,
   summarizeEbayTraffic,
@@ -157,23 +160,24 @@ export class EbayTrafficOverviewComponent {
     });
   }
   refresh(): void {
-    // Ohne bekannten Stand entsteht auch die Artikelauswertung neu und liest mit.
-    this.lastKnown.forget(
-      lastEbayReadKey('traffic-overview', this.connection(), this.selectedDays()),
-    );
-    void this.load(this.connection(), this.selectedDays());
+    // Ohne angezeigten Stand entsteht auch die Artikelauswertung neu und liest mit.
+    void this.load(this.connection(), this.selectedDays(), false);
   }
   updateAdvertising(report: EbayAdvertisingReport | null): void {
     this.advertising.set(report);
     if (report?.status !== 'ready' && this.selectedMetric() === 'clicks')
       this.selectedMetric.set('views');
   }
-  private async load(connection: EbayConnection, days: EbayTrafficDays): Promise<void> {
+  private async load(
+    connection: EbayConnection,
+    days: EbayTrafficDays,
+    showKnown = true,
+  ): Promise<void> {
     const revision = ++this.revision;
     const context = this.lastKnown.currentContext();
     const knownKey = lastEbayReadKey('traffic-overview', connection, days);
     const preparedKey = ebayReadKey('traffic-overview', connection, days);
-    this.report.set(this.lastKnown.read<EbayTrafficOverview>(knownKey));
+    this.report.set(showKnown ? this.lastKnown.read<EbayTrafficOverview>(knownKey) : null);
     this.updateAdvertising(null);
     this.error.set(null);
     this.loading.set(true);
@@ -188,8 +192,8 @@ export class EbayTrafficOverviewComponent {
       this.lastKnown.store(knownKey, report, context);
     } catch (error) {
       if (revision !== this.revision) return;
-      this.lastKnown.forget(knownKey);
-      this.report.set(null);
+      if (!isTemporaryEbayFailure(error)) this.lastKnown.forget(knownKey);
+      this.report.set(this.lastKnown.read<EbayTrafficOverview>(knownKey));
       this.error.set(
         error instanceof Error ? error.message : 'Die Trafficdaten konnten nicht geladen werden.',
       );

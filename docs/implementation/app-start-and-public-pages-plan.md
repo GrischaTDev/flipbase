@@ -215,7 +215,7 @@ Nachmessung in v0.603.2: Beim zweiten Öffnen bewegte sich auf Mediathek, Tarife
 | Inserate                                 | Fehlende Bilder wechselten zum Platzhalter                      | Nicht abrufbare Bilder zeigen fünf Minuten lang direkt den Platzhalter                                                                               |
 | Vinted Sniper                            | Karten rutschten beim Öffnen ein                                | Nur danach eintreffende Artikel werden animiert                                                                                                      |
 
-Lokal mit verzögerten Antworten gemessen: Der Menüpunkt ist nach rund 20 ms markiert, das Diagramm steht mit dem ersten Bild der Seite. Antwortet eBay erst später als rund 3,5 s nach dem Klick, kommen dessen Inserate in der Marktplatz-Übersicht weiterhin nach. Die Nachmessung dieser Behebungen in der veröffentlichten App steht aus.
+Lokal mit verzögerten Antworten gemessen: Der Menüpunkt ist nach rund 20 ms markiert, das Diagramm steht mit dem ersten Bild der Seite. Antwortet eBay erst später als rund 3,5 s nach dem Klick, kommen dessen Inserate in der Marktplatz-Übersicht weiterhin nach. Nachgemessen in v0.605.1: Beim ersten Öffnen kamen in der Marktplatz-Übersicht 3 von 11 Bildern bis zu 1,3 s später und auf der Tarifseite der Preis je Platz 45 ms später; die übrigen Seiten blieben bis auf einzelne kleine Bilder ruhig. Dabei fiel auf, dass die eBay-Statistik ihre Zahlen verlor, wenn sich ihre beiden Abrufe gegenseitig blockierten; das ist behoben. Ein echtes Handy wurde noch nicht geprüft.
 
 Bewusst weiterhin mit sichtbarem Laden:
 
