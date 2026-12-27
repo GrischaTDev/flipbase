@@ -35,7 +35,6 @@ import {
   type RelistBackgroundTemplateSettings,
 } from '../../models/relist-photo-background-style';
 import { VintedPhotoBackgroundEditService } from '../../services/vinted-photo-background-edit.service';
-import { AiFeatureBandComponent } from '../ai-feature-band/ai-feature-band.component';
 import { RelistPhotoBackgroundSeries } from './relist-photo-background-series';
 import { VintedBackgroundTemplatesComponent } from './vinted-background-templates.component';
 
@@ -72,7 +71,6 @@ export interface RelistBackgroundSource {
 @Component({
   selector: 'app-relist-photo-background-editor',
   imports: [
-    AiFeatureBandComponent,
     ButtonComponent,
     CustomSelectComponent,
     LucideDynamicIcon,

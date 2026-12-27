@@ -28,9 +28,8 @@
             [ariaPressed]="scope() === 'all'"
             [disabled]="busy() || locked() || !seriesPhotoKeys().length"
             [fullWidth]="true"
-            [wrapLabel]="true"
             (clicked)="selectScope('all')"
-            >Alle Artikelfotos</app-button
+            >Alle</app-button
           >
           <app-button
             variant="segment"
@@ -39,9 +38,8 @@
             ariaControls="vinted-studio-background-selection"
             [disabled]="busy() || locked() || !seriesPhotoKeys().length"
             [fullWidth]="true"
-            [wrapLabel]="true"
             (clicked)="selectScope('selection')"
-            >Fotos auswählen</app-button
+            >Auswählen</app-button
           >
           <app-button
             variant="segment"
@@ -49,7 +47,6 @@
             [ariaPressed]="scope() === 'single'"
             [disabled]="busy() || locked() || !photoKey()"
             [fullWidth]="true"
-            [wrapLabel]="true"
             (clicked)="selectScope('single')"
             >Dieses Foto</app-button
           >
@@ -107,19 +104,16 @@
         aria-describedby="vinted-studio-background-credit-estimate"
         class="space-y-2 border-t border-fb-line pt-3"
       >
-        <app-ai-feature-band>
-          <app-button
-            data-background-generate
-            size="md"
-            variant="ai-feature"
-            [fullWidth]="true"
-            [wrapLabel]="true"
-            [icon]="icons.generate"
-            [disabled]="!canGenerate()"
-            (clicked)="generate()"
-            >KI-Hintergrund erstellen</app-button
-          >
-        </app-ai-feature-band>
+        <app-button
+          data-background-generate
+          size="comfortable"
+          variant="ai-action"
+          [fullWidth]="true"
+          [icon]="icons.generate"
+          [disabled]="!canGenerate()"
+          (clicked)="generate()"
+          >KI-Hintergrund erstellen</app-button
+        >
         <p
           id="vinted-studio-background-credit-estimate"
           [attr.aria-live]="scope() === 'selection' ? 'polite' : null"

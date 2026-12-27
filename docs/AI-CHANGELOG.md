@@ -9,6 +9,13 @@
 - Im Kategorie-Picker (`CategoryPickerComponent`) nutzen Hover und aktive Option jetzt `bg-fb-surface-hover` statt `bg-fb-surface-alt`, sodass der Hover-Kontrast im hellen und dunklen Design klar sichtbar ist.
 - Im Feed-Editor erscheint bei Kategorien mit `accessory_department` (z. B. `Modeaccessoires > Tücher & Schals`) automatisch eine schlichte Select-Box **Zielgruppe** mit den gültigen Katalogoptionen; Migration `20261227060000_sniper_feed_accessory_audiences.sql` erweitert `sniper_watchlists.audience` und `save_sniper_watchlist` um `girls` und `boys`.
 
+## 2026-12-27 - Juna - Proportionen, KI-Buttons und Beschriftungen im KI-Fotostudio angepasst
+
+- Die rechte Werkzeugspalte im KI-Fotostudio hat auf Desktop jetzt mehr Breite (`minmax(28rem, 33rem)`), während die Vorschau links etwas kompakter bleibt, damit Einstellungen und Vorlagen nicht mehr gequetscht wirken.
+- Die Tabs sind auf einzeilige Kurzbezeichnungen gekürzt (**KI-Hintergrund**, **KI-Tragebild**, **Optik**); ebenso die Auswahl unter _Anwenden auf_ (**Alle**, **Auswählen**, **Dieses Foto** ohne Umbruch), der Modus-Umschalter im Tragebild (**Vorlagen**) und der Vorlagen-Button (**Speichern** mit unverändertem `aria-label`). Die Tragebild-Vorlagen stehen jetzt luftig untereinander statt in zwei schmalen Spalten.
+- Für **KI-Hintergrund erstellen** und **KI-Tragebild erstellen** gibt es die eigenständige Button-Variante `ai-action` (sanfter violetter Verlauf mit dezentem Licht-Sweep ohne doppeltes äußeres Band), passend zum abgestimmten Mockup.
+- Bestehende Button-, Studio- und E2E-Tests wurden auf die neuen Bezeichnungen und die neue Variante aktualisiert.
+
 ## 2026-12-26 - Juna - KI-Fotostudio überarbeitet
 
 - Das KI-Fotostudio nutzt auf Desktop jetzt eine feste rechte Werkzeugspalte neben der großen Vorschau. Die Bereiche heißen einheitlich **KI-Hintergrund**, **KI-Tragebild** und **Optik & Zuschnitt**; die Hauptaktionen sind klar als KI-Aktionen gestaltet.

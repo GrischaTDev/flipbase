@@ -42,19 +42,12 @@ import {
 } from '../../services/vinted-listing-photo-source.service';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.service';
-import { AiFeatureBandComponent } from '../ai-feature-band/ai-feature-band.component';
 
 type TryonViewState = 'configure' | 'processing' | 'review';
 
 @Component({
   selector: 'app-vinted-photo-studio-tryon',
-  imports: [
-    AiFeatureBandComponent,
-    ButtonComponent,
-    CustomSelectComponent,
-    LucideDynamicIcon,
-    TextFieldComponent,
-  ],
+  imports: [ButtonComponent, CustomSelectComponent, LucideDynamicIcon, TextFieldComponent],
   templateUrl: './vinted-photo-studio-tryon.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0 space-y-4' },
