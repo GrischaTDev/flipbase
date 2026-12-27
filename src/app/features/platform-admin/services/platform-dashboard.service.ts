@@ -118,6 +118,8 @@ export class PlatformDashboardService {
     if (prepared) {
       this.apply(prepared.value, prepared.readAt);
       this.connectingUntil.set(this.now() + CONNECTING_MS);
+      // Was bis zum Aufbau der Verbindung dazukommt, wird wie eine neue Meldung angezeigt.
+      this.pendingBaseline = this.unseen();
     }
     this.reconnect();
     // Sonst liest der Dienst nach, sobald die Verbindung steht.
