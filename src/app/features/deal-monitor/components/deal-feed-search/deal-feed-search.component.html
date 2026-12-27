@@ -160,6 +160,7 @@
                 : 'motion-safe:transition motion-safe:duration-200 motion-safe:starting:-translate-x-3 motion-safe:starting:opacity-0'
             "
             [item]="item"
+            [cardStyle]="cardStyle()"
             (inspect)="selectedDeal.set($event)"
           />
         }
@@ -189,15 +190,11 @@
             >
           </div>
         } @else if (!state.covered()) {
-          <div class="relative mb-4 flex size-14 items-center justify-center" aria-hidden="true">
-            <span
-              class="absolute size-11 rounded-full bg-fb-brand-surface opacity-75 motion-safe:animate-ping"
-            ></span>
-            <div
-              class="relative flex size-12 items-center justify-center rounded-2xl border border-fb-brand-border bg-fb-brand-surface text-fb-brand"
-            >
-              <svg [lucideIcon]="icons.loading" class="size-5 motion-safe:animate-spin"></svg>
-            </div>
+          <div
+            class="mb-4 flex size-12 items-center justify-center rounded-2xl border border-fb-brand-border bg-fb-brand-surface text-fb-brand"
+            aria-hidden="true"
+          >
+            <svg [lucideIcon]="icons.loading" class="size-5 motion-safe:animate-spin"></svg>
           </div>
           <h3 class="text-sm font-semibold text-fb-text-primary">Feed wird gestartet …</h3>
           <p class="mt-1.5 max-w-xs text-balance text-xs leading-relaxed text-fb-text-secondary">
@@ -205,31 +202,17 @@
             wenigen Sekunden automatisch.
           </p>
         } @else {
-          <div class="relative mb-4 flex size-14 items-center justify-center" aria-hidden="true">
-            <span
-              class="absolute size-11 rounded-full bg-fb-success-surface opacity-75 motion-safe:animate-ping"
-            ></span>
-            <div
-              class="relative flex size-12 items-center justify-center rounded-2xl border border-fb-success-border bg-fb-success-surface text-fb-success"
-            >
-              <svg [lucideIcon]="icons.live" class="size-5"></svg>
-            </div>
+          <div
+            class="mb-4 flex size-12 items-center justify-center rounded-2xl border border-fb-border-subtle bg-fb-subtle text-fb-text-secondary"
+            aria-hidden="true"
+          >
+            <svg [lucideIcon]="icons.live" class="size-5"></svg>
           </div>
           <h3 class="text-sm font-semibold text-fb-text-primary">Noch keine passenden Artikel</h3>
           <p class="mt-1.5 max-w-xs text-balance text-xs leading-relaxed text-fb-text-secondary">
             Der Feed läuft live und zeigt neue Treffer automatisch an.
           </p>
-          <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <span
-              class="inline-flex items-center gap-1.5 rounded-full border border-fb-border-subtle bg-fb-subtle px-2.5 py-1 text-caption font-medium text-fb-text-secondary"
-            >
-              <span class="size-1.5 rounded-full bg-fb-success-strong" aria-hidden="true"></span>
-              @if (checkedAgeLabel(); as age) {
-                <span>Live · geprüft {{ age }}</span>
-              } @else {
-                <span>Live-Suche aktiv</span>
-              }
-            </span>
+          <div class="mt-4">
             <app-button
               size="slim"
               variant="secondary"

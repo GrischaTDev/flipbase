@@ -18,6 +18,24 @@ describe('parseVintedCatalogPage', () => {
     });
   });
 
+  it('recognizes condition-only secondLine values for sizeless items like scarves', () => {
+    const product = {
+      id: 2002,
+      title: 'Burberry Schal',
+      url: '/items/2002-burberry-schal',
+      totalItemPrice: { amount: '89.95', currencyCode: 'EUR' },
+      itemBox: { firstLine: 'Burberry', secondLine: 'Neu, mit Etikett' },
+    };
+    const page = JSON.stringify({ items: { items: [{ productItem: product }] } });
+    const [item] = parseVintedCatalogPage(page, 'https://www.vinted.de');
+
+    expect(item).toMatchObject({
+      brand_title: 'Burberry',
+      size_title: null,
+      status: 'Neu, mit Etikett',
+    });
+  });
+
   it('tolerates thumbnailUrls provided as a single string', () => {
     const rawPage = catalogPage().replace(
       '"thumbnailUrls":["https://images.vinted.test/1001-thumb.webp"]',

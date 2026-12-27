@@ -153,18 +153,36 @@ function extractJsonObject(source: string, start: number): string {
   throw new Error('Vinted catalog item data is malformed');
 }
 
+const KNOWN_VINTED_CONDITIONS = new Set([
+  'neu mit etikett',
+  'neu ohne etikett',
+  'sehr gut',
+  'gut',
+  'zufriedenstellend',
+]);
+
+function isVintedCondition(value: string): boolean {
+  const normalized = value.replace(/,/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return KNOWN_VINTED_CONDITIONS.has(normalized);
+}
+
 function splitItemDetails(value: string | null | undefined): {
   size: string | null;
   condition: string | null;
 } {
-  if (!value) return { size: null, condition: null };
+  const trimmed = value?.trim();
+  if (!trimmed) return { size: null, condition: null };
 
-  const separator = value.indexOf(' · ');
-  if (separator < 0) return { size: value, condition: null };
+  const separator = trimmed.indexOf(' · ');
+  if (separator < 0) {
+    return isVintedCondition(trimmed)
+      ? { size: null, condition: trimmed }
+      : { size: trimmed, condition: null };
+  }
 
   return {
-    size: value.slice(0, separator) || null,
-    condition: value.slice(separator + 3) || null,
+    size: trimmed.slice(0, separator).trim() || null,
+    condition: trimmed.slice(separator + 3).trim() || null,
   };
 }
 

@@ -77,7 +77,7 @@ describe('DealCardComponent', () => {
       './badge.component.scss': 'src/app/shared/components/badge/badge.component.scss',
     };
     await ɵresolveComponentResources((url) => readFile(resolve(resources[url]!), 'utf8'));
-    registerSignalInputs(DealCardComponent, ['item'], ['inspect']);
+    registerSignalInputs(DealCardComponent, ['item', 'cardStyle'], ['inspect']);
     registerSignalInputs(CardComponent, ['variant', 'padding']);
     registerSignalInputs(BadgeComponent, ['tone', 'size']);
     registerSignalInputs(
@@ -162,10 +162,57 @@ describe('DealCardComponent', () => {
     expect(card.textContent).toContain('Adidas');
     expect(card.textContent).toContain('Gr. 42');
     expect(card.textContent).toContain('Sehr gut');
+    expect(
+      Array.from(card.querySelectorAll('app-badge')).some((badge) =>
+        badge.textContent?.includes('Sehr gut'),
+      ),
+    ).toBe(true);
     expect(card.textContent).toContain('inkl. Schutz');
     expect(card.querySelector('time')?.getAttribute('datetime')).toBe(item.first_seen_at);
     expect(card.querySelectorAll('app-button')).toHaveLength(2);
     expect((await axe.run(card)).violations).toEqual([]);
+  });
+
+  it.each([
+    ['Neu mit Etikett', 'success'],
+    ['Neu, ohne Etikett', 'success'],
+    ['Sehr gut', 'info'],
+    ['Gut', 'caution'],
+    ['Zufriedenstellend', 'critical'],
+    ['Sonstiger Zustand', 'neutral'],
+  ] as const)('färbt den Zustand „%s“ als Badge-Ton „%s“', (condition, expectedTone) => {
+    const fixture = TestBed.createComponent(DealCardComponent);
+    fixture.componentRef.setInput('item', { ...item, condition });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.conditionTone()).toBe(expectedTone);
+  });
+
+  it('rendert im Listen-Stil Bild links, Preis rechts, Badges und Aktionen barrierefrei', async () => {
+    const fixture = TestBed.createComponent(DealCardComponent);
+    fixture.componentRef.setInput('item', item);
+    fixture.componentRef.setInput('cardStyle', 'list');
+    fixture.detectChanges();
+    const card = fixture.nativeElement as HTMLElement;
+    expect(card.querySelector('h3')?.textContent).toContain(item.title);
+    expect(card.textContent).toContain('Adidas');
+    expect(card.textContent).toContain('Gr. 42');
+    expect(card.textContent).toContain('Sehr gut');
+    expect(card.textContent).toContain('inkl. Schutz');
+    expect(card.querySelectorAll('app-button')).toHaveLength(2);
+    expect((await axe.run(card)).violations).toEqual([]);
+  });
+
+  it('zeigt kein Größen-Badge, wenn ein Artikel keine Größe hat', () => {
+    const fixture = TestBed.createComponent(DealCardComponent);
+    fixture.componentRef.setInput('item', { ...item, size: null });
+    fixture.detectChanges();
+    const card = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.sizeLabel()).toBeNull();
+    expect(card.textContent).not.toContain('Größe:');
+
+    fixture.componentRef.setInput('item', { ...item, size: 'Sehr gut' });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.sizeLabel()).toBeNull();
   });
 
   it('öffnet die Großansicht nur über die Bildvorschau und nicht beim Merken', () => {

@@ -16,7 +16,8 @@ import {
   LucideColumns3,
   LucideDynamicIcon,
   LucideEdit2,
-  LucideEyeOff,
+  LucideLayoutGrid,
+  LucideLayoutList,
   LucideMaximize2,
   LucideMoreHorizontal,
   LucidePause,
@@ -39,6 +40,10 @@ import { TableActionMenuComponent } from '../../shared/components/table-action-m
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { NoticeBannerComponent } from '../../shared/components/notice-banner/notice-banner.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+import {
+  SegmentedChoiceComponent,
+  type SegmentedChoiceOption,
+} from '../../shared/components/segmented-choice/segmented-choice.component';
 import { UnsavedEntryPage } from '../../core/guards/unsaved-entry.guard';
 import { DealFeedSearchComponent } from './components/deal-feed-search/deal-feed-search.component';
 import { PersonalFeedEditorComponent } from './components/personal-feed-editor/personal-feed-editor.component';
@@ -57,13 +62,16 @@ import { feedPreparedReadKeys, type PersonalFeedAnswer } from './services/feed-p
 import {
   MULTI_VIEW_QUERY,
   canShowSeveralFeeds,
+  feedCardStyleStorageKey,
   feedViewModeStorageKey,
   initialVisibleFeedIds,
   liveFilterStorageKey,
+  readStoredCardStyle,
   readStoredFeedId,
   readStoredViewMode,
   selectedFeedStorageKey,
   visibleFeedsStorageKey,
+  type FeedCardStyle,
   type FeedViewMode,
 } from './utils/feed-view';
 
@@ -80,6 +88,7 @@ import {
     NoticeBannerComponent,
     PageHeaderComponent,
     PersonalFeedEditorComponent,
+    SegmentedChoiceComponent,
     TableActionMenuComponent,
   ],
   templateUrl: './deal-monitor.component.html',
@@ -104,10 +113,11 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     start: LucidePlay,
     stop: LucidePause,
     delete: LucideTrash2,
-    hide: LucideEyeOff,
     focus: LucideMaximize2,
     focusMode: LucideSquare,
     multiMode: LucideColumns3,
+    photoCards: LucideLayoutGrid,
+    listCards: LucideLayoutList,
     more: LucideMoreHorizontal,
     check: LucideCheck,
   };
@@ -122,6 +132,8 @@ export class DealMonitorComponent implements UnsavedEntryPage {
   readonly canMultiView = signal(canShowSeveralFeeds(this.document.defaultView));
   /** Gewählter Ansichtsmodus auf Desktop (`focus` oder `multi`). */
   readonly viewMode = signal<FeedViewMode>('multi');
+  /** Gewählter Kartenstil (`photo` für Photo-Hero-Karten oder `list` für kompakte Streifen). */
+  readonly cardStyle = signal<FeedCardStyle>('photo');
   /** Merkt sich einen 1-Klick-Sprung aus „Nebeneinander“ in den Fokus für die schnelle Rückkehr. */
   readonly cameFromMulti = signal(false);
   /** Im Nebeneinander-Modus eingeblendete Feeds in Spaltenreihenfolge (ohne künstliche Obergrenze). */
@@ -129,6 +141,19 @@ export class DealMonitorComponent implements UnsavedEntryPage {
   readonly effectiveViewMode = computed<FeedViewMode>(() =>
     this.canMultiView() && this.feeds().length > 1 ? this.viewMode() : 'focus',
   );
+  readonly viewModeOptions = computed<readonly SegmentedChoiceOption<FeedViewMode>[]>(() => [
+    { value: 'focus', label: 'Fokus', icon: this.icons.focusMode },
+    {
+      value: 'multi',
+      label: 'Nebeneinander',
+      icon: this.icons.multiMode,
+      count: this.multiVisibleFeeds().length,
+    },
+  ]);
+  readonly cardStyleOptions: readonly SegmentedChoiceOption<FeedCardStyle>[] = [
+    { value: 'photo', label: 'Foto-Karten', icon: this.icons.photoCards },
+    { value: 'list', label: 'Kompakte Liste', icon: this.icons.listCards },
+  ];
   readonly multiVisibleFeeds = computed(() => {
     const byId = new Map(this.feeds().map((feed) => [feed.id, feed]));
     const shown = this.visibleIds()
@@ -200,6 +225,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
         if (user && workspaceId) {
           const view = this.document.defaultView;
           this.viewMode.set(readStoredViewMode(view, workspaceId));
+          this.cardStyle.set(readStoredCardStyle(view, workspaceId));
           void this.loadFeeds(workspaceId, readStoredFeedId(view, workspaceId), true);
           void this.loadCategoryIndex();
         }
@@ -225,6 +251,12 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     this.viewMode.set(mode);
     const workspaceId = this.workspaceId();
     if (workspaceId) this.storeViewMode(workspaceId, mode);
+  }
+
+  setCardStyle(style: FeedCardStyle): void {
+    this.cardStyle.set(style);
+    const workspaceId = this.workspaceId();
+    if (workspaceId) this.storeCardStyle(workspaceId, style);
   }
 
   /** Klick auf einen Feed-Chip oben: im Fokus direkt wechseln, in Nebeneinander ein-/ausblenden. */
@@ -269,14 +301,6 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     this.viewMode.set('multi');
     const workspaceId = this.workspaceId();
     if (workspaceId) this.storeViewMode(workspaceId, 'multi');
-  }
-
-  /** Nimmt einen Feed aus der Ansicht; er läuft unverändert weiter und wird nicht gelöscht. */
-  hideFeed(feed: PersonalFeed): void {
-    const shown = this.multiVisibleFeeds().map(({ id }) => id);
-    if (shown.length <= 1) return;
-    this.setVisibleIds(shown.filter((id) => id !== feed.id));
-    this.message.set(`„${feed.title}“ ausgeblendet – der Feed läuft unverändert weiter.`);
   }
 
   hasOutdatedCategory(feed: PersonalFeed): boolean {
@@ -521,6 +545,14 @@ export class DealMonitorComponent implements UnsavedEntryPage {
   private storeViewMode(workspaceId: string, mode: FeedViewMode): void {
     try {
       this.document.defaultView?.localStorage.setItem(feedViewModeStorageKey(workspaceId), mode);
+    } catch {
+      // Ohne Browserspeicher gilt die Auswahl für die laufende Sitzung.
+    }
+  }
+
+  private storeCardStyle(workspaceId: string, style: FeedCardStyle): void {
+    try {
+      this.document.defaultView?.localStorage.setItem(feedCardStyleStorageKey(workspaceId), style);
     } catch {
       // Ohne Browserspeicher gilt die Auswahl für die laufende Sitzung.
     }

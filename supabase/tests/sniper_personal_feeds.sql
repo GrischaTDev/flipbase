@@ -43,6 +43,21 @@ $$;
 -- Quellschlüssel
 select is(public.sniper_watchlist_source_keys(904030001,'women'),array['vinted-source|category|904030001'],
   'Mit Unterkategorie liest ein Feed aus der Kategoriequelle');
+select is(public.sniper_watchlist_source_keys(5555,'women',364),array['vinted-source|category|89'],
+  'Modeaccessoires > Tücher & Schals (Damen) löst auf die Vinted-Suchkategorie 89 auf');
+select is(public.sniper_watchlist_source_keys(5555,'men',364),array['vinted-source|category|87'],
+  'Modeaccessoires > Tücher & Schals (Herren) löst auf die Vinted-Suchkategorie 87 auf');
+select is(public.sniper_watchlist_source_keys(5555,'girls',364),array['vinted-source|category|1580'],
+  'Modeaccessoires > Tücher & Schals (Mädchen) löst auf die Vinted-Suchkategorie 1580 auf');
+select is(public.sniper_watchlist_source_keys(5555,'boys',364),array['vinted-source|category|1741'],
+  'Modeaccessoires > Tücher & Schals (Jungs) löst auf die Vinted-Suchkategorie 1741 auf');
+select is(public.sniper_watchlist_source_keys(5555,null,364),
+  array['vinted-source|category|87','vinted-source|category|89','vinted-source|category|1580','vinted-source|category|1741'],
+  'Modeaccessoires > Tücher & Schals ohne Zielgruppe nutzt alle vier Suchkatalog-Quellen');
+select is(public.sniper_watchlist_source_keys(5523,null,null),array['vinted-source|category|11'],
+  'Damen > Kleidung > Röcke (5523) löst auf die Vinted-Suchkategorie 11 auf');
+select is(public.sniper_watchlist_source_keys(5553,'women',null),array[]::text[],
+  'Krawatten & Fliegen hat im Suchkatalog keine eigene Damen-Kategorie');
 select is(public.sniper_watchlist_source_keys(1904,null,88),array['vinted-source|brand|88'],
   'Wurzelkategorie Damen mit Marke nutzt ausschließlich die gemeinsame Markenquelle');
 select is(public.sniper_watchlist_source_keys(null,'men'),array[]::text[],
@@ -367,6 +382,51 @@ select ok(pg_temp.source_id('vinted-source|category|904030002') is null,
   'Ruhende Kategoriequellen ohne Bedarf werden nach einem Tag gelöscht');
 select ok(pg_temp.source_id('vinted-source|brand|99') is null,
   'Ruhende Markenquellen ohne Bedarf werden nach einem Tag gelöscht');
+
+-- End-to-End-Prüfung für Burberry Schals (Modeaccessoires > Tücher & Schals, Damen, Burberry)
+update public.workspace_licenses set ends_at = now() + interval '7 days'
+where workspace_id = pg_temp.feed_workspace();
+select set_config('request.jwt.claim.sub','c4030000-0000-4000-8000-000000000002',true);
+set local role authenticated;
+select throws_ok($$select public.save_sniper_watchlist(pg_temp.feed_workspace(),null,'Damen Krawatten',
+  5553,null,null,null,null,null,'women','{}',null)$$,'22023',
+  'Diese Zielgruppe wird für diese Kategorie bei Vinted nicht einzeln durchsucht. Bitte wähle eine andere Zielgruppe oder „Alle Zielgruppen“.',
+  'Unmögliche Zielgruppe einer gemappten Modeaccessoires-Kategorie wird verständlich abgewiesen');
+select lives_ok($$select public.save_sniper_watchlist(pg_temp.feed_workspace(),null,'Burberry Schals',
+  5555,'Burberry',null,null,null,null,'women','{}',364)$$,
+  'Burberry Schals (Modeaccessoires > Tücher & Schals, Damen) lässt sich speichern');
+select lives_ok($$select public.set_sniper_watchlist_active(pg_temp.feed_workspace(),
+  pg_temp.feed_id('Burberry Schals'),true)$$,
+  'Burberry Schals lässt sich starten');
+reset role;
+select ok(exists(select 1 from public.sniper_queries where query_key='vinted-source|category|89'
+  and catalog_id=89 and is_active),
+  'Burberry Schals (Damen) startet die wirksame Suchkatalog-Quelle 89 statt 5555');
+select ok(not exists(select 1 from public.sniper_queries where query_key='vinted-source|category|5555' and is_active),
+  'Für 5555 wird keine tote Quelle gestartet');
+set local role service_role;
+select is((public.complete_sniper_search_filter_run(pg_temp.source_id('vinted-source|category|89'),1,0,'[]')->>'accepted')::boolean,true,
+  'Seed-Lauf für gemappte Suchkatalog-Quelle 89 wird akzeptiert');
+select is((public.complete_sniper_search_filter_run(pg_temp.source_id('vinted-source|category|89'),1,1,
+  jsonb_build_array(jsonb_build_object(
+    'external_id','40990001','title','Burberry Kaschmir Schal','url','https://www.vinted.de/items/40990001',
+    'image_urls',array['https://images1.vinted.net/burberry.webp'],'item_price',85,'total_price',90,
+    'currency','EUR','brand','Burberry','size','One size','condition','Sehr gut','is_hidden',false
+  )),jsonb_build_object('coverage','caught_up','duration_ms',120,'source_pages',1,'shared_filter_count',1))->>'created')::integer,1,
+  'Neuer Burberry-Schal aus Quelle 89 wird regulär gespeichert');
+reset role;
+set local role authenticated;
+select is(pg_temp.feed_page(pg_temp.feed_id('Burberry Schals'))->'items'->0->>'title',
+  'Burberry Kaschmir Schal','Burberry Schals Feed liefert den Treffer aus Quelle 89');
+select is(pg_temp.feed_page(pg_temp.feed_id('Burberry Schals'))->'items'->0->>'category_path',
+  'Damen > Accessoires > Tücher & Schals','Gemappte Suchkategorie liefert den lesbaren Pfad im Feed');
+select ok(exists(
+  select 1 from jsonb_array_elements(public.sniper_feed_capacity()->'sources') s
+  where s->>'key' = 'vinted-source|category|89'
+    and s->>'category_path' = 'Damen > Accessoires > Tücher & Schals'
+), 'Admin-Kapazitätsansicht zeigt den lesbaren Pfad der gemappten Suchkategorie 89');
+reset role;
+
 set local role anon;
 select throws_ok($$select pg_temp.feed_page(null)$$,'42501',null,'Anonyme erhalten keinen Feed');
 reset role;
