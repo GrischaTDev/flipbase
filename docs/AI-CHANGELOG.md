@@ -4,6 +4,15 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-27 - Juna - Jede SQL-Funktion steht nur noch einmal
+
+- Phase 3 der Aufräumaktion, ohne Funktionsänderung. 148 von 1.008 Funktionen standen zwei- bis viermal in `supabase/schemas/`. Jede steht jetzt einmal in der Datei ihres Themas, mit ihren Rechten. Die Schemadateien sind um rund 17.000 Zeilen kürzer; drei reine Korrekturdateien entfallen.
+- Sechs `do`-Blöcke schrieben Funktionstexte erst beim Aufbau um. Der sichtbare Text war dadurch nicht der gültige. Das Ergebnis steht jetzt direkt in den Dateien.
+- Am Anfang von `database.sql` steht `check_function_bodies = off`, damit eine Funktion auf spätere Dateien verweisen darf. Alle 1.008 Funktionstexte wurden danach mit eingeschalteter Prüfung bestätigt.
+- Migration `20261227230000_align_comments_with_schema_files.sql` gleicht 15 Beschreibungstexte der Datenbank an, sonst nichts.
+- Dabei fiel der fehlende Mitarbeiterzugriff auf Vinted-Entwürfe auf. Er ist getrennt behoben, siehe nächster Eintrag.
+- Geprüft: Aufbau vor und nach der Änderung in einer eigenen Testdatenbank, 12.045 Einträge (Funktionen, Rechte, Tabellen, Regeln, Trigger, Datenzeilen) ohne Abweichung; Aufbau mit `supabase db diff --use-migra`; Migration auf den Stand aller Migrationen angewendet.
+
 ## 2026-12-27 - Juna - Mitarbeiterzugriff auf Vinted-Entwürfe repariert
 
 - Mitarbeiter mit Vinted-Freigabe bekamen bei Entwurfsliste, Relist-Plänen, Aktionsübersicht und Inseratzuordnung „Kein Zugriff“. Nachrichten, die sie über die Cloud verschickten, blieben in der Warteschlange.
