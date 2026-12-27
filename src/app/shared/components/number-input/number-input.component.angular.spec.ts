@@ -70,14 +70,6 @@ describe('NumberInputComponent', () => {
       asCurrency: ['asCurrency', 1, null],
       disabled: ['disabled', 1, null],
       showStepper: ['showStepper', 1, null],
-      platzhalter: ['platzhalter', 1, null],
-      schritt: ['schritt', 1, null],
-      minimum: ['minimum', 1, null],
-      maximum: ['maximum', 1, null],
-      einheit: ['einheit', 1, null],
-      feldId: ['feldId', 1, null],
-      beschriftung: ['beschriftung', 1, null],
-      alsBetrag: ['alsBetrag', 1, null],
     };
     metadata.declaredInputs = {
       ...metadata.declaredInputs,
@@ -92,14 +84,6 @@ describe('NumberInputComponent', () => {
       asCurrency: 'asCurrency',
       disabled: 'disabled',
       showStepper: 'showStepper',
-      platzhalter: 'platzhalter',
-      schritt: 'schritt',
-      minimum: 'minimum',
-      maximum: 'maximum',
-      einheit: 'einheit',
-      feldId: 'feldId',
-      beschriftung: 'beschriftung',
-      alsBetrag: 'alsBetrag',
     };
     metadata.outputs = { ...metadata.outputs, valueChange: 'value' };
 

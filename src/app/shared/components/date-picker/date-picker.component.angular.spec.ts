@@ -45,8 +45,6 @@ describe('DatePickerComponent', () => {
       placeholder: ['placeholder', 1, null],
       disabled: ['disabled', 1, null],
       required: ['required', 1, null],
-      feldId: ['feldId', 1, null],
-      platzhalter: ['platzhalter', 1, null],
     };
     metadata.declaredInputs = {
       ...metadata.declaredInputs,
@@ -55,8 +53,6 @@ describe('DatePickerComponent', () => {
       placeholder: 'placeholder',
       disabled: 'disabled',
       required: 'required',
-      feldId: 'feldId',
-      platzhalter: 'platzhalter',
     };
 
     TestBed.resetTestingModule();
@@ -101,16 +97,16 @@ describe('DatePickerComponent', () => {
   it('should format ISO date correctly for display', () => {
     component.writeValue('2026-09-05');
     fixture.detectChanges();
-    expect(component.anzeige()).toBe('05.09.2026');
+    expect(component.displayValue()).toBe('05.09.2026');
   });
 
   it('should toggle calendar open/closed', () => {
-    expect(component.istOffen()).toBe(false);
+    expect(component.isOpen()).toBe(false);
     const mockEvent = new MouseEvent('click');
-    component.schalteUm(mockEvent);
-    expect(component.istOffen()).toBe(true);
-    component.schliesse();
-    expect(component.istOffen()).toBe(false);
+    component.toggle(mockEvent);
+    expect(component.isOpen()).toBe(true);
+    component.close();
+    expect(component.isOpen()).toBe(false);
   });
 
   it('supports roving keyboard navigation inside the calendar', () => {

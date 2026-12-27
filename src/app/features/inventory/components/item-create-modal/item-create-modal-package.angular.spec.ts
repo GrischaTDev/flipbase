@@ -110,13 +110,6 @@ beforeAll(async () => {
     'asCurrency',
     'disabled',
     'showStepper',
-    'platzhalter',
-    'schritt',
-    'minimum',
-    'maximum',
-    'einheit',
-    'feldId',
-    'beschriftung',
   ]);
 
   registerSignalInputs(ModalShellComponent, [

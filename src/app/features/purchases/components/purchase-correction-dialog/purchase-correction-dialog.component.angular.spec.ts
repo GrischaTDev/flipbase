@@ -93,13 +93,6 @@ beforeAll(async () => {
     'unit',
     'asCurrency',
     'showStepper',
-    'feldId',
-    'minimum',
-    'maximum',
-    'schritt',
-    'einheit',
-    'beschriftung',
-    'alsBetrag',
   ]);
   bridgeBindings(
     TextFieldComponent,

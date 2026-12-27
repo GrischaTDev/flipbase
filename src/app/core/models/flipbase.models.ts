@@ -723,15 +723,3 @@ export interface TaxPeriodSummary {
   net_profit_after_tax: number;
   tax_mode: TaxMode;
 }
-
-export interface DatevBookingRecord {
-  belegdatum: string;
-  belegfeld1: string; // Order / Sale ID
-  umsatz: number;
-  sollHaben: 'S' | 'H';
-  konto: string; // e.g. 8200 (Erlöse § 25a) or 8400
-  gegenkonto: string; // e.g. 1200 (Bank) or 1000 (Kasse)
-  buchungstext: string;
-  kost1?: string;
-  ustSatz: number;
-}

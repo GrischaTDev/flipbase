@@ -28,12 +28,6 @@ export interface DayItem {
   isOutside: boolean;
   isToday: boolean;
   isSelected: boolean;
-  // Backward-compatible properties
-  datum: string;
-  zahl: number;
-  ausserhalb: boolean;
-  heute: boolean;
-  gewaehlt: boolean;
 }
 
 @Component({
@@ -72,43 +66,27 @@ export class DatePickerComponent implements ControlValueAccessor {
   /** Date as ISO string (YYYY-MM-DD) */
   readonly value = model<string | null>(null);
 
-  // Canonical English Inputs
   readonly id = input<string>('');
   readonly label = input('');
-  readonly placeholder = input<string>('');
+  readonly placeholder = input<string>('TT.MM.JJJJ');
   readonly disabled = input<boolean>(false);
   readonly ariaLabel = input<string>('');
   readonly required = input(false);
-
-  // Backward-compatible German Inputs
-  readonly feldId = input<string>('');
-  readonly platzhalter = input<string>('TT.MM.JJJJ');
 
   readonly isOpen = signal<boolean>(false);
   readonly isAccessorDisabled = signal<boolean>(false);
   readonly displayedMonth = signal<Date>(new Date());
   readonly focusedDate = signal<string | null>(null);
 
-  // Backward-compatible signal aliases
-  readonly istOffen = this.isOpen;
-  readonly angezeigterMonat = this.displayedMonth;
-
-  readonly effectiveId = computed(() => this.id() || this.feldId());
-  readonly resolvedInputId = computed(
-    () => this.effectiveId() || `fb-date-picker-${this.instanceId}`,
-  );
+  readonly resolvedInputId = computed(() => this.id() || `fb-date-picker-${this.instanceId}`);
   readonly calendarId = computed(() => `${this.resolvedInputId()}-calendar`);
-  readonly effectivePlaceholder = computed(() => this.placeholder() || this.platzhalter());
   readonly effectiveDisabled = computed(() => this.disabled() || this.isAccessorDisabled());
-  readonly effectiveAriaLabel = computed(() => this.ariaLabel());
 
   readonly weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  readonly wochentage = this.weekdays;
 
   readonly monthName = computed(() =>
     this.displayedMonth().toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }),
   );
-  readonly monatsName = this.monthName;
 
   readonly displayValue = computed(() => {
     const val = this.value();
@@ -118,7 +96,6 @@ export class DatePickerComponent implements ControlValueAccessor {
       ? d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
       : '';
   });
-  readonly anzeige = this.displayValue;
 
   readonly days = computed<DayItem[]>(() => {
     const month = this.displayedMonth();
@@ -145,16 +122,10 @@ export class DatePickerComponent implements ControlValueAccessor {
         isOutside,
         isToday,
         isSelected,
-        datum: iso,
-        zahl: d.getDate(),
-        ausserhalb: isOutside,
-        heute: isToday,
-        gewaehlt: isSelected,
       });
     }
     return list;
   });
-  readonly tage = this.days;
   readonly weeks = computed(() => {
     const days = this.days();
     return Array.from({ length: 6 }, (_, index) => days.slice(index * 7, index * 7 + 7));
@@ -205,9 +176,6 @@ export class DatePickerComponent implements ControlValueAccessor {
     if (this.isOpen()) this.close();
     else this.openCalendar();
   }
-  schalteUm(event: MouseEvent): void {
-    this.toggle(event);
-  }
 
   close(restoreFocus = true): void {
     if (!this.isOpen()) return;
@@ -216,9 +184,6 @@ export class DatePickerComponent implements ControlValueAccessor {
     if (restoreFocus) {
       queueMicrotask(() => this.trigger()?.nativeElement.focus({ preventScroll: true }));
     }
-  }
-  schliesse(): void {
-    this.close();
   }
 
   onEscape(event: Event): void {
@@ -276,9 +241,6 @@ export class DatePickerComponent implements ControlValueAccessor {
     );
     this.focusFocusedDateAfterRender();
   }
-  blaettere(step: number): void {
-    this.navigateMonth(step);
-  }
 
   selectDate(date: string): void {
     this.value.set(date);
@@ -286,17 +248,11 @@ export class DatePickerComponent implements ControlValueAccessor {
     this.onChange(date);
     this.close();
   }
-  waehle(date: string): void {
-    this.selectDate(date);
-  }
 
   selectToday(): void {
     const today = this.toIso(new Date());
     this.selectDate(today);
     this.displayedMonth.set(new Date());
-  }
-  waehleHeute(): void {
-    this.selectToday();
   }
 
   onClickOutside(event: MouseEvent): void {
@@ -305,9 +261,6 @@ export class DatePickerComponent implements ControlValueAccessor {
     if (target && !this.elementRef.nativeElement.contains(target)) {
       this.close(false);
     }
-  }
-  beiKlickAusserhalb(event: MouseEvent): void {
-    this.onClickOutside(event);
   }
 
   onTriggerKeydown(event: KeyboardEvent): void {
@@ -427,18 +380,11 @@ export class DatePickerComponent implements ControlValueAccessor {
     this.onTouched();
   }
 
-  beiEingabe(event: Event): void {
-    this.onInput(event);
-  }
-
   private toIso(d: Date): string {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
-  }
-  private alsIso(d: Date): string {
-    return this.toIso(d);
   }
 
   private fromIso(iso: string): Date | null {
@@ -480,16 +426,8 @@ export class DatePickerComponent implements ControlValueAccessor {
       { injector: this.injector },
     );
   }
-  private ausIso(iso: string): Date | null {
-    return this.fromIso(iso);
-  }
 
   protected readonly calendarIcon = Calendar;
   protected readonly prevIcon = ChevronLeft;
   protected readonly nextIcon = ChevronRight;
-
-  // Backward-compatible icon aliases
-  protected readonly kalenderIcon = this.calendarIcon;
-  protected readonly zurueckIcon = this.prevIcon;
-  protected readonly weiterIcon = this.nextIcon;
 }

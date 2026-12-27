@@ -947,7 +947,6 @@ describe('SaleCreateModalComponent', () => {
         'label',
         'ariaLabel',
         'required',
-        'feldId',
       ]);
       bridgeInputMetadata(
         (ModalDialogDirective as unknown as { ɵdir: AngularInputMetadata }).ɵdir,
@@ -997,14 +996,6 @@ describe('SaleCreateModalComponent', () => {
           'asCurrency',
           'disabled',
           'showStepper',
-          'platzhalter',
-          'schritt',
-          'minimum',
-          'maximum',
-          'einheit',
-          'feldId',
-          'beschriftung',
-          'alsBetrag',
         ],
       );
       bridgeInputMetadata((TextFieldComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp, [
