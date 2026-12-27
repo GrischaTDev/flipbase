@@ -146,22 +146,19 @@
                           "
                           [accountColorIndex]="accountColorIndex(draft.connectionId)"
                           [accountBanned]="isAccountBanned(draft.connectionId)"
-                          [hidePrimaryOverlay]="!!status?.busy"
+                          [hidePrimaryOverlay]="!!status"
                         >
-                          @if (!status?.busy) {
+                          @if (!status) {
                             <app-badge
                               card-primary-overlay
                               shape="pill"
                               size="md"
-                              [tone]="status?.tone ?? 'neutral'"
-                              [attr.data-draft-publication]="
-                                status ? draft.publication?.state : null
-                              "
+                              tone="neutral"
                               class="shadow-xs"
-                              >{{ status?.label ?? 'Entwurf' }}</app-badge
+                              >Entwurf</app-badge
                             >
                           }
-                          @if (isAccountBanned(draft.connectionId)) {
+                          @if (isAccountBanned(draft.connectionId) && !status) {
                             <app-badge
                               card-secondary-overlay
                               tone="critical"
@@ -177,6 +174,14 @@
                             [busy]="true"
                             [attr.data-draft-publication]="draft.publication?.state"
                           />
+                        } @else if (status) {
+                          <app-badge
+                            class="absolute inset-x-2 bottom-2 text-center wrap-anywhere shadow-xs"
+                            size="compact"
+                            [tone]="status.tone"
+                            [attr.data-draft-publication]="draft.publication?.state"
+                            >{{ status.label }}</app-badge
+                          >
                         }
                       </div>
                       <div class="flex flex-1 flex-col p-3">
