@@ -406,10 +406,9 @@
         >Preis ändern</app-button
       >
     }
-    @if (favoriteDiscountSlot(entry)) {
+    @if (favoriteDiscountActionVisible(entry)) {
       <app-button
-        [class.invisible]="!favoriteDiscountActionVisible(entry)"
-        [disabled]="!discountConfirmed() || !favoriteDiscountActionVisible(entry)"
+        [disabled]="!discountConfirmed()"
         [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
         [size]="sheet ? 'md' : 'slim'"
