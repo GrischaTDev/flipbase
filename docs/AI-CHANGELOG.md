@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-27 - Juna - Echter Rabatt je Verhandlungsschritt
+
+- Ein Kunde meldete automatische Gegenangebote mit nur 32 Cent Nachlass. Die Automatik war eingeschaltet und rechnete richtig: 10 % Höchstnachlass und ein erster Schritt von 10 % ergeben 1 % vom Preis. Die Schritte wurden offenbar als Rabatt gelesen. Live wurde nur gelesen, keine Einstellung geändert.
+- Unter „Verhandlung“ steht neben jedem Schritt jetzt der tatsächliche Rabatt. Bei festen Beträgen oder Preisgrenzen hängt er vom Artikelpreis ab und bezieht sich auf den Beispielpreis. Berechnung, Standardwerte und gespeicherte Einstellungen bleiben gleich.
+
 ## 2026-12-27 - Juna - Leerzustände im Vinted Sniper modernisiert
 
 - Die bisherige verschachtelte dunkle `<app-card>` innerhalb leerer Feed-Spalten im **Vinted Sniper** (`DealFeedSearchComponent`) entfernt und durch zentrierte, rahmenlose Leerzustände direkt auf der Feed-Fläche ersetzt.

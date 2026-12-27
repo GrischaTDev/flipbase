@@ -298,6 +298,23 @@ export class VintedNegotiationComponent {
       return null;
     }
   });
+  /** Tatsächlicher Rabatt je Stufe, damit „10 %“ nicht als 10 % vom Preis gelesen wird. */
+  readonly stageDiscountLabels = computed(() => {
+    const preview = this.preview();
+    if (!preview) return [];
+    const config = this.config();
+    const format = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+    if (config.discountType === 'percentage' && !config.priceBands.length)
+      return config.stages.map(
+        (stage) => `${format.format((config.discountValue * stage) / 100)} % vom Preis`,
+      );
+    // Feste Beträge und Preisgrenzen ergeben je Artikelpreis einen anderen Prozentsatz.
+    const priceCents = Math.round((this.price() ?? 0) * 100);
+    return preview.stagePriceCents.map(
+      (stagePrice) =>
+        `${format.format(((priceCents - stagePrice) / priceCents) * 100)} % bei ${this.formatPrice(priceCents)}`,
+    );
+  });
   private readonly context = computed(() => {
     const user = this.auth.currentUser();
     const workspace = this.workspace.currentWorkspace();
