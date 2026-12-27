@@ -1,8 +1,9 @@
 <section aria-labelledby="vinted-studio-tryon-title" class="min-w-0 space-y-4">
+  <h2 id="vinted-studio-tryon-title" class="sr-only">KI-Tragebild</h2>
   @if (viewState() === 'configure') {
     <div class="fb-wizard-panel-enter space-y-4">
       <div>
-        <h2 id="vinted-studio-tryon-title" class="text-sm font-semibold">KI-Tragebild</h2>
+        <h3 class="text-sm font-semibold">KI-Tragebild</h3>
         <p class="mt-0.5 text-xs leading-relaxed text-fb-text-muted">
           Erstelle aus Foto {{ selectedPhotoIndex() + 1 }} ein realistisches Tragebild oder nutze
           eine Vorlage. Originale bleiben unverändert.
@@ -249,9 +250,7 @@
             <svg [lucideIcon]="icons.generate" class="size-4"></svg>
           </span>
           <div class="min-w-0">
-            <h2 id="vinted-studio-tryon-title" class="text-sm font-semibold">
-              KI-Tragebild wird erstellt
-            </h2>
+            <h3 class="text-sm font-semibold">KI-Tragebild wird erstellt</h3>
             <p role="status" class="truncate text-xs text-fb-text-secondary">
               {{ statusMessage() || 'Basis: Foto ' + (selectedPhotoIndex() + 1) }}
             </p>
@@ -347,10 +346,6 @@
     </div>
   } @else {
     <div class="fb-wizard-panel-enter space-y-4">
-      <h2 id="vinted-studio-tryon-title" class="sr-only">
-        {{ libraryOnly() ? 'KI-Tragebild speichern' : 'KI-Tragebild übernehmen' }}
-      </h2>
-
       <div
         class="flex items-start gap-2.5 rounded-xl border border-fb-success-border bg-fb-success-surface p-3"
       >

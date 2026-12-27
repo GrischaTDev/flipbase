@@ -9,14 +9,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import {
-  LucideCrop,
-  LucideFlipHorizontal2,
-  LucideRotateCw,
-  LucideShirt,
-  LucideSlidersHorizontal,
-  LucideSparkles,
-} from '@lucide/angular';
+import { LucideCrop, LucideFlipHorizontal2, LucideRotateCw } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
@@ -145,9 +138,9 @@ export class VintedPhotoStudioComponent {
       this.cropEditorOpen(),
   );
   private readonly allTabs = [
-    { value: 'background', label: 'KI-Hintergrund', icon: LucideSparkles },
-    { value: 'tryon', label: 'KI-Tragebild', icon: LucideShirt },
-    { value: 'adjust', label: 'Optik & Zuschnitt', icon: LucideSlidersHorizontal },
+    { value: 'background', label: 'KI-Hintergrund' },
+    { value: 'tryon', label: 'KI-Tragebild' },
+    { value: 'adjust', label: 'Optik & Zuschnitt' },
   ] as const;
 
   protected readonly tabs = computed(() =>

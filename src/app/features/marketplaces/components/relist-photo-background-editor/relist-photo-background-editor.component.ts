@@ -123,11 +123,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
     alert: LucideAlertCircle,
     close: LucideX,
   };
-  protected readonly processingSteps = [
-    'Artikel erkennen',
-    'Licht anpassen',
-    'Hintergrund',
-  ] as const;
+  protected readonly processingSteps = ['Erkennen', 'Licht', 'Erstellen'] as const;
 
   private readonly hasSeriesPhotos = computed(() => this.seriesPhotoKeys().length > 0);
   protected readonly scope = linkedSignal<BackgroundScope>(() =>
