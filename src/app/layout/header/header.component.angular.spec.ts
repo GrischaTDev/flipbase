@@ -115,6 +115,7 @@ describe('HeaderComponent', () => {
   });
 
   afterEach(() => {
+    localStorage.removeItem('flipbase_notification_account:owner');
     TestBed.resetTestingModule();
     restoreBindings?.();
     restoreBindings = undefined;
@@ -342,7 +343,7 @@ describe('HeaderComponent', () => {
     const fixture = await renderHeader([], 0, [generalNotification], [], 0, [], 0, true);
     const header = fixture.componentInstance;
     await fixture.whenStable();
-    header.notificationAccount.set('workspace-2');
+    header.selectNotificationAccount('workspace-2');
     fixture.detectChanges();
     expect(header.notifications()).toHaveLength(1);
     expect(header.notifications()[0].accountName).toContain('Anna');
@@ -353,6 +354,42 @@ describe('HeaderComponent', () => {
       'workspace-2',
       '/marketplaces/vinted/listings',
     );
+  });
+
+  it('merkt sich das gewählte Konto über einen Neustart und zählt nur dessen Meldungen', async () => {
+    const renderWithTeam = () => renderHeader([], 0, [generalNotification], [], 5, [], 0, true);
+    let header = (await renderWithTeam()).componentInstance;
+    expect(header.notificationAccount()).toBe('all');
+    expect(header.unreadCount()).toBe(6);
+
+    header.selectNotificationAccount('workspace-1');
+    TestBed.resetTestingModule();
+    const fixture = await renderWithTeam();
+    header = fixture.componentInstance;
+    header.toggleNotificationDropdown();
+    fixture.detectChanges();
+    expect(header.notificationAccount()).toBe('workspace-1');
+    expect(header.unreadCount()).toBe(5);
+    expect(
+      fixture.nativeElement.querySelector('[aria-label="Meldungen nach Konto filtern"]')
+        ?.textContent,
+    ).toContain('Eigenes Konto');
+
+    header.selectNotificationAccount('workspace-2');
+    expect(header.unreadCount()).toBe(1);
+
+    const accounts = TestBed.inject(WorkspaceService).accounts as unknown as WritableSignal<
+      { workspace_id: string; member_role: string }[]
+    >;
+    accounts.set([{ workspace_id: 'workspace-1', member_role: 'owner' }]);
+    expect(header.notificationAccount()).toBe('all');
+  });
+
+  it('trennt die gemerkte Kontoauswahl je Person', async () => {
+    localStorage.setItem('flipbase_notification_account:someone-else', 'workspace-2');
+    const fixture = await renderHeader([], 0, [], [], 0, [], 0, true);
+    expect(fixture.componentInstance.notificationAccount()).toBe('all');
+    localStorage.removeItem('flipbase_notification_account:someone-else');
   });
 
   it('aktualisiert bei einem Favoriten-Push nur das eigene oder ein zugängliches Teamkonto', async () => {
