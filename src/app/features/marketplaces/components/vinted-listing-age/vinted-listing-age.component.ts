@@ -22,6 +22,7 @@ export class VintedListingAgeComponent {
   readonly createdAt = input<string | null | undefined>(null);
   readonly publicationState = input<VintedPublicationState | undefined>(undefined);
   readonly compact = input(false);
+  readonly appearance = input<'badge' | 'overlay'>('badge');
   private readonly clock = inject(VintedListingClockService);
   private readonly canShowPublication = computed(() => {
     const state = this.publicationState();
@@ -58,6 +59,20 @@ export class VintedListingAgeComponent {
       : age;
   });
   readonly label = computed(() => this.age().text);
+  readonly overlayDotClass = computed(() => {
+    switch (this.age().tone) {
+      case 'success':
+        return 'bg-fb-success-strong';
+      case 'caution':
+        return 'bg-fb-warning-strong';
+      case 'critical':
+        return 'bg-fb-critical-strong';
+      case 'info':
+        return 'bg-fb-info-strong';
+      default:
+        return 'bg-fb-text-muted';
+    }
+  });
   readonly dateTitle = computed(() => {
     const title = this.age().dateOnly
       ? `${this.label()} · Veröffentlicht am: ${new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(this.publishedOn()! + 'T00:00:00Z'))}`

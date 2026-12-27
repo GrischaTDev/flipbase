@@ -17,6 +17,7 @@ import { MarketplaceApiService } from '../../services/marketplace-api.service';
 import { VintedShippingLabelStore } from '../../services/vinted-shipping-label.store';
 import type { VintedShippingLabel } from '../../models/vinted-shipping-label';
 import { VintedShippingLabelActionsComponent } from '../vinted-shipping-label-actions/vinted-shipping-label-actions.component';
+import { VintedCardPhotoOverlaysComponent } from '../vinted-card-photo-overlays/vinted-card-photo-overlays.component';
 import { VintedSalesComponent } from './vinted-sales.component';
 import { TableActionMenuComponent } from '../../../../shared/components/table-action-menu/table-action-menu.component';
 
@@ -101,6 +102,10 @@ beforeAll(async () => {
     {
       type: VintedShippingLabelActionsComponent,
       path: 'src/app/features/marketplaces/components/vinted-shipping-label-actions/vinted-shipping-label-actions.component.ts',
+    },
+    {
+      type: VintedCardPhotoOverlaysComponent,
+      path: 'src/app/features/marketplaces/components/vinted-card-photo-overlays/vinted-card-photo-overlays.component.ts',
     },
     {
       type: VintedSalesComponent,
@@ -363,7 +368,9 @@ it('verwendet die Kleiderschrankstruktur mit gekürztem Titel und kompakter Fuß
   expect(element.querySelector('h3')?.classList.contains('truncate')).toBe(true);
   expect(element.querySelector('app-card')?.getAttribute('padding')).toBe('none');
   expect(element.querySelector('[data-sale-details]')?.textContent).toContain('Jako');
-  expect(element.querySelector('[data-sale-details]')?.textContent).toContain('Abgeschlossen');
+  expect(element.querySelector('app-vinted-card-photo-overlays app-badge')?.textContent).toContain(
+    'Abgeschlossen',
+  );
   expect(element.querySelector('[data-sale-footer] a')?.getAttribute('aria-label')).toContain(
     'Chat zu',
   );

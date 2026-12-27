@@ -1983,7 +1983,7 @@ for (const width of [1440, 390]) {
         });
         const activate = (button: Locator) => (width === 390 ? button.tap() : button.click());
 
-        const checkRows = async () => {
+        const checkRows = async (expectAccountLabel = true) => {
           await expect(cards).toHaveCount(3);
           await expect(links).toHaveCount(3);
           const overviewBounds = (await overview.boundingBox())!;
@@ -2014,7 +2014,8 @@ for (const width of [1440, 390]) {
           await expect(
             cards.first().getByText(/BesondersLangeMarkeOhneLeerzeichen.*\bM\b/s),
           ).toBeVisible();
-          await expect(cards.first()).toContainText('Testkonto A');
+          if (expectAccountLabel) await expect(cards.first()).toContainText('Testkonto A');
+          else await expect(cards.first()).not.toContainText('Testkonto A');
           await expect(cards.nth(1)).toContainText('Noch offen');
           await expect(cards.nth(1)).toContainText('Noch kein Konto');
           await expect(cards.nth(1).locator('[data-product-placeholder]')).toBeVisible();
@@ -2038,7 +2039,7 @@ for (const width of [1440, 390]) {
 
         await expect(gridView).toHaveAttribute('aria-pressed', 'true');
         await expect(listView).toHaveAttribute('aria-pressed', 'false');
-        await checkRows();
+        await checkRows(false);
         const mainImage = cards.first().locator('app-product-thumbnail img');
         await expect(mainImage).toHaveAttribute('src', /^blob:/);
         await expect

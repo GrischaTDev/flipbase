@@ -24,6 +24,7 @@ import { NoticeBannerComponent } from '../../../../shared/components/notice-bann
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import { TableActionMenuComponent } from '../../../../shared/components/table-action-menu/table-action-menu.component';
 import { VintedListingAgeComponent } from '../vinted-listing-age/vinted-listing-age.component';
+import { VintedCardPhotoOverlaysComponent } from '../vinted-card-photo-overlays/vinted-card-photo-overlays.component';
 import { VintedListingEditorComponent } from '../vinted-listing-editor/vinted-listing-editor.component';
 import { VintedListingPriceDialogComponent } from '../vinted-listing-price-dialog/vinted-listing-price-dialog.component';
 import { VintedPhotoStatusComponent } from '../vinted-photo-status/vinted-photo-status.component';
@@ -1824,6 +1825,10 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
       type: VintedPhotoStatusComponent,
       path: 'src/app/features/marketplaces/components/vinted-photo-status/vinted-photo-status.component.ts',
     },
+    {
+      type: VintedCardPhotoOverlaysComponent,
+      path: 'src/app/features/marketplaces/components/vinted-card-photo-overlays/vinted-card-photo-overlays.component.ts',
+    },
     ...[
       [BadgeComponent, 'badge'],
       [ButtonComponent, 'button'],
@@ -1974,17 +1979,14 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
     expect(card.querySelector('div.p-3')?.classList.contains('opacity-60')).toBe(true);
     expect(card.textContent).toContain('Gehört zu einem gesperrten Konto');
 
-    const badges = [...card.querySelectorAll('div.p-3 > div > app-badge')];
-    expect(badges.map((badge) => badge.textContent?.trim())).toEqual([
-      banned.displayName,
-      'Konto gesperrt',
-    ]);
-    expect(badges[0]!.parentElement).toBe(badges[1]!.parentElement);
-    expect(badges[0]!.parentElement?.classList.contains('flex')).toBe(true);
-    expect(badges[0]!.parentElement?.classList.contains('items-center')).toBe(true);
-    expect(badges[0]!.parentElement?.classList.contains('gap-1.5')).toBe(true);
-    expect(badges[0]!.classList.contains('mt-1')).toBe(false);
-    expect(badges[1]!.classList.contains('mt-2')).toBe(false);
+    const accountOverlay = card.querySelector('[data-card-account]')!;
+    expect(accountOverlay.textContent?.trim()).toBe(banned.displayName);
+    expect(accountOverlay.getAttribute('title')).toBe(banned.displayName);
+    expect(accountOverlay.querySelector('svg')).not.toBeNull();
+    const overlayBadges = [...card.querySelectorAll('app-vinted-card-photo-overlays app-badge')];
+    expect(overlayBadges.map((badge) => badge.textContent?.trim())).toEqual(['Konto gesperrt']);
+    expect(overlayBadges[0]!.closest('[data-card-primary-overlay]')).not.toBeNull();
+    expect(card.querySelector('div.p-3 app-badge')).toBeNull();
 
     const actionLabels = [...card.querySelectorAll('[data-listing-actions] button')].map((button) =>
       button.getAttribute('aria-label'),
@@ -2050,6 +2052,10 @@ it('blendet von Vinted geprüfte Artikel im Kleiderschrank mit Spinner aus und z
     {
       type: VintedPhotoStatusComponent,
       path: 'src/app/features/marketplaces/components/vinted-photo-status/vinted-photo-status.component.ts',
+    },
+    {
+      type: VintedCardPhotoOverlaysComponent,
+      path: 'src/app/features/marketplaces/components/vinted-card-photo-overlays/vinted-card-photo-overlays.component.ts',
     },
     ...[
       [BadgeComponent, 'badge'],
@@ -2205,7 +2211,7 @@ it('blendet von Vinted geprüfte Artikel im Kleiderschrank mit Spinner aus und z
     expect(status.querySelector('app-loading-indicator')).not.toBeNull();
     expect(status.textContent?.trim()).toBe('Vinted prüft noch');
     expect(card.textContent).not.toContain('Versteckt');
-    expect(card.querySelectorAll('div.p-3 > div > app-badge').length).toBe(0);
+    expect(card.querySelectorAll('app-badge').length).toBe(0);
 
     // Bearbeitungsaktionen sind während der Prüfung gesperrt, Preis-/Rabatt-Aktionen ausgeblendet.
     const reviewEntry = snapshot().publications.items[0]!;
@@ -2272,6 +2278,10 @@ it('blendet die graue Aktionsleiste bei vorbereiteten Entwürfen ohne Aktionen a
     {
       type: VintedPhotoStatusComponent,
       path: 'src/app/features/marketplaces/components/vinted-photo-status/vinted-photo-status.component.ts',
+    },
+    {
+      type: VintedCardPhotoOverlaysComponent,
+      path: 'src/app/features/marketplaces/components/vinted-card-photo-overlays/vinted-card-photo-overlays.component.ts',
     },
     ...[
       [BadgeComponent, 'badge'],

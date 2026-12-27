@@ -13,6 +13,7 @@ import { MarketplaceAccountStore } from '../../services/marketplace-account.stor
 import { MarketplaceApiService } from '../../services/marketplace-api.service';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { VintedProviderDraftsComponent } from './vinted-provider-drafts.component';
+import { VintedCardPhotoOverlaysComponent } from '../vinted-card-photo-overlays/vinted-card-photo-overlays.component';
 
 let restore: (() => void) | undefined;
 beforeAll(async () => {
@@ -20,6 +21,10 @@ beforeAll(async () => {
     {
       type: VintedProviderDraftsComponent,
       path: 'src/app/features/marketplaces/components/vinted-provider-drafts/vinted-provider-drafts.component.ts',
+    },
+    {
+      type: VintedCardPhotoOverlaysComponent,
+      path: 'src/app/features/marketplaces/components/vinted-card-photo-overlays/vinted-card-photo-overlays.component.ts',
     },
     ...[
       ['badge', BadgeComponent],
