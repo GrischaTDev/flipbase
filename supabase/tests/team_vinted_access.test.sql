@@ -84,6 +84,19 @@ select is((select array_agg(bucket_id order by bucket_id) from storage.objects
   'Original, Versandschein und Mediathekbild sind lesbar, fremde und fehlerhafte Pfade bleiben gesperrt');
 select is(public.marketplace_account_actions_read(:'team',:'connection')->'actions','[]'::jsonb,
   'Der Mitarbeiter kann Verkaufsaktionen laden');
+select is(public.marketplace_list_listing_drafts_scoped(:'team','',null,20,null)#>>'{items,0,id}',:'draft',
+  'Der Mitarbeiter sieht die Entwürfe des Kontos');
+select is(public.marketplace_read_vinted_relisting_plans(:'team')->'items','[]'::jsonb,
+  'Der Mitarbeiter lädt die Relist-Pläne aller Vinted-Konten');
+select is(public.marketplace_read_relisting_plans(:'team',:'connection')->'items','[]'::jsonb,
+  'Der Mitarbeiter lädt die Relist-Pläne eines Kontos');
+select is(public.marketplace_read_action_overview(:'team',:'connection')->'actions','[]'::jsonb,
+  'Der Mitarbeiter lädt die Aktionsübersicht');
+-- Der Teamzugriff ist erteilt; abgelehnt wird erst der unbekannte Auftrag.
+select throws_ok(format('select public.marketplace_reconcile_existing_publication(%L,''999999999'',1)',:'team'),
+  '42501','Kein Zugriff auf diesen Inseratauftrag.','Der Mitarbeiter darf veröffentlichte Inserate zuordnen');
+select throws_ok(format('select public.marketplace_list_listing_drafts_scoped(%L,'''',null,20,null)',:'other'),
+  '42501',null,'Entwürfe eines fremden Teams bleiben gesperrt');
 select is((select count(*) from pg_proc where pronamespace='public'::regnamespace and provolatile='v'
   and proname in ('marketplace_account_actions_read','marketplace_account_action_read','marketplace_account_action_find')),
   3::bigint,'PostgREST darf die Freigabe bei allen Aktionsabfragen mit FOR SHARE prüfen');
@@ -95,6 +108,16 @@ update public.workspace_members set team_role_id=:role_id where user_id=:'seller
 set local role authenticated;
 select throws_ok(format('select public.marketplace_read_snapshot(%L,%L)',:'team',:'connection'),
   '42501','Kontozugriff verweigert','Der Rollenwechsel sperrt die Vinted-Übersicht');
+select throws_ok(format('select public.marketplace_list_listing_drafts_scoped(%L,'''',null,20,null)',:'team'),
+  '42501',null,'Der Rollenwechsel sperrt die Entwürfe');
+select throws_ok(format('select public.marketplace_read_vinted_relisting_plans(%L)',:'team'),
+  '42501',null,'Der Rollenwechsel sperrt die Relist-Pläne aller Konten');
+select throws_ok(format('select public.marketplace_read_relisting_plans(%L,%L)',:'team',:'connection'),
+  '42501',null,'Der Rollenwechsel sperrt die Relist-Pläne eines Kontos');
+select throws_ok(format('select public.marketplace_read_action_overview(%L,%L)',:'team',:'connection'),
+  '42501',null,'Der Rollenwechsel sperrt die Aktionsübersicht');
+select throws_ok(format('select public.marketplace_reconcile_existing_publication(%L,''999999999'',1)',:'team'),
+  '42501','team_forbidden','Der Rollenwechsel sperrt die Zuordnung');
 select is_empty($$select 1 from public.marketplace_connections where marketplace='vinted'$$,
   'Nach Entzug der Freigabe bleiben Vinted-Konten verborgen');
 select is_empty($$select 1 from public.marketplace_account_entries$$,

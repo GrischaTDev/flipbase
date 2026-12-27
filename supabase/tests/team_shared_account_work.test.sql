@@ -96,6 +96,8 @@ select pg_temp.act_as(:'seller');
 set local role authenticated;
 select public.marketplace_enqueue_message(:'team',:'account',:'chat','75400000-0000-4000-8000-000000000061','Ist noch da');
 reset role;
+select ok(public.marketplace_browser_job_ready('message',id::text),'Die Nachricht des Mitarbeiters ist zum Versand bereit')
+  from public.marketplace_local_message_outbox where request_id='75400000-0000-4000-8000-000000000061';
 update public.marketplace_local_message_outbox set state='failed',error_code='send_failed',claim_token=gen_random_uuid() where request_id='75400000-0000-4000-8000-000000000061' returning id as message \gset
 select pg_temp.act_as(:'owner');
 set local role authenticated;
