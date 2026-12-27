@@ -1,5 +1,5 @@
 -- Nur in der abgeschotteten Wiederherstellung vor der manuellen Freigabe.
--- Eingaben und Nachweisgrenzen siehe docs/privacy-restore.md.
+-- Eingaben und Nachweisgrenzen siehe docs/compliance/privacy-restore.md.
 \set ON_ERROR_STOP on
 \set VERBOSITY terse
 begin;

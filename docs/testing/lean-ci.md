@@ -1,6 +1,6 @@
 # Schlanke CI für Flipbase
 
-Stand: 3. November 2026. Entwicklung und Freigabe haben unterschiedliche
+Stand: 27. Dezember 2026. Entwicklung und Freigabe haben unterschiedliche
 Prüfumfänge. Lokal zählt ein schneller Nachweis der Änderung; GitHub führt vor
 dem Merge die ausgewählten Integrations- und Freigabeprüfungen aus. Historische
 Messberichte und Testzahlen sind keine aktuelle Testvorgabe.
@@ -213,11 +213,35 @@ Projekt-Lockfile abgeleiteten TypeScript-Parser, ohne Anwendungshooks. Web- und
 Sniper-Image verwenden getrennte Docker-Caches. Produktionsbau, Image-Smoke,
 Digestbindung und Veröffentlichungsrechte bleiben unverändert.
 
-Nach dem Merge dürfen erfolgreiche PR-Prüfungen nur für denselben Git-Dateibaum
-und den passenden gebundenen Prüfumfang wiederverwendet werden. Fehlt dieser
-Nachweis, führt CI den ausgewählten Umfang erneut aus. Produktionsbau,
-Image-Smoke, Backup, sichere Migrationen und öffentliche Versionsprüfung bleiben
-vor beziehungsweise nach Deployment aktiv.
+### PR-Prüfungen nach dem Merge wiederverwenden
+
+`Required checks` hinterlegt nach Erfolg ein kleines GitHub-Artefakt. Sein Name
+enthält den Git-Dateibaum und den geprüften Umfang. Verglichen werden
+Dateiinhalte statt Commit-IDs, weil GitHub für den PR einen vorläufigen
+Merge-Commit mit anderer ID erzeugt. Auf `master` gilt der Nachweis nur für
+denselben Dateibaum, mindestens alle jetzt benötigten Bereiche und einen
+erfolgreichen Lauf desselben Workflows aus dem tatsächlich gemergten PR.
+`Detect relevant changes` verlinkt diesen Lauf in der Zusammenfassung.
+
+Fehlt der Nachweis, ist er nach 14 Tagen abgelaufen oder ändert sich der Inhalt
+beim Merge, laufen die ausgewählten Prüfungen automatisch erneut. Das gilt auch
+für Squash-, Rebase- und direkte Pushes. Nachweise anderer Zweige oder Forks
+zählen nicht.
+
+Produktionsbau, Image-Smoke, Backup, sichere Migrationen und öffentliche
+Versionsprüfung laufen immer. Der PR-Bau prüft Angular mit der
+Entwicklungsumgebung; der Produktionsbau enthält Produktionskonfiguration und
+Versionsangaben.
+
+### Migrationen
+
+Schemaänderungen ohne neue Migration und Änderungen alter Migrationen fallen
+schon vor den langen Jobs auf. Der Docker-Bau kopiert alle Migrationen
+unverändert in ein Paket und erzeugt die Prüfsummenliste. Der Merge ist auch die
+SQL-Freigabe. Die Prüfsummen bewerten SQL nicht fachlich: Nichttransaktionale
+oder riskante Schritte brauchen vor dem Merge einen eigenen geprüften Ablauf.
+
+### Marketplace-Abbilder
 
 `marketplace-worker-image.yml` hat ausschließlich Leserechte. Der separate
 Publisher `marketplace-image-publish.yml` darf nur auf `master` veröffentlichen;
@@ -233,7 +257,7 @@ weiterhin vollständig. Die Imageprüfung vor dem Push läuft immer.
 
 Vor einem Beta-Meilenstein eine breite Regression bewusst starten. Dafür sind
 `npm run verify` und der vollständige Browserlauf mit
-`npm run test:e2e:nightly -- --project=chromium` beziehungsweise „Optional quality
+`npm run test:e2e:browsers -- --project=chromium` beziehungsweise „Optional quality
 checks“ verfügbar. `verify` allein ersetzt keine Browser-, Docker- oder
 Dienstprüfung. Der historisch benannte Workflow `quality-nightly.yml` wird
 ausschließlich manuell gestartet; es gibt keine täglichen oder wöchentlichen

@@ -26,7 +26,7 @@ Die Datenbank verhindert `update`, `delete` und `truncate` auf `business_events`
 
 ## Kostenverteilung und Rundung
 
-Bei normalen Einkäufen können Einkaufspositionen einen bekannten Einzelpreis oder Positionsbetrag tragen. Bei Mystery Boxen und anderen gemeinsam bepreisten Einkäufen verteilt die Abschlussfunktion die tatsächlichen Einkaufsgesamtkosten nach der gewählten Methode. Die fachlichen Regeln und Rundungsfälle sind in der [Design-Spezifikation](../superpowers/specs/2026-08-31-einkaufs-bestandskosten-und-pruefprotokoll-design.md) und im [Implementierungsplan für Einkaufskosten](../superpowers/plans/2026-08-31-purchase-costing-foundation.md) beschrieben.
+Bei normalen Einkäufen können Einkaufspositionen einen bekannten Einzelpreis oder Positionsbetrag tragen. Bei Mystery Boxen und anderen gemeinsam bepreisten Einkäufen verteilt die Abschlussfunktion die tatsächlichen Einkaufsgesamtkosten nach der gewählten Methode. Die fachlichen Regeln und Rundungsfälle stehen in der [Design-Spezifikation](purchase-costing-and-audit-log-design.md).
 
 Cent-Rundungsdifferenzen werden innerhalb eines Abschlussvorgangs deterministisch ausgeglichen. Ein optionaler geschätzter Marktwert ist eine Planungshilfe und kein Anschaffungswert.
 
@@ -74,7 +74,7 @@ Das Browser-ZIP ist ein portabler Anwendungsexport, aber kein vollständiger Dat
 
 Änderungen an Datenbanktabellen, Funktionen und Rechten werden im deklarativen Schema `supabase/schemas/database.sql` gepflegt und über überprüfbare Migrationen ausgerollt. Anwendungscode, Tests und Dokumentation werden über Git versioniert. Release, Migration und Wiederherstellung müssen im Betriebsprozess miteinander verknüpft werden; die reine Git-Historie belegt nicht, welche Version zu einem bestimmten Zeitpunkt produktiv ausgeführt wurde.
 
-Für ältere Datensätze gelten die dokumentierten Legacy-Prüf- und Migrationspfade des [Gesamtdesigns](../superpowers/specs/2026-08-31-einkaufs-bestandskosten-und-pruefprotokoll-design.md). Eine Migration darf unbekannte Werte nicht als `0` interpretieren und muss vor und nach dem Lauf durch Mengen-, Kosten- und Ereignisabgleiche geprüft werden.
+Für ältere Datensätze gelten die dokumentierten Legacy-Prüf- und Migrationspfade des [Gesamtdesigns](purchase-costing-and-audit-log-design.md). Eine Migration darf unbekannte Werte nicht als `0` interpretieren und muss vor und nach dem Lauf durch Mengen-, Kosten- und Ereignisabgleiche geprüft werden.
 
 ## Regelmäßige Betriebskontrollen
 
@@ -95,4 +95,4 @@ Der verantwortliche Betrieb sollte mindestens regelmäßig prüfen und dokumenti
 - Externe Plattformbelege, Rechnungen und Versandnachweise müssen entsprechend dem betrieblichen Belegkonzept zusätzlich aufbewahrt werden.
 - Datenschutzrechtliche Auskunfts-, Berichtigungs- und Löschpflichten müssen gegen handels- und steuerrechtliche Aufbewahrungspflichten abgewogen werden.
 
-Technische Umsetzungsdetails stehen im [Settings-, Audit- und Exportplan](../superpowers/plans/2026-08-31-settings-audit-export.md).
+Technische Einzelheiten zu Kosten, Prüfprotokoll und Export stehen in der [Design-Spezifikation](purchase-costing-and-audit-log-design.md).

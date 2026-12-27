@@ -1,6 +1,6 @@
 # Kontrollierte Release-Pipeline
 
-Aktueller CI-Ablauf: [Einmal prüfen, anschließend veröffentlichen](../docs/development/ci-validation.md).
+Aktueller CI-Ablauf: [Einmal prüfen, anschließend veröffentlichen](../docs/testing/lean-ci.md).
 Die folgenden Versions-/Bootstrap-Nachweise dokumentieren den damaligen Stand,
 nicht die jeweils neueste produktive Commit-ID.
 

@@ -2,23 +2,7 @@
 
 **Umsetzung · 13. Dezember 2026 · Veröffentlicht mit [v0.528.0](https://github.com/GrischaTDev/flipbase/releases/tag/v0.528.0)**
 
-[Interaktiven Entwurf öffnen](../design/community-support-mockup.html)
-
 Ein Eintrag **Community & Support** links direkt über den Stammdaten. Wer ein bezahltes Abo hat, landet im Live-Chat. Wer Hilfe bei einer fehlgeschlagenen Zahlung braucht, erreicht seine Tickets auch ohne aktiven Arbeitsbereich. In der Administration gibt es einen eigenen Eingang für das Team.
-
-## Was du im Entwurf ausprobieren kannst
-
-| Einstieg                                                            | Ablauf                                                                                                                                                                                                                       |
-| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Live-Chat](../design/community-support-mockup.html)                | Auf „Jonas R.“ rechtsklicken oder tippen. „Erwähnen“ setzt den Namen im Raum ein. „Privaten Chat starten“ öffnet ein Einzelgespräch.                                                                                         |
-| [Erwähnung](../design/community-support-mockup.html#mention)        | Nach dem @ die ersten Buchstaben eingeben. Mit den Pfeiltasten auswählen und mit Enter übernehmen.                                                                                                                           |
-| [Direktnachrichten](../design/community-support-mockup.html#direct) | Rechts zwischen Gesprächen wechseln. Auf dem Handy „Chats“ antippen. [Eine Anfrage](../design/community-support-mockup.html#request) lässt sich annehmen, ablehnen oder blockieren.                                          |
-| [Bugs & Ideen](../design/community-support-mockup.html#ideas)       | Nach „Etiketten“ suchen, abstimmen oder einen ähnlichen Titel eingeben. Als Admin kann man Status und Teamantwort ändern.                                                                                                    |
-| [Privates Ticket](../design/community-support-mockup.html#new)      | Titel und Beschreibung eingeben, optional ein Testbild anhängen. Im selben Fenster oben „Admin“ wählen, über die Glocke öffnen und antworten. Zurück zu „Mitglied“ wechseln und die Antwort unter „Privater Support“ öffnen. |
-| [Moderation](../design/community-support-mockup.html#moderation)    | Meldung M-72 ansehen, auf „Verlauf von Tom K.“ wechseln und sieben Tage stummschalten. Oben „Tom K.“ wählen und die Wirkung prüfen.                                                                                          |
-| [Ohne Abo](../design/community-support-mockup.html#without)         | Die gleiche Person hat weiter ihre Tickets. Der Chat zeigt keine Nachrichten.                                                                                                                                                |
-
-Der **Ansichtswechsel oben** dient ausschließlich der Vorschau. Die Beispiele mit Mara, Tom und Lina sind erfunden. Änderungen und ausgewählte Bilder bleiben bis zum Neuladen in diesem Fenster. Öffne die Einstiege jeweils in einem neuen Tab für frische Beispieldaten. Gesprächswechsel, Meldungen, Glocke und Antworten sind simuliert. Bestehende Menüpunkte außerhalb dieses Bereichs dienen der Orientierung.
 
 ## Zugangsregeln zum Start
 
@@ -60,7 +44,7 @@ Einladungen und Protokoll werden mit der täglichen Community-Bereinigung nach s
 
 Ein gemeinsamer Raum „Allgemein“ reicht für den Start. Rechts bleiben einzelne Unterhaltungen als Liste mit Namen, Uhrzeit und Ungelesen-Markierung erreichbar. Es gibt dort keine privaten Textvorschauen. Die Liste bietet mehr Platz für viele Gespräche als eine wachsende Reihe horizontaler Reiter. Auf dem Handy öffnet „Chats“ dieselbe Auswahl. Der Empfänger steht sowohl über dem Verlauf als auch am Eingabefeld. Entwürfe bleiben je Gespräch getrennt.
 
-- **[Emojis](../design/community-support-mockup.html#emoji).** Das Gesicht links am Eingabefeld lädt die lokalen [Emojibase-Daten](https://emojibase.dev/docs/datasets/) mit deutscher Suche, Kategorien und Hauttönen. Ein Emoji wird an der Schreibposition eingefügt und erst mit der Nachricht verschickt. Das gilt für den gemeinsamen Raum, Direktnachrichten und Supporttickets.
+- **Emojis.** Das Gesicht links am Eingabefeld lädt die lokalen [Emojibase-Daten](https://emojibase.dev/docs/datasets/) mit deutscher Suche, Kategorien und Hauttönen. Ein Emoji wird an der Schreibposition eingefügt und erst mit der Nachricht verschickt. Das gilt für den gemeinsamen Raum, Direktnachrichten und Supporttickets.
 - **Erwähnen.** In der Anwendung öffnet ein Rechtsklick an jeder Stelle einer Nachricht die Aktionen. Auf Touch und per Tastatur sind sie über den Namen oder die Initialen erreichbar. Im Raum reicht auch `@Le` zur Auswahl von Lea. Ein ausgewähltes Konto wird über seine stabile ID verknüpft. Anzeigenamen können sich ändern. Die Glocke springt zur Nachricht. Keine Sammelerwähnungen, keine Benachrichtigung für eine bloße Zeichenfolge oder einen blockierten Kontakt. Ein Slash bleibt für spätere Befehle frei. [Slack beschreibt das Auswahlprinzip für Erwähnungen](https://slack.com/intl/de-de/help/articles/205240127-Erw%C3%A4hnungen-in-Slack-verwenden).
 - **Privat schreiben.** Beim ersten Kontakt ist genau eine Textanfrage erlaubt. Erst nach Annahme können beide weiter schreiben. Eine abgelehnte Anfrage löst keine weitere Benachrichtigung aus. Wiederholte Anfragen begrenzen, Blockierung sofort berücksichtigen. Keine Anhänge, aktiven Links oder Gruppen im ersten Schritt. Als Vorbild dienen [Nachrichtenanfragen bei Discord](https://support.discord.com/hc/de/articles/7924992471191-Nachrichtenanfragen).
 - **Grenzen setzen.** Blockieren stoppt privaten Kontakt und Erwähnungsbenachrichtigungen in beide Richtungen. Der gemeinsame Raum bleibt gemeinsam. Melden ist unabhängig vom Blockieren möglich. Im Meldedialog steht der genaue Text, den die Moderation erhält. Ein Admin kann daraus keinen weiteren privaten Verlauf öffnen. [Discord dokumentiert Melden und Blockieren als eigenständige Aktionen](https://discord.com/safety/360044103651-reporting-abusive-behavior-to-discord).
@@ -81,7 +65,7 @@ Die Trennung von Verlauf, Stummschaltung und Ausschluss orientiert sich am [Mode
 
 Die ganze Zeile öffnet den Beitrag mit vollständigem Text, Status und Teamantwort. Die Liste zeigt bis zu zwei Zeilen Beschreibung. Der Daumen gibt unmittelbar eine Stimme ab oder nimmt sie zurück, ohne den Beitrag zu öffnen.
 
-Suche und Filter „Bugs“ oder „Ideen“ vor der [Erstellung](../design/community-support-mockup.html#post). Ähnliche Titel schon beim Schreiben zeigen. Eine Stimme je Konto und Beitrag, jederzeit zurücknehmbar. Bei Bugs heißt sie fachlich „Betrifft mich“, bei Ideen „Wünsche ich mir“. Standardmäßig stehen die meisten Stimmen oben. Das Team prüft zusätzlich neue Beiträge, damit ein kritischer Fehler mit einer Stimme schnell auffällt.
+Suche und Filter „Bugs“ oder „Ideen“ vor der Erstellung. Ähnliche Titel schon beim Schreiben zeigen. Eine Stimme je Konto und Beitrag, jederzeit zurücknehmbar. Bei Bugs heißt sie fachlich „Betrifft mich“, bei Ideen „Wünsche ich mir“. Standardmäßig stehen die meisten Stimmen oben. Das Team prüft zusätzlich neue Beiträge, damit ein kritischer Fehler mit einer Stimme schnell auffällt.
 
 **Offen → In Prüfung → Geplant → In Arbeit → Behoben oder Umgesetzt.** Schritte dürfen übersprungen werden. Ablehnungen bekommen einen kurzen Grund. Die öffentliche Teamantwort und Statusänderungen erreichen Autor und Abstimmende. Im ersten Schritt reicht eine Teamantwort je Beitrag. Offene Kommentardiskussionen würden einen weiteren Moderationsbereich schaffen.
 
@@ -89,7 +73,7 @@ Dubletten auf einen Hauptbeitrag verweisen, Stimmen je Konto nur einmal überneh
 
 ### 4 · Privater Support und Teameingang
 
-**FB-1047 · Abo nach Zahlung noch inaktiv.** Mara wählt ein Thema, gibt Titel und Beschreibung ein und hängt optional einen Screenshot an. Das Ticket erhält sofort eine feste Nummer. [Im Teameingang](../design/community-support-mockup.html#team) kann Lina übernehmen, im selben Verlauf antworten und den Fall später lösen.
+**FB-1047 · Abo nach Zahlung noch inaktiv.** Mara wählt ein Thema, gibt Titel und Beschreibung ein und hängt optional einen Screenshot an. Das Ticket erhält sofort eine feste Nummer. Im Teameingang kann Lina übernehmen, im selben Verlauf antworten und den Fall später lösen.
 
 | Auslöser         | Zustand und nächster Schritt                                                                                                                                                               |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

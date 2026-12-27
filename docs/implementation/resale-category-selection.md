@@ -10,7 +10,7 @@ Vinted und Kleinanzeigen haben getrennte Anbieterquellen und Kennungen. Die geme
 
 ## Freigegebener Umfang
 
-Jobs/Dienstleistungen, Fahrzeuge/Immobilien, Garten-/Bau-/Gewerbebedarf sowie Tiere/Tierbedarf und Lebensmittel werden aus neuer Auswahl und Suche entfernt. Technik/Software, Haushalt/Einrichtung, Beauty/Gesundheit, allgemeine Baby-/Kinderausstattung, Sport/Camping und Medien/Spielzeug/Hobby bleiben erhalten. Kleidung und passende Bekleidungsausnahmen bleiben erhalten. Die vollständige [inhaltliche Abgrenzung](../research/2026-10-17-fashion-category-scope.md) bleibt maßgeblich.
+Jobs/Dienstleistungen, Fahrzeuge/Immobilien, Garten-/Bau-/Gewerbebedarf sowie Tiere/Tierbedarf und Lebensmittel werden aus neuer Auswahl und Suche entfernt. Technik/Software, Haushalt/Einrichtung, Beauty/Gesundheit, allgemeine Baby-/Kinderausstattung, Sport/Camping und Medien/Spielzeug/Hobby bleiben erhalten. Kleidung und passende Bekleidungsausnahmen bleiben erhalten. Maßgeblich sind die Regeln im Code.
 
 Die Auswahlquellen verwenden kleine Regeln anhand echter Kennungen und Eltern. Die spezifischste Regel entscheidet; Bekleidung unter ausgeschlossenen Oberbereichen bleibt erreichbar. Ausgeschlossene Eltern sind bei Bedarf reine Navigationspfade. Der gemeinsame Wähler sperrt deren Auswahl auch beim direkten Aufruf seiner Auswahlaktion. Suche bietet solche Eltern nicht als neue Auswahl an.
 

@@ -10,9 +10,6 @@ und die vollständige Bearbeitungsmaske eines eigenen aktiven Inserats gelesen.
 Unterbrechungen beim Seitenwechsel wurden durch erneutes Verbinden überwunden.
 Die Prüfung benutzt sichtbare Bedienelemente und deren DOM-Attribute; es wurden
 keine versteckten Anwendungszustände oder Zugangsdaten ausgelesen.
-Die Bleam-Recherche ist im
-[Produktentwurf](../superpowers/specs/2026-10-09-vinted-listing-publishing-design.md)
-festgehalten. Die folgenden Vinted-Nachweise ergänzen diese Recherche.
 
 | Bereich                                    | Aktueller Nachweis                                                                                                    | Nächster Nachweis                                                                  |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |

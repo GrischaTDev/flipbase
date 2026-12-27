@@ -4,7 +4,7 @@
 damaligen Stand. Artikelzuordnung und Bestellprüfung wurden inzwischen über
 PR #465 integriert. Die Listing API ist seit dem 26. Oktober 2026 als Version
 1.0.0 veröffentlicht. Die Fortsetzung für GraphQL-Inserate und das Postfach steht
-im [aktuellen Entwurf](../superpowers/specs/2026-11-01-ebay-listing-and-inbox-design.md).
+im [aktuellen Entwurf](ebay-listing-and-inbox-design.md).
 Die nachfolgenden Aussagen zu einer unveröffentlichten Listing API gelten damit
 nicht mehr als aktueller API-Befund.
 
@@ -33,9 +33,7 @@ Die vollständige lokale Anwendungsprüfung, 2.619 Datenbankprüfungen, vier ech
 Parallelfälle und zwei Browserfälle mit Desktop/Mobil, Tastatur und AXE sind grün.
 Die Browserprüfung ersetzt ausschließlich den eBay-Anbieter und verwendet die
 wirkliche lokale Anmeldung, Datenbank und Edge-Funktion. Sie ersetzt keinen
-produktiven Kontotest. Einzelheiten und Entscheidungsgrenzen stehen im
-[freigegebenen Entwurf](../superpowers/specs/2026-10-01-ebay-order-import-design.md)
-und [Umsetzungsplan](../superpowers/plans/2026-10-01-ebay-order-import.md).
+produktiven Kontotest.
 
 Die unabhängige Gesamtprüfung ist abgeschlossen. Ihre drei wichtigen Befunde sind
 mit zuerst fehlschlagenden und anschließend erfolgreichen Tests behoben:

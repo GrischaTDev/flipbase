@@ -1,7 +1,6 @@
 # Vinted-Cloudpilot mit IPRoyal-IP-Bestand
 
 Stand: 05.10.2026. Freigegebener Pilot; lesenden Anbieterabgleich ergänzen.
-Ergänzt den [gemeinsamen Entwurf für Erweiterung und Cloud](vinted-local-and-cloud-design.md).
 
 ## Ergänzung vom 09.10.2026: automatische Nachbuchung
 

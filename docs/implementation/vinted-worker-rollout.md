@@ -521,8 +521,23 @@ kein neuer öffentlicher Zugang ist erforderlich. Die Datei
 `/run/flipbase/chromium-networks.json` gehört UID/GID 1000 und hat Modus 0600.
 `MARKETPLACE_CHROMIUM_NETWORK_FILE` verweist in der privaten Worker-Umgebung
 auf diesen absoluten Pfad. Proxyadresse, Benutzername und Passwort ausschließlich
-privat übermitteln. Das Dateiformat steht im
-[IP-Pilotplan](vinted-cloud-ip-pilot-plan.md). Bestehende Netzwerkkennungen und
+privat übermitteln. So ist die Datei aufgebaut, hier mit Beispielwerten:
+
+```json
+{
+  "networkProfiles": [
+    {
+      "id": "iproyal-pilot-a",
+      "kind": "proxy",
+      "server": "http://PROXY_HOST:12323",
+      "username": "PRIVATE_USERNAME",
+      "password": "PRIVATE_PASSWORD"
+    }
+  ]
+}
+```
+
+Bestehende Netzwerkkennungen und
 ihre Zugangsdaten während belegter Konten nicht umschreiben.
 
 Die Wartungsbefehle im geprüften Worker-Abbild lauten:
@@ -792,8 +807,7 @@ sie garantieren deshalb keinen exakten Drei-Minuten-Takt bei mehreren Konten.
 Die lokalen Tests belegen Ablauf und Schutzregeln, keine echte Anbieterlast.
 
 Getrennte schnelle Meldungen für Nachrichten, Angebote und Verkäufe verlangen
-die im [Umsetzungsstand](../superpowers/plans/2026-10-01-vinted-session-automation.md)
-beschriebenen zusätzlichen Quellen- und Ereignisnachweise. Der vorhandene
+zusätzliche Quellen- und Ereignisnachweise. Der vorhandene
 Kontoabruf markiert keine ungelesenen Gespräche als gelesen und liefert
 Verkäufe bisher nur teilweise. Ein kürzerer Gesamtintervall ersetzt diese
 fehlenden Ereignisquellen nicht.

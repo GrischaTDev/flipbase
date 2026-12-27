@@ -8,7 +8,7 @@ Nutzerauftrag anhand der Bleam-Codebefunde (Rechercheprotokoll, Punkt 37).
 ### Favoritennachrichten: erste lokale Automatisierung
 
 Die eigene Vinted-Seite **Favoritennachrichten** setzt die belegten Abläufe aus
-dem [Bleam-Rechercheprotokoll, Punkt 39](../research/bleam-vinted-analysis.md)
+der Bleam-Recherche
 mit eigenem Code um. Pro Konto sind mehrere Standardtexte, geordnete Regeln
 nach Uhrzeit, Wochentag und Preis sowie eine Verzögerung bis sieben Tage möglich.
 Die erste passende Regel gilt, sonst ein Standardtext. Die Auswahl einer Variante
@@ -238,7 +238,7 @@ Betriebspaket; tatsächliche Abrufe, Laufzeit und Verbrauch werden dann gemessen
 
 ## Gemeinsamer Ausbau vom 08.10.2026
 
-Der bestätigte [Cloud-Postfachplan](../superpowers/plans/2026-10-08-vinted-cloud-inbox.md)
+Das gemeinsame Cloud-Postfach
 ergänzt diesen ursprünglichen lokalen Vertrag. Cloud und Extension übernehmen
 jetzt belegte Eingangsdaten über denselben atomaren Import. Der ausdrücklich
 freigegebene Echtkonto-GET einer ungelesenen Gesprächskopie hat deren Ungelesen-Flag

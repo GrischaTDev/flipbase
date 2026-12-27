@@ -231,8 +231,7 @@ Der Dockerzustand `healthy` bestätigt einen lebendigen Sammeltakt. Er genügt
 nicht als Nachweis für frische Artikel. Betriebsmeldungen werden überschrieben;
 Docker-Logs rotieren. Für längere Rückblicke zusätzlich die gespeicherten
 Erfolgs-/Fehlerzeiten je Auftrag heranziehen. Keine Cookies oder Tokens für eine
-Diagnose ausgeben. Der aktuelle Ausfallbericht steht unter
-[`docs/audit/2026-10-19-vinted-feed-session-refresh.md`](../../docs/audit/2026-10-19-vinted-feed-session-refresh.md).
+Diagnose ausgeben.
 
 ### Erholung nach Browserausfällen
 

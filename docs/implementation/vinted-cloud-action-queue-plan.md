@@ -1,6 +1,6 @@
 # Vinted-Cloud: Plan für parallele Konten und wartende Aktionen
 
-Stand: 15. November 2026. Grundlage: [Codeanalyse](../research/2026-11-14-vinted-cloud-actions-analysis.md) gegen `origin/master` auf `35553d11`.
+Stand: 15. November 2026. Grundlage: Codestand von `origin/master` auf `35553d11`.
 
 Status: Alle Produktentscheidungen sind bestätigt und die Schritte 0 bis 5 sind implementiert. Datenbank, Worker und Oberfläche wurden gemeinsam integriert; der ursprüngliche Linux-Preflight ist bestanden. Die anschließenden CI-Fixturekorrekturen und der kompakte Listenabruf sind gemeinsam durch einen erneuten vollständigen Linux-Preflight geprüft. Die inzwischen aktualisierten Hauptzweigstände `068bab69` und `0ef55c0d` sind eingebunden. PR #650 ist nach Nutzerfreigabe erstellt; die CI-Nachprüfung der korrigierten E2E-Fixtures und des kompakten Listenabrufs läuft vor dem Merge. Die Produktionsmessung steht noch aus. Angaben des früheren Übergabeprotokolls gelten nicht als aktuelle Freigabe.
 

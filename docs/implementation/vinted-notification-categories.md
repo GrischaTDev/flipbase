@@ -73,7 +73,7 @@ Die Migration erhält vorhandene Ereignisse und Konto-Baselines. Für alte Konte
 beginnt die Systemereignis-Benachrichtigung mit der Veröffentlichungsgrenze;
 ältere bislang unbekannte Statusereignisse werden still aufgenommen.
 Neue Konten setzen die Grenze mit ihrer ersten belegten Beobachtung.
-Die historischen Benachrichtigungen aus dem [Vorfall](../audit/2026-11-03-vinted-historical-system-notifications.md)
+Die historischen Benachrichtigungen aus dem Vorfall vom 3. November 2026
 werden weder gelöscht noch erneut versandt.
 
 Es bleiben höchstens zehn Gespräche und 2.000 Ereignisse pro Batch. Die

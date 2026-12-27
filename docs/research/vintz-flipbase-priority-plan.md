@@ -1,7 +1,7 @@
 # Vintz und Flipbase: Gesamtergebnis und priorisierter Plan
 
 Stand: 18.10.2026, Juna. Grundlage sind die einzeln freigegebenen Analysen
-V-01 bis V-20 und die [Funktionsabdeckung](vintz-feature-inventory.md).
+V-01 bis V-20. Die Einzelberichte stehen nur noch im Git-Verlauf.
 **Nur Planung und Dokumentation. Kein Arbeitspaket ist zur Umsetzung,
 Aktivierung, Veröffentlichung oder produktiven Erprobung freigegeben.**
 Der Konkurrenz-Monitor bleibt ausgeschlossen. Nach diesem Gesamtplan stoppen.
@@ -22,7 +22,7 @@ aus diesem Gesamtplan ableiten; keine automatische Fortsetzung zum Folgepunkt.
 
 **Aktuelle Nutzerentscheidung:** B01 – Teamrechte und Einladungen vorerst
 zurückstellen und hinten einordnen. Die
-[vorbereitete Gegenüberstellung](vintz-review-01-team-access.md) bleibt erhalten;
+vorbereitete Gegenüberstellung liegt im Git-Verlauf;
 keine Variante und keine Umsetzung beschlossen. Die ursprüngliche fachliche
 Priorisierung unten ist damit keine aktuelle Abarbeitungsanweisung für B01.
 Der Nutzer wählt zunächst aus sämtlichen übrigen Paketen und optionalen Ideen
@@ -73,28 +73,28 @@ Entwurf und bestätigte Veröffentlichung müssen in Flipbase eindeutig bleiben.
 
 Die letzte Spalte verweist auf die unten beschriebenen Arbeitspakete.
 
-| Analyse                                                                       | Wichtigste Erkenntnis und Richtung für Flipbase                                                                                                                                                         | Plan                  |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| [V-01 Cloud-Anmeldung](vintz-cloud-connection-analysis.md)                    | Erfolgreiche Anmeldung, Codeprüfung und Erstabgleich beobachtet. Vierstelligen SMS-Code automatisch prüfen; Zustand direkt am Konto führen. Keine belegte Überlegenheit einer fremden Proxyarchitektur. | B03, B04              |
-| [V-02 Angebotsübersicht](vintz-listings-comparison.md)                        | Bestehende Verwaltungs-/Bildansichten sinnvoll verbinden; Liste/Karten, gleiche Filter, passende Summen und Sammelpreisvorschau.                                                                        | B08                   |
-| [V-03 Neueinstellen](vintz-relisting-comparison.md)                           | Echter neuer Ablauf fehlt. Original erst nach bestätigtem Ersatz entfernen; Abbruch direkt am vorgemerkten Artikel erreichbar machen.                                                                   | B14, B15              |
-| [V-04 Preisangebote](vintz-price-offers-comparison.md)                        | Flipbase-Verhandlung erhalten; Prüfmodus, Artikelmindestpreise, echte Ruhezeiten und verständliche Gesamtvorschau ergänzen.                                                                             | B09                   |
-| [V-05 Angebot erstellen](vintz-listing-creation-comparison.md)                | Geführte Erfassung, Vorschau und kontrollierte Foto-/Textvorschläge; zentrale Entwürfe und Versionsschutz behalten.                                                                                     | B10                   |
-| [V-06 Postfach/KI](vintz-inbox-ai-comparison.md)                              | Schnellantworten, gespeicherte Entwürfe, Aufgabenansichten und manuelle KI im bestehenden Editor bringen direkten Nutzen. Ein KI-Einzeltest belegt keine allgemeine Qualität.                           | B05–B07               |
-| [V-07 Übrige Automationen](vintz-other-automations-comparison.md)             | Übersicht und Kontrollen zuerst; Kennzahlenhinweise vor öffentlichen Preisaktionen und dauerhaftem Auto-Relist. Kaufnachrichten sind bereits vorhanden.                                                 | B09, B16              |
-| [V-08 Animationen](vintz-feature-inventory.md#animationen-gezielter-abgleich) | Beide Produkte animieren bereits. Geprüfte Stichprobe zeigt Unterschiede beim Öffnen/Schließen, keinen pauschalen Qualitätsabstand.                                                                     | Begleitend zu B04–B10 |
-| [V-09 Bestellungen/Versand](vintz-orders-shipping-comparison.md)              | Bestellkopie mit Warenwirtschaft verbinden; echte Anbieteretiketten, Packfortschritt und zugeordneter Sammeldruck. Simulierter Barcode ist keine Versandmarke.                                          | B11, B12              |
-| [V-10 Finanzen/Exporte](vintz-finance-exports-comparison.md)                  | Vorhandene Grundlagen verbinden; Datenherkunft, fehlende Kosten, Gebühren/Erstattungen/Auszahlungen und tatsächlichen Exportumfang erklären.                                                            | B02, B13              |
-| [V-11 Bildstudio/Galerie](vintz-image-studio-gallery-comparison.md)           | Optimierer → Galerie → Entwurf zuerst schließen. Generative Werkzeuge fehlen als echter Anschluss; Qualität und Kosten wurden nicht verglichen.                                                         | B10, später           |
-| [V-12 KI-Chat](vintz-ai-chat-comparison.md)                                   | Neuer Funktionsbereich. Später zunächst lesende Antworten mit überprüfbaren Karten/Quellen; Vintz-Aktionsfreigabe nicht als bewährt übernehmen.                                                         | Später                |
-| [V-13 Cockpit/Widgets](vintz-cockpit-widgets-comparison.md)                   | Handlungsbedarf und Datenstand ergänzen, bestehendes Geschäfts-Dashboard erhalten. Kein belegter Bedarf für frei verschiebbare Widgets.                                                                 | B03, B07              |
-| [V-14 Archiv](vintz-archive-comparison.md)                                    | Angebotsbackup mit eigenen Bilddateien ist etwas anderes als internes Artikelarchiv. Vollständigkeit vor Wiederverwendung belegen.                                                                      | B14                   |
-| [V-15 Auswertungen](vintz-analytics-reports-comparison.md)                    | Filter, Gewinnbezeichnungen, Ranking, Kohorten und Haltedauer zuerst berichtigen; danach eigene Median-/Mixanalysen. Marktpool ist ein eigenes Datenvorhaben.                                           | B02, B17              |
-| [V-16 Einstellungen/Team](vintz-settings-team-comparison.md)                  | Rollen tatsächlich durchsetzen, lokale Einladungsplatzhalter ersetzen; später Kontofreigaben und wiederverwendbare Schreibvorgaben.                                                                     | B01, B06              |
-| [V-17 Erweiterung/Cloud](vintz-extension-cloud-comparison.md)                 | Architektur vorhanden. Fähigkeiten je Betriebsart, Installation/Updates und Betriebs-/Datenstände verbessern; lokale Lücken gezielt schließen.                                                          | B03, B18              |
-| [V-18 Tarife/Kontingente](vintz-pricing-quotas-comparison.md)                 | Beta-Lizenz ist kein SaaS-Abo. Erst Kosten und Berechtigungen bestimmen, später Abrechnung mit getrennten Grenzen/Resets. Keine Vintz-Preise kopieren.                                                  | B03, B19              |
-| [V-19 Mitteilungen/Hilfe](vintz-notifications-help-comparison.md)             | Aufgaben von Ereignisverlauf trennen, reale Pushabdeckung und Geltungsbereich zeigen; Geräte-/Fehlerhilfe und abgestufte Tests ergänzen.                                                                | B07, B18              |
-| [V-20 Community/Rewards](vintz-community-rewards-comparison.md)               | Discord ist bereits vorhanden; Lebenszyklus vervollständigen. Meilensteine optional, Referral erst mit Abrechnung, Rangliste/Merch nachrangig.                                                          | B20, später           |
+| Analyse                   | Wichtigste Erkenntnis und Richtung für Flipbase                                                                                                                                                         | Plan                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| V-01 Cloud-Anmeldung      | Erfolgreiche Anmeldung, Codeprüfung und Erstabgleich beobachtet. Vierstelligen SMS-Code automatisch prüfen; Zustand direkt am Konto führen. Keine belegte Überlegenheit einer fremden Proxyarchitektur. | B03, B04              |
+| V-02 Angebotsübersicht    | Bestehende Verwaltungs-/Bildansichten sinnvoll verbinden; Liste/Karten, gleiche Filter, passende Summen und Sammelpreisvorschau.                                                                        | B08                   |
+| V-03 Neueinstellen        | Echter neuer Ablauf fehlt. Original erst nach bestätigtem Ersatz entfernen; Abbruch direkt am vorgemerkten Artikel erreichbar machen.                                                                   | B14, B15              |
+| V-04 Preisangebote        | Flipbase-Verhandlung erhalten; Prüfmodus, Artikelmindestpreise, echte Ruhezeiten und verständliche Gesamtvorschau ergänzen.                                                                             | B09                   |
+| V-05 Angebot erstellen    | Geführte Erfassung, Vorschau und kontrollierte Foto-/Textvorschläge; zentrale Entwürfe und Versionsschutz behalten.                                                                                     | B10                   |
+| V-06 Postfach/KI          | Schnellantworten, gespeicherte Entwürfe, Aufgabenansichten und manuelle KI im bestehenden Editor bringen direkten Nutzen. Ein KI-Einzeltest belegt keine allgemeine Qualität.                           | B05–B07               |
+| V-07 Übrige Automationen  | Übersicht und Kontrollen zuerst; Kennzahlenhinweise vor öffentlichen Preisaktionen und dauerhaftem Auto-Relist. Kaufnachrichten sind bereits vorhanden.                                                 | B09, B16              |
+| V-08 Animationen          | Beide Produkte animieren bereits. Geprüfte Stichprobe zeigt Unterschiede beim Öffnen/Schließen, keinen pauschalen Qualitätsabstand.                                                                     | Begleitend zu B04–B10 |
+| V-09 Bestellungen/Versand | Bestellkopie mit Warenwirtschaft verbinden; echte Anbieteretiketten, Packfortschritt und zugeordneter Sammeldruck. Simulierter Barcode ist keine Versandmarke.                                          | B11, B12              |
+| V-10 Finanzen/Exporte     | Vorhandene Grundlagen verbinden; Datenherkunft, fehlende Kosten, Gebühren/Erstattungen/Auszahlungen und tatsächlichen Exportumfang erklären.                                                            | B02, B13              |
+| V-11 Bildstudio/Galerie   | Optimierer → Galerie → Entwurf zuerst schließen. Generative Werkzeuge fehlen als echter Anschluss; Qualität und Kosten wurden nicht verglichen.                                                         | B10, später           |
+| V-12 KI-Chat              | Neuer Funktionsbereich. Später zunächst lesende Antworten mit überprüfbaren Karten/Quellen; Vintz-Aktionsfreigabe nicht als bewährt übernehmen.                                                         | Später                |
+| V-13 Cockpit/Widgets      | Handlungsbedarf und Datenstand ergänzen, bestehendes Geschäfts-Dashboard erhalten. Kein belegter Bedarf für frei verschiebbare Widgets.                                                                 | B03, B07              |
+| V-14 Archiv               | Angebotsbackup mit eigenen Bilddateien ist etwas anderes als internes Artikelarchiv. Vollständigkeit vor Wiederverwendung belegen.                                                                      | B14                   |
+| V-15 Auswertungen         | Filter, Gewinnbezeichnungen, Ranking, Kohorten und Haltedauer zuerst berichtigen; danach eigene Median-/Mixanalysen. Marktpool ist ein eigenes Datenvorhaben.                                           | B02, B17              |
+| V-16 Einstellungen/Team   | Rollen tatsächlich durchsetzen, lokale Einladungsplatzhalter ersetzen; später Kontofreigaben und wiederverwendbare Schreibvorgaben.                                                                     | B01, B06              |
+| V-17 Erweiterung/Cloud    | Architektur vorhanden. Fähigkeiten je Betriebsart, Installation/Updates und Betriebs-/Datenstände verbessern; lokale Lücken gezielt schließen.                                                          | B03, B18              |
+| V-18 Tarife/Kontingente   | Beta-Lizenz ist kein SaaS-Abo. Erst Kosten und Berechtigungen bestimmen, später Abrechnung mit getrennten Grenzen/Resets. Keine Vintz-Preise kopieren.                                                  | B03, B19              |
+| V-19 Mitteilungen/Hilfe   | Aufgaben von Ereignisverlauf trennen, reale Pushabdeckung und Geltungsbereich zeigen; Geräte-/Fehlerhilfe und abgestufte Tests ergänzen.                                                                | B07, B18              |
+| V-20 Community/Rewards    | Discord ist bereits vorhanden; Lebenszyklus vervollständigen. Meilensteine optional, Referral erst mit Abrechnung, Rangliste/Merch nachrangig.                                                          | B20, später           |
 
 ## Priorität und Aufwand
 
@@ -249,11 +249,11 @@ Bereits erledigt und **kein neuer Auftrag** aus diesem Plan:
 
 - Chatpreisimport, Kopf-/Originalpreis und Angebotsavatar: getrennte Web-/Worker-/
   Sitzungsaktualisierung und tatsächliche Kontrolle alter Angebote dokumentiert
-  im [Abschluss der Preisdiagnose](../audit/2026-10-18-vinted-chat-price-deployment-diagnosis.md).
+  im Abschluss der Preisdiagnose.
 - Bereits überarbeitete Marktplatzbedienung, Kontoanlage im Modal, Plattform-/
   Kontoauswahl, Formularreihenfolge, Beschreibungserhalt, Kategorien, Updatehinweis
   und Themezugang: vorhandenen Stand gemäß
-  [Abnahmebericht](../testing/marketplace-feedback-validation-2026-10-18.md)
+  Abnahmebericht
   und aktuellem Gitstand nutzen. B08/B10 betreffen verbleibende Verbindung und
   zusätzliche Funktionen; diese Bedienkorrekturen nicht erneut bauen.
 - Bereits vorhandene Menü-/Dialoganimationen und zentrale Seitenbreite erhalten.

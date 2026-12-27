@@ -10,7 +10,7 @@ Du lädst unter **Einstellungen → Team & Rollen → Mitglied hinzufügen** ein
 
 **Leitentscheidung.** Eine Person behält ihre Anmeldung und höchstens ein eigenes aktives Flipbase-Konto. Sie kann zusätzlich in mehreren fremden Konten mit jeweils eigener Rolle arbeiten. Ein Marktplatzkonto ist eine Verbindung innerhalb eines Flipbase-Kontos. Ein Kontowechsel ändert weder die Anmeldung noch die Inhaberschaft oder die persönlichen Plattformrechte.
 
-Der Plan ersetzt bei Umsetzung die bisherige [Ein-Konto-Regel für Teammitglieder](../cleanup/phase-2b-team.md). Bestehende Konten, Mitgliedschaften, Originalbilder, Freigaben, Verkäufe und Guthaben bleiben erhalten.
+Der Plan ersetzt bei Umsetzung die bisherige Ein-Konto-Regel für Teammitglieder. Bestehende Konten, Mitgliedschaften, Originalbilder, Freigaben, Verkäufe und Guthaben bleiben erhalten.
 
 [Einladungen](#1-einladen-und-mitgliedschaft-verwalten) · [Kontowahl](#2-kontowahl-ohne-vermischung) · [Rechte](#3-wer-darf-was-im-gewählten-konto) · [Provisionen](#6-provision-vom-inserat-bis-zur-auszahlung) · [Rechenbeispiel](#8-bestätigte-abrechnungsregel)
 

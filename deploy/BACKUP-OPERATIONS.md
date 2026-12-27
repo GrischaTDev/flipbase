@@ -143,7 +143,7 @@ Bei einer echten Wiederherstellung anschließend Konfiguration, ursprüngliche R
 Storage-Dateien und den separaten `configuration/postgres-custom/pgsodium_root.key`
 an ihre vorgesehenen Pfade zurückbringen. Der aktuelle lokale Storage-Pfad ist
 `stub/stub/<bucket>/<object name>/<version>`. Vor Wiederfreigabe den
-[Datenschutzabgleich](../docs/privacy-restore.md) in der isolierten Zielkopie durchführen.
+[Datenschutzabgleich](../docs/compliance/privacy-restore.md) in der isolierten Zielkopie durchführen.
 Ohne lückenlosen Nachweis zwischenzeitlicher Löschungen und Sperren bleibt der Zugang geschlossen.
 Abschließend Anmeldung, Bilder,
 Geschäftsdaten und gegebenenfalls entschlüsselte Vault-Einträge in der isolierten
