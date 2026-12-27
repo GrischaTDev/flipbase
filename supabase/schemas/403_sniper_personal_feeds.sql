@@ -79,14 +79,133 @@ $$;
 revoke all on function public.sniper_vinted_audience_root_ids(text) from public, anon, authenticated;
 grant execute on function public.sniper_vinted_audience_root_ids(text) to service_role;
 
+-- Vinteds Verkaufsbaum führt Modeaccessoires (5496 ff.) sowie einzelne Gruppen wie Röcke (5523)
+-- unter eigenen IDs, die im öffentlichen Suchkatalog (/catalog?catalog_ids=...) 0 Treffer liefern.
+-- Diese Zuordnung übersetzt sie je gewählter Zielgruppe auf die funktionierenden Suchkatalog-IDs.
+create table public.sniper_vinted_search_category_mappings (
+    listing_catalog_id integer not null check (listing_catalog_id > 0),
+    audience text check (audience in ('women', 'men', 'girls', 'boys')),
+    search_catalog_id integer not null check (search_catalog_id > 0),
+    search_category_path text not null,
+    is_leaf boolean not null default true,
+    unique nulls not distinct (listing_catalog_id, audience)
+);
+comment on table public.sniper_vinted_search_category_mappings is 'Übersetzt Vinted-Verkaufskategorien, die der öffentliche Suchkatalog nicht kennt (z. B. Modeaccessoires), je Zielgruppe auf die funktionierenden Suchkatalog-IDs.';
+create index sniper_vinted_search_category_mappings_search_idx
+    on public.sniper_vinted_search_category_mappings(search_catalog_id);
+alter table public.sniper_vinted_search_category_mappings enable row level security;
+revoke all on table public.sniper_vinted_search_category_mappings from public, anon, authenticated;
+grant select on table public.sniper_vinted_search_category_mappings to service_role;
+
+insert into public.sniper_vinted_search_category_mappings (
+    listing_catalog_id, audience, search_catalog_id, search_category_path, is_leaf
+) values
+    (5496, 'women', 1187, 'Damen > Accessoires', false),
+    (5496, 'men', 82, 'Herren > Accessoires', false),
+    (5496, 'girls', 1574, 'Kinder > Mädchen > Accessoires', false),
+    (5496, 'boys', 1714, 'Kinder > Jungs > Accessoires', false),
+    (5498, 'women', 21, 'Damen > Accessoires > Schmuck', false),
+    (5498, 'men', 95, 'Herren > Accessoires > Schmuck', false),
+    (5498, 'girls', 1586, 'Kinder > Mädchen > Accessoires > Schmuck für Kinder', false),
+    (5498, 'boys', 5610, 'Kinder > Jungs > Accessoires > Schmuck', false),
+    (5523, null, 11, 'Damen > Kleidung > Röcke', false),
+    (5541, 'women', 2931, 'Damen > Accessoires > Bandanas & Kopftücher', true),
+    (5541, 'men', 2960, 'Herren > Accessoires > Bandanas & Kopftücher', true),
+    (5541, 'girls', 5593, 'Kinder > Mädchen > Accessoires > Bandanas & Kopftücher', true),
+    (5541, 'boys', 5608, 'Kinder > Jungs > Accessoires > Bandanas & Kopftücher', true),
+    (5542, 'women', 20, 'Damen > Accessoires > Gürtel', true),
+    (5542, 'men', 96, 'Herren > Accessoires > Gürtel', true),
+    (5542, 'girls', 1581, 'Kinder > Mädchen > Accessoires > Gürtel', true),
+    (5542, 'boys', 1743, 'Kinder > Jungs > Accessoires > Gürtel', true),
+    (5546, 'women', 26, 'Damen > Accessoires > Sonnenbrillen', true),
+    (5546, 'men', 98, 'Herren > Accessoires > Sonnenbrillen', true),
+    (5546, 'girls', 5605, 'Kinder > Mädchen > Accessoires > Sonnenbrillen', true),
+    (5546, 'boys', 5620, 'Kinder > Jungs > Accessoires > Sonnenbrillen', true),
+    (5547, 'women', 90, 'Damen > Accessoires > Handschuhe', true),
+    (5547, 'men', 91, 'Herren > Accessoires > Handschuhe', true),
+    (5547, 'girls', 1578, 'Kinder > Mädchen > Accessoires > Handschuhe', true),
+    (5547, 'boys', 1740, 'Kinder > Jungs > Accessoires > Handschuhe', true),
+    (5548, 'women', 1123, 'Damen > Accessoires > Haarschmuck', true),
+    (5548, 'girls', 1582, 'Kinder > Mädchen > Accessoires > Haarschmuck', true),
+    (5549, 'women', 2932, 'Damen > Accessoires > Halstücher', true),
+    (5549, 'men', 2958, 'Herren > Accessoires > Halstücher', true),
+    (5552, 'women', 1852, 'Damen > Accessoires > Schlüsselanhänger', true),
+    (5552, 'men', 2980, 'Herren > Accessoires > Schlüsselanhänger', true),
+    (5552, 'girls', 5604, 'Kinder > Mädchen > Accessoires > Schlüsselanhänger', true),
+    (5552, 'boys', 5619, 'Kinder > Jungs > Accessoires > Schlüsselanhänger', true),
+    (5553, 'men', 2956, 'Herren > Accessoires > Krawatten & Fliegen', true),
+    (5553, 'boys', 1746, 'Kinder > Jungs > Accessoires > Schleifen & Bänder', true),
+    (5554, 'men', 2957, 'Herren > Accessoires > Einstecktücher', true),
+    (5554, 'boys', 5618, 'Kinder > Jungs > Accessoires > Einstecktücher', true),
+    (5555, 'women', 89, 'Damen > Accessoires > Tücher & Schals', true),
+    (5555, 'men', 87, 'Herren > Accessoires > Tücher & Schals', true),
+    (5555, 'girls', 1580, 'Kinder > Mädchen > Accessoires > Schals & Tücher', true),
+    (5555, 'boys', 1741, 'Kinder > Jungs > Accessoires > Schals & Tücher', true),
+    (5556, 'men', 2959, 'Herren > Accessoires > Hosenträger', true),
+    (5556, 'boys', 5609, 'Kinder > Jungs > Accessoires > Hosenträger', true),
+    (5557, 'women', 1851, 'Damen > Accessoires > Regenschirme', true),
+    (5557, 'men', 2981, 'Herren > Accessoires > Regenschirme', true),
+    (5557, 'girls', 5606, 'Kinder > Mädchen > Accessoires > Regenschirme', true),
+    (5557, 'boys', 5621, 'Kinder > Jungs > Accessoires > Regenschirme', true),
+    (5559, 'women', 1785, 'Damen > Accessoires > Schmuck > Fußkettchen', true),
+    (5559, 'girls', 5594, 'Kinder > Mädchen > Accessoires > Schmuck für Kinder > Fußkettchen', true),
+    (5560, 'women', 2937, 'Damen > Accessoires > Schmuck > Körperschmuck', true),
+    (5560, 'girls', 5595, 'Kinder > Mädchen > Accessoires > Schmuck für Kinder > Körperschmuck', true),
+    (5561, 'women', 165, 'Damen > Accessoires > Schmuck > Armbänder', true),
+    (5561, 'men', 243, 'Herren > Accessoires > Schmuck > Armbänder', true),
+    (5561, 'girls', 5596, 'Kinder > Mädchen > Accessoires > Schmuck für Kinder > Armbänder', true),
+    (5561, 'boys', 5611, 'Kinder > Jungs > Accessoires > Schmuck > Armbänder', true),
+    (5562, 'women', 167, 'Damen > Accessoires > Schmuck > Broschen', true),
+    (5562, 'girls', 5597, 'Kinder > Mädchen > Accessoires > Schmuck für Kinder > Broschen', true),
+    (5563, 'women', 2938, 'Damen > Accessoires > Schmuck > Charms & Anhänger', true),
+    (5563, 'men', 2967, 'Herren > Accessoires > Schmuck > Charms & Anhänger', true),
+    (5563, 'girls', 5598, 'Kinder > Mädchen > Accessoires > Schmuck für Kinder > Charms & Anhänger', true),
+    (5563, 'boys', 5612, 'Kinder > Jungs > Accessoires > Schmuck > Charms & Anhänger', true),
+    (5564, 'men', 1800, 'Herren > Accessoires > Schmuck > Manschettenknöpfe', true),
+    (5564, 'boys', 5613, 'Kinder > Jungs > Accessoires > Schmuck > Manschettenknöpfe', true),
+    (5565, 'women', 163, 'Damen > Accessoires > Schmuck > Ohrringe', true),
+    (5565, 'men', 2966, 'Herren > Accessoires > Schmuck > Ohrschmuck', true),
+    (5565, 'girls', 5599, 'Kinder > Mädchen > Accessoires > Schmuck für Kinder > Ohrschmuck', true),
+    (5565, 'boys', 5614, 'Kinder > Jungs > Accessoires > Schmuck > Ohrschmuck', true),
+    (5567, 'women', 166, 'Damen > Accessoires > Schmuck > Schmucksets', true),
+    (5567, 'girls', 5600, 'Kinder > Mädchen > Accessoires > Schmuck für Kinder > Schmucksets', true),
+    (5568, 'women', 164, 'Damen > Accessoires > Schmuck > Halsketten', true),
+    (5568, 'men', 241, 'Herren > Accessoires > Schmuck > Halsketten', true),
+    (5568, 'girls', 5601, 'Kinder > Mädchen > Accessoires > Schmuck für Kinder > Halsketten', true),
+    (5568, 'boys', 5615, 'Kinder > Jungs > Accessoires > Schmuck > Halsketten', true),
+    (5569, 'women', 553, 'Damen > Accessoires > Schmuck > Ringe', true),
+    (5569, 'men', 242, 'Herren > Accessoires > Schmuck > Ringe', true),
+    (5569, 'girls', 5602, 'Kinder > Mädchen > Accessoires > Schmuck für Kinder > Ringe', true),
+    (5569, 'boys', 5616, 'Kinder > Jungs > Accessoires > Schmuck > Ringe', true),
+    (5570, 'women', 22, 'Damen > Accessoires > Uhren', true),
+    (5570, 'men', 97, 'Herren > Accessoires > Uhren', true),
+    (5570, 'girls', 5607, 'Kinder > Mädchen > Accessoires > Uhren', true),
+    (5570, 'boys', 5622, 'Kinder > Jungs > Accessoires > Uhren', true);
+
 -- Damen und Herren sind reine Zielgruppen und öffnen ohne Marke keine Quelle.
 create function public.sniper_watchlist_source_keys(
     p_catalog_id integer, p_audience text, p_brand_id integer
 )
 returns text[] language sql stable security invoker set search_path = '' as $$
     select case
-        when p_catalog_id is not null and p_catalog_id <> all(public.sniper_vinted_audience_root_ids('both'))
-            then array['vinted-source|category|' || p_catalog_id::text]
+        when p_catalog_id is not null and p_catalog_id <> all(public.sniper_vinted_audience_root_ids('both')) then
+            case
+                when exists (
+                    select 1 from public.sniper_vinted_search_category_mappings as mapped
+                    where mapped.listing_catalog_id = p_catalog_id
+                ) then coalesce((
+                    select array_agg('vinted-source|category|' || mapped.search_catalog_id::text order by mapped.search_catalog_id)
+                    from public.sniper_vinted_search_category_mappings as mapped
+                    where mapped.listing_catalog_id = p_catalog_id
+                      and (
+                          mapped.audience is null
+                          or p_audience is null
+                          or (p_audience = 'both' and mapped.audience in ('women', 'men'))
+                          or mapped.audience = p_audience
+                      )
+                ), '{}'::text[])
+                else array['vinted-source|category|' || p_catalog_id::text]
+            end
         when p_brand_id is not null
             then array['vinted-source|brand|' || p_brand_id::text]
         else '{}'::text[]
@@ -300,6 +419,13 @@ begin
     end if;
     v_keys := public.sniper_watchlist_source_keys(v_feed.catalog_id, v_feed.audience, v_feed.brand_id);
     if cardinality(v_keys) = 0 then
+        if v_feed.catalog_id is not null and exists (
+            select 1 from public.sniper_vinted_search_category_mappings
+            where listing_catalog_id = v_feed.catalog_id
+        ) then
+            raise exception 'Diese Zielgruppe wird für diese Kategorie bei Vinted nicht einzeln durchsucht. Bitte wähle eine andere Zielgruppe oder „Alle Zielgruppen“.'
+                using errcode = '22023';
+        end if;
         raise exception 'Bitte wähle mindestens eine Unterkategorie oder eine Marke aus.'
             using errcode = '22023';
     end if;
@@ -373,6 +499,13 @@ begin
     perform public.lock_sniper_feed_changes();
     if p_id is null then
         if cardinality(public.sniper_watchlist_source_keys(p_catalog_id, p_audience, p_brand_id)) = 0 then
+            if p_catalog_id is not null and exists (
+                select 1 from public.sniper_vinted_search_category_mappings
+                where listing_catalog_id = p_catalog_id
+            ) then
+                raise exception 'Diese Zielgruppe wird für diese Kategorie bei Vinted nicht einzeln durchsucht. Bitte wähle eine andere Zielgruppe oder „Alle Zielgruppen“.'
+                    using errcode = '22023';
+            end if;
             raise exception 'Bitte wähle mindestens eine Unterkategorie oder eine Marke aus.' using errcode = '22023';
         end if;
         insert into public.sniper_watchlists(workspace_id, user_id, title, catalog_id, brand, brand_id,
@@ -391,6 +524,13 @@ begin
         p_brand_id := v_existing.brand_id;
     end if;
     if cardinality(public.sniper_watchlist_source_keys(p_catalog_id, p_audience, p_brand_id)) = 0 then
+        if p_catalog_id is not null and exists (
+            select 1 from public.sniper_vinted_search_category_mappings
+            where listing_catalog_id = p_catalog_id
+        ) then
+            raise exception 'Diese Zielgruppe wird für diese Kategorie bei Vinted nicht einzeln durchsucht. Bitte wähle eine andere Zielgruppe oder „Alle Zielgruppen“.'
+                using errcode = '22023';
+        end if;
         raise exception 'Bitte wähle mindestens eine Unterkategorie oder eine Marke aus.' using errcode = '22023';
     end if;
     v_restart := v_existing.is_active and
@@ -567,14 +707,23 @@ begin
         select listing.id, listing.title, listing.url, listing.image_urls, listing.item_price,
             listing.total_price, listing.currency, listing.brand, listing.size, listing.condition,
             listing.is_hidden, listing.first_seen_at, listing.catalog_id, listing.country_code,
-            case
-                when category.id is null then null
-                when category.path = '' then category.title
-                else category.path || ' > ' || category.title
-            end as category_path
+            coalesce(
+                case
+                    when category.id is null then null
+                    when category.path = '' then category.title
+                    else category.path || ' > ' || category.title
+                end,
+                mapped_category.search_category_path
+            ) as category_path
         from matched
         join public.sniper_listings as listing on listing.id = matched.listing_id
         left join public.vinted_listing_categories as category on category.id = listing.catalog_id
+        left join lateral (
+            select m.search_category_path
+            from public.sniper_vinted_search_category_mappings as m
+            where m.search_catalog_id = coalesce(listing.catalog_id, matched.source_catalog_id)
+            limit 1
+        ) as mapped_category on true
         where listing.first_seen_at >= v_window_start
           and not listing.is_initial_stock
           and (p_after_time is null or listing.first_seen_at >= p_after_time)
@@ -941,7 +1090,8 @@ begin
         on conflict (query_id, listing_id) do update set is_seed = false
         where public.sniper_query_matches.is_seed;
         if exists (select 1 from public.vinted_listing_categories where id = v_query.catalog_id and is_leaf)
-           or exists (select 1 from public.vinted_categories where id = v_query.catalog_id and is_leaf) then
+           or exists (select 1 from public.vinted_categories where id = v_query.catalog_id and is_leaf)
+           or exists (select 1 from public.sniper_vinted_search_category_mappings where search_catalog_id = v_query.catalog_id and is_leaf) then
             perform public.record_sniper_listing_category(p_query_id, v_touched);
         end if;
     end if;
@@ -1018,6 +1168,7 @@ begin
                         when category.path = '' then category.title
                         else category.path || ' > ' || category.title
                     end,
+                    mapped.search_category_path,
                     query.brand_names[1]
                 ),
                 'feed_count', needed.feed_count,
@@ -1031,11 +1182,18 @@ begin
                     when category.path = '' then category.title
                     else category.path || ' > ' || category.title
                 end,
+                mapped.search_category_path,
                 query.brand_names[1]
             ))
             from public.sniper_queries as query
             join public.sniper_needed_feed_sources as needed on needed.key = query.query_key
             left join public.vinted_listing_categories as category on category.id = query.catalog_id
+            left join lateral (
+                select m.search_category_path
+                from public.sniper_vinted_search_category_mappings as m
+                where m.search_catalog_id = query.catalog_id
+                limit 1
+            ) as mapped on true
             where query.is_active and query.deleted_at is null
         ), '[]'::jsonb)
     ) into v_result

@@ -47,6 +47,7 @@ import {
   liveFilterStorageKey,
   normalizeFeedPrice,
   readStoredLiveFilter,
+  type FeedCardStyle,
 } from '../../utils/feed-view';
 import { DealCardComponent } from '../deal-card/deal-card.component';
 import { DealDetailModalComponent } from '../deal-detail-modal/deal-detail-modal.component';
@@ -72,6 +73,7 @@ export class DealFeedSearchComponent {
   readonly workspaceId = input.required<string>();
   readonly feed = input.required<PersonalFeed>();
   readonly compact = input(false);
+  readonly cardStyle = input<FeedCardStyle>('photo');
   readonly editFeed = output<void>();
   private readonly feedId = computed(() => this.feed().id);
   private readonly startedAt = computed(() => this.feed().started_at);
@@ -130,6 +132,12 @@ export class DealFeedSearchComponent {
   });
 
   readonly gridColumns = computed(() => {
+    if (this.cardStyle() === 'list') {
+      if (this.compact()) {
+        return 'grid-cols-1 gap-2 @min-[42rem]:grid-cols-2';
+      }
+      return 'grid-cols-1 gap-2.5 @min-[40rem]:grid-cols-2 @min-[68rem]:grid-cols-3';
+    }
     if (this.compact()) {
       return 'grid-cols-2 gap-2 sm:gap-2.5 @min-[36rem]:grid-cols-3 @min-[48rem]:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]';
     }

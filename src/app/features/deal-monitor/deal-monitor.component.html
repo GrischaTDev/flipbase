@@ -2,48 +2,26 @@
   <app-page-header class="shrink-0" title="Vinted Sniper" [icon]="icons.feed">
     <div header-badge class="ml-auto flex flex-wrap items-center gap-2">
       @if (!planRequired() && canMultiView() && feeds().length > 1) {
-        <div
-          role="group"
-          aria-label="Ansichtsmodus"
-          class="fb-filter-tabs inline-flex shrink-0 items-center"
-        >
-          <button
-            data-shared-ui-exception="filter-chip"
-            type="button"
-            [attr.aria-pressed]="effectiveViewMode() === 'focus'"
-            (click)="setViewMode('focus')"
-            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-            [class]="
-              effectiveViewMode() === 'focus'
-                ? 'bg-fb-subtle text-fb-text-primary shadow-xs'
-                : 'text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary'
-            "
-          >
-            <svg [lucideIcon]="icons.focusMode" class="size-3.5" aria-hidden="true"></svg>
-            <span>Fokus</span>
-          </button>
-          <button
-            data-shared-ui-exception="filter-chip"
-            type="button"
-            [attr.aria-pressed]="effectiveViewMode() === 'multi'"
-            (click)="setViewMode('multi')"
-            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-            [class]="
-              effectiveViewMode() === 'multi'
-                ? 'bg-fb-subtle text-fb-text-primary shadow-xs'
-                : 'text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary'
-            "
-          >
-            <svg [lucideIcon]="icons.multiMode" class="size-3.5" aria-hidden="true"></svg>
-            <span>Nebeneinander</span>
-            <span
-              class="rounded bg-fb-surface-hover px-1.5 py-0.5 text-caption leading-none tabular-nums text-fb-text-primary"
-              >{{ multiVisibleFeeds().length }}</span
-            >
-          </button>
-        </div>
+        <app-segmented-choice
+          appearance="filter"
+          label="Ansichtsmodus"
+          [options]="viewModeOptions()"
+          [value]="effectiveViewMode()"
+          (valueChange)="$event && setViewMode($event)"
+        />
+      }
+      @if (!planRequired() && feeds().length > 0) {
+        <app-segmented-choice
+          appearance="filter"
+          label="Kartenstil"
+          [iconOnly]="true"
+          [options]="cardStyleOptions"
+          [value]="cardStyle()"
+          (valueChange)="$event && setCardStyle($event)"
+        />
       }
       <app-button
+        size="comfortable"
         [icon]="icons.add"
         [disabled]="!workspaceId() || planRequired() || editorOpen() || isSaving()"
         (clicked)="openEditor()"
@@ -251,17 +229,6 @@
                   [disabled]="isSaving()"
                   (clicked)="toggle(columnFeed)"
                 />
-                @if (effectiveViewMode() === 'multi' && showColumns()) {
-                  <app-button
-                    size="slim"
-                    variant="ghost"
-                    [icon]="icons.hide"
-                    [iconOnly]="true"
-                    ariaLabel="Aus Ansicht ausblenden"
-                    title="Aus Ansicht ausblenden (Feed läuft weiter)"
-                    (clicked)="hideFeed(columnFeed)"
-                  />
-                }
                 <app-table-action-menu label="Weitere Optionen" [triggerIcon]="icons.more">
                   <app-button
                     variant="list-row"
@@ -273,17 +240,6 @@
                     (clicked)="openEditor(columnFeed)"
                     >Feed bearbeiten</app-button
                   >
-                  @if (effectiveViewMode() === 'multi' && showColumns()) {
-                    <app-button
-                      variant="list-row"
-                      density="compact"
-                      [fullWidth]="true"
-                      contentAlign="start"
-                      [icon]="icons.hide"
-                      (clicked)="hideFeed(columnFeed)"
-                      >Aus Ansicht ausblenden</app-button
-                    >
-                  }
                   <app-button
                     variant="list-row"
                     density="compact"
@@ -322,6 +278,7 @@
                 [workspaceId]="workspace"
                 [feed]="columnFeed"
                 [compact]="compactFeeds()"
+                [cardStyle]="cardStyle()"
                 (editFeed)="openEditor(columnFeed)"
               />
             } @else {

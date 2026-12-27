@@ -10,6 +10,7 @@ const VISIBLE_FEEDS_STORAGE_PREFIX = 'flipbase:vinted-feed:visible:';
 const LIVE_FILTER_STORAGE_PREFIX = 'flipbase:vinted-feed:live-filters:';
 
 const VIEW_MODE_STORAGE_PREFIX = 'flipbase:vinted-feed:view-mode:';
+const CARD_STYLE_STORAGE_PREFIX = 'flipbase:vinted-feed:card-style:';
 
 /** Ohne gespeicherte Ansicht stehen zunächst so viele Feeds nebeneinander. */
 const INITIAL_COLUMNS = 3;
@@ -17,6 +18,7 @@ const INITIAL_COLUMNS = 3;
 export const MULTI_VIEW_QUERY = '(min-width: 768px)';
 
 export type FeedViewMode = 'focus' | 'multi';
+export type FeedCardStyle = 'photo' | 'list';
 type BrowserView = Document['defaultView'];
 
 export function selectedFeedStorageKey(workspaceId: string): string {
@@ -35,6 +37,10 @@ export function feedViewModeStorageKey(workspaceId: string): string {
   return VIEW_MODE_STORAGE_PREFIX + workspaceId;
 }
 
+export function feedCardStyleStorageKey(workspaceId: string): string {
+  return CARD_STYLE_STORAGE_PREFIX + workspaceId;
+}
+
 /** Ob die Bildschirmbreite mehrere Feeds nebeneinander zulässt. */
 export function canShowSeveralFeeds(view: BrowserView): boolean {
   if (typeof view?.matchMedia !== 'function') return true;
@@ -49,6 +55,16 @@ export function readStoredViewMode(view: BrowserView, workspaceId: string): Feed
     // Standardmodus bleibt aktiv.
   }
   return 'multi';
+}
+
+export function readStoredCardStyle(view: BrowserView, workspaceId: string): FeedCardStyle {
+  try {
+    const stored = view?.localStorage.getItem(feedCardStyleStorageKey(workspaceId));
+    if (stored === 'photo' || stored === 'list') return stored;
+  } catch {
+    // Standardstil bleibt aktiv.
+  }
+  return 'photo';
 }
 
 export function readStoredFeedId(view: BrowserView, workspaceId: string): string | null {
