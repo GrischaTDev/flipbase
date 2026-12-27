@@ -191,9 +191,14 @@
                 [hidePrimaryOverlay]="!!row.plan && row.plan.job.state !== 'confirmed'"
               >
                 @if (row.accountBanned) {
-                  <app-badge card-primary-overlay tone="critical" shape="pill" class="shadow-xs">{{
-                    row.accountBanLabel ?? 'Konto gesperrt'
-                  }}</app-badge>
+                  <app-badge
+                    card-primary-overlay
+                    tone="critical"
+                    size="md"
+                    shape="pill"
+                    class="shadow-xs"
+                    >{{ row.accountBanLabel ?? 'Konto gesperrt' }}</app-badge
+                  >
                 } @else {
                   <app-vinted-listing-age
                     card-primary-overlay

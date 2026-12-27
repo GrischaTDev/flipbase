@@ -45,7 +45,12 @@
                   [accountColorIndex]="accountColorIndex(draft.reference.connectionId)"
                   [accountBanned]="isAccountBanned(draft.reference.connectionId)"
                 >
-                  <app-badge card-primary-overlay shape="pill" tone="info" class="shadow-xs"
+                  <app-badge
+                    card-primary-overlay
+                    shape="pill"
+                    size="md"
+                    tone="info"
+                    class="shadow-xs"
                     >Vinted-Entwurf</app-badge
                   >
                   @if (isAccountBanned(draft.reference.connectionId)) {
