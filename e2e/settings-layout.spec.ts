@@ -126,9 +126,11 @@ test('Einstellungen scrollen mit der Seite und das Menü bleibt unabhängig steh
   const sidebar = page.locator('app-sidebar');
   await sidebar.locator('[data-area="vinted"]').click();
   await expect(sidebar.locator('#sidebar-group-feed')).toBeVisible();
-  await sidebar.getByRole('link', { name: 'Feed', exact: true }).click();
+  await sidebar.getByRole('link', { name: 'Live-Feeds', exact: true }).click();
   await expect(page).toHaveURL(/\/marketplaces\/vinted\/feed$/);
-  await expect(page.getByRole('heading', { name: 'Vinted Feed', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Vinted Sniper', level: 1, exact: true }),
+  ).toBeVisible();
   await expectPageInsideViewport(page);
   await sidebar.locator('[data-area=settings]').click();
   await expect(page).toHaveURL(/\/settings\/account$/);

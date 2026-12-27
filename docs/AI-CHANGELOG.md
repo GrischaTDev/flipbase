@@ -1,5 +1,14 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-27 - Juna - Vinted Sniper neu gestaltet, schwebende Drawer und Kategorie-Zielgruppe
+
+- Der bisherige Feed-Bot heißt einheitlich **Vinted Sniper** (Navigation: `Vinted Sniper` mit `Live-Feeds` und `Favoriten`). Die Seite nutzt standardmäßig die volle Bildschirmbreite über `PageLayoutService.setForceFullWidth(true)` ohne 88rem-Begrenzung.
+- Auf Desktop lassen sich Feeds klar zwischen **Fokus** (ein Feed über die volle Breite) und **Nebeneinander** (per Klick ohne künstliche 3-Spalten-Grenze ein- und ausblendbar, ohne Feeds zu löschen) umschalten; ein 1-Klick-Fokus-Button zoomt in einen einzelnen Feed und kehrt mit einem Klick zur Spaltenansicht zurück. Auf Mobilgeräten (`< 768px`) ist ausschließlich der Fokus-Modus mit einer kompakten Feed-Select-Box aktiv; das Kartenraster zeigt zwei Inserate nebeneinander.
+- Die Deal-Karten sind einheitlich aufgebaut (`4:5`-Bild, Zeit-Badge, Artikelpreis und Gesamtpreis inkl. Käuferschutz, deutliche Größe, Marke, Titel, Zustand und Vinted-Button); auch die Detailansicht zeigt den Gesamtpreis inkl. Käuferschutz.
+- Alle `presentation="drawer"`-Dialoge in `ModalShellComponent` schweben nun anwendungsweit mit einheitlichem Randabstand und vier abgerundeten Ecken (einschließlich Feed-Editor und Aktionen-Drawer).
+- Im Kategorie-Picker (`CategoryPickerComponent`) nutzen Hover und aktive Option jetzt `bg-fb-surface-hover` statt `bg-fb-surface-alt`, sodass der Hover-Kontrast im hellen und dunklen Design klar sichtbar ist.
+- Im Feed-Editor erscheint bei Kategorien mit `accessory_department` (z. B. `Modeaccessoires > Tücher & Schals`) automatisch eine schlichte Select-Box **Zielgruppe** mit den gültigen Katalogoptionen; Migration `20261227060000_sniper_feed_accessory_audiences.sql` erweitert `sniper_watchlists.audience` und `save_sniper_watchlist` um `girls` und `boys`.
+
 ## 2026-12-27 - Juna - Vinted-Artikelkarten im Foto-Overlay-Design vereinheitlicht
 
 - Neues gemeinsames Foto-Overlay (`app-vinted-card-photo-overlays`) nach dem Hybrid-Konzept umgesetzt: Auf Desktop stehen Kontoname oben links und Zeit/Status oben rechts in einer gemeinsamen Rasterzeile ohne Überlappung; auf Mobil nutzt der Kontoname oben die volle Breite und Zeit/Status sitzt unten rechts neben Zusatzhinweisen (`Gepusht`, `Reserviert`, `Konto gesperrt`).

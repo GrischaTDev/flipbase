@@ -359,7 +359,7 @@ begin
     if p_catalog_id is not null and not exists (select 1 from public.vinted_listing_categories where id = p_catalog_id) then
         raise exception 'Bitte wähle eine verfügbare Vinted-Kategorie.' using errcode = '22023';
     end if;
-    if p_audience not in ('women', 'men', 'both') or p_sizes is null or cardinality(p_sizes) > 7
+    if p_audience not in ('women', 'men', 'girls', 'boys', 'both') or p_sizes is null or cardinality(p_sizes) > 7
         or not p_sizes <@ array['xs', 's', 'm', 'l', 'xl', 'xxl', '3xl'] then
         raise exception 'Zielgruppe oder Größe sind ungültig.' using errcode = '22023';
     end if;

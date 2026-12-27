@@ -150,7 +150,7 @@ describe('DealCardComponent', () => {
     }
   });
 
-  it('zeigt ein Hauptbild und alle Angaben mit getrennten Aktionen', async () => {
+  it('zeigt ein Hauptbild, Preis inkl. Käuferschutz, Größe und getrennte Aktionen', async () => {
     const fixture = TestBed.createComponent(DealCardComponent);
     fixture.componentRef.setInput('item', item);
     fixture.detectChanges();
@@ -159,20 +159,12 @@ describe('DealCardComponent', () => {
     expect(photos).toHaveLength(1);
     expect(photos[0]?.getAttribute('src')).toBe(item.image_urls[0]);
     expect(card.querySelector('h3')?.textContent).toContain(item.title);
-    expect([...card.querySelectorAll('dl dt')].map((label) => label.textContent?.trim())).toEqual([
-      'Marke:',
-      'Größe:',
-      'Zustand:',
-    ]);
-    expect([...card.querySelectorAll('dl dd')].map((value) => value.textContent?.trim())).toEqual([
-      'Adidas',
-      '42',
-      'Sehr gut',
-    ]);
-    expect(card.querySelectorAll('dl app-badge')).toHaveLength(3);
+    expect(card.textContent).toContain('Adidas');
+    expect(card.textContent).toContain('Gr. 42');
+    expect(card.textContent).toContain('Sehr gut');
+    expect(card.textContent).toContain('inkl. Schutz');
     expect(card.querySelector('time')?.getAttribute('datetime')).toBe(item.first_seen_at);
     expect(card.querySelectorAll('app-button')).toHaveLength(2);
-    expect(card.textContent).not.toContain('Käuferschutz');
     expect((await axe.run(card)).violations).toEqual([]);
   });
 

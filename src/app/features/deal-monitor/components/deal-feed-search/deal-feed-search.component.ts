@@ -118,9 +118,9 @@ export class DealFeedSearchComponent {
 
   readonly gridColumns = computed(() => {
     if (this.compact()) {
-      return 'grid-cols-2 @min-[27rem]:grid-cols-3 @min-[42rem]:grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))]';
+      return 'grid-cols-2 gap-2 sm:gap-2.5 @min-[36rem]:grid-cols-3 @min-[48rem]:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]';
     }
-    return 'grid-cols-1 @min-[30rem]:grid-cols-2 @min-[46rem]:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]';
+    return 'grid-cols-2 gap-2 sm:gap-3 @min-[38rem]:grid-cols-3 @min-[52rem]:grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))]';
   });
 
   readonly recentItems = computed(() =>
