@@ -24,10 +24,26 @@ interface PreparedRead {
 @Injectable({ providedIn: 'root' })
 export class PreparedReadService {
   private readonly reads = new Map<string, PreparedRead>();
+  private openings = 0;
+  private handoverClosed = false;
+
+  /**
+   * Beginnt das Öffnen einer Seite und liefert dessen Ende. Danach liest die Seite selbst; was erst
+   * dann vorbereitet wird, bliebe liegen und käme nach dem nächsten Speichern als alter Stand zurück.
+   */
+  beginOpening(): () => void {
+    this.openings++;
+    this.handoverClosed = false;
+    return () => {
+      this.openings--;
+      this.handoverClosed = this.openings === 0;
+    };
+  }
 
   /** `isCurrent` gilt bis zur Übergabe; nach einem Konto- oder Rechtewechsel verfällt die Antwort. */
   prepare<T>(key: string, read: () => Promise<T>, isCurrent: () => boolean): Promise<T> {
     const request = read();
+    if (this.handoverClosed) return request;
     const prepared: PreparedRead = { request, isCurrent, result: null };
     this.reads.set(key, prepared);
     const forget = () => {

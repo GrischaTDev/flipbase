@@ -12,6 +12,7 @@ import { AuthService } from '../core/services/auth.service';
 import { LastOverviewStartService } from '../core/services/last-overview-start.service';
 import { LoggerService } from '../core/services/logger.service';
 import { PlatformFeatureSwitchService } from '../core/services/platform-feature-switch.service';
+import { PreparedReadService } from '../core/services/prepared-read.service';
 import { WorkspaceService } from '../core/services/workspace.service';
 
 export interface PagePreparation {
@@ -57,6 +58,7 @@ export class PagePreloadService {
   private readonly auth = inject(AuthService);
   private readonly start = inject(LastOverviewStartService);
   private readonly features = inject(PlatformFeatureSwitchService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly logger = inject(LoggerService);
   private readonly userId = computed(() => this.auth.currentUser()?.id);
   /** Team- und Supportseiten gibt es auch ohne Arbeitsbereich; dann zählt das angemeldete Konto. */
@@ -93,12 +95,14 @@ export class PagePreloadService {
   async prepare(page: PageToPrepare, limit: number): Promise<void> {
     const context = untracked(this.context);
     if (!context) return;
+    const endOpening = this.preparedReads.beginOpening();
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
       this.preparation(context, page).catch(() => undefined),
       new Promise((resolve) => (timer = setTimeout(resolve, limit))),
     ]);
     clearTimeout(timer);
+    endOpening();
   }
 
   /** Hintergrund und Klick teilen sich je Konto und Seite dieselbe Vorbereitung. */

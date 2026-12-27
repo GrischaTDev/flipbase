@@ -18,9 +18,11 @@ export async function preloadSalesPage(
   const workspaceId = parent.get(WorkspaceService).currentWorkspace()?.id;
   if (!workspaceId) return;
   const ebay = parent.get(EbaySaleActivityStore);
+  const drafts = parent.get(SaleDraftService);
   await Promise.all([
     preloadSalesList(parent, workspaceId, withImages),
-    parent.get(SaleDraftService).load(workspaceId),
+    // Die Übersicht hat sie oft schon gelesen; aktualisieren wird sie die Seite selbst.
+    drafts.loadedWorkspaceId() === workspaceId ? undefined : drafts.load(workspaceId),
     waitUntil(parent, () => ebay.checked() || !ebay.loading()),
   ]);
 }

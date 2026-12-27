@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../core/services/auth.service';
 import { LastOverviewStartService } from '../core/services/last-overview-start.service';
 import { PlatformFeatureSwitchService } from '../core/services/platform-feature-switch.service';
+import { PreparedReadService } from '../core/services/prepared-read.service';
 import { WorkspaceService } from '../core/services/workspace.service';
 import { PagePreloadService, type PreparePage } from './page-preload.service';
 
@@ -192,6 +193,17 @@ describe('Seiten im Hintergrund vorbereiten', () => {
       expect(ready()).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(ready()).toBe(true);
+    });
+
+    it('hinterlässt keinen alten Stand, wenn die Vorbereitung erst nach der Frist beginnt', async () => {
+      page.mockImplementation(async (injector, { isCurrent }) => {
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        await injector.get(PreparedReadService).prepare('rollen', async () => 'alt', isCurrent);
+      });
+      const ready = await prepare('/admin/team/roles', true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(ready()).toBe(true);
+      expect(TestBed.inject(PreparedReadService).take('rollen')).toBeNull();
     });
 
     it('hält die Seite bei einem Fehler nicht auf und versucht es beim nächsten Öffnen erneut', async () => {

@@ -50,6 +50,23 @@ describe('PreparedReadService', () => {
     expect(service.take('health')).toBeNull();
   });
 
+  it('behält nichts, was erst nach dem Öffnen der Seite vorbereitet wird', async () => {
+    const outer = service.beginOpening();
+    const inner = service.beginOpening();
+    inner();
+    await service.prepare('rechtzeitig', async () => 'gelesen', always);
+    outer();
+    await service.prepare('verspätet', async () => 'alt', always);
+
+    expect(service.take('rechtzeitig')?.value).toBe('gelesen');
+    expect(service.take('verspätet')).toBeNull();
+    await expect(service.read('verspätet', async () => 'neu')).resolves.toBe('neu');
+
+    service.beginOpening();
+    await service.prepare('verspätet', async () => 'frisch', always);
+    expect(service.take('verspätet')?.value).toBe('frisch');
+  });
+
   it('gibt nach einem Rechteverlust nichts mehr heraus', async () => {
     const operator = signal(true);
     const injector = Injector.create({
