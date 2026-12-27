@@ -102,7 +102,6 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
   // Die vier Datenansichten oben laden bereits mit echtem Konto im selben Rahmen.
   for (const route of [
     '/marketplaces/vinted/accounts',
-    '/vinted-bot',
     '/vinted-bot/favorites',
     '/marketplaces/ebay/listings',
     '/expenses',
@@ -122,6 +121,23 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
       expect(await page.evaluate(horizontalOverflow)).toBe(0);
     });
   }
+
+  previewTest('Vinted Sniper nutzt immer die volle Breite @core-smoke', async ({ page }) => {
+    await page.setViewportSize({ width: 2560, height: 1080 });
+    await mockMarketplace(page);
+    await page.goto('/vinted-bot');
+    await expect(page).toHaveURL(/\/marketplaces\/vinted\/feed$/);
+    await expect(page.locator('main h1').first()).toBeVisible();
+    const content = page.locator('[data-page-content]');
+    await expect(content).toHaveCSS('max-width', 'none');
+    expect((await content.boundingBox())!.width).toBeGreaterThan(2000);
+    expect(await page.evaluate(horizontalOverflow)).toBe(0);
+
+    // Andere Seiten behalten danach die eingestellte Breite.
+    await page.locator('app-sidebar').getByRole('link', { name: 'Favoriten', exact: true }).click();
+    await expect(page).toHaveURL(/\/feed\/favorites$/);
+    await expect(content).toHaveCSS('max-width', '1408px');
+  });
 
   // Seitenbreite gehört an den Desktop: Handy und Tablet (Touch) sowie schmale Fenster blenden sie aus.
   for (const { width, height, touch } of [
