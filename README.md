@@ -1,153 +1,81 @@
-# 🚀 Flipbase Reselling OS
+# Flipbase
 
-> **Das All-in-One Entscheidungs-, Finanz- und Fulfillment-Betriebssystem für professionelle Reseller, Flohmarkthändler und E-Commerce-Unternehmer.**
+Flipbase ist eine Web-App für Reseller. Sie verbindet Einkauf, Bestand, Inserate, Verkauf, Versand und
+Buchhaltung einschließlich Differenzbesteuerung nach § 25a UStG und DATEV-Export. Vinted, eBay und
+Kleinanzeigen lassen sich anbinden.
 
-![Flipbase Banner](https://images.unsplash.com/photo-1556742049-0a67e55722c0?auto=format&fit=crop&w=1200&q=80)
+- App: [app.flipbase.de](https://app.flipbase.de)
+- Webseite: [flipbase.de](https://flipbase.de)
 
----
+## Einrichten
 
-## 🌟 Übersicht & Kernfunktionalitäten
+Du brauchst:
 
-Flipbase ist eine moderne, hochperformante **Angular 22 Standalone Web-Applikation (Zoneless Signals Architecture)** mit **Tailwind CSS 4**, die den gesamten Lifecycle eines Reselling-Geschäfts digitalisiert:
-
-### 1. 🔍 Recherche & Konkurrenz-Radar ([`/research`](http://localhost:4200/research))
-
-- **Echtzeit-Verkaufspreise**: Multi-Plattform-Analyse (eBay Sold, Kleinanzeigen, Vinted) mit Produktfotos und Ausreißer-Bereinigung.
-- **📡 Konkurrenz-Radar**: Live-Überwachung von Preisen mit Unterbietungs-Alarmen (`undercut`) und Preisanstiegs-Chancen (`price_surge`).
-- **1-Klick Inventar-Preisanpassung**: Optimiert Preise direkt ins Inventar und Listing Studio.
-- **📷 Barcode-Scanner & KI-Foto-Erkennung**: EAN/UPC-Scanner mit Kamera und KI-Zustandserkennung.
-
-### 2. 📦 Sourcing & Einkaufs-Management ([`/purchases`](http://localhost:4200/purchases))
-
-- **Mehrere Einkaufstypen**: Einzelartikel, Mystery Packs, Konvolute/Lots und Retourenpaletten.
-- **Intelligente Kostenallokation**: Wertgewichtet, gleichmäßig oder manuell mit Nebenkosten (Versand, Aufbereitung).
-- **📱 Flohmarkt-Schnellerfassung (PWA Offline-Modus)**: 1-Sekunden-Schnelleingabe für Märkte, inklusive **Live-Bargeld-Cockpit (Cash Wallet)** und automatischem Cloud-Sync bei Netzverbindung.
-
-### 3. 🏷️ Multi-Plattform Listing Studio ([`/listings`](http://localhost:4200/listings))
-
-- **1-Klick-Crosslisting**: Generiert optimierte Inserate für eBay, Kleinanzeigen und Vinted.
-- **🤖 KI-SEO-Score & Optimierer**: Prüft Zeichenlimits (80/70/60 Zeichen), Keyword-Dichte und schlägt suchmaschinenoptimierte Titel vor.
-- **Listing-Status-Tracking**: Synchronisiert aktive Inserate mit dem Inventar.
-
-### 4. 💰 Verkäufe, Retouren & Gutschriften ([`/sales`](http://localhost:4200/sales))
-
-- **Live-Profit-Engine**: Berechnet ROI, Haltedauer, Plattformgebühren und Netto-Reingewinn in Echtzeit.
-- **🤖 Retouren- & Reklamations-Abwicklung**: Flexible Voll- oder Teilerstattungen mit automatischer Wiedereinlagerung (`ready`, `needs_review`, `defective`).
-- **📄 § 25a UStG DIN-A4 PDF-Gutschriften**: Offizielle Storno- und Gutschriftsbelege mit 1-Klick Druckansicht.
-
-### 5. 📊 Buchhaltung, § 25a Differenzbesteuerung & DATEV ([`/accounting`](http://localhost:4200/accounting))
-
-- **Finanzamtskonforme Differenzbesteuerung (§ 25a UStG)**: Automatische Trennung von Differenz- und 19% Regelumsätzen.
-- **📑 DATEV EXTF Buchungsstapel-Export**: Standardkonforme ASCII/CSV-Dateien für SKR03 und SKR04.
-- **📜 § 25a Differenzbesteuerungs-Journal**: Einzelnachweis aller Handelsspannen und Bemessungsgrundlagen für Betriebsprüfungen.
-- **📧 Automatischer Steuerberater-Monatsabschluss**: 1-Klick-Versand des gesamten Monatspakets an die Kanzlei.
-
-### 6. 🚚 Packtisch, Fulfillment & Kombiversand ([`/fulfillment`](http://localhost:4200/fulfillment))
-
-- **🧠 Intelligente Paket-Bündelung**: Erkennt automatisch Mehrfachkäufe desselben Kunden und berechnet die Portoersparnis.
-- **⚡ 1-Klick Sammelpaket-Erzeugung**: Bündelt Bestellungen zu einer Sendung mit flexiblem Entbündeln (Unbundle).
-- **Carrier-API-Anbindung**: Bucht Live-Versandmarken für DHL und Hermes inkl. DIN-A6 Etikettendruck und Tracking.
-
-### 7. 🏪 Eigener Webshop mit Stripe & PayPal Live-Checkout ([`/store`](http://localhost:4200/store))
-
-- Öffentlicher Reseller-Storefront mit Warenkorb, Bestandsreservierung und rechtssicheren Kundenbestellungen.
-- Automatischer Lagerabgleich bei Verkäufen.
-
-### 8. 🏢 Multi-Workspace & Holding-Konsolidierung ([`/analytics`](http://localhost:4200/analytics))
-
-- Trennung verschiedener Geschäftszweige (z. B. _Electronics HQ_, _Vintage Studio_, _Flohmarkt Outlet_).
-- **🏢 Holding-Modus**: Konsolidiertes Gesamt-Dashboard mit aggregierten KPIs, Gesamtkapital und Standortvergleich.
-
----
-
-## 🛠️ Technologie-Stack & Architektur
-
-- **Framework**: Angular 22 (Standalone Components, `provideZonelessChangeDetection()`, Signal-based State Management).
-- **Styling**: Tailwind CSS 4 mit linearem Dark Canvas Theme (`#282c37`/`#323846`, Electric Indigo & Emerald Green Akzente).
-- **Testing**: Vitest mit **22/22 Test-Suiten und 86/86 bestandenen Unit-Tests**.
-- **Internationalisierung**: `@ngx-translate/core` mit synchronem deutschen Sprachpaket.
-- **Benachrichtigungen**: W3C Web Push Notification API, Discord/Telegram Webhooks und In-App Notifications.
-- **Icons**: `lucide-angular`.
-
----
-
-## 🚀 Installation & Start
-
-### Voraussetzungen
-
-- Node.js 24.24.0 LTS (siehe `.nvmrc`)
-- npm 11.13.0, verbindlich durch `packageManager` und `devEngines` festgelegt
-
-Nach der Node-Installation die Projektversion von npm auswählen:
+- Node.js 24.24.0 (siehe `.nvmrc`)
+- npm 11.13.0; andere Versionen brechen die Installation ab
+- Docker für die lokale Supabase
 
 ```bash
 npm install --global npm@11.13.0 --ignore-scripts
-npm --version
-```
-
-Lockfiles mit `npm run lockfile:update` erzeugen. Für einen Dienst beispielsweise
-`npm run lockfile:update -- --package services/sniper` aus dem Hauptverzeichnis
-aufrufen. Der Befehl arbeitet in einem frischen temporären Verzeichnis, damit
-vorhandene `node_modules` keine plattformspezifischen Einträge entfernen. Er erhält
-die Paketdatei und übernimmt das Lockfile erst nach erfolgreicher Erzeugung.
-`npm run lockfile:check` prüft alle vier Lockfiles ohne Änderung; derselbe Test
-läuft im lokalen Vorabcheck und in der CI.
-Abweichende npm-Versionen brechen vor Installation und Lockfile-Erzeugung ab.
-CI und Docker wählen die Version aus dem jeweiligen `package.json`;
-Paketversionen nicht nebenbei aktualisieren.
-
-### Entwicklungsserver starten
-
-```bash
-# Abhängigkeiten installieren
 npm ci
-
-# Lokalen Dev-Server starten (Port 4200)
-npm start
-# oder
-ng serve
-```
-
-Die Anwendung ist im Browser unter `http://localhost:4200/` erreichbar.
-
-### Lokales Testkonto
-
-Nach `npx supabase db reset` gibt es lokal das Konto `test@flipbase.local` mit dem
-Passwort `flipbase-test` und einigen Beispieldaten. Es existiert nur in der lokalen
-Datenbank.
-
-### Unit Tests ausführen
-
-```bash
-# Vitest Testrunner starten
-npm test
-```
-
-### Production Build
-
-```bash
-npm run build
-```
-
----
-
-## 🧰 Qualitaetspruefungen
-
-Vor jedem Commit formatiert ein Git-Hook die vorgemerkten Dateien automatisch. Aktivieren nach dem Klonen:
-
-```bash
 git config core.hooksPath .githooks
 ```
 
-Die gleichen Pruefungen wie in der CI lassen sich auch von Hand ausfuehren:
+Der letzte Befehl aktiviert die automatische Formatierung vor jedem Commit.
 
-| Befehl              | Prueft                       |
-| ------------------- | ---------------------------- |
-| `npm run format`    | formatiert alles             |
-| `npm run lint`      | statische Analyse            |
-| `npm run typecheck` | Typen in Anwendung und Tests |
-| `npm test`          | Unit-Tests                   |
+## Starten
 
-## 📄 Lizenz & Datenschutz
+```bash
+npm run supabase:start
+npm run supabase:reset
+npm start
+```
 
-Entwickelt für Reseller und E-Commerce-Unternehmen. 100% datenschutzkonform mit lokaler Datenspeicherung und optionalem Supabase Cloud-Backend.
+Die App läuft danach unter `http://localhost:4200`. `supabase:reset` setzt die **lokale** Datenbank zurück und
+legt das Testkonto `test@flipbase.local` mit dem Passwort `flipbase-test` samt Beispieldaten an. Beim
+täglichen Start reichen der erste und der letzte Befehl. Hilfe bei Docker unter Windows:
+[`local-docker-start.md`](docs/testing/local-docker-start.md).
+
+## Wichtige Befehle
+
+| Befehl                                   | Zweck                                                     |
+| ---------------------------------------- | --------------------------------------------------------- |
+| `npm test`                               | Schnelle Tests der Anwendung                              |
+| `npm run lint`                           | ESLint                                                    |
+| `npm run typecheck`                      | Typen in Anwendung und Tests, ohne Angular-Vorlagen       |
+| `npm run build`                          | Produktionsbau, prüft auch die Angular-Vorlagen           |
+| `npm run preflight:plan`                 | Zeigt, welche Prüfungen eine Änderung braucht             |
+| `npm run preflight`                      | Führt den lokalen Teil dieser Prüfungen aus               |
+| `npm run cleanup:metrics`                | Kennzahlen zu Altlasten                                   |
+| `npm run lockfile:update`                | Erzeugt das Lockfile neu, ohne Paketversionen zu ändern   |
+| `npm run lockfile:update -- --package …` | Dasselbe für einen Dienst, zum Beispiel `services/sniper` |
+
+## Aufbau
+
+| Ordner                         | Inhalt                                                       |
+| ------------------------------ | ------------------------------------------------------------ |
+| `src/`                         | Angular-App                                                  |
+| `landing/`                     | Webseite flipbase.de, statisches HTML                        |
+| `supabase/`                    | Datenbankschema, Migrationen, Edge Functions, Datenbanktests |
+| `services/marketplace-worker/` | Führt Vinted-Aktionen in der Cloud aus                       |
+| `services/sniper/`             | Sammelt neue Vinted-Artikel für den Feed                     |
+| `services/push-worker/`        | Verschickt Push-Nachrichten                                  |
+| `tools/flipbase-extension/`    | Browser-Erweiterung für lokales Vinted und Kleinanzeigen     |
+| `deploy/`, `docker/`           | Serverkonfiguration und Abbilder                             |
+| `e2e/`, `scripts/`             | Browsertests, Prüf- und Hilfsskripte                         |
+
+Mehr dazu in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+## Dokumentation
+
+| Frage                                     | Dokument                                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------------------- |
+| Welche Regeln gelten beim Entwickeln?     | [`AGENTS.md`](AGENTS.md)                                                              |
+| Was gehört vor einen Pull Request?        | [`docs/development/pr-checklist.md`](docs/development/pr-checklist.md)                |
+| Wann brauche ich welchen Test?            | [`docs/testing/test-guide.md`](docs/testing/test-guide.md)                            |
+| Wie laufen Prüfung und Veröffentlichung?  | [`docs/testing/lean-ci.md`](docs/testing/lean-ci.md)                                  |
+| Wie soll die Oberfläche aussehen?         | [`docs/design/admin-ui-guidelines.md`](docs/design/admin-ui-guidelines.md)            |
+| Wie laufen Server und Sicherung?          | [`deploy/README.md`](deploy/README.md)                                                |
+| Was gilt für Datenschutz und Buchführung? | [`docs/compliance/`](docs/compliance/)                                                |
+| Wie funktioniert eine einzelne Funktion?  | [`docs/features/`](docs/features/) und [`docs/implementation/`](docs/implementation/) |
+| Was wurde zuletzt geändert?               | [`docs/AI-CHANGELOG.md`](docs/AI-CHANGELOG.md)                                        |
