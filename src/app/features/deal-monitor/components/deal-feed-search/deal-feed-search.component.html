@@ -154,7 +154,11 @@
       <div class="grid" [class]="gridColumns()">
         @for (item of feedItems(); track item.id) {
           <app-deal-card
-            class="motion-safe:transition motion-safe:duration-200 motion-safe:starting:-translate-x-3 motion-safe:starting:opacity-0"
+            [class]="
+              shownOnOpening()?.has(item.id)
+                ? ''
+                : 'motion-safe:transition motion-safe:duration-200 motion-safe:starting:-translate-x-3 motion-safe:starting:opacity-0'
+            "
             [item]="item"
             (inspect)="selectedDeal.set($event)"
           />

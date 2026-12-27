@@ -44,6 +44,26 @@ function accessDenied(error: unknown): boolean {
   );
 }
 
+/** eBay liefert Aufrufe in einer eigenen Abfrage; fällt sie einmal aus, bleibt die letzte Zahl. */
+function keepKnownViews(
+  page: MarketplaceOverviewPage,
+  previous: MarketplaceOverviewPage | null | undefined,
+): MarketplaceOverviewPage {
+  const known = new Map(
+    previous?.items.map(({ reference, views }) => [overviewListingKey(reference), views ?? null]),
+  );
+  const missing = (item: MarketplaceOverviewPage['items'][number]) =>
+    (item.views ?? null) === null &&
+    (known.get(overviewListingKey(item.reference)) ?? null) !== null;
+  if (!page.items.some(missing)) return page;
+  return {
+    ...page,
+    items: page.items.map((item) =>
+      missing(item) ? { ...item, views: known.get(overviewListingKey(item.reference)) } : item,
+    ),
+  };
+}
+
 export interface MarketplaceOverviewPlatformState {
   readonly platform: MarketplaceId;
   readonly accounts: readonly MarketplaceOverviewAccount[];
@@ -371,8 +391,9 @@ export class MarketplaceOverviewStore {
         isCurrent: () => !this.destroyRef.destroyed && isCurrent(),
       });
     try {
-      const page = ready ?? (await (isEntry ? this.prepared.read(readKey, read) : read()));
-      if (page && isCurrent()) {
+      const answer = ready ?? (await (isEntry ? this.prepared.read(readKey, read) : read()));
+      if (answer && isCurrent()) {
+        const page = keepKnownViews(answer, this.sections()[key]?.page);
         if (isEntry) this.lastKnown.store(lastReadKey(readKey), page, context);
         const visible = new Set(page.items.map((item) => overviewListingKey(item.reference)));
         this.update(key, {

@@ -123,6 +123,7 @@ export async function mockKleinanzeigen(
           },
         });
         pendingRelisting = null;
+        delete document.documentElement.dataset['testRelistPending'];
       });
       window.addEventListener('message', (event) => {
         if (
@@ -162,6 +163,7 @@ export async function mockKleinanzeigen(
           result = { externalId: data['externalId'], confirmed: true };
         } else if (data['type'] === 'FLIPBASE_KLEINANZEIGEN_RELIST_LISTING') {
           pendingRelisting = data;
+          document.documentElement.dataset['testRelistPending'] = '';
           return;
         } else if (data['type'] === 'FLIPBASE_KLEINANZEIGEN_SYNC') {
           success = !syncFailure;
@@ -280,11 +282,14 @@ export async function mockKleinanzeigen(
           (window as unknown as { flipbaseTestDeletes: Record<string, unknown>[] })
             .flipbaseTestDeletes,
       ),
-    completeRelisting: (outcome: 'confirmed' | 'needs_user_action' = 'confirmed') =>
-      page.evaluate(
+    completeRelisting: async (outcome: 'confirmed' | 'needs_user_action' = 'confirmed') => {
+      // Die Seite zeigt „Wird inseriert“ schon, bevor der Auftrag die Erweiterung erreicht.
+      await page.waitForFunction(() => 'testRelistPending' in document.documentElement.dataset);
+      await page.evaluate(
         (state) =>
           window.dispatchEvent(new CustomEvent('flipbase-test-relist-complete', { detail: state })),
         outcome,
-      ),
+      );
+    },
   };
 }

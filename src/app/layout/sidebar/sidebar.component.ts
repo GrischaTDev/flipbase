@@ -23,9 +23,10 @@ import {
   signal,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { filter, fromEvent, map } from 'rxjs';
+import { Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { filter, fromEvent } from 'rxjs';
+import { selectedPageUrl } from '../../core/utils/selected-page-url';
 import { TranslateService } from '@ngx-translate/core';
 import {
   LucideDynamicIcon,
@@ -194,6 +195,10 @@ const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
   activity: Activity,
 };
 
+function topLevelPath(url: string): string {
+  return url.split(/[/?#]/)[1] ?? '';
+}
+
 @Component({
   selector: 'app-sidebar',
   imports: [
@@ -216,13 +221,7 @@ const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
 export class SidebarComponent {
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly currentUrl = toSignal(
-    this.router.events.pipe(
-      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
-      map((event) => event.urlAfterRedirects),
-    ),
-    { initialValue: this.router.url },
-  );
+  private readonly currentUrl = selectedPageUrl();
   private readonly operatorService = inject(PlatformOperatorService);
   private readonly marketplaceSettingsService = inject(MarketplaceSettingsService);
   private readonly workspace = inject(WorkspaceService);
@@ -238,7 +237,17 @@ export class SidebarComponent {
   readonly sectionMenu = computed(() => {
     if (isShopWorkspaceRoute(this.currentUrl())) return null;
     if (this.active(MASTER_DATA_NAVIGATION)) return this.masterDataMenu;
-    return this.layout.sectionMenu();
+    const menu = this.layout.sectionMenu();
+    const items = menu?.items() ?? [];
+    // Beim Verlassen des Bereichs steht seine Seite noch kurz; das Menü wechselt schon.
+    const area = topLevelPath(this.currentUrl());
+    return !items.length || items.some(({ path }) => topLevelPath(path) === area) ? menu : null;
+  });
+  /** Beim Wechsel innerhalb eines Bereichs gilt schon der angeklickte Eintrag. */
+  readonly activeSectionId = computed(() => {
+    const menu = this.sectionMenu();
+    const path = this.currentUrl().split(/[?#]/)[0];
+    return menu?.items().find((item) => item.path === path)?.id ?? menu?.activeId() ?? null;
   });
   readonly isOpen = input(false);
   readonly closed = output<void>();
@@ -453,10 +462,10 @@ export class SidebarComponent {
     this.area().groups.find((g) => g.items.some((item) => this.active(item))),
   );
   readonly activeSectionGroup = computed(() => {
-    const section = this.sectionMenu();
-    return section
+    const activeId = this.activeSectionId();
+    return this.sectionMenu()
       ?.groups?.()
-      .find((group) => group.items.some((item) => item.id === section.activeId()));
+      .find((group) => group.items.some((item) => item.id === activeId));
   });
   readonly results = computed(() => {
     const terms = this.query().toLocaleLowerCase().trim().split(/\s+/);
@@ -541,7 +550,7 @@ export class SidebarComponent {
     });
     afterRenderEffect(() => {
       this.currentUrl();
-      this.sectionMenu()?.activeId();
+      this.activeSectionId();
       if (this.isOpen() || !this.collapsed()) {
         this.host.nativeElement
           .querySelector('.menu [aria-current="page"]')

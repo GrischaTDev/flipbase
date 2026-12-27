@@ -1,11 +1,12 @@
 import { inject } from '@angular/core';
-import { Router, type ResolveFn, type Routes } from '@angular/router';
+import type { ResolveFn, Routes } from '@angular/router';
 import { PagePreloadService, type PreparePage } from './page-preload.service';
 
-/** Beim Wechsel bleibt solange die bisherige Seite sichtbar und bedienbar. */
-const NAVIGATION_LIMIT_MS = 700;
-/** Beim Start der App steht solange der Startbildschirm. */
-const START_LIMIT_MS = 1_500;
+/**
+ * Solange bleibt beim Wechsel die bisherige Seite bedienbar und beim Start der Startbildschirm
+ * stehen. Das Menü markiert die neue Seite bereits, siehe `selectedPageUrl`.
+ */
+const PREPARATION_LIMIT_MS = 1_500;
 
 interface PreparedPageOptions {
   /**
@@ -24,9 +25,11 @@ export function preparedPage(
   { everyTime = false }: PreparedPageOptions = {},
 ): Routes[number]['resolve'] {
   const prepared: ResolveFn<boolean> = async ({ params }, { url }) => {
-    const limit = inject(Router).navigated ? NAVIGATION_LIMIT_MS : START_LIMIT_MS;
     const path = url.split(/[?#]/)[0] ?? url;
-    await inject(PagePreloadService).prepare({ path, params, load, everyTime }, limit);
+    await inject(PagePreloadService).prepare(
+      { path, params, load, everyTime },
+      PREPARATION_LIMIT_MS,
+    );
     return true;
   };
   return { prepared };

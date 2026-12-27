@@ -174,7 +174,7 @@ Die Datenmenge für diesen Rundgang sank von 78,8 auf 1,3 MB, nach einem Neustar
 
 ### 7 · Seiten erst zeigen, wenn sie vollständig sind
 
-**Umgesetzt am 27. Dezember 2026, Nachmessung in der veröffentlichten App steht aus.** Nach Etappe 6 erschienen auf vielen Seiten einzelne Werte, Knöpfe und Bilder sichtbar später als der Rest.
+**Umgesetzt am 27. Dezember 2026, in der veröffentlichten App v0.603.2 nachgemessen; die dort gefundenen Reste sind im folgenden Schritt behoben.** Nach Etappe 6 erschienen auf vielen Seiten einzelne Werte, Knöpfe und Bilder sichtbar später als der Rest.
 
 Gemessen in der veröffentlichten App v0.599.1 beim Durchklicken, ein Durchlauf, Zeit der letzten sichtbaren Änderung nach dem Klick:
 
@@ -191,7 +191,7 @@ Gemessen in der veröffentlichten App v0.599.1 beim Durchklicken, ein Durchlauf,
 
 Umsetzung:
 
-1. Ein Klick auf eine vorbereitete Seite lädt zuerst ihre Werte und Bilder; solange bleibt die bisherige Seite sichtbar. Nach höchstens 0,7 s erscheint die Seite auch ohne sie, mit ihrem bisherigen Ladezustand. Beim Neuladen gilt eine Frist von 1,5 s, in der der Startbildschirm steht. Hintergrund und Klick teilen sich dieselbe Vorbereitung.
+1. Ein Klick auf eine vorbereitete Seite lädt zuerst ihre Werte und Bilder; solange bleibt die bisherige Seite sichtbar. Nach höchstens 1,5 s (bis v0.603.2: 0,7 s) erscheint die Seite auch ohne sie, mit ihrem bisherigen Ladezustand. Beim Neuladen gilt dieselbe Frist, in der der Startbildschirm steht. Hintergrund und Klick teilen sich dieselbe Vorbereitung.
 2. Guthaben, Zusatzzahlen, Versandscheine und Statistik zeigen beim erneuten Öffnen den letzten Stand desselben Kontos, bis die neue Antwort da ist. Ein Konto-, Rollen- oder Rechtewechsel verwirft ihn.
 3. Drei kleine Angaben bleiben zusätzlich höchstens sieben Tage auf dem Gerät: der angezeigte Tarif samt Preis je Platz, die Freigabe für neue Cloud-Konten und welche Versandscheine einen QR-Code enthalten. Abmelden löscht sie. Buchungen verwenden immer den geprüften Stand vom Server.
 4. Zugeschnittene Fotos wurden bei jeder Aktualisierung neu berechnet und verschwanden dafür kurz. Der fertige Ausschnitt bleibt jetzt im Arbeitsspeicher.
@@ -201,7 +201,21 @@ Umsetzung:
 7. Das gilt für alle Seiten der App: Marktplätze, Artikel, Einkauf, Verkauf, Finanzen, Stammdaten, Shop, Einstellungen, Tarife, Community, Etiketten und Adminbereich, jeweils samt Formularen und Detailseiten. Eine vorbereitete Antwort wird genau einmal übergeben und verfällt nach zehn Sekunden oder sobald sich Konto, Rolle oder Betreiberrecht ändern.
 8. Das eBay-Logo erschien nach einem Klick einen Moment später, weil die Seitenleiste dieselbe Datei als Maske lud. Die Maske hat jetzt eine eigene Datei.
 
-Geprüft in der isolierten Umgebung mit nachgebildeten Antworten, 87 Seiten, je ein Durchlauf für Klick, Neuladen und erneutes Öffnen, mit künstlich 90 oder 250 ms je Abfrage. Übrig blieben Meldungen aus unvollständigen Beispieldaten, vor allem im Adminbereich; dort belegen Komponententests die Übergabe. Bei 250 ms je Abfrage überschreiten einige Vinted-Seiten die Frist von 0,7 s, wenn direkt nach dem Start geklickt wird, und zeigen dann noch einen Ladezustand oder ein späteres Bild.
+Geprüft in der isolierten Umgebung mit nachgebildeten Antworten, 87 Seiten, je ein Durchlauf für Klick, Neuladen und erneutes Öffnen, mit künstlich 90 oder 250 ms je Abfrage. Übrig blieben Meldungen aus unvollständigen Beispieldaten, vor allem im Adminbereich; dort belegen Komponententests die Übergabe. Bei 250 ms je Abfrage überschritten einige Vinted-Seiten die damalige Frist von 0,7 s, wenn direkt nach dem Start geklickt wird, und zeigten dann noch einen Ladezustand oder ein späteres Bild.
+
+Nachmessung in v0.603.2: Beim zweiten Öffnen bewegte sich auf Mediathek, Tarifen, Versandscheinen, Abonnement und den eBay-Seiten nichts mehr. Diese Reste blieben und sind danach behoben worden:
+
+| Seite                                    | Was noch auffiel                                                | Behebung                                                                                                                                             |
+| ---------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Marktplatz-Übersicht                     | Inserate erschienen Konto für Konto, eine Aufrufzahl verschwand | Die Liste erscheint, wenn alle Konten geantwortet haben, spätestens nach zwei Sekunden. Fällt eBays Aufrufabfrage aus, bleibt der letzte Wert stehen |
+| Tarife, Abonnement, eBay (erstes Öffnen) | Server brauchte länger als 0,7 s                                | Frist 1,5 s; dafür markiert das Menü den angeklickten Punkt sofort                                                                                   |
+| Versandscheine                           | „PDF“ wechselte zu „QR-Code“                                    | Die ersten zwölf Scheine werden vor dem Anzeigen geprüft                                                                                             |
+| Vinted-Übersicht                         | Bilder kamen später                                             | Die gezeigten Bilder werden vorab geladen                                                                                                            |
+| Vinted-Statistik                         | Diagramm kam 32 ms später                                       | Das Diagramm ist vor dem ersten Bild bereit                                                                                                          |
+| Inserate                                 | Fehlende Bilder wechselten zum Platzhalter                      | Nicht abrufbare Bilder zeigen fünf Minuten lang direkt den Platzhalter                                                                               |
+| Vinted Sniper                            | Karten rutschten beim Öffnen ein                                | Nur danach eintreffende Artikel werden animiert                                                                                                      |
+
+Lokal mit verzögerten Antworten gemessen: Der Menüpunkt ist nach rund 20 ms markiert, das Diagramm steht mit dem ersten Bild der Seite. Antwortet eBay erst später als rund 3,5 s nach dem Klick, kommen dessen Inserate in der Marktplatz-Übersicht weiterhin nach. Die Nachmessung dieser Behebungen in der veröffentlichten App steht aus.
 
 Bewusst weiterhin mit sichtbarem Laden:
 

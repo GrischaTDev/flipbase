@@ -11,10 +11,10 @@
       >
         @if (images()[0]; as src) {
           <img
+            [attr.loading]="isPreloaded(src) ? 'eager' : 'lazy'"
+            [attr.decoding]="isPreloaded(src) ? 'sync' : 'async'"
             [src]="src"
             [alt]="'Hauptbild: ' + item().title"
-            loading="lazy"
-            decoding="async"
             class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
             (error)="imageFailed(src)"
           />

@@ -233,7 +233,12 @@
                 [ngTemplateOutlet]="sectionLink"
                 [ngTemplateOutletContext]="{ $implicit: item, direct: true }"
               />
-              @if (section.activeId() === item.id && section.details?.(); as details) {
+              @if (
+                activeSectionId() === item.id &&
+                  section.activeId() === item.id &&
+                  section.details?.();
+                as details
+              ) {
                 <ng-container
                   [ngTemplateOutlet]="details"
                   [ngTemplateOutletContext]="{ $implicit: closeDetails }"
@@ -356,7 +361,7 @@
     class="destination"
     [class.direct]="direct"
     [routerLink]="item.path"
-    [attr.aria-current]="section?.activeId() === item.id ? 'page' : null"
+    [attr.aria-current]="activeSectionId() === item.id ? 'page' : null"
     [attr.title]="item.description ?? null"
     [attr.aria-label]="item.description ? item.label + ' ' + item.description : null"
     (click)="selectPage()"

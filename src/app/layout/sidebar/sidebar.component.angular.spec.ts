@@ -6,6 +6,8 @@ import { provideRouter, Router, Routes } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
 import axe from 'axe-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { SETTINGS_GROUPS, settingsSectionMenu } from '../../core/config/settings-navigation';
+import { PageLayoutService } from '../../core/services/page-layout.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { MarketplaceSettingsService } from '../../core/services/marketplace-settings.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
@@ -607,6 +609,52 @@ describe('SidebarComponent', () => {
     expect(element.querySelector('[data-ebay-navigation]')).toBeNull();
     expect(element.querySelector('a[href="/purchases"]')).not.toBeNull();
   });
+  it('markiert den angeklickten Bereichseintrag schon, während seine Seite noch lädt', async () => {
+    const { element, fixture } = await renderAt('/dashboard', false, 'owner');
+    const router = TestBed.inject(Router);
+    let finish: () => void = () => undefined;
+    const prepared = () => new Promise<boolean>((resolve) => (finish = () => resolve(true)));
+    router.resetConfig([
+      ...routes,
+      { path: 'settings/account', component: TestPageComponent },
+      { path: 'settings/team', component: TestPageComponent, resolve: { prepared } },
+      { path: 'sales', component: TestPageComponent, resolve: { prepared } },
+    ]);
+    // Wie die echte Einstellungsseite: Ihr Menü kennt nur die bereits geöffnete Seite.
+    const openedPage = signal('account');
+    TestBed.inject(PageLayoutService).sectionMenu.set(
+      settingsSectionMenu(signal(SETTINGS_GROUPS), openedPage),
+    );
+    await router.navigateByUrl('/settings/account');
+    fixture.detectChanges();
+    const marked = () =>
+      Array.from(element.querySelectorAll('.menu [aria-current="page"]'), (link) =>
+        link.getAttribute('href'),
+      );
+    expect(marked()).toEqual(['/settings/account']);
+
+    const toTeam = router.navigateByUrl('/settings/team');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(marked()).toEqual(['/settings/team']);
+    });
+    expect(router.url).toBe('/settings/account');
+    finish();
+    await toTeam;
+    openedPage.set('team');
+    fixture.detectChanges();
+    expect(marked()).toEqual(['/settings/team']);
+
+    const toSales = router.navigateByUrl('/sales');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(element.querySelector('[aria-label="Einstellungsbereiche"]')).toBeNull();
+    });
+    expect(router.url).toBe('/settings/team');
+    finish();
+    await toSales;
+  });
+
   it('zeigt den Vinted-Monitor direkt nach dem Postfach', async () => {
     const { element } = await renderAt('/marketplaces/vinted/monitor');
     const monitor = element.querySelector('a[href="/marketplaces/vinted/monitor"]');

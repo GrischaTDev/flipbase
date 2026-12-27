@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -26,6 +27,9 @@ import {
   overviewListingKey,
 } from '../../models/marketplace-overview-normalization';
 import type { MarketplaceListingState } from '../../models/marketplace-overview.models';
+
+/** Ein sehr langsames Konto hält die übrigen nicht länger auf. */
+const OPENING_LIMIT_MS = 2_000;
 
 @Component({
   selector: 'app-marketplace-listings',
@@ -115,8 +119,13 @@ export class MarketplaceListingsComponent {
   readonly incomplete = computed(
     () => this.groups().some((g) => !!g.error) || this.sections().some((s) => !!s.error),
   );
+  /**
+   * Die Konten sind nach Rang gemischt; jedes später eintreffende Konto würde sichtbare Zeilen
+   * verschieben. Beim Öffnen erscheint die Liste deshalb erst mit allen Konten.
+   */
+  private readonly opened = signal(false);
   readonly items = computed(() =>
-    this.sections().flatMap((s) =>
+    (this.opened() ? this.sections() : []).flatMap((s) =>
       (s.page?.items ?? []).map((item, rank) => ({ item, rank, account: s.account })),
     ),
   );
@@ -168,6 +177,11 @@ export class MarketplaceListingsComponent {
     return 20;
   });
   constructor() {
+    const waited = setTimeout(() => this.opened.set(true), OPENING_LIMIT_MS);
+    inject(DestroyRef).onDestroy(() => clearTimeout(waited));
+    effect(() => {
+      if (this.groups().length && !this.loading()) this.opened.set(true);
+    });
     effect(() => {
       // Der Dienst begrenzt die gleichzeitigen Abrufe; bekannte Bestände erscheinen alle sofort.
       for (const s of this.sections().filter((s) => !s.expanded))
