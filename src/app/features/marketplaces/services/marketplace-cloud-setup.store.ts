@@ -46,13 +46,16 @@ export class MarketplaceCloudSetupStore {
   private pendingResumeRequest: { context: string; payload: CloudSetupResumeRequest } | null = null;
   private revision = 0;
   private destroyed = false;
-  readonly availabilityChecked = computed(() => this.availability()?.context === this.context());
-  readonly canSetup = computed(
-    () =>
-      this.accounts.canManage() &&
-      this.availability()?.context === this.context() &&
-      this.availability()?.allowed === true,
-  );
+  /** Bis zur Antwort des Servers gilt der zuletzt bestätigte Stand desselben Kontos. */
+  private readonly allowed = computed(() => {
+    const context = this.context();
+    const checked = this.availability();
+    return checked?.context === context
+      ? checked.allowed
+      : this.workspaceCache.getCloudSetupAvailability(context);
+  });
+  readonly availabilityChecked = computed(() => this.allowed() !== null);
+  readonly canSetup = computed(() => this.accounts.canManage() && this.allowed() === true);
   readonly setup = computed(() =>
     this.active()?.context === this.context() && this.busyContext() !== this.context()
       ? (this.active()?.setup ?? null)
@@ -75,10 +78,6 @@ export class MarketplaceCloudSetupStore {
       const workspace = this.workspace.currentWorkspace();
       const token = this.auth.session()?.access_token;
       if (workspace && !workspace.archived_at && token && this.accounts.canManage()) {
-        const cached = this.workspaceCache.getCloudSetupAvailability(context);
-        if (cached !== null && this.availability()?.context !== context) {
-          this.availability.set({ context, allowed: cached });
-        }
         void this.checkAvailability(context, workspace.id, token);
       } else this.availability.set(null);
       const active = this.active();

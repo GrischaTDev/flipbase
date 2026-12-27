@@ -187,7 +187,7 @@ it('übernimmt Kontochips und Aktualisierungsalter aus der Vinted-Seite', () => 
   expect(component.syncAge()).toBe('vor 3 Min');
 });
 
-it('reserviert den Rabattplatz sofort und lässt die bestätigte Aktion bei Rückkehr bis zur Rechteprüfung gesperrt', async () => {
+it('reserviert den Rabattplatz sofort und behält die bestätigte Aktion bei Rückkehr, bis die neue Antwort sie zurücknimmt', async () => {
   const { component, favoriteMessages } = setup('');
   const entry = parseMarketplacePage(
     {
@@ -205,9 +205,7 @@ it('reserviert den Rabattplatz sofort und lässt die bestätigte Aktion bei Rüc
   const second = TestBed.runInInjectionContext(() => new VintedListingsComponent());
   TestBed.tick();
   expect(second.favoriteDiscountActionVisible(entry)).toBe(true);
-  expect(second.discountConfirmed()).toBe(false);
-  second.openFavoriteDiscount(entry);
-  expect(second.favoriteDiscountEntry()).toBeNull();
+  expect(second.discountConfirmed()).toBe(true);
   await Promise.resolve();
   expect(second.favoriteDiscountActionVisible(entry)).toBe(false);
   expect(second.favoriteDiscountSlot(entry)).toBe(true);

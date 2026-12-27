@@ -1,9 +1,11 @@
 import type { Routes } from '@angular/router';
 import { unsavedEntryGuard } from '../../core/guards/unsaved-entry.guard';
+import { preparedPage } from '../../layout/prepared-page.resolver';
 
 export const LISTINGS_ROUTES: Routes = [
   {
     path: '',
+    resolve: preparedPage('listings'),
     loadComponent: () =>
       import('./pages/listing-overview/listing-overview.component').then(
         (component) => component.ListingOverviewComponent,

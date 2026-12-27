@@ -186,8 +186,8 @@ export class WebPushService {
     const workspaceId = this.workspace?.currentWorkspace()?.id;
     const sessionId = this.sessionId();
     if (!userId || !workspaceId || !sessionId) return;
+    // Ein bereits bekannter Zustand bleibt beim erneuten Prüfen stehen.
     const sequence = ++this.generation;
-    this.deviceStatus.set('checking');
     try {
       const bindings = this.store.listBindings();
       for (const binding of bindings)

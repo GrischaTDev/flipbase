@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-27 - Juna - Seiten erst zeigen, wenn sie vollständig sind
+
+- Vinted-Seiten, Inserate, DATEV, Versand, Einkäufe, Verkäufe und Benachrichtigungen erscheinen erst, wenn ihre Werte und Bilder bereitliegen. Die Frist beträgt 0,7 s beim Klick und 1,5 s beim Neuladen; danach erscheint die Seite wie bisher mit Ladezustand (`src/app/layout/prepared-page.resolver.ts`).
+- Guthaben, Zusatzzahlen, Versandscheine, Statistik, Rabattknopf und Cloud-Freigabe stehen beim erneuten Öffnen sofort da. `LastKnownValuesService` bindet diese Werte an Person, Konto, Rolle und Rechte. Tarifanzeige, Cloud-Freigabe und erkannte QR-Codes bleiben bis zu sieben Tage auf dem Gerät und werden beim Abmelden gelöscht.
+- Zugeschnittene Fotos verschwinden bei einer Aktualisierung nicht mehr kurz, weil der fertige Ausschnitt erhalten bleibt.
+- „Offene Entwürfe“ unter Verkäufe wechselte ohne Entwürfe alle 30 Sekunden kurz auf „…“. Der Stand bleibt jetzt während der Abfrage stehen.
+- Messwerte, Grenzen und noch offene Seiten stehen als Etappe 7 im Plan `docs/implementation/app-start-and-public-pages-plan.md`.
+
 ## 2026-12-26 - Juna - Seiten ohne sichtbares Nachladen
 
 - Kleiderschrank, Entwürfe, Mediathek und Tabellen laden verkleinerte Bilder statt der Originale. Die kleinen Bilder bleiben auf dem Gerät und werden beim Abmelden gelöscht. Originale, Bearbeitung und Relist verwenden weiter die unveränderten Dateien.

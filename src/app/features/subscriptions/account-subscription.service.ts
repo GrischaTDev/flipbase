@@ -1,7 +1,8 @@
 import { accountSubscriptionStatus } from './account-subscription-status';
 import type { BookingConsent, SubscriptionCheckout } from './models/booking-consent';
-import { Injectable, computed, inject, resource, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, resource, signal } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
+import { LastKnownValuesService } from '../../core/services/last-known-values.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import {
@@ -133,11 +134,21 @@ async function changeErrorMessage(error: unknown, fallback: string): Promise<str
   return fallback;
 }
 
+const SHOWN_PLAN = 'subscription-shown-plan';
+
+interface ShownPlan {
+  readonly paid: boolean;
+  readonly planKey: SubscriptionPlanKey | null;
+  readonly addonPlans: readonly SubscriptionPlanKey[];
+  readonly seatPriceCents: number | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AccountSubscriptionService {
   private readonly client = inject(SupabaseService).client;
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
+  private readonly lastKnown = inject(LastKnownValuesService);
   private paymentErrorId: number | null = null;
   readonly pending = signal(false);
   readonly message = signal('');
@@ -173,6 +184,21 @@ export class AccountSubscriptionService {
     },
   });
   readonly subscription = computed(() => (this.state.hasValue() ? this.state.value() : null));
+  /**
+   * Nur zur Anzeige der Tarife, beim Neuladen zuerst vom Gerät. Buchungen verwenden immer den
+   * geprüften Stand aus `subscription`.
+   */
+  readonly shownPlan = computed<ShownPlan | null>(() => {
+    const current = this.subscription();
+    return current
+      ? {
+          paid: current.paid === true,
+          planKey: current.planKey,
+          addonPlans: current.availableAddonPlans,
+          seatPriceCents: current.additionalSeatPriceCents,
+        }
+      : this.lastKnown.readFromDevice<ShownPlan>(SHOWN_PLAN);
+  });
   readonly plannedTeamRemovals = computed(() => {
     const account = this.subscription();
     const ids = account?.pendingChange?.teamRemovalIds ?? [];
@@ -211,6 +237,12 @@ export class AccountSubscriptionService {
       return null;
     return { ...payment, quoteId: state.pendingChangeId, kind };
   });
+
+  constructor() {
+    effect(() => {
+      if (this.subscription()) this.lastKnown.storeOnDevice(SHOWN_PLAN, this.shownPlan());
+    });
+  }
 
   async open(
     action: 'account_checkout' | 'account_portal' | 'account_cancel',

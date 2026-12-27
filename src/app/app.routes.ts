@@ -9,6 +9,7 @@ import { authGuard, guestGuard } from './core/guards/auth.guard';
 import { workspaceAccessGuard } from './core/guards/workspace-access.guard';
 import { accountantPagesGuard } from './core/guards/accountant-pages.guard';
 import { operatorGuard } from './core/guards/operator.guard';
+import { preparedPage } from './layout/prepared-page.resolver';
 
 const loadAccountShell = () =>
   import('./layout/account-shell/account-shell.component').then((m) => m.AccountShellComponent);
@@ -240,6 +241,7 @@ export const routes: Routes = [
       },
       {
         path: 'purchases',
+        resolve: preparedPage('purchases'),
         loadComponent: () =>
           import('./features/purchases/purchases.component').then((m) => m.PurchasesComponent),
       },
@@ -399,6 +401,7 @@ export const routes: Routes = [
       },
       {
         path: 'sales',
+        resolve: preparedPage('sales'),
         loadComponent: () =>
           import('./features/sales/sales.component').then((m) => m.SalesComponent),
       },
@@ -419,11 +422,13 @@ export const routes: Routes = [
       },
       {
         path: 'accounting',
+        resolve: preparedPage('accounting'),
         loadComponent: () =>
           import('./features/accounting/accounting.component').then((m) => m.AccountingComponent),
       },
       {
         path: 'fulfillment',
+        resolve: preparedPage('shipping'),
         loadComponent: () =>
           import('./features/fulfillment/shipping.component').then((m) => m.ShippingComponent),
       },

@@ -78,6 +78,8 @@ export class EbaySaleActivityStore {
   readonly connection = signal<EbayConnection | null>(null);
   readonly error = signal<string | null>(null);
   readonly loading = signal(false);
+  /** Ab der ersten Antwort bleibt der gezeigte Stand auch bei den regelmäßigen Abrufen stehen. */
+  readonly checked = signal(false);
   readonly resolving = signal(false);
   private loadRevision = 0;
   private mutationRevision = 0;
@@ -120,6 +122,7 @@ export class EbaySaleActivityStore {
         this.error.set(null);
         this.loadedContext.set(key);
         this.loading.set(false);
+        this.checked.set(false);
         this.resolving.set(false);
         if (key) void this.reload();
       });
@@ -225,6 +228,7 @@ export class EbaySaleActivityStore {
       } finally {
         if (current()) {
           this.loading.set(false);
+          this.checked.set(true);
           this.inFlight = null;
         }
       }

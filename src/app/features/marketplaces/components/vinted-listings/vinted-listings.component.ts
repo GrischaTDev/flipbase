@@ -567,9 +567,11 @@ export class VintedListingsComponent {
       const userId = this.auth.currentUser()?.id;
       untracked(() => {
         this.closeFavoriteDiscount();
-        this.discountConfirmed.set(false);
         const key = JSON.stringify([userId, workspaceId]);
-        this.favoriteDiscountSettings.set(this.discountCache.get(key) ?? null);
+        const known = this.discountCache.get(key) ?? null;
+        this.favoriteDiscountSettings.set(known);
+        // Der Server prüft beim Speichern erneut; bis zur Antwort gilt der letzte bestätigte Stand.
+        this.discountConfirmed.set(!!known);
         if (!workspaceId || !userId) return;
         let current = true;
         const active = () =>
@@ -596,6 +598,7 @@ export class VintedListingsComponent {
             ) {
               this.discountCache.delete(key);
               this.favoriteDiscountSettings.set(null);
+              this.discountConfirmed.set(false);
             }
           });
       });

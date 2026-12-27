@@ -3,6 +3,7 @@ import { Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../core/services/auth.service';
+import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { StoredImagePreviewService } from '../../core/services/stored-image-preview.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
@@ -10,14 +11,16 @@ import { ConfirmDialogService } from '../../shared/components/confirm-dialog/con
 import { VintedListingDraftsComponent } from './components/vinted-listing-drafts/vinted-listing-drafts.component';
 import { emptyVintedListingContent } from './models/vinted-listing-content';
 import type { VintedListingDraft } from './models/vinted-listing-draft';
-import { preloadVintedPages } from './preload-vinted-pages';
+import { preloadVintedPage, preloadVintedPages } from './preload-vinted-pages';
 import { MarketplaceAccountStore } from './services/marketplace-account.store';
 import { MarketplaceApiService } from './services/marketplace-api.service';
+import { MarketplaceCloudSetupApiService } from './services/marketplace-cloud-setup-api.service';
 import { MarketplaceSyncScheduleApiService } from './services/marketplace-sync-schedule-api.service';
 import { VintedAccountViewService } from './services/vinted-account-view.service';
 import { VintedListingDraftService } from './services/vinted-listing-draft.service';
 import { VintedListingJobService } from './services/vinted-listing-job.service';
 import { VintedMediaLibraryService } from './services/vinted-media-library.service';
+import { VintedShippingLabelStore } from './services/vinted-shipping-label.store';
 import { VintedUncertainPublicationService } from './services/vinted-uncertain-publication.service';
 import { VintedWorkspaceCacheService } from './services/vinted-workspace-cache.service';
 import { createMarketplaceFixtures } from './testing/marketplace-fixtures';
@@ -54,6 +57,9 @@ describe('Vinted-Seiten vorladen', () => {
   const loadMedia = vi.fn();
   const readProviderDrafts = vi.fn();
   const preloadImages = vi.fn();
+  const preloadLabels = vi.fn();
+  const readAccountPreview = vi.fn();
+  const readListingStatistics = vi.fn();
   let current: boolean;
 
   beforeEach(() => {
@@ -71,10 +77,28 @@ describe('Vinted-Seiten vorladen', () => {
       usage: {},
     });
     preloadImages.mockReset().mockResolvedValue(undefined);
+    preloadLabels.mockReset().mockResolvedValue(undefined);
+    readAccountPreview.mockReset().mockResolvedValue({ profile: null, publications: 5, sales: 2 });
+    readListingStatistics.mockReset().mockRejectedValue(new Error('offline'));
     TestBed.configureTestingModule({
       providers: [
-        { provide: SupabaseService, useValue: { client: {}, storedUserId: () => 'user-1' } },
-        { provide: AuthService, useValue: { currentUser: signal({ id: 'user-1' }) } },
+        {
+          provide: SupabaseService,
+          useValue: {
+            client: { rpc: vi.fn().mockResolvedValue({ data: [], error: null }) },
+            storedUserId: () => 'user-1',
+          },
+        },
+        { provide: PlatformOperatorService, useValue: { isOperator: async () => false } },
+        { provide: MarketplaceCloudSetupApiService, useValue: { available: async () => true } },
+        { provide: VintedShippingLabelStore, useValue: { preload: preloadLabels } },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser: signal({ id: 'user-1' }),
+            session: signal({ access_token: 'token' }),
+          },
+        },
         {
           provide: WorkspaceService,
           useValue: {
@@ -97,6 +121,9 @@ describe('Vinted-Seiten vorladen', () => {
             listConnections,
             readSnapshot,
             readOverviewPublications: readProviderDrafts,
+            readCloudAccountCapacity: async () => ({ used: 1, free: 2 }),
+            readAccountPreview,
+            readListingStatistics,
           },
         },
         {
@@ -139,6 +166,22 @@ describe('Vinted-Seiten vorladen', () => {
     const page = TestBed.runInInjectionContext(() => new VintedListingDraftsComponent());
     TestBed.tick();
     expect(page.drafts()).toEqual([draft]);
+  });
+
+  it('bereitet für die Kontoseite Karten, Plätze und Cloud-Freigabe vor', async () => {
+    await preloadVintedPage('vinted-accounts', TestBed.inject(Injector), true, () => current);
+    const cache = TestBed.inject(VintedWorkspaceCacheService);
+    expect(cache.getAccountPreview('user-1', workspaceId, connectionId)).toBeTruthy();
+    expect(cache.getCloudCapacity('user-1', workspaceId)).toEqual({ used: 1, free: 2 });
+    expect(cache.getCloudSetupAvailability(contextKey)).toBe(true);
+    expect(listDrafts).not.toHaveBeenCalled();
+    expect(loadMedia).not.toHaveBeenCalled();
+  });
+
+  it('teilt die Kontodaten einer Seite in einem Abruf', async () => {
+    await preloadVintedPage('vinted-sales', TestBed.inject(Injector), true, () => current);
+    expect(readSnapshot).toHaveBeenCalledOnce();
+    expect(preloadLabels).toHaveBeenCalledWith({ workspaceId, connectionId });
   });
 
   it('behält die eigenen Entwürfe, wenn die Vinted-Entwürfe nicht lesbar sind', async () => {

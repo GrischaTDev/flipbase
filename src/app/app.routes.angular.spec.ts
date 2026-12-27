@@ -8,6 +8,7 @@ import { MARKETPLACES_ROUTES } from './features/marketplaces/marketplaces.routes
 import { unsavedEntryGuard } from './core/guards/unsaved-entry.guard';
 import { AuthService } from './core/services/auth.service';
 import { WorkspaceService } from './core/services/workspace.service';
+import { PagePreloadService } from './layout/page-preload.service';
 import { MarketplaceApiService } from './features/marketplaces/services/marketplace-api.service';
 
 describe('Alte Bestandslinks', () => {
@@ -120,6 +121,7 @@ describe('Verlegte Marktplatzfunktionen', () => {
           useValue: { currentWorkspace, ensureLoaded: async () => undefined },
         },
         { provide: MarketplaceApiService, useValue: { canManage } },
+        { provide: PagePreloadService, useValue: { prepare: async () => undefined } },
       ],
     });
     return { router: TestBed.inject(Router), isEnabled, currentUser, currentWorkspace, canManage };

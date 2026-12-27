@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { LastKnownValuesService } from '../../../core/services/last-known-values.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import type { MarketplaceSyncSchedule } from '../models/marketplace-sync-schedule';
 import type { MarketplaceConnection } from '../models/marketplace.models';
@@ -56,12 +57,12 @@ export interface CachedVintedProviderDrafts {
   readonly pages: number;
 }
 
+const CLOUD_SETUP_AVAILABILITY = 'vinted-cloud-setup-availability:';
 const MAX_CACHED_CONNECTIONS = 10;
 const MAX_CACHED_SNAPSHOTS = 15;
 const MAX_CACHED_CONVERSATIONS = 50;
 const MAX_CACHED_PREVIEWS = 50;
 const MAX_CACHED_CAPACITIES = 10;
-const MAX_CACHED_CLOUD_SETUP = 10;
 const MAX_CACHED_DRAFTS = 10;
 const MAX_CACHED_PROVIDER_DRAFTS = 10;
 const MAX_CACHED_MEDIA_LIBRARIES = 5;
@@ -113,7 +114,7 @@ export class VintedWorkspaceCacheService {
   private readonly conversationPages = new Map<string, MarketplacePage<MarketplaceEntry>>();
   private readonly accountPreviews = new Map<string, CachedVintedAccountPreview>();
   private readonly cloudCapacities = new Map<string, CachedVintedCloudCapacity>();
-  private readonly cloudSetupAvailability = new Map<string, boolean>();
+  private readonly lastKnown = inject(LastKnownValuesService);
   private readonly listingDrafts = new Map<string, CachedVintedListingDrafts>();
   private readonly providerDrafts = new Map<string, CachedVintedProviderDrafts>();
   private readonly mediaLibraries = new Map<string, VintedMediaLibrarySnapshot>();
@@ -148,7 +149,6 @@ export class VintedWorkspaceCacheService {
     this.conversationPages.clear();
     this.accountPreviews.clear();
     this.cloudCapacities.clear();
-    this.cloudSetupAvailability.clear();
     this.listingDrafts.clear();
     this.providerDrafts.clear();
     this.mediaLibraries.clear();
@@ -174,7 +174,7 @@ export class VintedWorkspaceCacheService {
     for (const key of [...this.conversationPages.keys()]) {
       if (key.startsWith(prefix)) this.conversationPages.delete(key);
     }
-    this.cloudSetupAvailability.delete(contextKey);
+    this.deleteCloudSetupAvailability(contextKey);
   }
 
   /** Zuletzt bestätigter Zeitplan; ein anderer Verbindungszustand kann ihn geändert haben. */
@@ -350,15 +350,15 @@ export class VintedWorkspaceCacheService {
   }
 
   getCloudSetupAvailability(contextKey: string): boolean | null {
-    return getLru(this.cloudSetupAvailability, contextKey);
+    return this.lastKnown.readFromDevice<boolean>(CLOUD_SETUP_AVAILABILITY + contextKey);
   }
 
   setCloudSetupAvailability(contextKey: string, allowed: boolean): void {
-    setLru(this.cloudSetupAvailability, contextKey, allowed, MAX_CACHED_CLOUD_SETUP);
+    this.lastKnown.storeOnDevice(CLOUD_SETUP_AVAILABILITY + contextKey, allowed);
   }
 
   deleteCloudSetupAvailability(contextKey: string): void {
-    this.cloudSetupAvailability.delete(contextKey);
+    this.lastKnown.forget(CLOUD_SETUP_AVAILABILITY + contextKey);
   }
 
   getListingDrafts(contextKey: string): CachedVintedListingDrafts | null {

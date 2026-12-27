@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { LucideImage, LucideShirt } from '@lucide/angular';
 import type { ImageCrop } from '../../../core/models/image-crop';
+import { isImagePreloaded } from '../../../core/utils/preload-image';
 import { ImageCropPreviewDirective } from './image-crop-preview.directive';
 
 const placeholderColors = [
@@ -55,7 +56,10 @@ export class ProductThumbnailComponent {
   >('sm');
   readonly priority = input(false);
   /** Ein bereits geladenes Bild erscheint zusammen mit der Seite statt einen Moment später. */
-  protected readonly onDevice = computed(() => !!this.src()?.startsWith('blob:'));
+  protected readonly onDevice = computed(() => {
+    const src = this.src();
+    return !!src && (src.startsWith('blob:') || isImagePreloaded(src));
+  });
   readonly flush = input(false);
   readonly fit = input<'contain' | 'cover' | null>(null);
   readonly cover = computed(() =>

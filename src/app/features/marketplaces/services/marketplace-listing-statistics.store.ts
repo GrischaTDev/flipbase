@@ -1,12 +1,14 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AppErrorReportService } from '../../../core/services/app-error-report.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { LastKnownValuesService } from '../../../core/services/last-known-values.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import type { SelectOption } from '../../../shared/components/custom-select/custom-select.component';
 import type { AccountScope } from '../models/marketplace.models';
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
 import type { VintedListingMetricChange } from '../models/vinted-listing-metric-change';
 import type {
+  VintedListingStatistics,
   VintedListingStatisticsItem,
   VintedStatisticsPeriod,
 } from '../models/vinted-listing-statistics';
@@ -15,6 +17,39 @@ import { MarketplaceApiService } from './marketplace-api.service';
 import { VintedAccountViewService } from './vinted-account-view.service';
 
 const DEFAULT_PERIOD: VintedStatisticsPeriod = 1440;
+const PERIODS: readonly SelectOption<VintedStatisticsPeriod>[] = [
+  { value: 5, label: 'Letzter Abruf' },
+  { value: 60, label: 'Stunde' },
+  { value: 1440, label: 'Tag' },
+  { value: 10080, label: 'Woche' },
+];
+
+function periodPreferenceKey(userId: string, workspaceId: string): string {
+  return `flipbase:vinted:wardrobe-metric-period:${JSON.stringify([userId, workspaceId])}`;
+}
+
+function savedPeriod(key: string): VintedStatisticsPeriod {
+  try {
+    const stored = localStorage.getItem(key);
+    return PERIODS.find((option) => String(option.value) === stored)?.value ?? DEFAULT_PERIOD;
+  } catch {
+    return DEFAULT_PERIOD;
+  }
+}
+
+export function savedVintedStatisticsPeriod(
+  userId: string,
+  workspaceId: string,
+): VintedStatisticsPeriod {
+  return savedPeriod(periodPreferenceKey(userId, workspaceId));
+}
+
+export function vintedListingStatisticsKey(
+  connectionId: string,
+  period: VintedStatisticsPeriod,
+): string {
+  return `vinted-listing-statistics:${connectionId}:${period}`;
+}
 
 interface AccountStatisticsRequest extends AccountScope {
   readonly key: string;
@@ -28,6 +63,15 @@ interface AccountStatistics {
     readonly latestAt: number;
   };
   readonly failed?: boolean;
+  /** Letzter Stand derselben Auswahl, solange der neue noch gelesen wird. */
+  readonly outdated?: boolean;
+}
+
+function observationOf({ items }: VintedListingStatistics): AccountStatistics['observation'] {
+  return {
+    items: new Map(items.map((item) => [item.entryId, item])),
+    latestAt: items.reduce((latest, item) => Math.max(latest, Date.parse(item.observedAt)), 0),
+  };
 }
 
 /** Vergleicht die angezeigten Inserate mit der Historie ihres jeweiligen Kontos. */
@@ -39,6 +83,7 @@ export class MarketplaceListingStatisticsStore {
   private readonly auth = inject(AuthService);
   private readonly errorReports = inject(AppErrorReportService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly lastKnown = inject(LastKnownValuesService);
   private readonly entries = signal<(() => readonly MarketplaceEntry[]) | null>(null);
   private readonly results = signal(new Map<string, AccountStatistics>());
   private readonly preference = signal<{ key: string; period: VintedStatisticsPeriod } | null>(
@@ -50,32 +95,19 @@ export class MarketplaceListingStatisticsStore {
     if (!user || !workspace || workspace.archived_at) return null;
     return {
       workspaceId: workspace.id,
-      key: `flipbase:vinted:wardrobe-metric-period:${JSON.stringify([user.id, workspace.id])}`,
+      key: periodPreferenceKey(user.id, workspace.id),
     };
   });
   private readonly dateFormat = new Intl.DateTimeFormat('de-DE', {
     dateStyle: 'short',
     timeStyle: 'short',
   });
-  readonly options: readonly SelectOption<VintedStatisticsPeriod>[] = [
-    { value: 5, label: 'Letzter Abruf' },
-    { value: 60, label: 'Stunde' },
-    { value: 1440, label: 'Tag' },
-    { value: 10080, label: 'Woche' },
-  ];
+  readonly options = PERIODS;
   readonly period = computed<VintedStatisticsPeriod>(() => {
     const context = this.context();
     if (!context) return DEFAULT_PERIOD;
     const preference = this.preference();
-    if (preference?.key === context.key) return preference.period;
-    try {
-      const stored = localStorage.getItem(context.key);
-      return (
-        this.options.find((option) => String(option.value) === stored)?.value ?? DEFAULT_PERIOD
-      );
-    } catch {
-      return DEFAULT_PERIOD;
-    }
+    return preference?.key === context.key ? preference.period : savedPeriod(context.key);
   });
   readonly periodLabel = computed(
     () => this.options.find((option) => option.value === this.period())!.label,
@@ -154,7 +186,7 @@ export class MarketplaceListingStatisticsStore {
     const observedAt = Date.parse(item.observedAt);
     if (
       (this.period() === 5 && observedAt < observations.latestAt) ||
-      observedAt !== Date.parse(entry.metrics.observedAt ?? '') ||
+      (!observations.outdated && observedAt !== Date.parse(entry.metrics.observedAt ?? '')) ||
       (!item.views && !item.favorites)
     )
       return null;
@@ -172,8 +204,10 @@ export class MarketplaceListingStatisticsStore {
   private observations(entry: MarketplaceEntry) {
     const request = this.requests().get(entry.connectionId);
     const state = this.results().get(entry.connectionId);
-    return request?.workspaceId === entry.workspaceId && state?.request.key === request.key
-      ? state.observation
+    return request?.workspaceId === entry.workspaceId &&
+      state?.request.key === request.key &&
+      state.observation
+      ? { ...state.observation, outdated: state.outdated === true }
       : undefined;
   }
 
@@ -182,7 +216,17 @@ export class MarketplaceListingStatisticsStore {
     const next = new Map<string, AccountStatistics>();
     for (const [id, request] of requests) {
       const loaded = previous.get(id);
-      next.set(id, loaded?.request.key === request.key && !loaded.failed ? loaded : { request });
+      if (loaded?.request.key === request.key && !loaded.failed) {
+        next.set(id, loaded);
+        continue;
+      }
+      const known = this.lastKnown.read<VintedListingStatistics>(
+        vintedListingStatisticsKey(id, request.period),
+      );
+      next.set(id, {
+        request,
+        ...(known ? { observation: observationOf(known), outdated: true } : {}),
+      });
     }
     this.results.set(next);
     for (const [id, state] of next) {
@@ -191,16 +235,13 @@ export class MarketplaceListingStatisticsStore {
   }
 
   private async loadAccount(request: AccountStatisticsRequest): Promise<void> {
+    const context = this.lastKnown.currentContext();
     let state: AccountStatistics;
     try {
       const { workspaceId, connectionId, period } = request;
       const result = await this.api.readListingStatistics({ workspaceId, connectionId }, period);
-      const items = new Map(result.items.map((item) => [item.entryId, item]));
-      const latestAt = result.items.reduce(
-        (latest, item) => Math.max(latest, Date.parse(item.observedAt)),
-        0,
-      );
-      state = { request, observation: { items, latestAt } };
+      this.lastKnown.store(vintedListingStatisticsKey(connectionId, period), result, context);
+      state = { request, observation: observationOf(result) };
     } catch (error) {
       state = { request, failed: true };
       this.errorReports.reportReadDiagnostic(

@@ -131,7 +131,7 @@ Bei den zwei vorgerenderten Formularen wurde die Überschrift früher sichtbar (
 
 ### 6 · Seiten ohne sichtbares Nachladen
 
-**Umgesetzt am 26. Dezember 2026, Nachmessung in der veröffentlichten App steht aus.** Kleiderschrank, Entwürfe, Mediathek, Einkäufe und Verkäufe zeigen beim Durchklicken keine sichtbaren Ladezustände mehr.
+**Umgesetzt am 26. Dezember 2026 und in der veröffentlichten App nachgemessen (v0.599.1):** Eigene Fotos erscheinen höchstens 50 ms nach der Seite. Kleiderschrank, Entwürfe, Mediathek, Einkäufe und Verkäufe zeigen beim Durchklicken keine sichtbaren Ladezustände mehr.
 
 Vor der Umsetzung gemessen in der veröffentlichten App (schneller Anschluss, ein Konto, je ein Durchlauf, ohne Service Worker):
 
@@ -171,6 +171,36 @@ Vergleich in der isolierten Umgebung (48 Inserate, 12 Entwürfe, 60 Mediathekbil
 | Verkäufe       |              0,5 s |                          1,2 s |            keiner |                         0,3 s |
 
 Die Datenmenge für diesen Rundgang sank von 78,8 auf 1,3 MB, nach einem Neustart der App auf 0,3 MB. Das Startpaket wuchs um 1,2 kB. Auf einem neuen Gerät bleibt der allererste Abruf nötig; wer in der ersten Sekunde klickt, kann ihn noch sehen.
+
+### 7 · Seiten erst zeigen, wenn sie vollständig sind
+
+**Umgesetzt am 27. Dezember 2026, Nachmessung in der veröffentlichten App steht aus.** Nach Etappe 6 erschienen auf vielen Seiten einzelne Werte, Knöpfe und Bilder sichtbar später als der Rest.
+
+Gemessen in der veröffentlichten App v0.599.1 beim Durchklicken, ein Durchlauf, Zeit der letzten sichtbaren Änderung nach dem Klick:
+
+| Seite            | Was nachkam                               | Zeitpunkt |
+| ---------------- | ----------------------------------------- | --------: |
+| Inserate         | Bilder                                    |    394 ms |
+| DATEV            | Kennzahlen und Tabelle                    |    806 ms |
+| Vinted-Übersicht | Guthaben, Bilder                          |    476 ms |
+| Vinted-Konten    | Knöpfe, Cloud-Plätze, Profilbilder, Namen |    490 ms |
+| Versandscheine   | Beschriftung „QR-Code“                    |    855 ms |
+| Vinted-Statistik | Diagramm                                  |    773 ms |
+| Tarife           | Preis je weiterem Platz                   |    316 ms |
+| Versand          | Tabelle                                   |    509 ms |
+
+Umsetzung:
+
+1. Ein Klick auf eine vorbereitete Seite lädt zuerst ihre Werte und Bilder; solange bleibt die bisherige Seite sichtbar. Nach höchstens 0,7 s erscheint die Seite auch ohne sie, mit ihrem bisherigen Ladezustand. Beim Neuladen gilt eine Frist von 1,5 s, in der der Startbildschirm steht. Hintergrund und Klick teilen sich dieselbe Vorbereitung.
+2. Guthaben, Zusatzzahlen, Versandscheine und Statistik zeigen beim erneuten Öffnen den letzten Stand desselben Kontos, bis die neue Antwort da ist. Ein Konto-, Rollen- oder Rechtewechsel verwirft ihn.
+3. Drei kleine Angaben bleiben zusätzlich höchstens sieben Tage auf dem Gerät: der angezeigte Tarif samt Preis je Platz, die Freigabe für neue Cloud-Konten und welche Versandscheine einen QR-Code enthalten. Abmelden löscht sie. Buchungen verwenden immer den geprüften Stand vom Server.
+4. Zugeschnittene Fotos wurden bei jeder Aktualisierung neu berechnet und verschwanden dafür kurz. Der fertige Ausschnitt bleibt jetzt im Arbeitsspeicher.
+5. Regelmäßige Abfragen im Hintergrund ändern Knöpfe und Hinweise nicht mehr. Vorher wechselte „Offene Entwürfe“ unter Verkäufe ohne Entwürfe alle 30 Sekunden kurz auf „…“.
+6. Inserate, Versand und DATEV lesen große Datenmengen. Ihre Daten lädt die App deshalb erst beim Klick und nicht schon nach dem Start.
+
+Geprüft in der isolierten Umgebung mit nachgebildeten Antworten und künstlich 250 ms je Abfrage, 15 Seiten, je ein Durchlauf: Aus dem Hintergrund vorbereitete und neu geladene Seiten änderten sich nach dem Erscheinen nicht mehr. Ausgenommen sind Meldungen aus unvollständigen Beispieldaten und ein Vinted-Logo, das unter Verkäufe einmal 25 ms später kam. Wer in der ersten Sekunde nach dem Start auf eine Vinted-Seite klickt, kann bei so langsamer Verbindung noch einen Ladezustand oder ein späteres Bild sehen.
+
+Noch nicht bearbeitet, mit kleinen späten Änderungen in der Messung: eBay-Seiten, Marktplatz-Übersicht, Etiketten, Favoriten-Nachrichten, Vinted-Einstellungen, Firmenlogo und die Seite „Abonnement“ in den Einstellungen.
 
 ## Korrekturen am vorherigen Entwurf
 

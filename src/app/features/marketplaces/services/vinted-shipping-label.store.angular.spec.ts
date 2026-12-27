@@ -82,7 +82,13 @@ describe('Vinted-Versandscheine', () => {
           provide: WorkspaceService,
           useValue: { currentWorkspace: signal({ id: scope.workspaceId }), readContext: access },
         },
-        { provide: AuthService, useValue: { session: signal({ access_token: 'token' }) } },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser: signal({ id: 'user-1' }),
+            session: signal({ access_token: 'token' }),
+          },
+        },
         { provide: VintedCloudBrowserApiService, useValue: { requestShippingLabel } },
       ],
     });
@@ -113,6 +119,29 @@ describe('Vinted-Versandscheine', () => {
     labelQuery.limit.mockResolvedValueOnce({ data: null, error: { code: '42501' } });
     await store.load(scope);
     expect(store.confirmed()).toBe(false);
+  });
+
+  it('lädt eine andere Auswahl vor, ohne die gezeigte zu verändern', async () => {
+    await store.load(scope);
+    const shown = store.labels();
+    await store.preload({ workspaceId: scope.workspaceId });
+    expect(store.labels()).toBe(shown);
+    expect(store.confirmed()).toBe(true);
+    const opened = store.load({ workspaceId: scope.workspaceId });
+    expect(store.confirmed()).toBe(true);
+    await opened;
+  });
+
+  it('zeigt beim Zurückwechseln sofort den letzten Stand der Auswahl, aber nie den einer anderen', async () => {
+    await store.load(scope);
+    const other = store.load({ ...scope, connectionId: 'anderes-konto' });
+    expect(store.labels()).toEqual([]);
+    expect(store.confirmed()).toBe(false);
+    await other;
+    const back = store.load(scope);
+    expect(store.labels()).toHaveLength(1);
+    expect(store.confirmed()).toBe(true);
+    await back;
   });
 
   it('lädt die Versandscheine des Kontos und ordnet sie dem Verkauf zu', async () => {

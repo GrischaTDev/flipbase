@@ -15,7 +15,7 @@
         <app-button
           [icon]="icons.refresh"
           [iconOnly]="true"
-          [disabled]="busy() || data.isLoading()"
+          [disabled]="busy() || (data.isLoading() && !confirmed())"
           ariaLabel="Versandstatus aktualisieren"
           title="Versandstatus aus dem letzten Vinted-Kontoabgleich übernehmen"
           (clicked)="refresh()"

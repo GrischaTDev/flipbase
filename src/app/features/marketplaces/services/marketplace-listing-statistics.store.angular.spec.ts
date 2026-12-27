@@ -212,3 +212,20 @@ it('behält das Ergebnis des anderen Kontos bei einem fehlgeschlagenen Abruf', a
   expect(store.change(second)).toBeNull();
   expect(store.error()).toContain('nicht vollständig');
 });
+it('zeigt beim erneuten Öffnen sofort die letzten Änderungen, bis der neue Stand da ist', async () => {
+  await settle();
+  const listing = account.snapshot().publications.items[0];
+  account.snapshot.set(snapshot('2026-10-02T12:35:00Z'));
+  let finish!: (data: VintedListingStatistics) => void;
+  read.mockReturnValue(new Promise<VintedListingStatistics>((done) => (finish = done)));
+  const reopened = TestBed.runInInjectionContext(() => new MarketplaceListingStatisticsStore());
+  reopened.connect(() => account.snapshot().publications.items);
+  await settle();
+  expect(reopened.change(listing)?.views).toBe(2);
+  finish({
+    ...data(),
+    items: [{ ...data().items[0], observedAt: '2026-10-02T12:35:00Z', views: 0, favorites: 0 }],
+  });
+  await settle();
+  expect(reopened.change(account.snapshot().publications.items[0])).toBeNull();
+});

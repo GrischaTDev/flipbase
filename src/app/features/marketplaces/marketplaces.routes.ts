@@ -8,6 +8,13 @@ import {
   ebayWorkspaceEntryRedirect,
   vintedWorkspaceEntryRedirect,
 } from './marketplace-entry-redirects';
+import { preparedPage } from '../../layout/prepared-page.resolver';
+
+const preparedSections = ['overview', 'listings', 'sales', 'profile'] as const;
+
+function isPreparedSection(section: string): section is (typeof preparedSections)[number] {
+  return (preparedSections as readonly string[]).includes(section);
+}
 
 export const MARKETPLACES_ROUTES: Routes = [
   { path: '', redirectTo: 'overview', pathMatch: 'full' },
@@ -162,6 +169,7 @@ export const MARKETPLACES_ROUTES: Routes = [
       },
       {
         path: 'listing-drafts',
+        resolve: preparedPage('vinted-listing-drafts'),
         loadComponent: () =>
           import('./components/vinted-listing-drafts/vinted-listing-drafts.component').then(
             (module) => module.VintedListingDraftsComponent,
@@ -192,6 +200,7 @@ export const MARKETPLACES_ROUTES: Routes = [
       { path: 'manage', redirectTo: 'accounts', pathMatch: 'full' },
       {
         path: 'accounts',
+        resolve: preparedPage('vinted-accounts'),
         loadComponent: () =>
           import('./components/vinted-account-grid/vinted-account-grid.component').then(
             (m) => m.VintedAccountGridComponent,
@@ -206,6 +215,7 @@ export const MARKETPLACES_ROUTES: Routes = [
       },
       {
         path: 'media',
+        resolve: preparedPage('vinted-media'),
         loadComponent: () =>
           import('./components/vinted-media-library/vinted-media-library.component').then(
             (m) => m.VintedMediaLibraryComponent,
@@ -234,6 +244,7 @@ export const MARKETPLACES_ROUTES: Routes = [
       },
       {
         path: 'shipping-labels',
+        resolve: preparedPage('vinted-shipping-labels'),
         loadComponent: () =>
           import('./components/vinted-shipping-labels/vinted-shipping-labels.component').then(
             (m) => m.VintedShippingLabelsComponent,
@@ -241,6 +252,7 @@ export const MARKETPLACES_ROUTES: Routes = [
       },
       {
         path: 'statistics',
+        resolve: preparedPage('vinted-statistics'),
         loadComponent: () =>
           import('./components/vinted-statistics/vinted-statistics.component').then(
             (m) => m.VintedStatisticsComponent,
@@ -249,6 +261,7 @@ export const MARKETPLACES_ROUTES: Routes = [
       { path: 'feedback', redirectTo: '/marketplaces/vinted/profile#reviews', pathMatch: 'full' },
       ...['overview', 'listings', 'messages', 'sales', 'profile', 'activity'].map((section) => ({
         path: section,
+        ...(isPreparedSection(section) ? { resolve: preparedPage(`vinted-${section}`) } : {}),
         data: { section },
         loadComponent: () =>
           import('./components/vinted-account-content/vinted-account-content.component').then(

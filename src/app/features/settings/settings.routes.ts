@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { unsavedEntryGuard } from '../../core/guards/unsaved-entry.guard';
+import { preparedPage } from '../../layout/prepared-page.resolver';
 
 export const SETTINGS_ROUTES: Routes = [
   {
@@ -69,6 +70,7 @@ export const SETTINGS_ROUTES: Routes = [
       },
       {
         path: 'notifications',
+        resolve: preparedPage('notifications'),
         loadComponent: () =>
           import('./pages/notification-settings/notification-settings.component').then(
             (m) => m.NotificationSettingsComponent,

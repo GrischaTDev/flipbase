@@ -1,11 +1,35 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { LastKnownValuesService } from '../../../core/services/last-known-values.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import {
   parseVintedWalletBalanceRow,
   vintedWalletTotals,
   type VintedWalletBalance,
 } from '../models/vinted-wallet-balance';
+import type { MarketplaceConnection } from '../models/marketplace.models';
 import { MarketplaceAccountStore } from './marketplace-account.store';
+
+type WalletAccount = Pick<MarketplaceConnection, 'workspaceId' | 'connectionId'>;
+
+export function vintedWalletBalancesKey(accounts: readonly WalletAccount[]): string {
+  return 'vinted-wallets:' + JSON.stringify(accounts.map((item) => item.connectionId).sort());
+}
+
+/** `null` bei einem Lesefehler. */
+export async function readVintedWalletBalances(
+  client: SupabaseService['client'],
+  accounts: readonly WalletAccount[],
+): Promise<readonly VintedWalletBalance[] | null> {
+  const { data, error } = await client.rpc('marketplace_read_wallet_balances', {
+    p_workspace_ids: [...new Set(accounts.map(({ workspaceId }) => workspaceId))],
+    p_connection_ids: accounts.map(({ connectionId }) => connectionId),
+  });
+  return error || !Array.isArray(data)
+    ? null
+    : data
+        .map(parseVintedWalletBalanceRow)
+        .filter((balance): balance is VintedWalletBalance => balance !== null);
+}
 
 /**
  * Gespeicherte Vinted-Geldbeutelstände aller sichtbaren Konten. Liest nur aus Flipbase,
@@ -15,6 +39,7 @@ import { MarketplaceAccountStore } from './marketplace-account.store';
 export class VintedWalletBalanceStore {
   private readonly accounts = inject(MarketplaceAccountStore);
   private readonly client = inject(SupabaseService).client;
+  private readonly lastKnown = inject(LastKnownValuesService);
   private readonly rows = signal<readonly VintedWalletBalance[]>([]);
   private revision = 0;
   private readonly loadKey = computed(() =>
@@ -90,22 +115,18 @@ export class VintedWalletBalanceStore {
 
   private async load(revision: number): Promise<void> {
     const connections = this.accounts.canManage() ? this.accounts.connections() : [];
-    const workspaceIds = [...new Set(connections.map(({ workspaceId }) => workspaceId))];
-    if (!workspaceIds.length) {
+    if (!connections.length) {
       this.rows.set([]);
       return;
     }
-    const { data, error } = await this.client.rpc('marketplace_read_wallet_balances', {
-      p_workspace_ids: workspaceIds,
-      p_connection_ids: connections.map(({ connectionId }) => connectionId),
-    });
-    if (revision !== this.revision) return;
+    const key = vintedWalletBalancesKey(connections);
+    const known = this.lastKnown.read<readonly VintedWalletBalance[]>(key);
+    if (known) this.rows.set(known);
+    const context = this.lastKnown.currentContext();
+    const balances = await readVintedWalletBalances(this.client, connections);
     // Ein Lesefehler lässt die zuletzt gezeigten Beträge stehen, statt sie zu leeren.
-    if (error || !Array.isArray(data)) return;
-    this.rows.set(
-      data
-        .map(parseVintedWalletBalanceRow)
-        .filter((balance): balance is VintedWalletBalance => balance !== null),
-    );
+    if (revision !== this.revision || !balances) return;
+    this.lastKnown.store(key, balances, context);
+    this.rows.set(balances);
   }
 }
