@@ -140,7 +140,7 @@ export class VintedPhotoStudioComponent {
   private readonly allTabs = [
     { value: 'background', label: 'KI-Hintergrund' },
     { value: 'tryon', label: 'KI-Tragebild' },
-    { value: 'adjust', label: 'Optik & Zuschnitt' },
+    { value: 'adjust', label: 'Optik' },
   ] as const;
 
   protected readonly tabs = computed(() =>
