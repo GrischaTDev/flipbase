@@ -1,5 +1,7 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../../../core/services/auth.service';
+import { LastKnownValuesService } from '../../../core/services/last-known-values.service';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import { PendingRead, readContext } from '../../../core/services/pending-read';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import type { MarketplaceId } from '../../../core/services/marketplace-settings.service';
@@ -15,9 +17,15 @@ import {
   overviewListingKey,
 } from '../models/marketplace-overview-normalization';
 import {
+  lastReadKey,
+  overviewAccountsReadKey,
+  overviewListingsReadKey,
+} from '../models/marketplace-overview-read-key';
+import {
   selectVisibleListings,
   toggleListingSelection,
 } from '../models/marketplace-listing-selection';
+import { readOverviewListings } from './marketplace-overview-listing-pages';
 import { MarketplaceOverviewService } from './marketplace-overview.service';
 
 function accessDenied(error: unknown): boolean {
@@ -59,6 +67,8 @@ export class MarketplaceOverviewStore {
   private readonly api = inject(MarketplaceOverviewService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly lastKnown = inject(LastKnownValuesService);
+  private readonly prepared = inject(PreparedReadService);
   private generation = 0;
   private readonly owner = signal<{
     userId: string;
@@ -143,55 +153,23 @@ export class MarketplaceOverviewStore {
   ): Promise<void> {
     const version = (this.platformRequests.get(platform) ?? 0) + 1;
     this.platformRequests.set(platform, version);
+    const context = this.lastKnown.currentContext();
+    const readKey = overviewAccountsReadKey(workspaceId, platform);
+    const knownKey = lastReadKey(readKey);
+    const ready = this.prepared.take<readonly MarketplaceOverviewAccount[]>(readKey)?.value;
+    const known =
+      preserveSections || ready
+        ? null
+        : this.lastKnown.read<readonly MarketplaceOverviewAccount[]>(knownKey);
+    if (known) this.applyAccounts(platform, known, false);
     try {
-      const accounts = await this.api.loadAccounts(workspaceId, platform);
+      const accounts =
+        ready ??
+        (await this.prepared.read(readKey, () => this.api.loadAccounts(workspaceId, platform)));
       if (!this.isCurrent(generation) || this.platformRequests.get(platform) !== version) return;
-      this.platformState.update((items) =>
-        items.map((item) =>
-          item.platform === platform ? { ...item, accounts, loading: false, error: null } : item,
-        ),
-      );
-      this.sectionState.update((sections) => {
-        const next = { ...sections };
-        const accountKeys = new Set(accounts.map(overviewAccountKey));
-        for (const [key, section] of Object.entries(sections)) {
-          if (section.account.platform === platform && !accountKeys.has(key)) {
-            delete next[key];
-            this.requests.set(key, (this.requests.get(key) ?? 0) + 1);
-          }
-        }
-        for (const account of accounts) {
-          const key = overviewAccountKey(account);
-          let previous = preserveSections ? sections[key] : undefined;
-          if (
-            previous &&
-            (previous.account.externalAccountId !== account.externalAccountId ||
-              previous.account.authorizationVersion !== account.authorizationVersion ||
-              previous.account.status !== account.status ||
-              !!previous.account.accountBanned !== !!account.accountBanned)
-          ) {
-            this.requests.set(key, (this.requests.get(key) ?? 0) + 1);
-            previous = undefined;
-          }
-          next[key] = previous
-            ? {
-                ...previous,
-                account,
-                page: previous.expanded ? previous.page : null,
-              }
-            : {
-                account,
-                query: DEFAULT_LISTING_QUERY,
-                page: null,
-                expanded: false,
-                loading: false,
-                error: null,
-                selection: [],
-                history: [],
-              };
-        }
-        return next;
-      });
+      this.lastKnown.store(knownKey, accounts, context);
+      this.applyAccounts(platform, accounts, preserveSections || !!known);
+      // Aus einem bekannten Stand geöffnete Bereiche lesen ihre Inserate bereits selbst neu.
       if (preserveSections)
         await Promise.all(
           accounts.map(async (account) => {
@@ -204,6 +182,9 @@ export class MarketplaceOverviewStore {
       if (!this.isCurrent(generation) || this.platformRequests.get(platform) !== version) return;
       const denied = accessDenied(error);
       if (denied) {
+        this.lastKnown.forget(knownKey);
+        for (const section of Object.values(this.sectionState()))
+          if (section.account.platform === platform) this.forgetListings(section.account);
         this.sectionState.update((sections) => {
           const next = { ...sections };
           for (const [key, section] of Object.entries(sections)) {
@@ -227,6 +208,64 @@ export class MarketplaceOverviewStore {
         ),
       );
     }
+  }
+
+  private applyAccounts(
+    platform: MarketplaceId,
+    accounts: readonly MarketplaceOverviewAccount[],
+    preserveSections: boolean,
+  ): void {
+    this.platformState.update((items) =>
+      items.map((item) =>
+        item.platform === platform ? { ...item, accounts, loading: false, error: null } : item,
+      ),
+    );
+    this.sectionState.update((sections) => {
+      const next = { ...sections };
+      const accountKeys = new Set(accounts.map(overviewAccountKey));
+      for (const [key, section] of Object.entries(sections)) {
+        if (section.account.platform === platform && !accountKeys.has(key)) {
+          delete next[key];
+          this.requests.set(key, (this.requests.get(key) ?? 0) + 1);
+        }
+      }
+      for (const account of accounts) {
+        const key = overviewAccountKey(account);
+        let previous = preserveSections ? sections[key] : undefined;
+        if (
+          previous &&
+          (previous.account.externalAccountId !== account.externalAccountId ||
+            previous.account.authorizationVersion !== account.authorizationVersion ||
+            previous.account.status !== account.status ||
+            !!previous.account.accountBanned !== !!account.accountBanned)
+        ) {
+          this.requests.set(key, (this.requests.get(key) ?? 0) + 1);
+          previous = undefined;
+        }
+        next[key] = previous
+          ? {
+              ...previous,
+              account,
+              page: previous.expanded ? previous.page : null,
+            }
+          : {
+              account,
+              query: DEFAULT_LISTING_QUERY,
+              page: null,
+              expanded: false,
+              loading: false,
+              error: null,
+              selection: [],
+              history: [],
+            };
+      }
+      return next;
+    });
+  }
+
+  private forgetListings(account: MarketplaceOverviewAccount): void {
+    for (const allPages of [false, true])
+      this.lastKnown.forget(lastReadKey(overviewListingsReadKey(account, allPages)));
   }
 
   section(account: MarketplaceOverviewAccount): MarketplaceOverviewSection | undefined {
@@ -307,68 +346,67 @@ export class MarketplaceOverviewStore {
       version = (this.requests.get(key) ?? 0) + 1;
     this.requests.set(key, version);
     const selection = preserveSelection ? section.selection : [];
+    const { account, allPages = false } = section;
+    const context = this.lastKnown.currentContext();
+    const isEntry = query === DEFAULT_LISTING_QUERY && !history.length;
+    const readKey = overviewListingsReadKey(account, allPages);
+    const ready = isEntry ? this.prepared.take<MarketplaceOverviewPage>(readKey)?.value : null;
+    const known = isEntry
+      ? this.lastKnown.read<MarketplaceOverviewPage>(lastReadKey(readKey))
+      : null;
     this.update(key, {
       query,
       history,
       loading: true,
       error: null,
       selection,
-      page: section.query === query ? section.page : null,
+      page: (section.query === query ? section.page : null) ?? known,
     });
+    const isCurrent = () => this.isCurrent(generation) && this.requests.get(key) === version;
+    const read = () =>
+      readOverviewListings(this.api, {
+        account,
+        query,
+        allPages,
+        isCurrent: () => !this.destroyRef.destroyed && isCurrent(),
+      });
     try {
-      let page = await this.api.loadListings(section.account, query);
-      if (section.allPages && page.nextCursor) {
-        const items = new Map(page.items.map((item) => [overviewListingKey(item.reference), item]));
-        const seen = new Set<string>();
-        while (page.nextCursor) {
-          if (
-            this.destroyRef.destroyed ||
-            !this.isCurrent(generation) ||
-            this.requests.get(key) !== version
-          )
-            return;
-          if (seen.has(page.nextCursor)) throw new Error('Wiederholte Inseratseite');
-          seen.add(page.nextCursor);
-          page = await this.api.loadListings(section.account, {
-            ...query,
-            cursor: page.nextCursor,
-          });
-          for (const item of page.items) items.set(overviewListingKey(item.reference), item);
-        }
-        page = { ...page, items: Array.from(items.values()) };
-      }
-      if (this.isCurrent(generation) && this.requests.get(key) === version) {
+      const page = ready ?? (await (isEntry ? this.prepared.read(readKey, read) : read()));
+      if (page && isCurrent()) {
+        if (isEntry) this.lastKnown.store(lastReadKey(readKey), page, context);
         const visible = new Set(page.items.map((item) => overviewListingKey(item.reference)));
         this.update(key, {
           page,
           loading: false,
           selection: selection.filter((reference) => visible.has(overviewListingKey(reference))),
         });
-        if (section.account.platform === 'ebay')
+        if (account.platform === 'ebay')
           this.platformState.update((groups) =>
             groups.map((group) => ({
               ...group,
-              accounts: group.accounts.map((account) =>
-                overviewAccountKey(account) === key
+              accounts: group.accounts.map((entry) =>
+                overviewAccountKey(entry) === key
                   ? {
-                      ...account,
+                      ...entry,
                       activeCount: page.total,
                       listingCount: page.total,
                       completeness: page.completeness,
                     }
-                  : account,
+                  : entry,
               ),
             })),
           );
       }
     } catch (error) {
-      if (this.isCurrent(generation) && this.requests.get(key) === version)
-        this.update(key, {
-          ...(accessDenied(error) ? { page: null } : {}),
-          loading: false,
-          error: 'Die Inserate konnten nicht geladen werden. Versuche es erneut.',
-          selection: [],
-        });
+      if (!isCurrent()) return;
+      const denied = accessDenied(error);
+      if (denied) this.forgetListings(account);
+      this.update(key, {
+        ...(denied ? { page: null } : {}),
+        loading: false,
+        error: 'Die Inserate konnten nicht geladen werden. Versuche es erneut.',
+        selection: [],
+      });
     }
   }
 }

@@ -20,6 +20,7 @@ import {
   LucideRotateCcw,
   LucideUserPlus,
 } from '@lucide/angular';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { LoadingIndicatorComponent } from '../../../shared/components/loading-indicator/loading-indicator.component';
@@ -27,6 +28,7 @@ import { ModalShellComponent } from '../../../shared/components/modal-shell/moda
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { CommunityApiService } from '../community-api.service';
 import type { TicketDetail } from '../community-contracts';
+import { communityReadKey } from '../community-page-reads';
 import { MessageBubbleComponent } from '../components/message-bubble/message-bubble.component';
 import { TicketReplyComponent } from './ticket-reply.component';
 import { ticketTones, ticketLabel } from './ticket-status';
@@ -57,6 +59,7 @@ export class TicketConversationComponent {
   readonly back = output<void>();
   readonly seen = output<number>();
   private readonly api = inject(CommunityApiService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly toast = inject(ToastService);
   private readonly destroy = inject(DestroyRef);
   private readonly log = viewChild<ElementRef<HTMLElement>>('history');
@@ -144,42 +147,21 @@ export class TicketConversationComponent {
     const request = ++this.request;
     this.failed.set(false);
     this.older.set(!!before);
+    const payload = { admin, id, before };
+    const key = communityReadKey('ticket_get', payload);
+    const prepared = this.prepared.take<TicketDetail>(key);
+    if (prepared) {
+      this.show(prepared.value, before);
+      void this.markRead(prepared.value, admin);
+      return;
+    }
     try {
-      const data = await this.api.request<TicketDetail>('ticket_get', { admin, id, before });
-      if (request !== this.request || id !== this.ticketId()) return;
-      const log = this.log()?.nativeElement;
-      const current = this.detail();
-      if (before && current) {
-        this.scrollAfterRender = log ? log.scrollHeight - log.scrollTop : null;
-        this.detail.set({
-          ...current,
-          messages: [...data.messages, ...current.messages],
-          more: data.more && data.messages[0]?.id < before,
-        });
-        return;
-      }
-      if (!log || log.scrollHeight - log.scrollTop - log.clientHeight < 60)
-        this.scrollAfterRender = 'end';
-      const first = data.messages[0]?.id;
-      const previous =
-        first && current?.messages.some((m) => m.id === first)
-          ? current.messages.filter((m) => m.id < first)
-          : [];
-      this.detail.set(
-        previous.length && current
-          ? { ...data, messages: [...previous, ...data.messages], more: current.more }
-          : data,
+      const data = await this.prepared.read(key, () =>
+        this.api.request<TicketDetail>('ticket_get', payload),
       );
-      const readKey = id + ':' + data.ticket.updatedAt;
-      if (this.latestRead !== readKey) {
-        this.latestRead = readKey;
-        try {
-          await this.api.markRead(admin ? 'team' : 'tickets', String(id));
-          if (!this.destroy.destroyed) this.seen.emit(id);
-        } catch {
-          this.latestRead = '';
-        }
-      }
+      if (request !== this.request || id !== this.ticketId()) return;
+      this.show(data, before);
+      if (!before) await this.markRead(data, admin);
     } catch {
       if (request !== this.request) return;
       if (before) this.toast.error('Ältere Nachrichten konnten nicht geladen werden.');
@@ -190,6 +172,42 @@ export class TicketConversationComponent {
       }
     } finally {
       if (request === this.request) this.older.set(false);
+    }
+  }
+  private show(data: TicketDetail, before?: number) {
+    const log = this.log()?.nativeElement;
+    const current = this.detail();
+    if (before && current) {
+      this.scrollAfterRender = log ? log.scrollHeight - log.scrollTop : null;
+      this.detail.set({
+        ...current,
+        messages: [...data.messages, ...current.messages],
+        more: data.more && data.messages[0]?.id < before,
+      });
+      return;
+    }
+    if (!log || log.scrollHeight - log.scrollTop - log.clientHeight < 60)
+      this.scrollAfterRender = 'end';
+    const first = data.messages[0]?.id;
+    const previous =
+      first && current?.messages.some((m) => m.id === first)
+        ? current.messages.filter((m) => m.id < first)
+        : [];
+    this.detail.set(
+      previous.length && current
+        ? { ...data, messages: [...previous, ...data.messages], more: current.more }
+        : data,
+    );
+  }
+  private async markRead({ ticket }: TicketDetail, admin: boolean) {
+    const readKey = ticket.id + ':' + ticket.updatedAt;
+    if (this.latestRead === readKey) return;
+    this.latestRead = readKey;
+    try {
+      await this.api.markRead(admin ? 'team' : 'tickets', String(ticket.id));
+      if (!this.destroy.destroyed) this.seen.emit(ticket.id);
+    } catch {
+      this.latestRead = '';
     }
   }
   protected refresh() {

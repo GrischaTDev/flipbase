@@ -3,11 +3,13 @@ import { TestBed } from '@angular/core/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { MarketplaceFavoriteNotificationApiService } from '../../services/marketplace-favorite-notification-api.service';
+import { vintedPreparedReadKeys } from '../../services/vinted-prepared-read-keys';
 import { VintedFavoriteSettingsComponent } from './vinted-favorite-settings.component';
 
 const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };
@@ -64,6 +66,26 @@ async function render() {
   return fixture;
 }
 describe('Kontoweise Favoriteneinstellung', () => {
+  it('nutzt die Vorbereitung nur für die gemeinsamen Einstellungen, nicht für ein Konto', async () => {
+    const { workspaceId } = scope;
+    const prepare = () =>
+      TestBed.inject(PreparedReadService).prepare(
+        vintedPreparedReadKeys.favoriteNotifications(workspaceId),
+        async () => ({ workspaceId, enabled: false, version: 9 }),
+        () => true,
+      );
+    await prepare();
+    const shared = TestBed.createComponent(VintedFavoriteSettingsComponent);
+    shared.componentRef.setInput('account', { workspaceId });
+    shared.detectChanges();
+    expect(shared.componentInstance.settings()?.version).toBe(9);
+    expect(api.readSettings).not.toHaveBeenCalled();
+
+    await prepare();
+    const single = await render();
+    expect(single.componentInstance.settings()?.version).toBe(2);
+  });
+
   it('zeigt den bestätigten Zustand und speichert ohne Optimismus mit dessen Version', async () => {
     const fixture = await render();
     expect(fixture.componentInstance.enabledControl.value).toBe(true);

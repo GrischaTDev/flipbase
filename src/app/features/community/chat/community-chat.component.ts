@@ -29,6 +29,7 @@ import {
   LucideMessagesSquare,
   LucideShieldCheck,
 } from '@lucide/angular';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { CommunityRoleBadgeComponent } from './community-role-badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
@@ -36,6 +37,7 @@ import { CardComponent } from '../../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { CommunityApiService } from '../community-api.service';
+import { communityReadKey } from '../community-page-reads';
 import { FeedbackScoreComponent } from '../feedback/feedback-score.component';
 import { ChatActionsComponent } from './chat-actions.component';
 import { ChatComposerComponent } from './chat-composer.component';
@@ -117,6 +119,7 @@ export class CommunityChatComponent {
     declined: 'Abgelehnt',
   };
   private readonly api = inject(CommunityApiService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly toast = inject(ToastService);
   private readonly injector = inject(Injector);
   private readonly destroyed = inject(DestroyRef);
@@ -136,7 +139,9 @@ export class CommunityChatComponent {
   protected readonly menu = signal<ChatMenu | null>(null);
   protected readonly reporting = signal<ChatMessage | null>(null);
   protected readonly modal = signal<ViewMode>(null);
-  protected readonly pending = signal(false);
+  private readonly pending = signal(false);
+  /** Sichtbar lädt nur, was angefordert wurde; der laufende Abgleich bleibt im Hintergrund. */
+  protected readonly opening = signal(false);
   protected readonly saving = signal(false);
   protected readonly failure = signal('');
   protected readonly highlight = signal<number | null>(null);
@@ -232,81 +237,31 @@ export class CommunityChatComponent {
     const owner = this.owner();
     const current = () =>
       !this.destroyed.destroyed && this.sequence === serial && owner === this.owner();
-    this.pending.set(true);
     this.failure.set('');
+    const payload = { ...range, ...(peerId ? { peerId } : {}) };
+    const key = communityReadKey('chat_read', payload);
+    const prepared = this.prepared.take<ChatPage>(key);
+    this.pending.set(!prepared);
+    this.opening.set(!prepared && jump !== 'refresh');
+    if (prepared) {
+      try {
+        this.show(prepared.value, range, jump, current);
+      } catch (error) {
+        this.fail(error);
+      }
+      return;
+    }
     try {
-      const page = await this.api.request<ChatPage>('chat_read', {
-        ...range,
-        ...(peerId ? { peerId } : {}),
-      });
-      if (!current()) return;
-      const previous = this.page();
-      const last = page.messages.at(-1)?.id;
-      const log = this.log()?.nativeElement;
-      const pinned = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 48;
-      const scrolled = jump === 'refresh' && !pinned;
-      const anchor = scrolled ? this.scrollAnchor() : null;
-      this.window = range;
-      if (page.access !== 'paid') {
-        this.closeViews();
-        this.drafts.clear();
-        this.draft.set(emptyDraft());
-      } else if (
-        previous &&
-        this.draft().reply &&
-        !page.messages.some((m) => m.id === this.draft().reply?.id)
-      ) {
-        this.draft.update((d) => ({ ...d, reply: null }));
-      }
-      this.contacts.set(page.access === 'paid' ? { chats: page.chats, people: page.people } : null);
-      this.page.set(page);
-      if (page.access === 'paid' && (page.peer?.id ?? null) !== peerId) {
-        throw new Error('Das Gespräch ist nicht verfügbar.');
-      }
-      if (jump !== 'target' && jump !== 'refresh') this.highlight.set(null);
-      if (jump !== 'refresh') this.below.set(false);
-      if (scrolled && previous?.messages.at(-1)?.id !== last) this.below.set(true);
-      afterNextRender(
-        () => {
-          if (!current()) return;
-          const element = this.log()?.nativeElement;
-          if (!element) return;
-          if (jump === 'target' || jump === 'first') {
-            const target = element.querySelector<HTMLElement>(
-              '[data-message-id="' +
-                (jump === 'target' ? range.aroundId : page.messages[0]?.id) +
-                '"]',
-            );
-            if (target)
-              element.scrollTop +=
-                target.getBoundingClientRect().top -
-                element.getBoundingClientRect().top -
-                (jump === 'target' ? element.clientHeight / 3 : 0);
-            else element.scrollTop = element.scrollHeight;
-          } else if (anchor) {
-            const retained = element.querySelector<HTMLElement>(
-              '[data-message-id="' + anchor.id + '"]',
-            );
-            if (retained) element.scrollTop += retained.getBoundingClientRect().top - anchor.top;
-          } else if (!scrolled && !page.hasNewer) element.scrollTop = element.scrollHeight;
-          this.acknowledge();
-        },
-        { injector: this.injector },
+      const page = await this.prepared.read(key, () =>
+        this.api.request<ChatPage>('chat_read', payload),
       );
-      if (!this.direct() && !peerId && this.target() && this.marked !== this.target()) {
-        this.marked = this.target();
-        void this.api.markRead('chat', this.target()).catch(() => (this.marked = ''));
-      }
+      if (current()) this.show(page, range, jump, current);
     } catch (error) {
-      if (current()) {
-        this.failure.set(errorText(error));
-        this.contacts.set(null);
-        this.page.set(null);
-        this.closeViews();
-      }
+      if (current()) this.fail(error);
     } finally {
       if (current()) {
         this.pending.set(false);
+        this.opening.set(false);
         if (this.refreshRequested && this.page()) {
           this.refreshRequested = false;
           afterNextRender(
@@ -318,6 +273,74 @@ export class CommunityChatComponent {
         }
       }
     }
+  }
+
+  private show(page: ChatPage, range: ChatWindow, jump: Jump, current: () => boolean): void {
+    const peerId = this.peer();
+    const previous = this.page();
+    const last = page.messages.at(-1)?.id;
+    const log = this.log()?.nativeElement;
+    const pinned = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+    const scrolled = jump === 'refresh' && !pinned;
+    const anchor = scrolled ? this.scrollAnchor() : null;
+    this.window = range;
+    if (page.access !== 'paid') {
+      this.closeViews();
+      this.drafts.clear();
+      this.draft.set(emptyDraft());
+    } else if (
+      previous &&
+      this.draft().reply &&
+      !page.messages.some((m) => m.id === this.draft().reply?.id)
+    ) {
+      this.draft.update((d) => ({ ...d, reply: null }));
+    }
+    this.contacts.set(page.access === 'paid' ? { chats: page.chats, people: page.people } : null);
+    this.page.set(page);
+    if (page.access === 'paid' && (page.peer?.id ?? null) !== peerId) {
+      throw new Error('Das Gespräch ist nicht verfügbar.');
+    }
+    if (jump !== 'target' && jump !== 'refresh') this.highlight.set(null);
+    if (jump !== 'refresh') this.below.set(false);
+    if (scrolled && previous?.messages.at(-1)?.id !== last) this.below.set(true);
+    afterNextRender(
+      () => {
+        if (!current()) return;
+        const element = this.log()?.nativeElement;
+        if (!element) return;
+        if (jump === 'target' || jump === 'first') {
+          const target = element.querySelector<HTMLElement>(
+            '[data-message-id="' +
+              (jump === 'target' ? range.aroundId : page.messages[0]?.id) +
+              '"]',
+          );
+          if (target)
+            element.scrollTop +=
+              target.getBoundingClientRect().top -
+              element.getBoundingClientRect().top -
+              (jump === 'target' ? element.clientHeight / 3 : 0);
+          else element.scrollTop = element.scrollHeight;
+        } else if (anchor) {
+          const retained = element.querySelector<HTMLElement>(
+            '[data-message-id="' + anchor.id + '"]',
+          );
+          if (retained) element.scrollTop += retained.getBoundingClientRect().top - anchor.top;
+        } else if (!scrolled && !page.hasNewer) element.scrollTop = element.scrollHeight;
+        this.acknowledge();
+      },
+      { injector: this.injector },
+    );
+    if (!this.direct() && !peerId && this.target() && this.marked !== this.target()) {
+      this.marked = this.target();
+      void this.api.markRead('chat', this.target()).catch(() => (this.marked = ''));
+    }
+  }
+
+  private fail(error: unknown): void {
+    this.failure.set(errorText(error));
+    this.contacts.set(null);
+    this.page.set(null);
+    this.closeViews();
   }
 
   private scrollAnchor() {

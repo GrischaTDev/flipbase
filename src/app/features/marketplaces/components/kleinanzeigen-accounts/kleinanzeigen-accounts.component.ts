@@ -4,6 +4,12 @@ import {
   kleinanzeigenSyncIssue,
 } from '../../models/kleinanzeigen-account-status';
 import { AuthService } from '../../../../core/services/auth.service';
+import { LastKnownValuesService } from '../../../../core/services/last-known-values.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import {
+  kleinanzeigenAccountsReadKey,
+  lastReadKey,
+} from '../../models/marketplace-overview-read-key';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -30,6 +36,7 @@ import { KleinanzeigenAccountActionsService } from '../../services/kleinanzeigen
 import { KleinanzeigenExtensionBridge } from '../../services/kleinanzeigen-extension-bridge';
 import type {
   KleinanzeigenAccount,
+  KleinanzeigenAccounts,
   KleinanzeigenBinding,
 } from '../../../../../../supabase/functions/_shared/kleinanzeigen-contracts';
 @Component({
@@ -60,6 +67,8 @@ export class KleinanzeigenAccountsComponent {
   readonly connected = output<void>();
   private readonly auth = inject(AuthService);
   private readonly api = inject(KleinanzeigenAccountService);
+  private readonly lastKnown = inject(LastKnownValuesService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly actions = inject(KleinanzeigenAccountActionsService);
   readonly extension = inject(KleinanzeigenExtensionBridge);
   readonly accounts = signal<readonly KleinanzeigenAccount[]>([]);
@@ -72,10 +81,15 @@ export class KleinanzeigenAccountsComponent {
   });
   readonly canManage = signal(false);
   readonly loading = signal(false);
+  /** Ein bekannter Stand bleibt sichtbar, während er im Hintergrund neu gelesen wird. */
+  readonly accountsState = signal<'none' | 'earlier' | 'current'>('none');
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly localBinding = signal<KleinanzeigenBinding | null | undefined>(undefined);
+  private readonly readingProfile = signal(false);
+  /** Solange die Erweiterung antwortet, ist über die Freigabe noch nichts bekannt. */
+  readonly checkingBinding = computed(() => this.extension.checking() || this.readingProfile());
   readonly profileIssue = signal<string | null>(null);
   readonly disconnecting = signal<Pick<
     KleinanzeigenAccount,
@@ -98,14 +112,14 @@ export class KleinanzeigenAccountsComponent {
         this.contextVersion++;
         this.loadVersion++;
         this.actions.cancel();
-        this.accounts.set([]);
-        this.canManage.set(false);
+        this.clearAccounts();
         this.busy.set(false);
         this.error.set(null);
         this.notice.set(null);
         this.disconnecting.set(null);
         this.localBinding.set(undefined);
         this.profileIssue.set(null);
+        this.readingProfile.set(false);
         if (userId) void this.reload(workspaceId);
       });
     });
@@ -129,26 +143,52 @@ export class KleinanzeigenAccountsComponent {
   }
   async reload(workspaceId = this.workspaceId()): Promise<void> {
     const version = ++this.loadVersion;
+    const context = this.lastKnown.currentContext();
+    const readKey = kleinanzeigenAccountsReadKey(workspaceId);
+    const knownKey = lastReadKey(readKey);
+
+    const earlier = this.lastKnown.read<KleinanzeigenAccounts>(knownKey);
+    if (earlier && this.accountsState() === 'none') this.showAccounts(earlier, 'earlier');
     this.loading.set(true);
     try {
-      const result = await this.api.readAccounts(workspaceId);
+      const result =
+        this.prepared.take<KleinanzeigenAccounts>(readKey)?.value ??
+        (await this.prepared.read(readKey, () => this.api.readAccounts(workspaceId)));
       if (this.destroyed || version !== this.loadVersion || workspaceId !== this.workspaceId())
         return;
-      this.accounts.set(result.accounts);
-      this.canManage.set(result.canManage);
+      this.showAccounts(result, 'current');
+      this.lastKnown.store(knownKey, result, context);
     } catch (error) {
-      if (!this.destroyed && version === this.loadVersion)
-        this.error.set(
-          error instanceof Error
-            ? error.message
-            : 'Die Kleinanzeigen-Konten konnten nicht geladen werden.',
-        );
+      if (this.destroyed || version !== this.loadVersion) return;
+      if (this.accountsState() === 'earlier') {
+        this.lastKnown.forget(knownKey);
+        this.clearAccounts();
+      }
+      this.error.set(
+        error instanceof Error
+          ? error.message
+          : 'Die Kleinanzeigen-Konten konnten nicht geladen werden.',
+      );
     } finally {
       if (!this.destroyed && version === this.loadVersion) this.loading.set(false);
     }
   }
+  private showAccounts(
+    { accounts, canManage }: KleinanzeigenAccounts,
+    state: 'earlier' | 'current',
+  ): void {
+    this.accounts.set(accounts);
+    this.canManage.set(canManage);
+    this.accountsState.set(state);
+  }
+  private clearAccounts(): void {
+    this.accounts.set([]);
+    this.canManage.set(false);
+    this.accountsState.set('none');
+  }
   private async readProfile(workspaceId: string): Promise<void> {
     const context = this.contextVersion;
+    this.readingProfile.set(true);
     try {
       const binding = await this.extension.status(workspaceId);
       if (!this.current(context)) return;
@@ -164,6 +204,8 @@ export class KleinanzeigenAccountsComponent {
           ? error.message
           : 'Das lokale Browserprofil konnte nicht geprüft werden.',
       );
+    } finally {
+      if (this.current(context)) this.readingProfile.set(false);
     }
   }
   private known(
@@ -188,6 +230,13 @@ export class KleinanzeigenAccountsComponent {
       binding.connectionId === account.connectionId &&
       binding.externalAccountId === account.externalAccountId &&
       binding.generation === account.localGrant?.generation
+    );
+  }
+  needsRenewal(account: KleinanzeigenAccount): boolean {
+    return (
+      !account.localGrant?.active ||
+      !account.localGrant.canPublish ||
+      (!this.checkingBinding() && !this.isBound(account))
     );
   }
   canSync(account: KleinanzeigenAccount): boolean {

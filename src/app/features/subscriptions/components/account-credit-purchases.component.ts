@@ -6,7 +6,6 @@ import {
   effect,
   inject,
   input,
-  resource,
   signal,
   untracked,
 } from '@angular/core';
@@ -19,6 +18,7 @@ import { ButtonComponent } from '../../../shared/components/button/button.compon
 import { CardComponent } from '../../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
 import { AccountCreditPurchaseService, type CreditPack } from '../account-credit-purchase.service';
+import { AccountCreditStatusStore, returnedCreditCheckout } from '../account-credit-status.store';
 import { AccountSubscriptionService } from '../account-subscription.service';
 import { money } from '../models/subscription-plans';
 import { OfferHeaderComponent, type OfferHeaderTone } from './offer-header.component';
@@ -54,10 +54,7 @@ export class AccountCreditPurchasesComponent {
     initialValue: this.route.snapshot.queryParamMap,
   });
   private readonly owner = computed(() => this.auth.currentUser()?.id);
-  private readonly sessionId = computed(() => {
-    const sessionId = this.returnParams().get('credit_checkout');
-    return sessionId && /^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId) ? sessionId : null;
-  });
+  private readonly sessionId = computed(() => returnedCreditCheckout(this.returnParams()));
   private readonly canceled = computed(() => this.returnParams().get('credit_cancel') === '1');
   private readonly subscriptionVersion = computed(() => {
     const plan = this.billing.subscription();
@@ -80,15 +77,8 @@ export class AccountCreditPurchasesComponent {
   protected readonly selectedCredits = signal<number | null>(null);
   protected readonly pending = signal(false);
   protected readonly checkoutError = signal('');
-  protected readonly status = resource({
-    params: () =>
-      this.owner() ? { owner: this.owner()!, sessionId: this.sessionId() } : undefined,
-    loader: async ({ params, abortSignal }) => ({
-      ...(await this.purchases.status(params.sessionId, abortSignal)),
-      owner: params.owner,
-      sessionId: params.sessionId,
-    }),
-  });
+  private readonly credits = inject(AccountCreditStatusStore);
+  protected readonly status = this.credits.status;
   protected readonly balance = computed(() => {
     const data = this.status.hasValue() ? this.status.value() : null;
     return data?.owner === this.owner() && data?.sessionId === this.sessionId() ? data : null;
@@ -119,10 +109,13 @@ export class AccountCreditPurchasesComponent {
     if (receipt) return `${this.formatCredits(receipt)} KI-Credits gutgeschrieben.`;
     if (this.receiptPending()) return 'Zahlungsbestätigung steht aus.';
     if (this.canceled()) return 'Kauf abgebrochen.';
-    return this.status.isLoading() ? 'KI-Guthaben wird geladen …' : '';
+    return this.status.isLoading() && !this.balance() ? 'KI-Guthaben wird geladen …' : '';
   });
 
   constructor() {
+    this.credits.selectCheckout(this.sessionId());
+    this.credits.refreshOnOpen();
+    effect(() => this.credits.selectCheckout(this.sessionId()));
     let subscriptionOwner = this.owner();
     let previousVersion = this.subscriptionVersion();
     effect(() => {

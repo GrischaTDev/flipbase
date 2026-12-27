@@ -35,6 +35,8 @@ export class PriceTrackerService {
   private readonly webPushService = inject(WebPushService, { optional: true });
 
   readonly trackedItems = signal<PriceTrackedItem[]>([]);
+  /** Der Abruf für das aktuelle Konto ist beendet, auch nach einem Fehler. */
+  readonly hasLoaded = signal(false);
   readonly isScanning = signal<boolean>(false);
   readonly lastScanTimestamp = signal<string>(new Date().toISOString());
   private loadVersion = 0;
@@ -72,6 +74,7 @@ export class PriceTrackerService {
     const loadVersion = (this.loadVersion ?? 0) + 1;
     this.loadVersion = loadVersion;
     this.trackedItems.set([]);
+    this.hasLoaded.set(false);
     if (!requestedWorkspaceId) return;
     if (!this.isCurrentWorkspace(requestedWorkspaceId) || !this.supabase) return;
 
@@ -130,6 +133,8 @@ export class PriceTrackerService {
       if (this.isCurrentLoad(requestedWorkspaceId, loadVersion)) {
         this.logger.error('Verbindungsfehler beim Laden des Preisradars:', err);
       }
+    } finally {
+      if (this.isCurrentLoad(requestedWorkspaceId, loadVersion)) this.hasLoaded.set(true);
     }
   }
 

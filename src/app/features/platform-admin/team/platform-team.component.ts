@@ -21,6 +21,7 @@ import {
   LucideMinus,
 } from '@lucide/angular';
 import { AuthService } from '../../../core/services/auth.service';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CardComponent } from '../../../shared/components/card/card.component';
@@ -28,6 +29,7 @@ import { DataTableComponent } from '../../../shared/components/data-table/data-t
 import { TableActionButtonComponent } from '../../../shared/components/table-action-button/table-action-button.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { CommunityApiService } from '../../community/community-api.service';
+import { communityReadKey } from '../../community/community-page-reads';
 import { CommunityRoleBadgeComponent } from '../../community/chat/community-role-badge.component';
 import { TeamDialogComponent } from './team-dialog.component';
 import {
@@ -61,6 +63,7 @@ import {
 export class PlatformTeamComponent {
   private readonly auth = inject(AuthService);
   private readonly api = inject(CommunityApiService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly destroy = inject(DestroyRef);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
   protected readonly user = computed(() => this.auth.currentUser()?.id);
@@ -167,8 +170,17 @@ export class PlatformTeamComponent {
   }
   protected async reload() {
     const seq = ++this.sequence;
+    const key = communityReadKey('team_directory');
+    const prepared = this.prepared.take<TeamDirectory>(key);
+    if (prepared) {
+      this.directory.set(prepared.value);
+      this.failed.set(false);
+      return;
+    }
     try {
-      const next = await this.api.request<TeamDirectory>('team_directory');
+      const next = await this.prepared.read(key, () =>
+        this.api.request<TeamDirectory>('team_directory'),
+      );
       if (seq !== this.sequence || this.destroy.destroyed) return;
       this.directory.set(next);
       this.failed.set(false);

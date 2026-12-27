@@ -179,6 +179,20 @@ describe('CustomCheckboxComponent', () => {
     expect(template).not.toMatch(/\((?:key(?:down|up)|keypress)\.(?:space|enter)\)/i);
   });
 
+  it('lässt nur ein selbst gesetztes Häkchen hineinwachsen', () => {
+    const fixture = createCheckbox();
+    const grows = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('svg')?.matches('.animate-scale-in');
+    fixture.componentRef.setInput('checked', true);
+    fixture.detectChanges();
+    expect(grows()).toBe(false);
+    buttonOf(fixture).click();
+    fixture.detectChanges();
+    buttonOf(fixture).click();
+    fixture.detectChanges();
+    expect(grows()).toBe(true);
+  });
+
   it('vermeidet widersprüchliche Cursor-Klassen auf Host und Button', () => {
     const fixture = createCheckbox();
     const host = fixture.nativeElement as HTMLElement;

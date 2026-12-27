@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { LucideRefreshCw, LucideTag } from '@lucide/angular';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
@@ -15,6 +16,7 @@ import {
   vintedListingCatalogCurrentPercent,
   type VintedListingCatalogStatus,
 } from '../../models/vinted-listing-catalog-status';
+import { LISTING_CATALOG_KEY } from '../../services/platform-page-reads';
 import { VintedListingCatalogAdminService } from '../../services/vinted-listing-catalog-admin.service';
 
 /** Stand des lokalen Vinted-Katalogs mit Neu-Einlesen auf Knopfdruck. */
@@ -26,6 +28,7 @@ import { VintedListingCatalogAdminService } from '../../services/vinted-listing-
 })
 export class VintedListingCatalogComponent {
   private readonly api = inject(VintedListingCatalogAdminService);
+  private readonly prepared = inject(PreparedReadService);
   readonly catalogIcon = LucideTag;
   readonly refreshIcon = LucideRefreshCw;
   readonly status = signal<VintedListingCatalogStatus | null>(null);
@@ -43,7 +46,9 @@ export class VintedListingCatalogComponent {
   });
 
   constructor() {
-    void this.load();
+    const prepared = this.prepared.take<VintedListingCatalogStatus>(LISTING_CATALOG_KEY);
+    if (prepared) this.status.set(prepared.value);
+    else void this.load();
     // Fortschritt eines Auftrags sichtbar halten, ohne die Seite neu zu laden.
     const timer = setInterval(() => void this.load(), 30_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
@@ -53,7 +58,10 @@ export class VintedListingCatalogComponent {
     if (this.loading()) return;
     this.loading.set(true);
     try {
-      this.status.set(await this.api.status());
+      const read = () => this.api.status();
+      this.status.set(
+        await (this.status() ? read() : this.prepared.read(LISTING_CATALOG_KEY, read)),
+      );
       this.error.set(null);
     } catch (error) {
       this.error.set(

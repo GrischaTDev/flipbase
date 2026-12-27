@@ -15,6 +15,10 @@ export const LISTINGS_ROUTES: Routes = [
   },
   {
     path: 'new',
+    resolve: preparedPage(
+      () => import('./preload-listing-editor').then((m) => m.preloadListingEditor),
+      { everyTime: true },
+    ),
     canDeactivate: [unsavedEntryGuard],
     loadComponent: () =>
       import('./pages/listing-editor/listing-editor.component').then(
@@ -23,6 +27,10 @@ export const LISTINGS_ROUTES: Routes = [
   },
   {
     path: ':id',
+    resolve: preparedPage(
+      () => import('./preload-listing-editor').then((m) => m.preloadListingEditor),
+      { everyTime: true },
+    ),
     canDeactivate: [unsavedEntryGuard],
     loadComponent: () =>
       import('./pages/listing-editor/listing-editor.component').then(

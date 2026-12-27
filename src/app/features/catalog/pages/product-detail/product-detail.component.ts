@@ -26,6 +26,7 @@ import { BarcodeProductInfo } from '../../../../core/services/barcode-lookup.ser
 import { CatalogProductEntry, CatalogService } from '../../../../core/services/catalog.service';
 import { MediaService } from '../../../../core/services/media.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { StockService } from '../../../../core/services/stock.service';
 import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
@@ -63,6 +64,13 @@ import {
   PRODUCT_MATERIAL_OPTIONS,
 } from '../../models/product-attribute-options';
 import { createProductForm } from './product-detail-form';
+import {
+  productDetailKey,
+  readProductDetail,
+  readProductVariants,
+  type ProductDetailRead,
+  type ProductVariantsRead,
+} from './product-detail-read';
 import { summarizeProductStock } from './product-detail-stock';
 import { ProductLookup } from './product-lookup';
 
@@ -105,6 +113,8 @@ export class ProductDetailComponent implements UnsavedEntryPage {
   readonly catalog = inject(CatalogService);
   readonly stock = inject(StockService);
   readonly media = inject(MediaService);
+  private readonly services = { catalog: this.catalog, stock: this.stock, media: this.media };
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly productReturn = inject(PurchaseProductReturnService);
   readonly platformOperator = inject(PlatformOperatorService);
   readonly barcodeIcon = LucideScanBarcode;
@@ -386,11 +396,16 @@ export class ProductDetailComponent implements UnsavedEntryPage {
     this.loading.set(true);
     this.form.disable({ emitEvent: false });
     this.loadError.set(null);
+    const key = productDetailKey(id);
+    const read = () => readProductDetail(this.services, id, workspaceId);
     try {
-      const result = await this.catalog.loadProduct(id, workspaceId);
+      const detail = sameProduct
+        ? await read()
+        : (this.preparedReads.take<ProductDetailRead>(key)?.value ??
+          (await this.preparedReads.read(key, read)));
       if (!this.isCurrent(request, id, workspaceId)) return;
-      if (result.error) throw result.error;
-      const product = result.data;
+      if (detail.product.error) throw detail.product.error;
+      const product = detail.product.data;
       if (!product) {
         if (sameProduct && this.hasUnsavedChanges()) {
           throw new Error(
@@ -404,11 +419,10 @@ export class ProductDetailComponent implements UnsavedEntryPage {
       this.product.set(product);
       this.draftWorkspaceId.set(workspaceId);
       if (!preserveDraft) this.fillForm(product);
-      await Promise.all([
-        this.loadImages(request, id, workspaceId),
-        this.loadStock(request, id, workspaceId),
-      ]);
-      if (this.isCurrent(request, id, workspaceId)) await this.loadVariants(product, request);
+      this.showImages(detail.images, id, workspaceId);
+      this.stockError.set(detail.entries.error?.message ?? this.stock.loadError()?.message ?? null);
+      this.entries.set(detail.entries.data ?? []);
+      if (detail.variants) this.showVariants(detail.variants);
     } catch (error: unknown) {
       if (this.isCurrent(request, id, workspaceId))
         this.loadError.set(this.message(error, 'Artikel konnte nicht geladen werden.'));
@@ -420,47 +434,16 @@ export class ProductDetailComponent implements UnsavedEntryPage {
     }
   }
 
-  private async loadStock(request: number, id: string, workspaceId: string): Promise<void> {
-    this.stockError.set(null);
-    const [, result] = await Promise.all([
-      this.stock.loadPositions(workspaceId),
-      this.catalog.loadProductEntries(id, workspaceId),
-    ]);
-    if (!this.isCurrent(request, id, workspaceId)) return;
-    this.stockError.set(result.error?.message ?? this.stock.loadError()?.message ?? null);
-    this.entries.set(result.data ?? []);
-  }
-
   async loadVariants(product = this.product(), request = this.requestId): Promise<void> {
     if (!product) return;
-    this.variantsError.set(null);
-    const result = await this.catalog.loadVariants(product);
-    if (!this.isCurrent(request, product.id, product.workspace_id)) return;
-    this.variantsError.set(result.error?.message ?? null);
-    this.variants.set(result.data ?? []);
-    const quantities = await Promise.all(
-      (result.data ?? []).map(async (variant) => {
-        const entries = await this.catalog.loadProductEntries(variant.id, variant.workspace_id);
-        const lots = this.stock.lots().filter((lot) => lot.catalog_product_id === variant.id);
-        const position = this.stock
-          .positions()
-          .find((position) => position.catalog_product_id === variant.id);
-        const quantity =
-          entries.error ||
-          this.stock.loadError() ||
-          this.stock.loadedWorkspaceId() !== variant.workspace_id
-            ? null
-            : summarizeProductStock(
-                position,
-                lots,
-                (entries.data ?? []).flatMap((entry) => entry.inventory_items),
-                this.stock.movements(),
-              ).onHand;
-        return [variant.id, quantity] as const;
-      }),
-    );
-    if (this.isCurrent(request, product.id, product.workspace_id))
-      this.variantStockQuantities.set(Object.fromEntries(quantities));
+    const read = await readProductVariants(this.services, product);
+    if (this.isCurrent(request, product.id, product.workspace_id)) this.showVariants(read);
+  }
+
+  private showVariants({ variants, quantities, error }: ProductVariantsRead): void {
+    this.variantsError.set(error?.message ?? null);
+    this.variants.set([...variants]);
+    this.variantStockQuantities.set(quantities);
   }
 
   async onVariantChanged(event: { id: string; deleted: boolean }): Promise<void> {
@@ -488,22 +471,26 @@ export class ProductDetailComponent implements UnsavedEntryPage {
     workspaceId = this.workspace.currentWorkspace()?.id,
   ): Promise<void> {
     if (!id || !workspaceId) return;
-    const mediaOwnerId = id;
-    this.mediaError.set(null);
-    try {
-      const images = await this.media.loadProductMedia(mediaOwnerId);
-      if (this.isCurrent(request, id, workspaceId) && !this.galleryChanged()) {
-        this.acceptImages(
-          images.filter(
-            (image) =>
-              image.workspace_id === workspaceId && image.catalog_product_id === mediaOwnerId,
-          ),
-        );
-      }
-    } catch (error: unknown) {
-      if (this.isCurrent(request, id, workspaceId))
-        this.mediaError.set(this.message(error, 'Bilder konnten nicht geladen werden.'));
-    }
+    const [images] = await Promise.allSettled([this.media.loadProductMedia(id)]);
+    if (this.isCurrent(request, id, workspaceId)) this.showImages(images, id, workspaceId);
+  }
+
+  private showImages(
+    images: ProductDetailRead['images'],
+    productId: string,
+    workspaceId: string,
+  ): void {
+    this.mediaError.set(
+      images.status === 'rejected'
+        ? this.message(images.reason, 'Bilder konnten nicht geladen werden.')
+        : null,
+    );
+    if (images.status === 'fulfilled' && !this.galleryChanged())
+      this.acceptImages(
+        images.value.filter(
+          (image) => image.workspace_id === workspaceId && image.catalog_product_id === productId,
+        ),
+      );
   }
 
   private acceptImages(images: CatalogProductMedia[]): void {

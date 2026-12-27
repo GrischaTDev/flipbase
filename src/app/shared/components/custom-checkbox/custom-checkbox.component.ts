@@ -44,6 +44,8 @@ export class CustomCheckboxComponent implements ControlValueAccessor {
   readonly id = input<string>('');
 
   readonly isDisabled = signal<boolean>(false);
+  /** Nur ein selbst gesetztes Häkchen wächst hinein; beim Öffnen der Seite steht es schon da. */
+  protected readonly toggled = signal(false);
 
   private onChange: (value: boolean) => void = () => undefined;
   private onTouched: () => void = () => undefined;
@@ -75,6 +77,7 @@ export class CustomCheckboxComponent implements ControlValueAccessor {
     if (this.effectiveDisabled()) return;
 
     const newValue = !this.checked();
+    this.toggled.set(true);
     this.checked.set(newValue);
     this.onChange(newValue);
     this.onTouched();

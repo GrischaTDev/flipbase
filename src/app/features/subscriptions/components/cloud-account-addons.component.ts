@@ -168,7 +168,7 @@ export class CloudAccountAddonsComponent {
 
   constructor() {
     this.billing.message.set('');
-    this.billing.state.reload();
+    this.billing.refreshOnOpen();
   }
   setCount(count: number | null) {
     this.count.set(count);

@@ -1,7 +1,11 @@
 @let productImages = catalogService.imageUrls();
 <section class="space-y-3" aria-labelledby="purchase-line-editor-title">
   <h2 id="purchase-line-editor-title" class="text-sm font-semibold">Artikel</h2>
-  @if (shopActive() && catalogService.isLoading()) {
+  @if (
+    shopActive() &&
+    catalogService.isLoading() &&
+    catalogService.loadedWorkspaceId() !== activeWorkspaceId()
+  ) {
     <p class="text-body text-fb-text-muted" role="status">Artikelstamm wird geladen…</p>
   }
   @if (shopActive() && catalogLoadError(); as error) {

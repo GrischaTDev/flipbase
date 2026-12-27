@@ -6,7 +6,7 @@ interface CloudOverview {
   accounts: number;
 }
 
-interface CustomerCloudDetails {
+export interface CustomerCloudDetails {
   accounts: number;
   activeIps: number;
   totalIps: number;

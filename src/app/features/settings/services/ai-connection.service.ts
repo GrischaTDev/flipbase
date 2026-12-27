@@ -23,6 +23,10 @@ export interface AiConnectionAccount {
   readonly display_name: string;
 }
 
+export function aiConnectionsKey(workspaceId: string): string {
+  return `ai-connections:${workspaceId}`;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AiConnectionService {
   private readonly supabase = inject(SupabaseService);

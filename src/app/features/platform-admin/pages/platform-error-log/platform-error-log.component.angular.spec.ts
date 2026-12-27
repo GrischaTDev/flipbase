@@ -59,8 +59,10 @@ describe('PlatformErrorLogComponent', () => {
     }).compileComponents();
     const fixture = TestBed.createComponent(PlatformErrorLogComponent);
     fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).not.toContain('wird geladen');
+    });
     return { fixture, element: fixture.nativeElement as HTMLElement, params };
   }
 

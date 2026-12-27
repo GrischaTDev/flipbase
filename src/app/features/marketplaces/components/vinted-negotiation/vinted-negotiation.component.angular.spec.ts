@@ -10,9 +10,11 @@ import { NumberInputComponent } from '../../../../shared/components/number-input
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedNegotiationApiService } from '../../services/vinted-negotiation-api.service';
+import { vintedPreparedReadKeys } from '../../services/vinted-prepared-read-keys';
 import { createDefaultNegotiationConfig } from '../../models/vinted-negotiation';
 import { VintedNegotiationComponent } from './vinted-negotiation.component';
 const account = signal({
@@ -106,6 +108,25 @@ describe('Verhandlungseinstellungen', () => {
       false,
       expect.objectContaining({ purchaseEnabled: true }),
     );
+  });
+
+  it('zeigt vorbereitete Einstellungen beim ersten Zeichnen und behält danach die Eingabe', async () => {
+    const key = vintedPreparedReadKeys.negotiation('workspace');
+    const prepared = { ...settings, version: 7 };
+    await TestBed.inject(PreparedReadService).prepare(
+      key,
+      async () => prepared,
+      () => true,
+    );
+    const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
+    TestBed.tick();
+    expect(component.settings()?.version).toBe(7);
+    component.form.controls.discountValue.setValue(15);
+    await settle();
+    expect(component.form.controls.discountValue.value).toBe(15);
+    expect(api.read).not.toHaveBeenCalled();
+    await component.save();
+    expect(api.save.mock.calls[0][0].version).toBe(7);
   });
 
   it('bewahrt beim manuellen Verlaufabruf dirty Felder, Struktur, Konflikt und Einstellungsrevision', async () => {

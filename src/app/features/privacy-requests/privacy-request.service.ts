@@ -13,6 +13,12 @@ export function requestError(error: unknown): string {
     : 'Die Anfrage ist fehlgeschlagen. Versuche es bitte erneut.';
 }
 
+/** Für die ersten Seiten der Listen; Einzelfälle protokolliert der Server schon beim Lesen. */
+export const privacyReadKey = (
+  action: 'list' | 'tickets' | 'archives' | 'holds' | 'monitor',
+  admin = true,
+) => `privacy:${action}:${admin}`;
+
 /** Instanz pro Seitenaufruf. Verspätete Antworten dürfen keinen Kontowechsel überleben. */
 @Injectable()
 export class PrivacyRequestService {

@@ -1,14 +1,19 @@
 import type { PagePreparation } from '../../layout/page-preload.service';
 import type { Injector } from '@angular/core';
+import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { LastKnownValuesService } from '../../core/services/last-known-values.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
+import { PreparedReadService } from '../../core/services/prepared-read.service';
 import { SupabaseService } from '../../core/services/supabase.service';
+import { VintedCategoryService } from '../../core/services/vinted-category.service';
 import { preloadImage } from '../../core/utils/preload-image';
+import { openingQueryParams } from '../../core/utils/opening-query-params';
 import { loadCroppedImage } from '../../core/utils/cropped-image-cache';
 import type { ImageCrop } from '../../core/models/image-crop';
 import type { VintedAccountListPage } from './models/vinted-account-list';
 import { StoredImagePreviewService } from '../../core/services/stored-image-preview.service';
+import { VintedShippingService } from '../fulfillment/vinted-shipping.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import type { MarketplaceSnapshot } from './models/marketplace-read.models';
 import type { MarketplaceConnection } from './models/marketplace.models';
@@ -17,6 +22,8 @@ import {
   vintedProviderDraftsContext,
 } from './models/vinted-draft-list-context';
 import { VINTED_MEDIA_BUCKET } from './models/vinted-media-library';
+import type { VintedListingDraft } from './models/vinted-listing-draft';
+import { VintedListingCopyNavigation } from './models/vinted-listing-source';
 import { savedVintedConnectionKey } from './services/marketplace-account-selection';
 import { MarketplaceApiService } from './services/marketplace-api.service';
 import { MarketplaceCloudSetupApiService } from './services/marketplace-cloud-setup-api.service';
@@ -24,18 +31,31 @@ import {
   savedVintedStatisticsPeriod,
   vintedListingStatisticsKey,
 } from './services/marketplace-listing-statistics.store';
+import { MarketplaceFavoriteNotificationApiService } from './services/marketplace-favorite-notification-api.service';
+import { MarketplaceMessageNotificationApiService } from './services/marketplace-message-notification-api.service';
 import { MarketplaceSignedUrlCacheService } from './services/marketplace-signed-url-cache.service';
 import { MarketplaceSyncScheduleApiService } from './services/marketplace-sync-schedule-api.service';
 import { VintedAccountSyncStatusStore } from './services/vinted-account-sync-status.store';
 import { VintedAccountViewService } from './services/vinted-account-view.service';
+import {
+  readVintedCategoryCatalog,
+  readVintedPublicationCategories,
+} from './services/vinted-category-catalog';
+import { readVintedEditableDraft } from './services/vinted-editable-draft';
 import { VintedFavoriteMessageApiService } from './services/vinted-favorite-message-api.service';
 import {
   VintedListFirstPageCacheService,
   vintedAccountListVersion,
 } from './services/vinted-list-first-pages';
 import { VintedListingDraftService } from './services/vinted-listing-draft.service';
-import { VINTED_LISTING_MEDIA_BUCKET } from './services/vinted-listing-original-photo.service';
+import { VintedListingImageService } from './services/vinted-listing-image.service';
+import {
+  VINTED_LISTING_MEDIA_BUCKET,
+  VintedListingOriginalPhotoService,
+} from './services/vinted-listing-original-photo.service';
 import { VintedMediaLibraryService } from './services/vinted-media-library.service';
+import { VintedNegotiationApiService } from './services/vinted-negotiation-api.service';
+import { vintedPreparedReadKeys } from './services/vinted-prepared-read-keys';
 import { VintedShippingLabelStore } from './services/vinted-shipping-label.store';
 import {
   VINTED_STATISTICS_START_RANGE,
@@ -52,6 +72,8 @@ const MEDIA_TILES = 40;
 /** Auch mit vielen Konten höchstens drei Vorschauen gleichzeitig lesen. */
 const PARALLEL_ACCOUNTS = 3;
 const VISIBLE_SALES = 12;
+const VISIBLE_CONVERSATIONS = 12;
+const VISIBLE_LISTING_PHOTOS = 20;
 
 /** Vinted-Seiten, die vor dem Anzeigen vorbereitet werden. */
 export type VintedPage =
@@ -63,7 +85,27 @@ export type VintedPage =
   | 'media'
   | 'sales'
   | 'shipping-labels'
-  | 'statistics';
+  | 'statistics'
+  | 'messages'
+  | 'activity'
+  | 'setup'
+  | 'connect'
+  | 'automatic-negotiation'
+  | 'favorite-messages'
+  | 'settings'
+  | 'listing-editor'
+  | 'relist-plan'
+  | 'listing-detail';
+
+/** Diese Seiten zeigen keine Kontodaten im Kopf. */
+const PAGES_WITHOUT_ACCOUNT_HEADER: ReadonlySet<VintedPage> = new Set([
+  'setup',
+  'automatic-negotiation',
+  'favorite-messages',
+  'settings',
+  'listing-editor',
+  'relist-plan',
+]);
 
 interface VintedPreload {
   readonly injector: Injector;
@@ -75,14 +117,15 @@ interface VintedPreload {
   readonly connection: MarketplaceConnection | null;
   readonly withImages: boolean;
   readonly isCurrent: () => boolean;
+  readonly params: PagePreparation['params'];
 }
 
 /** Lädt den Einstieg in häufig geöffnete Vinted-Seiten in deren vorhandene Zwischenspeicher. */
 export async function preloadVintedPages(
   injector: Injector,
-  { withImages, isCurrent }: PagePreparation,
+  preparation: PagePreparation,
 ): Promise<void> {
-  const context = await vintedPreload(injector, withImages, isCurrent);
+  const context = await vintedPreload(injector, preparation);
   if (!context) return;
   await Promise.allSettled([
     preloadMediaLibrary(context),
@@ -102,9 +145,9 @@ export async function preloadVintedPages(
 export async function preloadVintedPage(
   page: VintedPage,
   injector: Injector,
-  { withImages, isCurrent }: PagePreparation,
+  preparation: PagePreparation,
 ): Promise<void> {
-  const context = await vintedPreload(injector, withImages, isCurrent);
+  const context = await vintedPreload(injector, preparation);
   if (!context) return;
   const tasks: Record<VintedPage, readonly ((context: VintedPreload) => Promise<void>)[]> = {
     overview: [preloadWardrobe],
@@ -116,18 +159,28 @@ export async function preloadVintedPage(
     sales: [preloadSales],
     'shipping-labels': [preloadShippingLabels],
     statistics: [preloadStatistics],
+    messages: [preloadConversations],
+    activity: [],
+    // Die Seiten brauchen nur die Kontenliste, die oben bereits gelesen ist.
+    setup: [],
+    'relist-plan': [],
+    // Hinter dem Anmeldedialog stehen die Kontokarten.
+    connect: [preloadAccountCards],
+    'automatic-negotiation': [preloadNegotiation],
+    'favorite-messages': [preloadFavoriteMessages],
+    settings: [preloadSettings],
+    'listing-editor': [preloadPublicationCategories, preloadListingEditor],
+    'listing-detail': [preloadListingDetail],
   };
+  const showsHeader = context.connections.length && !PAGES_WITHOUT_ACCOUNT_HEADER.has(page);
   await Promise.allSettled(
-    [...tasks[page], ...(context.connections.length ? [preloadAccountHeader] : [])].map((task) =>
-      task(context),
-    ),
+    [...tasks[page], ...(showsHeader ? [preloadAccountHeader] : [])].map((task) => task(context)),
   );
 }
 
 async function vintedPreload(
   injector: Injector,
-  withImages: boolean,
-  isCurrent: () => boolean,
+  { withImages, isCurrent, params }: PagePreparation,
 ): Promise<VintedPreload | null> {
   const workspace = injector.get(WorkspaceService);
   const cache = injector.get(VintedWorkspaceCacheService);
@@ -146,6 +199,9 @@ async function vintedPreload(
   if (!cache.getConnections(contextKey)) cache.setConnections(contextKey, result);
   const allAccounts = injector.get(VintedAccountViewService).showAllAccounts();
   const savedId = savedConnectionId(contextKey);
+  const addressed = result.connections.find(
+    (account) => account.connectionId === params['connectionId'],
+  );
   const connection =
     result.connections.find((account) => account.connectionId === savedId) ?? result.connections[0];
   return {
@@ -154,9 +210,10 @@ async function vintedPreload(
     workspaceId,
     contextKey,
     connections: result.connections,
-    connection: allAccounts ? null : (connection ?? null),
+    connection: addressed ?? (allAccounts ? null : (connection ?? null)),
     withImages,
     isCurrent,
+    params,
   };
 }
 
@@ -270,14 +327,19 @@ async function readSnapshot(
 /** Einträge des gewählten Kontos oder der ersten Seite von „Alle Konten“. */
 async function readEntries(
   context: VintedPreload,
-  kind: 'publication' | 'sale',
+  kind: 'publication' | 'sale' | 'conversation',
 ): Promise<VintedAccountListPage['items']> {
   const { injector, connection, connections, workspaceId, userId } = context;
   const api = injector.get(MarketplaceApiService);
   const firstPages = injector.get(VintedListFirstPageCacheService).pages;
   if (connection) {
     const snapshot = await readSnapshot(context, connection);
-    return (kind === 'sale' ? snapshot.sales : snapshot.publications).items;
+    const pages = {
+      publication: snapshot.publications,
+      sale: snapshot.sales,
+      conversation: snapshot.conversations,
+    };
+    return pages[kind].items;
   }
   const hasBannedAccount = connections.some(
     (account) => account.accountBanned === true && account.status !== 'disconnected',
@@ -329,6 +391,207 @@ async function preloadSales(context: VintedPreload): Promise<void> {
   ]);
   if (context.withImages)
     await Promise.all(sales.slice(0, VISIBLE_SALES).map(({ imageUrl }) => preloadImage(imageUrl)));
+}
+
+/** Liest nur die Liste; als gelesen gilt ein Gespräch erst, wenn der Nutzer es öffnet. */
+async function preloadConversations(context: VintedPreload): Promise<void> {
+  if (!context.connections.length) return;
+  const conversations = await readEntries(context, 'conversation');
+  if (context.withImages)
+    await Promise.all(
+      conversations
+        .slice(0, VISIBLE_CONVERSATIONS)
+        .map(({ itemImageUrl, imageUrl }) => preloadImage(itemImageUrl ?? imageUrl)),
+    );
+}
+
+/** Übergibt den Abruf an die geöffnete Seite, damit sie ihn nicht wiederholt. */
+function prepareRead<T>(
+  { injector, isCurrent }: VintedPreload,
+  key: string,
+  read: () => Promise<T>,
+): Promise<T> {
+  return injector.get(PreparedReadService).prepare(key, read, isCurrent);
+}
+
+async function preloadNegotiation(context: VintedPreload): Promise<void> {
+  const { injector, workspaceId } = context;
+  await prepareRead(context, vintedPreparedReadKeys.negotiation(workspaceId), () =>
+    injector.get(VintedNegotiationApiService).read(workspaceId),
+  );
+}
+
+async function preloadFavoriteMessages(context: VintedPreload): Promise<void> {
+  const { injector, workspaceId } = context;
+  await prepareRead(context, vintedPreparedReadKeys.favoriteMessages(workspaceId), () =>
+    injector.get(VintedFavoriteMessageApiService).read(workspaceId),
+  );
+}
+
+async function preloadSettings(context: VintedPreload): Promise<void> {
+  const { injector, workspaceId } = context;
+  await Promise.allSettled([
+    prepareRead(context, vintedPreparedReadKeys.shippingSettings(workspaceId), () =>
+      injector.get(VintedShippingService).settings(workspaceId),
+    ),
+    prepareRead(context, vintedPreparedReadKeys.favoriteNotifications(workspaceId), () =>
+      injector.get(MarketplaceFavoriteNotificationApiService).readSettings({ workspaceId }),
+    ),
+    prepareRead(context, vintedPreparedReadKeys.messageNotifications(workspaceId), () =>
+      injector.get(MarketplaceMessageNotificationApiService).readSettings({ workspaceId }),
+    ),
+  ]);
+}
+
+async function preloadPublicationCategories(context: VintedPreload): Promise<void> {
+  const { injector } = context;
+  await prepareRead(context, vintedPreparedReadKeys.publicationCategories(), () =>
+    readVintedPublicationCategories(injector.get(VintedCategoryService)),
+  );
+}
+
+/** Entwurf, Vorlage oder leere Maske; gelesen wird nur, was die Maske selbst gleich braucht. */
+async function preloadListingEditor(context: VintedPreload): Promise<void> {
+  const { injector, connections, params } = context;
+  const { draftId } = params;
+  if (draftId) return preloadEditableDraft(context, draftId);
+  const query = openingQueryParams(injector);
+  const connectionId = query.get('connectionId');
+  const entryId = query.get('templateListingId');
+  if (connectionId && entryId)
+    return preloadListingTemplate(context, connectionId, entryId, query.get('mode') === 'relist');
+  await preloadListingDiscount(context, connectionId ?? onlyConnectionId(connections));
+}
+
+/** Nur ein einziges Konto wählt die Maske selbst aus. */
+function onlyConnectionId(connections: readonly MarketplaceConnection[]): string | undefined {
+  return connections.length === 1 ? connections[0]?.connectionId : undefined;
+}
+
+async function preloadListingDiscount(
+  context: VintedPreload,
+  connectionId: string | null | undefined,
+  itemId?: string,
+): Promise<void> {
+  if (!connectionId || !context.isCurrent()) return;
+  const { injector, workspaceId } = context;
+  await prepareRead(context, vintedPreparedReadKeys.listingDiscount(connectionId, itemId), () =>
+    injector
+      .get(VintedFavoriteMessageApiService)
+      .readListingDiscount({ workspaceId, connectionId }, itemId),
+  );
+}
+
+/** Ein bestehendes Inserat als Vorlage; aus der Liste geöffnet kommt es schon mit dem Klick. */
+async function preloadListingTemplate(
+  context: VintedPreload,
+  connectionId: string,
+  entryId: string,
+  relisting: boolean,
+): Promise<void> {
+  const { injector, workspaceId, withImages } = context;
+  const scope = { workspaceId, connectionId };
+  const navigation = injector.get(Router).currentNavigation()?.extras.info;
+  const clicked = navigation instanceof VintedListingCopyNavigation ? navigation.entry : null;
+  const entry =
+    clicked ??
+    (await prepareRead(context, vintedPreparedReadKeys.publication(connectionId, entryId), () =>
+      injector.get(MarketplaceApiService).readPublication(scope, entryId),
+    ));
+  if (!entry || !context.isCurrent()) return;
+  const { externalId, listingContent, listingPhotosEdited } = entry;
+  const preloadPhotos = async (): Promise<void> => {
+    if (!externalId || !(clicked || listingPhotosEdited))
+      return preloadCategoryCatalog(context, listingContent?.categoryId);
+    const source = await prepareRead(
+      context,
+      vintedPreparedReadKeys.listingPhotoSource(connectionId, externalId),
+      () => injector.get(VintedListingOriginalPhotoService).readSource(scope, externalId, true),
+    );
+    await Promise.allSettled([
+      preloadCategoryCatalog(context, listingContent?.categoryId ?? source?.content.categoryId),
+      source && preloadDraftPhotos(injector, source, withImages),
+    ]);
+  };
+  await Promise.allSettled([
+    preloadPhotos(),
+    preloadListingDiscount(
+      context,
+      connectionId,
+      relisting ? (externalId ?? undefined) : undefined,
+    ),
+  ]);
+}
+
+/** Die Fotoadressen bleiben im Zwischenspeicher; die Maske fragt sie danach nicht erneut ab. */
+async function preloadDraftPhotos(
+  injector: Injector,
+  draft: VintedListingDraft,
+  withImages: boolean,
+): Promise<void> {
+  const photos = await injector.get(VintedListingImageService).previews(draft);
+  if (withImages) await Promise.all(photos.map(({ previewUrl }) => preloadImage(previewUrl)));
+}
+
+async function preloadEditableDraft(context: VintedPreload, draftId: string): Promise<void> {
+  const { injector, workspaceId, connections } = context;
+  const { draft, images } = await prepareRead(
+    context,
+    vintedPreparedReadKeys.listingDraft(workspaceId, draftId),
+    () =>
+      readVintedEditableDraft(
+        injector.get(VintedListingDraftService),
+        injector.get(VintedListingImageService),
+        workspaceId,
+        draftId,
+      ),
+  );
+  await Promise.allSettled([
+    preloadCategoryCatalog(context, draft.content.categoryId),
+    preloadListingDiscount(
+      context,
+      draft.connectionId ?? onlyConnectionId(connections),
+      draft.relistExternalId ?? undefined,
+    ),
+    ...(context.withImages ? images.map(({ previewUrl }) => preloadImage(previewUrl)) : []),
+  ]);
+}
+
+/** Auswahlwerte der Kategorie; ohne sie blieben Felder und Knöpfe der Maske zuerst gesperrt. */
+async function preloadCategoryCatalog(
+  context: VintedPreload,
+  categoryId: number | null | undefined,
+): Promise<void> {
+  if (!categoryId || !context.isCurrent()) return;
+  await prepareRead(context, vintedPreparedReadKeys.categoryCatalog(categoryId), () =>
+    readVintedCategoryCatalog(context.injector.get(SupabaseService).client, categoryId),
+  );
+}
+
+async function preloadListingDetail(context: VintedPreload): Promise<void> {
+  const { injector, connection, workspaceId, params } = context;
+  const { connectionId, entryId } = params;
+  if (!entryId || !connection || connection.connectionId !== connectionId) return;
+  const { publications } = await readSnapshot(context, connection);
+  if (!context.isCurrent()) return;
+  const scope = { workspaceId, connectionId };
+  const entry =
+    publications.items.find(({ id }) => id === entryId) ??
+    (await prepareRead(context, vintedPreparedReadKeys.publication(connectionId, entryId), () =>
+      injector.get(MarketplaceApiService).readPublication(scope, entryId),
+    ));
+  if (!entry || !context.isCurrent()) return;
+  const { externalId, publicationState, listingContent, imageUrls, imageUrl } = entry;
+  const photos = imageUrls?.length ? imageUrls : [imageUrl];
+  await Promise.allSettled([
+    preloadCategoryCatalog(context, listingContent?.categoryId),
+    externalId && publicationState !== 'draft'
+      ? preloadListingDiscount(context, connectionId, externalId)
+      : null,
+    ...(context.withImages
+      ? photos.slice(0, VISIBLE_LISTING_PHOTOS).map((url) => preloadImage(url))
+      : []),
+  ]);
 }
 
 async function preloadShippingLabels(

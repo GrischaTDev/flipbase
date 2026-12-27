@@ -6,7 +6,7 @@ import { LoadingIndicatorComponent } from '../../../shared/components/loading-in
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
 import { PrivacyListComponent } from '../privacy-list.component';
 import { PrivacyPages } from '../privacy-pages';
-import { PrivacyRequestService, requestError } from '../privacy-request.service';
+import { PrivacyRequestService, privacyReadKey, requestError } from '../privacy-request.service';
 import { recordKinds, type ArchiveDocument, type ArchivedEvidence } from '../privacy-contracts';
 import { archiveLastDay, safeEvidenceImage } from '../privacy-dates';
 
@@ -28,8 +28,10 @@ export class PrivacyArchiveComponent {
   private readonly destroy = inject(DestroyRef);
   protected readonly kinds = recordKinds;
   protected readonly archiveLastDay = archiveLastDay;
-  protected readonly list = new PrivacyPages<ArchivedEvidence>((offset) =>
-    this.api.request('archives', { offset }),
+  protected readonly list = new PrivacyPages<ArchivedEvidence>(
+    (offset) => this.api.request('archives', { offset }),
+    undefined,
+    privacyReadKey('archives'),
   );
   protected readonly selected = signal<ArchivedEvidence | null>(null);
   protected readonly document = signal<ArchiveDocument | null>(null);

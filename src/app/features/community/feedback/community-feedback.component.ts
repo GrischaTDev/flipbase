@@ -17,6 +17,7 @@ import {
 import { LoadingIndicatorComponent } from '../../../shared/components/loading-indicator/loading-indicator.component';
 import type { FeedbackPost, FeedbackStatus } from '../community-contracts';
 import { CommunityList } from '../community-list';
+import { FEEDBACK_START_FILTER } from '../community-page-reads';
 import { CreateFeedbackDialogComponent } from './create-feedback-dialog.component';
 import { FeedbackAvatarComponent } from './feedback-avatar.component';
 import { FeedbackPostDialogComponent } from './feedback-post-dialog.component';
@@ -74,10 +75,10 @@ export class CommunityFeedbackComponent {
   protected readonly titles = feedbackKinds;
   protected readonly label = feedbackLabel;
   protected readonly dots = feedbackDots;
-  protected readonly query = signal('');
+  protected readonly query = signal(FEEDBACK_START_FILTER.query);
   protected readonly kind = signal<FeedbackTab>('all');
   protected readonly status = signal<FeedbackStatus | 'all'>('all');
-  protected readonly sort = signal('votes');
+  protected readonly sort = signal(FEEDBACK_START_FILTER.sort);
   protected readonly list = new CommunityList<FeedbackPost>(
     'feedback_list',
     computed(() => ({

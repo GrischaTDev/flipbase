@@ -14,6 +14,7 @@ import {
   LucideChevronUp,
   LucideDynamicIcon,
 } from '@lucide/angular';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CustomSearchInputComponent } from '../../../shared/components/custom-search-input/custom-search-input.component';
@@ -27,6 +28,7 @@ import type {
   FeedbackStatus,
 } from '../community-contracts';
 import { CommunityList } from '../community-list';
+import { FEEDBACK_DESK_START_FILTER, communityReadKey } from '../community-page-reads';
 import { FeedbackAvatarComponent } from './feedback-avatar.component';
 import { FeedbackDeskDetailComponent } from './feedback-desk-detail.component';
 import { feedbackDots, feedbackKinds, feedbackLabel, feedbackStatuses } from './feedback-status';
@@ -85,6 +87,7 @@ const groups: { label: string; views: DeskView[] }[] = [
 })
 export class FeedbackSupportDeskComponent {
   private readonly api = inject(CommunityApiService);
+  private readonly prepared = inject(PreparedReadService);
   readonly target = input('');
   protected readonly groups = groups;
   protected readonly previous = LucideChevronLeft;
@@ -99,8 +102,8 @@ export class FeedbackSupportDeskComponent {
     { value: 'idea', label: 'Nur Ideen' },
   ];
   protected readonly view = signal<FeedbackDeskView>('active');
-  protected readonly kind = signal('all');
-  protected readonly query = signal('');
+  protected readonly kind = signal(FEEDBACK_DESK_START_FILTER.kind);
+  protected readonly query = signal(FEEDBACK_DESK_START_FILTER.query);
   protected readonly counts = signal<Partial<FeedbackDeskCounts>>({});
   protected readonly viewOptions = computed(() =>
     groups.flatMap((group) =>
@@ -124,7 +127,7 @@ export class FeedbackSupportDeskComponent {
         status: feedbackStatuses.includes(view as FeedbackStatus) ? view : 'all',
         kind: this.kind(),
         query: this.query().trim(),
-        sort: 'new',
+        sort: FEEDBACK_DESK_START_FILTER.sort,
       };
     }),
   );
@@ -149,8 +152,14 @@ export class FeedbackSupportDeskComponent {
       cleanup(() => {
         stale = true;
       });
-      void this.api
-        .request<FeedbackDeskCounts>('feedback_counts', { admin: true })
+      const key = communityReadKey('feedback_counts', { admin: true });
+      const prepared = this.prepared.take<FeedbackDeskCounts>(key);
+      if (prepared) {
+        this.counts.set(prepared.value);
+        return;
+      }
+      void this.prepared
+        .read(key, () => this.api.request<FeedbackDeskCounts>('feedback_counts', { admin: true }))
         .then((counts) => {
           if (!stale) this.counts.set(counts);
         })

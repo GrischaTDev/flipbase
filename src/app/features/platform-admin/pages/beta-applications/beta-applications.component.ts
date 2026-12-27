@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { BetaApplicationService } from '../../services/beta-application.service';
 import { BetaApplication } from '../../models/beta-application.model';
+import { BETA_APPLICATIONS_KEY } from '../../services/platform-page-reads';
 import {
   BetaApplicationsColumnId,
   BetaApplicationsSortField,
@@ -21,6 +22,7 @@ import {
   tableStateDiffersFromDefaults,
   TableSortState,
 } from '../../../../core/models/table-preferences.models';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { TablePreferencesService } from '../../../../core/services/table-preferences.service';
 import { TableSortHeaderComponent } from '../../../../shared/components/table-sort-header/table-sort-header.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
@@ -57,6 +59,7 @@ import { ConfirmDialogService } from '../../../../shared/components/confirm-dial
 export class BetaApplicationsComponent implements OnInit {
   private readonly clock = inject(BetaLifecycleClockService);
   private readonly service = inject(BetaApplicationService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   readonly tablePreferences = inject(TablePreferencesService);
 
@@ -244,10 +247,22 @@ export class BetaApplicationsComponent implements OnInit {
   }
 
   async load(): Promise<void> {
-    this.loading.set(true);
     this.error.set(null);
+    const opening = !this.confirmed();
+    const prepared = opening
+      ? this.prepared.take<readonly BetaApplication[]>(BETA_APPLICATIONS_KEY)
+      : null;
+    if (prepared) {
+      this.applications.set(prepared.value);
+      this.confirmed.set(true);
+      return;
+    }
+    this.loading.set(true);
     try {
-      this.applications.set(await this.service.list());
+      const read = () => this.service.list();
+      this.applications.set(
+        await (opening ? this.prepared.read(BETA_APPLICATIONS_KEY, read) : read()),
+      );
       this.confirmed.set(true);
     } catch (error) {
       this.error.set(error instanceof Error ? error.message : String(error));

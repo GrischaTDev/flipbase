@@ -4,12 +4,7 @@
     subtitle="Speicherplatz des Flipbase-Servers"
     [icon]="storageIcon"
   >
-    <app-button
-      header-actions
-      [icon]="refreshIcon"
-      [loading]="state.loading()"
-      (clicked)="state.refresh()"
-    >
+    <app-button header-actions [icon]="refreshIcon" [loading]="refreshing()" (clicked)="refresh()">
       Aktualisieren
     </app-button>
   </app-page-header>

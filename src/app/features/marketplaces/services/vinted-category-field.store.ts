@@ -1,17 +1,15 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import {
   parseVintedListingCategoryFields,
   type VintedListingCategoryFields,
 } from '../models/vinted-listing-category-fields';
-import {
-  vintedListingCatalogCategoryFields,
-  vintedListingCatalogExtraFields,
-  type VintedListingCatalogRows,
-  type VintedListingExtraField,
-} from '../models/vinted-listing-catalog-fields';
+import type { VintedListingExtraField } from '../models/vinted-listing-catalog-fields';
 import { MarketplaceAccountStore } from './marketplace-account.store';
+import { readVintedCategoryCatalog, type VintedCategoryCatalog } from './vinted-category-catalog';
+import { vintedPreparedReadKeys } from './vinted-prepared-read-keys';
 import { PRODUCT_COLOR_SWATCHES } from '../../catalog/models/product-attribute-options';
 
 /**
@@ -39,6 +37,7 @@ export class VintedCategoryFieldStore {
   private readonly database = inject(SupabaseService);
   private readonly workspace = inject(WorkspaceService);
   private readonly accounts = inject(MarketplaceAccountStore);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly entries = signal<
     ReadonlyMap<string, { fields: VintedListingCategoryFields | null; at: number }>
   >(new Map());
@@ -69,7 +68,20 @@ export class VintedCategoryFieldStore {
     if (known && (known.fields || Date.now() - known.at < 60_000)) return known.fields;
     let request = this.requests.get(key);
     if (!request) {
-      request = this.read(key, connectionId ?? null, categoryId).finally(() =>
+      const preparedKey = vintedPreparedReadKeys.categoryCatalog(categoryId);
+      const prepared = this.preparedReads.take<VintedCategoryCatalog | null>(preparedKey)?.value;
+      if (prepared?.fields) {
+        // Ohne Warten übernehmen, damit die Maske schon beim ersten Zeichnen vollständig ist.
+        const fields = this.applyCatalog(categoryId, prepared);
+        this.set(key, fields);
+        return fields;
+      }
+      const catalog = prepared
+        ? Promise.resolve(prepared)
+        : this.preparedReads.read(preparedKey, () =>
+            readVintedCategoryCatalog(this.database.client, categoryId),
+          );
+      request = this.read(key, connectionId ?? null, categoryId, catalog).finally(() =>
         this.requests.delete(key),
       );
       this.requests.set(key, request);
@@ -87,6 +99,7 @@ export class VintedCategoryFieldStore {
     key: string,
     connectionId: string | null,
     categoryId: number,
+    catalog: Promise<VintedCategoryCatalog | null>,
   ): Promise<VintedListingCategoryFields | null> {
     const [workspaceId, , externalAccountId] = JSON.parse(key) as [
       string,
@@ -94,7 +107,8 @@ export class VintedCategoryFieldStore {
       string | null,
     ];
     // Ein nicht lesbarer Katalog wird wie ein fehlender behandelt.
-    let fields = await this.readCatalog(categoryId).catch(() => null);
+    const stored = await catalog.catch(() => null);
+    let fields = stored && this.applyCatalog(categoryId, stored);
     if (fields) {
       if (this.key(connectionId, categoryId) === key) this.set(key, fields);
       return fields;
@@ -121,57 +135,13 @@ export class VintedCategoryFieldStore {
     return fields;
   }
 
-  /** Felder, Größengruppen und Werte einer Kategorie aus dem zentralen Vinted-Katalog. */
-  private async readCatalog(categoryId: number): Promise<VintedListingCategoryFields | null> {
-    const client = this.database.client;
-    const fields = await client
-      .from('vinted_listing_category_fields')
-      .select(
-        'field_code,position,option_ids,title,required,selection_type,selection_limit,recommended_option_id',
-      )
-      .eq('category_id', categoryId);
-    if (fields.error) throw fields.error;
-    if (!fields.data?.length) return null;
-    const codes = fields.data.map((row) => row.field_code).filter((code) => code !== 'size');
-    const [groups, options] = await Promise.all([
-      client
-        .from('vinted_listing_category_size_groups')
-        .select('size_group_id,position')
-        .eq('category_id', categoryId),
-      codes.length
-        ? client
-            .from('vinted_listing_options')
-            .select('field_code,id,title,position,hex')
-            .in('field_code', codes)
-        : Promise.resolve({ data: [], error: null }),
-    ]);
-    if (groups.error) throw groups.error;
-    if (options.error) throw options.error;
-    const colors = (options.data ?? []).filter(
-      (row) => row.field_code === 'color' && row.hex && /^[0-9a-f]{6}$/i.test(row.hex),
-    );
-    if (colors.length)
-      this.colorSwatches.update((current) => ({
-        ...current,
-        ...Object.fromEntries(colors.map((row) => [row.title, '#' + row.hex])),
-      }));
-    const groupIds = (groups.data ?? []).map((group) => group.size_group_id);
-    const sizes = groupIds.length
-      ? await client
-          .from('vinted_listing_sizes')
-          .select('id,size_group_id,title,position')
-          .in('size_group_id', groupIds)
-      : { data: [], error: null };
-    if (sizes.error) throw sizes.error;
-    const rows: VintedListingCatalogRows = {
-      fields: fields.data,
-      sizeGroups: groups.data ?? [],
-      sizes: sizes.data ?? [],
-      options: options.data ?? [],
-    };
-    const extras = vintedListingCatalogExtraFields(rows);
-    this.extras.update((entries) => new Map(entries).set(categoryId, extras));
-    return vintedListingCatalogCategoryFields(categoryId, rows);
+  private applyCatalog(
+    categoryId: number,
+    catalog: VintedCategoryCatalog,
+  ): VintedListingCategoryFields | null {
+    this.colorSwatches.update((current) => ({ ...current, ...catalog.colorSwatches }));
+    this.extras.update((entries) => new Map(entries).set(categoryId, catalog.extras));
+    return catalog.fields;
   }
 
   private set(key: string, fields: VintedListingCategoryFields | null): void {

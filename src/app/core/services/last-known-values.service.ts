@@ -9,8 +9,6 @@ import { readContext } from './pending-read';
 import { WorkspaceService } from './workspace.service';
 
 const MAX_VALUES = 120;
-/** So lange gilt ein vor dem Öffnen gelesener Wert als frisch genug für ein Formular. */
-const HANDOVER_MS = 10_000;
 
 /**
  * Zuletzt gelesene Werte einer Ansicht für das aktuelle Konto. Beim nächsten Öffnen stehen sie
@@ -21,10 +19,7 @@ const HANDOVER_MS = 10_000;
 export class LastKnownValuesService {
   private readonly workspace = inject(WorkspaceService);
   private readonly auth = inject(AuthService);
-  private readonly values = new Map<
-    string,
-    { readonly value: unknown; readonly savedAt: number }
-  >();
+  private readonly values = new Map<string, unknown>();
   private context: unknown = null;
 
   constructor() {
@@ -35,25 +30,14 @@ export class LastKnownValuesService {
 
   read<T>(key: string): T | null {
     this.synchronizeContext();
-    return (this.values.get(key)?.value as T | undefined) ?? null;
-  }
-
-  /**
-   * Übergibt einen gerade vorbereiteten Wert einmalig an die geöffnete Seite. Sie braucht ihn dann
-   * nicht noch einmal zu lesen; ein Formular bekommt so nie veraltete Angaben.
-   */
-  takeFresh<T>(key: string): T | null {
-    this.synchronizeContext();
-    const known = this.values.get(key);
-    this.values.delete(key);
-    return known && Date.now() - known.savedAt <= HANDOVER_MS ? (known.value as T) : null;
+    return (this.values.get(key) as T | undefined) ?? null;
   }
 
   /** `context` ist der Stand beim Start des Abrufs; eine verspätete Antwort wird verworfen. */
   store(key: string, value: unknown, context: unknown = this.currentContext()): void {
     if (!context || this.synchronizeContext() !== context) return;
     this.values.delete(key);
-    this.values.set(key, { value, savedAt: Date.now() });
+    this.values.set(key, value);
     const oldest = this.values.keys().next();
     if (this.values.size > MAX_VALUES && !oldest.done) this.values.delete(oldest.value);
   }

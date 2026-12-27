@@ -7,6 +7,7 @@ import { WorkspaceService } from './workspace.service';
 import { MutationResult } from '../models/mutation-result.model';
 import { AuthService } from './auth.service';
 import { prepareProductImage } from './product-image-preparation';
+import { preloadImage } from '../utils/preload-image';
 import { StoredImagePreviewService } from './stored-image-preview.service';
 
 const BUCKET = 'item-media';
@@ -36,6 +37,7 @@ export class MediaService {
   private readonly refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly queuedPaths = new Set<string>();
   private signatureBatchQueued = false;
+  private signatureBatch: Promise<void> = Promise.resolve();
 
   constructor() {
     if (this.environmentInjector) effect(() => this.synchronizeContext());
@@ -202,6 +204,14 @@ export class MediaService {
     );
   }
 
+  /** Signiert Originalbilder im Voraus; danach liefert `getMediaUrl` ihre Adresse sofort. */
+  async preloadMedia(storagePaths: readonly string[], withImages: boolean): Promise<void> {
+    for (const path of storagePaths) this.getMediaUrl(path);
+    await this.signatureBatch;
+    if (withImages)
+      await Promise.all(storagePaths.map((path) => preloadImage(this.getMediaUrl(path))));
+  }
+
   /**
    * Liefert abrufbare URLs fuer mehrere Speicherpfade und wartet auf die
    * Signierung. Gedacht fuer Uebergaben ausserhalb der Anwendung (z. B. die
@@ -247,9 +257,9 @@ export class MediaService {
     this.queuedPaths.add(storagePath);
     if (this.signatureBatchQueued) return;
     this.signatureBatchQueued = true;
-    queueMicrotask(() => {
+    this.signatureBatch = Promise.resolve().then(() => {
       this.signatureBatchQueued = false;
-      void this.signQueuedPaths();
+      return this.signQueuedPaths();
     });
   }
 

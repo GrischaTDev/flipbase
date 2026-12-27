@@ -1,5 +1,4 @@
 import { VintedCategoryService } from '../../../core/services/vinted-category.service';
-import { buildVintedCategoryTree } from '../../../core/models/vinted-category-tree';
 import type { VintedCategory } from '../../../core/models/vinted-category.model';
 import { vintedListingCategorySource } from '../models/vinted-listing-category-source';
 import type { CategoryPickerSource } from '../../../core/models/category-picker-source';
@@ -10,6 +9,10 @@ import type { VintedListingCategoryFields } from '../models/vinted-listing-categ
 import { MarketplaceAccountStore } from './marketplace-account.store';
 import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service';
 import { VintedCategoryFieldStore } from './vinted-category-field.store';
+import {
+  readVintedPublicationCategories,
+  type VintedPublicationCategories,
+} from './vinted-category-catalog';
 
 /** Verwendet den Kontozustand des geöffneten Editors statt einer globalen Kontoauswahl. */
 @Injectable()
@@ -72,21 +75,14 @@ export class VintedListingCategoryService {
     if (this.snapshots.size > 12) this.snapshots.delete(this.snapshots.keys().next().value!);
     return fields;
   }
-  async readPublicationSnapshot(connectionId?: string | null): Promise<{
-    categories: VintedCategory[];
-    publishableCategoryIds: ReadonlySet<number>;
-  }> {
+  async readPublicationSnapshot(
+    connectionId?: string | null,
+  ): Promise<VintedPublicationCategories> {
     const binding = JSON.stringify(this.workspaceBinding(connectionId));
-    const { categories } = await this.catalog.readSnapshot();
+    const snapshot = await readVintedPublicationCategories(this.catalog);
     if (JSON.stringify(this.workspaceBinding(connectionId)) !== binding)
       throw new Error('Die Kontoverbindung wurde geändert.');
-    const tree = buildVintedCategoryTree(categories);
-    return {
-      categories,
-      publishableCategoryIds: new Set(
-        categories.filter(({ id }) => tree.get(id)?.isLeaf).map(({ id }) => id),
-      ),
-    };
+    return snapshot;
   }
 
   source(connectionId: string, remember: (category: VintedCategory) => void): CategoryPickerSource {

@@ -34,7 +34,7 @@ import { SellableItemRef } from '../../../../core/models/store.models';
 import { MediaService } from '../../../../core/services/media.service';
 import { productStorePath } from '../../../../core/utils/product-seo';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { storeCatalogCards } from '../../utils/store-product-groups';
+import { storeCatalogCards, storeThumbnailPath } from '../../utils/store-product-groups';
 
 interface FaqItem {
   question: string;
@@ -276,12 +276,8 @@ export class StoreCatalogComponent {
   }
 
   getItemThumbnail(item: SellableItemRef): string | null {
-    if (item.thumbnailPath) return this.mediaService.getMediaUrl(item.thumbnailPath) || null;
-    if (item.media && item.media.length > 0) {
-      const primary = item.media.find((m) => m.is_primary) || item.media[0];
-      return this.mediaService.getMediaUrl(primary.storage_path) || null;
-    }
-    return null;
+    const path = storeThumbnailPath(item);
+    return path ? this.mediaService.getMediaUrl(path) || null : null;
   }
 
   onAddToCart(item: SellableItemRef, event?: Event): void {

@@ -4,10 +4,12 @@
   >
     @if (app.image) {
       <img
-        [ngSrc]="'/images/ai-apps/' + app.image"
+        [ngSrc]="app.image"
         width="32"
         height="32"
-        [class]="app.image === 'chatgpt.svg' ? 'size-8' : 'size-7'"
+        loading="eager"
+        decoding="sync"
+        [class]="app.image === chatGptLogo ? 'size-8' : 'size-7'"
         alt=""
       />
     } @else {
@@ -26,9 +28,11 @@
   </span>
   <span class="grid size-11 place-items-center rounded-xl bg-fb-brand-strong shadow-sm">
     <img
-      ngSrc="/images/logo-mark-192.png"
+      [ngSrc]="flipbaseLogoMark"
       width="26"
       height="26"
+      loading="eager"
+      decoding="sync"
       class="brightness-0"
       alt="Flipbase"
     />

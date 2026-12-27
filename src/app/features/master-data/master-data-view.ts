@@ -30,6 +30,11 @@ export const MASTER_DATA_SECTIONS = [
   },
 ] as const;
 
+/** Liegt vor, wenn die Einträge des Abschnitts gerade für diese Seite gelesen wurden. */
+export function masterDataPreparedKey(section: MasterDataSection): string {
+  return `master-data-prepared:${section}`;
+}
+
 export function resolveMasterDataSection(value: unknown): MasterDataSection {
   return MASTER_DATA_SECTIONS.find((section) => section.id === value)?.id ?? 'brands';
 }

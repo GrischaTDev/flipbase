@@ -11,6 +11,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -18,6 +19,7 @@ import { NoticeBannerComponent } from '../../../../shared/components/notice-bann
 import type { VintedNotificationScope } from '../../models/marketplace-favorite-notifications';
 import type { FavoriteNotificationSettings } from '../../models/marketplace-favorite-notifications';
 import { MarketplaceFavoriteNotificationApiService } from '../../services/marketplace-favorite-notification-api.service';
+import { vintedPreparedReadKeys } from '../../services/vinted-prepared-read-keys';
 
 @Component({
   selector: 'app-vinted-favorite-settings',
@@ -36,6 +38,7 @@ export class VintedFavoriteSettingsComponent {
     { nonNullable: true },
   );
   private readonly api = inject(MarketplaceFavoriteNotificationApiService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private revision = 0;
@@ -59,7 +62,7 @@ export class VintedFavoriteSettingsComponent {
         this.error.set(null);
         this.busy.set(false);
         this.loading.set(!!key);
-        if (key) void this.reload();
+        if (key) void this.reload(true);
       });
     });
     effect(() => {
@@ -78,14 +81,22 @@ export class VintedFavoriteSettingsComponent {
     });
   }
 
-  async reload(): Promise<void> {
+  async reload(opening = false): Promise<void> {
     const key = this.key;
     if (!key || this.destroyed || this.busy()) return;
     const revision = ++this.revision;
     this.loading.set(true);
     this.error.set(null);
     try {
-      const settings = await this.api.readSettings(this.account());
+      const account = this.account();
+      const preparedKey = vintedPreparedReadKeys.favoriteNotifications(account.workspaceId);
+      const read = () => this.api.readSettings(account);
+      // Vorbereitet werden nur die gemeinsamen Einstellungen aller Konten.
+      const settings =
+        opening && !account.connectionId
+          ? (this.preparedReads.take<FavoriteNotificationSettings>(preparedKey)?.value ??
+            (await this.preparedReads.read(preparedKey, read)))
+          : await read();
       if (!this.isCurrent(key, revision)) return;
       this.settings.set(settings);
       this.enabledControl.setValue(settings.enabled, { emitEvent: false });

@@ -8,7 +8,8 @@ import { DealFavoritesService } from '../../services/deal-favorites.service';
 import { DealFeedUpdatesService } from '../../services/deal-feed-updates.service';
 import { DealMonitorService } from '../../services/deal-monitor.service';
 import { FeedClockService } from '../../services/feed-clock.service';
-import { DealFeedSearchComponent, liveFilterStorageKey } from './deal-feed-search.component';
+import { liveFilterStorageKey } from '../../utils/feed-view';
+import { DealFeedSearchComponent } from './deal-feed-search.component';
 
 const sampleTime = new Date('2026-11-22T21:31:00Z');
 const running: PersonalFeed = {

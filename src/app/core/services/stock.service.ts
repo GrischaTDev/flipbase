@@ -56,6 +56,16 @@ export class StockService {
     return this.pendingList.run(context, () => this.fetchPositions(workspaceId, context));
   }
 
+  /** Liest den Bestand vor dem Öffnen einer Seite, die danach `loadPositions` aufruft. */
+  async preparePositions(workspaceId: string): Promise<void> {
+    const context = readContext(this.workspaceService);
+    if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
+    this.pendingList ??= new PendingRead<void>();
+    await this.pendingList.prepare(context, () => this.fetchPositions(workspaceId, context));
+    // Nach einem Fehler liest die geöffnete Seite selbst noch einmal.
+    if (this.loadError()) this.pendingList.invalidate();
+  }
+
   private async fetchPositions(
     workspaceId: string,
     context: ReturnType<typeof readContext>,

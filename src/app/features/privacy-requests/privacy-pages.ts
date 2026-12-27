@@ -1,4 +1,5 @@
 import { computed, effect, inject, signal, untracked } from '@angular/core';
+import { PreparedReadService } from '../../core/services/prepared-read.service';
 import type { PrivacyPage } from './privacy-contracts';
 import { PrivacyRequestService, requestError } from './privacy-request.service';
 
@@ -15,6 +16,7 @@ export interface PageState {
 /** Filterwechsel beginnen auf der ersten Seite. Alte Antworten werden verworfen. */
 export class PrivacyPages<T> implements PageState {
   private readonly api = inject(PrivacyRequestService);
+  private readonly prepared = inject(PreparedReadService);
   readonly offset = signal(0);
   readonly pending = signal(true);
   readonly error = signal<string | null>(null);
@@ -25,26 +27,36 @@ export class PrivacyPages<T> implements PageState {
   constructor(
     load: (offset: number) => Promise<PrivacyPage<T>>,
     filter: () => unknown = () => null,
+    /** Schlüssel der vorbereiteten ersten Seite. */
+    openingKey?: string,
   ) {
     let last: unknown;
+    let opening = openingKey;
     effect((cleanup) => {
-      const key = filter();
-      if (last !== key) {
-        last = key;
+      const selection = filter();
+      if (last !== selection) {
+        last = selection;
         this.offset.set(0);
         this.page.set({ items: [], more: false });
       }
       this.api.revision();
       const offset = this.offset();
-      this.pending.set(true);
+      const key = opening;
+      opening = undefined;
+      const prepared = key ? this.prepared.take<PrivacyPage<T>>(key) : null;
+      this.pending.set(!prepared);
       this.error.set(null);
+      if (prepared) {
+        this.page.set(prepared.value);
+        return;
+      }
       let stale = false;
       cleanup(() => {
         stale = true;
       });
       untracked(
         () =>
-          void load(offset)
+          void (key ? this.prepared.read(key, () => load(offset)) : load(offset))
             .then((page) => {
               if (stale) return;
               if (!page.items.length && offset > 0) {

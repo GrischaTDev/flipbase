@@ -259,6 +259,15 @@ export class SaleCreateModalComponent extends SaleEntryForm {
       this.catalogService?.loadedWorkspaceId?.() !== workspaceId
     );
   });
+  /** Bestätigter Bestand bleibt beim Nachladen sichtbar; `selectionLoading` sperrt nur die Übernahme. */
+  readonly selectionPending = computed(() => {
+    if (!this.selectionLoading()) return false;
+    const workspaceId = this.workspaceService?.currentWorkspace()?.id;
+    const sources = this.shopActive()
+      ? [this.stockService, this.inventoryService, this.purchaseService, this.catalogService]
+      : [this.purchaseService];
+    return sources.some((source) => source?.loadedWorkspaceId?.() !== workspaceId);
+  });
   readonly selectionError = computed(
     () =>
       this.stockLoadError() ??

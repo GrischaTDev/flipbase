@@ -20,7 +20,7 @@
   class="relative min-h-0 min-w-0"
   aria-label="Live-Chat"
 >
-  @if (pending()) {
+  @if (opening()) {
     <div class="absolute inset-x-0 top-0 z-10 h-0.5 bg-fb-brand-strong" role="status">
       <span class="sr-only">Chat wird geladen</span>
     </div>
@@ -127,7 +127,7 @@
       >
         @if (data.hasOlder) {
           <div class="flex justify-center p-2">
-            <app-button [disabled]="pending()" (clicked)="load({ beforeId: data.messages[0].id })"
+            <app-button [disabled]="opening()" (clicked)="load({ beforeId: data.messages[0].id })"
               >Ältere Nachrichten</app-button
             >
           </div>
@@ -167,7 +167,7 @@
         @if (data.hasNewer) {
           <div class="flex justify-center p-2">
             <app-button
-              [disabled]="pending()"
+              [disabled]="opening()"
               (clicked)="load({ afterId: data.messages[data.messages.length - 1].id }, 'first')"
               >Neuere Nachrichten</app-button
             >

@@ -34,6 +34,7 @@ import {
 } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
+import { requestedLoading } from '../../../../core/utils/requested-loading';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
@@ -44,6 +45,7 @@ import type { EbayListing } from '../../../../../../supabase/functions/_shared/e
 import { EbayArticleMappingComponent } from '../ebay-article-mapping/ebay-article-mapping.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { EbayAccountStore } from '../../services/ebay-account.store';
+import { ebayReadKey } from '../../models/ebay-read-key';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import { EbayTrafficOverviewComponent } from '../ebay-traffic-overview/ebay-traffic-overview.component';
 
@@ -92,6 +94,7 @@ export class EbayAccountComponent {
   readonly selectedListing = signal<EbayListing | null>(null);
   readonly searchText = signal('');
   readonly store = inject(EbayAccountStore);
+  readonly refreshing = requestedLoading(this.store.isLoading);
   readonly mappingStore = inject(EbayArticleMappingStore);
   private readonly inventory = inject(InventoryService);
   private readonly catalog = inject(CatalogService);
@@ -154,13 +157,26 @@ export class EbayAccountComponent {
     this.inventory.keepAllLoaded(
       () => this.store.connection()?.status === 'connected' && this.store.importAvailable(),
     );
+    // Ein erneut bestätigter Status derselben Freigabe liest die Zuordnungen nicht noch einmal.
+    const mappingAccount = computed(
+      () => {
+        const connection = this.store.connection();
+        return connection?.status === 'connected' && this.store.importAvailable()
+          ? connection
+          : null;
+      },
+      {
+        equal: (a, b) =>
+          a === b ||
+          (!!a && !!b && ebayReadKey('article-mappings', a) === ebayReadKey('article-mappings', b)),
+      },
+    );
     effect(() => {
-      const connection = this.store.connection();
-      const available = this.store.importAvailable();
+      const connection = mappingAccount();
       this.selectedListing.set(null);
       untracked(() => {
         this.mappingStore.clear();
-        if (connection?.status === 'connected' && available) {
+        if (connection) {
           void this.mappingStore.load(connection);
           if (this.catalog.loadedWorkspaceId() !== connection.workspaceId)
             void this.catalog.loadProducts(connection.workspaceId);
@@ -196,6 +212,7 @@ export class EbayAccountComponent {
       this.page() === 'listings' || this.page() === 'orders',
       this.page() === 'orders' ? 'orders' : 'listings',
     );
+    this.refreshing.start();
   }
   openMapping(listing: EbayListing, event: MouseEvent): void {
     if (!this.shopActive()) return;

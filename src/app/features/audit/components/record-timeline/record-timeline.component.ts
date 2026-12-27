@@ -9,6 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { RecordChange } from '../../models/record-changes';
 import { timelineChanges, timelineSentence } from '../../models/timeline-sentence';
@@ -17,7 +18,9 @@ import {
   mergeTimelineEntries,
   RecordTimelineEntityType,
   RecordTimelineEntry,
+  RecordTimelinePage,
 } from '../../models/record-timeline.models';
+import { recordHistoryKey } from '../../prepare-record-history';
 import { RecordTimelineService } from '../../services/record-timeline.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
@@ -38,6 +41,7 @@ export class RecordTimelineComponent {
   readonly refreshKey = input<number | string>(0);
   private readonly timeline = inject(RecordTimelineService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private contextVersion = 0;
   private loadVersion = 0;
@@ -232,12 +236,13 @@ export class RecordTimelineComponent {
     this.loading.set(true);
     this.loadError.set(null);
     try {
-      const page = await this.timeline.list(
-        scope.workspaceId,
-        scope.entityType,
-        scope.entityId,
-        cursor,
-      );
+      const { workspaceId, entityType, entityId } = scope;
+      const key = recordHistoryKey(entityType, entityId);
+      const read = () => this.timeline.list(workspaceId, entityType, entityId, cursor);
+      const page = cursor
+        ? await read()
+        : (this.preparedReads.take<RecordTimelinePage>(key)?.value ??
+          (await this.preparedReads.read(key, read)));
       if (!this.isCurrent(scope, contextVersion) || loadVersion !== this.loadVersion) return;
       this.entries.update((previous) => mergeTimelineEntries(cursor ? previous : [], page.entries));
       this.nextCursor.set(page.nextCursor);

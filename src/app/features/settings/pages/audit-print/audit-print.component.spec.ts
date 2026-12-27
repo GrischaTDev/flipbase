@@ -8,6 +8,7 @@ import {
   printAuditDocument,
   summarizeAuditEvent,
 } from './audit-print.component';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { auditFiltersFromQueryParams } from '../data-and-audit/data-and-audit.component';
 
 function createLoadFixture(
@@ -23,6 +24,7 @@ function createLoadFixture(
     workspaceService: { currentWorkspace: () => ({ id: 'workspace-1' }) },
     memberService: { currentUserRole: () => role, members: () => [] },
     eventsService: { listEntityEvents, listEvents },
+    preparedReads: new PreparedReadService(),
     filters: auditFiltersFromQueryParams(queryParamMap),
     events: signal([]),
     isLoading: signal(false),

@@ -9,6 +9,8 @@ import { ConfirmDialogService } from '../../../../shared/components/confirm-dial
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import type { AiSystemPrompt } from '../../services/ai-system-prompt.service';
 import { AiSystemPromptService } from '../../services/ai-system-prompt.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import { SYSTEM_PROMPTS_KEY } from '../../services/platform-page-reads';
 import { AiSystemPromptComponent } from './ai-system-prompt.component';
 
 const prompt = (extra: Partial<AiSystemPrompt> = {}): AiSystemPrompt => ({
@@ -36,6 +38,7 @@ describe('AiSystemPromptComponent', () => {
     slug: string,
     service: Partial<Record<'list' | 'save' | 'reset', ReturnType<typeof vi.fn>>>,
     confirmed = true,
+    prepared?: AiSystemPrompt[],
   ) {
     const params = new BehaviorSubject(convertToParamMap({ prompt: slug }));
     await TestBed.configureTestingModule({
@@ -48,8 +51,15 @@ describe('AiSystemPromptComponent', () => {
         { provide: ConfirmDialogService, useValue: { frage: vi.fn(async () => confirmed) } },
       ],
     }).compileComponents();
+    if (prepared)
+      await TestBed.inject(PreparedReadService).prepare(
+        SYSTEM_PROMPTS_KEY,
+        async () => prepared,
+        () => true,
+      );
     const fixture = TestBed.createComponent(AiSystemPromptComponent);
     fixture.detectChanges();
+    if (prepared) return { fixture, element: fixture.nativeElement as HTMLElement, params };
     await fixture.whenStable();
     fixture.detectChanges();
     return { fixture, element: fixture.nativeElement as HTMLElement, params };
@@ -58,6 +68,19 @@ describe('AiSystemPromptComponent', () => {
   const textarea = (element: HTMLElement) => element.querySelector('textarea')!;
   const button = (element: HTMLElement, selector: string) =>
     element.querySelector<HTMLButtonElement>(`${selector} button`);
+
+  it('zeigt den vorbereiteten Prompt sofort und behält danach die Eingabe', async () => {
+    const list = vi.fn();
+    const { fixture, element } = await render('listing-rules', { list }, true, [prompt()]);
+    expect(textarea(element).value).toBe('Standardregeln für Inserate');
+    expect(list).not.toHaveBeenCalled();
+
+    textarea(element).value = 'Meine Änderung';
+    textarea(element).dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.draft()).toBe('Meine Änderung');
+  });
 
   it('zeigt den Standardtext und speichert erst nach einer Änderung', async () => {
     const list = vi

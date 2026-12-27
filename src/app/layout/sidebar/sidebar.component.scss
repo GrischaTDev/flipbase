@@ -64,7 +64,8 @@ aside {
 }
 .rail-link[data-area='ebay'] .platform-mark {
   width: 42px;
-  mask: url('/images/platforms/ebay.svg') center/cover no-repeat;
+  // Eigene Datei: Als Maske geladen, müsste der Browser das farbige Logo sonst erneut abrufen.
+  mask: url('/images/platforms/ebay-mark.svg') center/cover no-repeat;
 }
 .search,
 .destination {

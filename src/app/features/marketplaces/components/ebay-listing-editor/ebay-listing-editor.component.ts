@@ -13,6 +13,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { LucideExternalLink, LucideRefreshCw, LucideSave } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -28,6 +29,7 @@ import type {
   EbayListingDetails,
   EbayListingUpdate,
 } from '../../../../../../supabase/functions/_shared/ebay-contracts';
+import { ebayReadKey } from '../../models/ebay-read-key';
 import {
   EbayAccountApiService,
   EbayAccountRequestError,
@@ -50,6 +52,7 @@ import {
 })
 export class EbayListingEditorComponent {
   private readonly api = inject(EbayAccountApiService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly route = inject(ActivatedRoute);
@@ -162,19 +165,28 @@ export class EbayListingEditorComponent {
   private async load(workspaceId: string, revision: number): Promise<void> {
     this.loading.set(true);
     try {
-      const status = await this.api.loadStatus(workspaceId);
+      const statusKey = ebayReadKey('status', { workspaceId });
+      const status =
+        this.prepared.take<Awaited<ReturnType<EbayAccountApiService['loadStatus']>>>(statusKey)
+          ?.value ?? (await this.prepared.read(statusKey, () => this.api.loadStatus(workspaceId)));
       if (revision !== this.revision) return;
+      const { connection } = status;
       if (
         !status.listingManagementAvailable ||
-        status.connection?.status !== 'connected' ||
-        status.connection.connectionId !== this.connectionId()
+        connection?.status !== 'connected' ||
+        connection.connectionId !== this.connectionId()
       )
         throw new Error(
           'Verbinde das zugehörige eBay-Konto in diesem Konto und öffne das Inserat erneut.',
         );
-      const listing = await this.api.loadListingDetails(status.connection, this.listingId());
+      const preparedKey = ebayReadKey('listing-details', connection, this.listingId());
+      const listing =
+        this.prepared.take<EbayListingDetails>(preparedKey)?.value ??
+        (await this.prepared.read(preparedKey, () =>
+          this.api.loadListingDetails(connection, this.listingId()),
+        ));
       if (revision !== this.revision) return;
-      this.connection.set(status.connection);
+      this.connection.set(connection);
       this.applyListing(listing);
     } catch (error) {
       if (revision === this.revision)

@@ -1,3 +1,4 @@
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -14,6 +15,7 @@ import { CustomCheckboxComponent } from '../../../../shared/components/custom-ch
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { VintedShippingService } from '../../../fulfillment/vinted-shipping.service';
 import { defaultOptions, type ShippingOptions } from '../../../fulfillment/shipment';
+import { vintedPreparedReadKeys } from '../../services/vinted-prepared-read-keys';
 
 @Component({
   selector: 'app-vinted-shipping-settings',
@@ -25,9 +27,18 @@ export class VintedShippingSettingsComponent {
   readonly workspaceId = input.required<string>();
   private readonly shipping = inject(VintedShippingService);
   private readonly toast = inject(ToastService);
+  private readonly preparedReads = inject(PreparedReadService);
   readonly settings = resource({
     params: () => this.workspaceId(),
-    loader: ({ params }) => this.shipping.settings(params),
+    stream: ({ params }) => {
+      const key = vintedPreparedReadKeys.shippingSettings(params);
+      // Ohne Umweg über ein Promise stehen die Schalter schon beim ersten Zeichnen richtig.
+      const prepared = this.preparedReads.take<ShippingOptions>(key);
+      if (prepared) return signal({ value: prepared.value });
+      return this.preparedReads
+        .read(key, () => this.shipping.settings(params))
+        .then((value) => signal({ value }));
+    },
   });
   readonly draft = linkedSignal(() =>
     this.settings.hasValue() ? this.settings.value() : defaultOptions,

@@ -65,6 +65,8 @@ import { TextFieldComponent } from '../../../../shared/components/text-field/tex
 import { PurchaseCostSummaryComponent } from '../../components/purchase-cost-summary/purchase-cost-summary.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { PurchaseProductReturnService } from '../../services/purchase-product-return.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import { openPurchase } from '../../prepared-purchase';
 import { PurchaseDelivery } from './purchase-delivery';
 
 @Component({
@@ -132,6 +134,7 @@ export class PurchaseDetailComponent {
 
   private readonly dialog = inject(ConfirmDialogService);
   readonly purchaseService = inject(PurchaseService);
+  private readonly preparedReads = inject(PreparedReadService);
   readonly stockService = inject(StockService);
   private readonly inventoryService = inject(InventoryService);
   private readonly salesService = inject(SalesService);
@@ -480,7 +483,7 @@ export class PurchaseDetailComponent {
       if (purchaseId && workspaceId) {
         untracked(() => {
           void Promise.all([
-            this.purchaseService.getPurchaseById(purchaseId),
+            openPurchase(this.purchaseService, this.preparedReads, purchaseId),
             this.stockService.loadPositions(workspaceId),
           ]);
         });

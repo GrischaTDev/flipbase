@@ -14,9 +14,12 @@ import {
 import { Router } from '@angular/router';
 import { LucideUsers } from '@lucide/angular';
 import { AuthService } from '../../../core/services/auth.service';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
-import { CommunityApiService, type CommunityOverview } from '../../community/community-api.service';
+import { CommunityApiService } from '../../community/community-api.service';
+import { communityReadKey } from '../../community/community-page-reads';
+import { loadTeamAccess, type TeamAccess } from './team-access-read';
 import { permissionLabels, type Invitation } from './team-roles';
 
 @Component({
@@ -30,6 +33,7 @@ export class TeamAccessComponent {
   readonly closed = output<void>();
   protected readonly teamIcon = LucideUsers;
   private readonly api = inject(CommunityApiService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
@@ -56,24 +60,33 @@ export class TeamAccessComponent {
   }
   protected async reload() {
     const seq = ++this.seq;
+    const key = communityReadKey('team_access');
+    const prepared = this.inPlace() ? null : this.prepared.take<TeamAccess>(key);
+    if (prepared) {
+      await this.show(prepared.value);
+      return;
+    }
     try {
-      const [overview, invitation] = await Promise.all([
-        this.inPlace() ? null : this.api.request<CommunityOverview>('overview'),
-        this.api.request<Invitation | null>('team_invitation'),
-      ]);
+      const access = await (this.inPlace()
+        ? this.api
+            .request<Invitation | null>('team_invitation')
+            .then((invitation) => ({ staff: false, invitation }))
+        : this.prepared.read(key, () => loadTeamAccess(this.api)));
       if (this.destroy.destroyed || this.seq !== seq) return;
-      if (!invitation) {
-        this.api.invited.set(false);
-        if (overview?.staff) {
-          await this.router.navigateByUrl('/team/community/home', { replaceUrl: true });
-        } else this.close();
-        return;
-      }
-      this.invitation.set(invitation);
-      this.failed.set(false);
+      await this.show(access);
     } catch {
       if (this.seq === seq) this.failed.set(true);
     }
+  }
+  private async show({ staff, invitation }: TeamAccess) {
+    if (invitation) {
+      this.invitation.set(invitation);
+      this.failed.set(false);
+      return;
+    }
+    this.api.invited.set(false);
+    if (staff) await this.router.navigateByUrl('/team/community/home', { replaceUrl: true });
+    else this.close();
   }
   protected close() {
     if (this.inPlace()) this.closed.emit();

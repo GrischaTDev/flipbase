@@ -1,5 +1,14 @@
-import { DestroyRef, Injectable, Injector, effect, inject, untracked } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  Injector,
+  computed,
+  effect,
+  inject,
+  untracked,
+} from '@angular/core';
 import { isMemberPage } from '../core/config/member-pages';
+import { AuthService } from '../core/services/auth.service';
 import { LastOverviewStartService } from '../core/services/last-overview-start.service';
 import { LoggerService } from '../core/services/logger.service';
 import { PlatformFeatureSwitchService } from '../core/services/platform-feature-switch.service';
@@ -45,9 +54,16 @@ const BACKGROUND_VINTED_PAGES = [
 export class PagePreloadService {
   private readonly injector = inject(Injector);
   private readonly workspace = inject(WorkspaceService);
+  private readonly auth = inject(AuthService);
   private readonly start = inject(LastOverviewStartService);
   private readonly features = inject(PlatformFeatureSwitchService);
   private readonly logger = inject(LoggerService);
+  private readonly userId = computed(() => this.auth.currentUser()?.id);
+  /** Team- und Supportseiten gibt es auch ohne Arbeitsbereich; dann zählt das angemeldete Konto. */
+  private readonly context = computed<object | null>(() => {
+    const userId = this.userId();
+    return this.workspace.readContext() ?? (userId ? { userId } : null);
+  });
   private readonly preloadedContexts = new WeakSet<object>();
   private preparations: { context: object; pages: Map<string, Promise<unknown>> } | null = null;
   private destroyed = false;
@@ -75,7 +91,7 @@ export class PagePreloadService {
    * Seite mit ihrem eigenen Ladezustand. Später geöffnete Seiten warten nicht noch einmal.
    */
   async prepare(page: PageToPrepare, limit: number): Promise<void> {
-    const context = untracked(this.workspace.readContext);
+    const context = untracked(this.context);
     if (!context) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
@@ -175,7 +191,7 @@ export class PagePreloadService {
   }
 
   private isCurrent(context: object): boolean {
-    return !this.destroyed && untracked(this.workspace.readContext) === context;
+    return !this.destroyed && untracked(this.context) === context;
   }
 }
 

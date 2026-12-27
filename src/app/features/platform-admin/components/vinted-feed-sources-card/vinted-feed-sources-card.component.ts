@@ -28,6 +28,8 @@ import {
   sourceCoverageStatus,
   sourceKindLabel,
 } from '../../models/vinted-feed-sources';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import { FEED_CAPACITY_KEY } from '../../services/platform-page-reads';
 import { VintedFeedSourcesService } from '../../services/vinted-feed-sources.service';
 
 export const VINTED_FEED_SOURCES_REFRESH_MS = 30_000;
@@ -57,6 +59,7 @@ function limitValidators(limits: { min: number; max: number }) {
 })
 export class VintedFeedSourcesCardComponent {
   private readonly api = inject(VintedFeedSourcesService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly destroyRef = inject(DestroyRef);
   private loadRequest: Promise<void> | null = null;
 
@@ -83,7 +86,9 @@ export class VintedFeedSourcesCardComponent {
   readonly sources = computed(() => this.capacity()?.sources ?? []);
 
   constructor() {
-    void this.load();
+    const capacity = this.prepared.take<VintedFeedCapacity>(FEED_CAPACITY_KEY);
+    if (capacity) this.show(capacity.value);
+    else void this.load();
     const timer = setInterval(() => void this.load(), VINTED_FEED_SOURCES_REFRESH_MS);
     this.destroyRef.onDestroy(() => clearInterval(timer));
   }
@@ -101,12 +106,8 @@ export class VintedFeedSourcesCardComponent {
   private async readAll(): Promise<void> {
     this.loading.set(true);
     try {
-      const capacity = await this.api.capacity();
-      if (this.destroyRef.destroyed) return;
-      this.now.set(Date.now());
-      this.capacity.set(capacity);
-      this.loadError.set(null);
-      if (this.settingsForm.pristine && !this.saving()) this.fillSettings(capacity);
+      const capacity = await this.prepared.read(FEED_CAPACITY_KEY, () => this.api.capacity());
+      if (!this.destroyRef.destroyed) this.show(capacity);
     } catch (error) {
       if (this.destroyRef.destroyed) return;
       this.now.set(Date.now());
@@ -114,6 +115,13 @@ export class VintedFeedSourcesCardComponent {
     } finally {
       if (!this.destroyRef.destroyed) this.loading.set(false);
     }
+  }
+
+  private show(capacity: VintedFeedCapacity): void {
+    this.now.set(Date.now());
+    this.capacity.set(capacity);
+    this.loadError.set(null);
+    if (this.settingsForm.pristine && !this.saving()) this.fillSettings(capacity);
   }
 
   private fillSettings(capacity: VintedFeedCapacity): void {

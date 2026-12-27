@@ -4,6 +4,10 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 import { imageFileError } from '../../../shared/components/image-cropper-modal/image-file';
 import type { ListingEditorItem, ListingImageDraft } from '../models/listing.models';
 
+export function listingImagesKey(listingId: string): string {
+  return `listing-images:${listingId}`;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ListingImagesService {
   private readonly supabase = inject(SupabaseService);

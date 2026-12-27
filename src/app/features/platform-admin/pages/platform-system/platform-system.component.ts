@@ -16,6 +16,7 @@ import {
   PlatformFeatureKey,
 } from '../../../../core/models/platform-feature.model';
 import { PlatformFeatureSwitchService } from '../../../../core/services/platform-feature-switch.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -30,9 +31,15 @@ import { BrowserPoolCardComponent } from '../../components/browser-pool-card/bro
 import { VintedFeedSourcesCardComponent } from '../../components/vinted-feed-sources-card/vinted-feed-sources-card.component';
 import type { SniperBrowserStatus } from '../../models/sniper-browser.model';
 
+import {
+  SNIPER_BROWSER_STATUS_KEY,
+  loadSniperBrowserStatus,
+} from '../../services/platform-page-reads';
 import { SniperBrowserService } from '../../services/sniper-browser.service';
 
 const REFRESH_INTERVAL_MS = 30_000;
+/** Beim Öffnen genügt der Schalterstand, den die Vorbereitung der Seite gerade gelesen hat. */
+const OPENING_SWITCH_AGE_MS = 10_000;
 
 @Component({
   selector: 'app-platform-system',
@@ -57,6 +64,7 @@ export class PlatformSystemComponent implements OnInit {
   readonly dashboard = inject(PlatformDashboardService);
   readonly monitor = inject(PlatformHealthMonitor);
   private readonly featureSwitches = inject(PlatformFeatureSwitchService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly browser = inject(SniperBrowserService);
   private readonly destroyRef = inject(DestroyRef);
@@ -88,7 +96,11 @@ export class PlatformSystemComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    void this.load();
+    const browser = this.dashboard.revoked()
+      ? null
+      : this.prepared.take<SniperBrowserStatus | null>(SNIPER_BROWSER_STATUS_KEY);
+    if (browser) this.browserStatus.set(browser.value);
+    void this.load(OPENING_SWITCH_AGE_MS, !browser);
     const timer = setInterval(() => {
       if (!document.hidden) void this.load();
     }, REFRESH_INTERVAL_MS);
@@ -102,25 +114,31 @@ export class PlatformSystemComponent implements OnInit {
     void this.sourcesCard()?.load();
   }
 
-  async load(): Promise<void> {
+  async load(switchAge = 0, withBrowser = true): Promise<void> {
     if (this.loading() || this.dashboard.revoked()) return;
     this.loading.set(true);
 
-    const browserStatus = this.browser.status().catch(() => null);
-    this.browserStatusRequest = browserStatus;
-    void browserStatus.then((status) => {
-      if (!this.destroyRef.destroyed && this.browserStatusRequest === browserStatus) {
-        this.browserStatus.set(status);
-      }
-    });
+    if (withBrowser) this.loadBrowserStatus();
     try {
-      await this.featureSwitches.refresh(0);
+      await this.featureSwitches.refresh(switchAge);
       this.error.set(null);
     } catch {
       this.error.set('Der Systemzustand konnte nicht geladen werden.');
     } finally {
       this.loading.set(false);
     }
+  }
+
+  private loadBrowserStatus(): void {
+    const browserStatus = this.prepared.read(SNIPER_BROWSER_STATUS_KEY, () =>
+      loadSniperBrowserStatus(this.browser),
+    );
+    this.browserStatusRequest = browserStatus;
+    void browserStatus.then((status) => {
+      if (!this.destroyRef.destroyed && this.browserStatusRequest === browserStatus) {
+        this.browserStatus.set(status);
+      }
+    });
   }
 
   closeBrowser(): void {

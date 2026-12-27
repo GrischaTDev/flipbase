@@ -11,6 +11,11 @@ export const SETTINGS_ROUTES: Routes = [
       { path: '', redirectTo: 'account', pathMatch: 'full' },
       {
         path: 'subscription',
+        resolve: preparedPage(() =>
+          import('../subscriptions/preload-subscription-pages').then(
+            (m) => m.preloadSubscriptionSettings,
+          ),
+        ),
         loadComponent: () =>
           import('../subscriptions/subscription-settings.component').then(
             (m) => m.SubscriptionSettingsComponent,
@@ -18,6 +23,13 @@ export const SETTINGS_ROUTES: Routes = [
       },
       {
         path: 'legal',
+        resolve: preparedPage(
+          () =>
+            import('./pages/legal-settings/preload-legal-settings').then(
+              (m) => m.preloadLegalSettings,
+            ),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./pages/legal-settings/legal-settings.component').then(
             (m) => m.LegalSettingsComponent,
@@ -25,6 +37,13 @@ export const SETTINGS_ROUTES: Routes = [
       },
       {
         path: 'ai-connections',
+        resolve: preparedPage(
+          () =>
+            import('./pages/ai-connections/preload-ai-connections').then(
+              (m) => m.preloadAiConnections,
+            ),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./pages/ai-connections/ai-connections.component').then(
             (m) => m.AiConnectionsComponent,
@@ -41,6 +60,11 @@ export const SETTINGS_ROUTES: Routes = [
         path: 'company',
         canDeactivate: [unsavedEntryGuard],
         data: { unsavedEntryLocked: false },
+        resolve: preparedPage(() =>
+          import('./pages/company-settings/preload-company-settings').then(
+            (m) => m.preloadCompanySettings,
+          ),
+        ),
         loadComponent: () =>
           import('./pages/company-settings/company-settings.component').then(
             (m) => m.CompanySettingsComponent,
@@ -49,6 +73,13 @@ export const SETTINGS_ROUTES: Routes = [
       {
         path: 'numbering',
         canDeactivate: [unsavedEntryGuard],
+        resolve: preparedPage(
+          () =>
+            import('./pages/numbering-settings/preload-numbering-settings').then(
+              (m) => m.preloadNumberingSettings,
+            ),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./pages/numbering-settings/numbering-settings.component').then(
             (m) => m.NumberingSettingsComponent,
@@ -56,6 +87,9 @@ export const SETTINGS_ROUTES: Routes = [
       },
       {
         path: 'team',
+        resolve: preparedPage(() =>
+          import('./pages/team-settings/preload-team-settings').then((m) => m.preloadTeamSettings),
+        ),
         loadComponent: () =>
           import('./pages/team-settings/team-settings.component').then(
             (m) => m.TeamSettingsComponent,
@@ -63,6 +97,11 @@ export const SETTINGS_ROUTES: Routes = [
       },
       {
         path: 'marketplaces',
+        resolve: preparedPage(() =>
+          import('./pages/marketplaces-settings/preload-marketplaces-settings').then(
+            (m) => m.preloadMarketplacesSettings,
+          ),
+        ),
         loadComponent: () =>
           import('./pages/marketplaces-settings/marketplaces-settings.component').then(
             (m) => m.MarketplacesSettingsComponent,
@@ -82,6 +121,11 @@ export const SETTINGS_ROUTES: Routes = [
       },
       {
         path: 'store',
+        resolve: preparedPage(() =>
+          import('./pages/store-settings/preload-store-settings').then(
+            (m) => m.preloadStoreSettings,
+          ),
+        ),
         loadComponent: () =>
           import('./pages/store-settings/store-settings.component').then(
             (m) => m.StoreSettingsComponent,
@@ -89,6 +133,11 @@ export const SETTINGS_ROUTES: Routes = [
       },
       {
         path: 'shipping',
+        resolve: preparedPage(() =>
+          import('./pages/shipping-settings/preload-shipping-settings').then(
+            (m) => m.preloadShippingSettings,
+          ),
+        ),
         loadComponent: () =>
           import('./pages/shipping-settings/shipping-settings.component').then(
             (m) => m.ShippingSettingsComponent,
@@ -101,6 +150,13 @@ export const SETTINGS_ROUTES: Routes = [
       },
       {
         path: 'data',
+        resolve: preparedPage(
+          () =>
+            import('./pages/data-and-audit/preload-data-and-audit').then(
+              (m) => m.preloadDataAndAudit,
+            ),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./pages/data-and-audit/data-and-audit.component').then(
             (m) => m.DataAndAuditComponent,
@@ -108,6 +164,10 @@ export const SETTINGS_ROUTES: Routes = [
       },
       {
         path: 'data/print',
+        resolve: preparedPage(
+          () => import('./pages/audit-print/preload-audit-print').then((m) => m.preloadAuditPrint),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./pages/audit-print/audit-print.component').then((m) => m.AuditPrintComponent),
       },

@@ -14,6 +14,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { LucideArrowDown, LucideArrowUp, LucideTrash2 } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
@@ -24,6 +25,11 @@ import { BrandLabelAdminService, adminError } from '../../services/brand-label-a
 import { BrandLabelAdminBrandsService } from '../../services/brand-label-admin-brands.service';
 import { LabelMediaService } from '../../services/label-media.service';
 import { LabelImageComponent } from '../../components/label-image/label-image.component';
+import {
+  labelEditorKey,
+  loadLabelEditorSource,
+  type LabelEditorSource,
+} from '../../services/label-page-reads';
 import {
   readAdminDraft,
   prepareAdminCommand,
@@ -130,6 +136,7 @@ export class LabelEditorComponent {
   private readonly service = inject(BrandLabelAdminService);
   private readonly brandsService = inject(BrandLabelAdminBrandsService);
   private readonly media = inject(LabelMediaService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly operator = inject(PlatformOperatorService);
@@ -515,35 +522,45 @@ export class LabelEditorComponent {
     this.state.set(empty(scope));
     this.clearForm();
     if (!scope || !Number.isInteger(referenceId) || referenceId < 1) return;
+    const key = labelEditorKey(referenceId);
+    const prepared = this.prepared.take<LabelEditorSource>(key);
+    if (prepared) {
+      this.show(scope, prepared.value, confirmed);
+      return;
+    }
     this.state.update((state) => ({ ...state, busy: true }));
     try {
-      const [reference, brands, images] = await Promise.all([
-        this.service.detail(referenceId),
-        this.brandsService.list(),
-        this.media.list(),
-      ]);
-      if (!this.current(scope, generation)) return;
-      this.state.set({
-        ...empty(scope),
-        reference,
-        brands,
-        message: confirmed
-          ? 'Auftrag bestätigt. Wiederhergestellte Referenzen müssen erneut geprüft und veröffentlicht werden.'
-          : null,
-      });
-      this.imageOptions.set(
-        images
-          .filter((image) => image.status === 'approved')
-          .map((image) => ({
-            value: image.assetId,
-            label: `Bild ${image.assetId} · ${image.attribution}`,
-          })),
+      const source = await this.prepared.read(key, () =>
+        loadLabelEditorSource(this.service, this.brandsService, this.media, referenceId),
       );
-      this.setDraft(reference?.draft ?? null);
+      if (this.current(scope, generation)) this.show(scope, source, confirmed);
     } catch (error) {
       if (this.current(scope, generation))
         this.state.set({ ...empty(scope), error: adminError(error).message });
     }
+  }
+  private show(
+    scope: string,
+    { reference, brands, images }: LabelEditorSource,
+    confirmed: boolean,
+  ): void {
+    this.state.set({
+      ...empty(scope),
+      reference,
+      brands,
+      message: confirmed
+        ? 'Auftrag bestätigt. Wiederhergestellte Referenzen müssen erneut geprüft und veröffentlicht werden.'
+        : null,
+    });
+    this.imageOptions.set(
+      images
+        .filter((image) => image.status === 'approved')
+        .map((image) => ({
+          value: image.assetId,
+          label: `Bild ${image.assetId} · ${image.attribution}`,
+        })),
+    );
+    this.setDraft(reference?.draft ?? null);
   }
   private current(scope: string, generation: number) {
     return !this.destroy.destroyed && scope === this.scope() && generation === this.generation;

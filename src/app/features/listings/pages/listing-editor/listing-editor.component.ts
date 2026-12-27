@@ -11,6 +11,7 @@ import {
   inject,
   Injector,
   signal,
+  untracked,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -46,7 +47,8 @@ import type {
 import { canPrepareListing } from '../../models/listing.rules';
 import { ListingExtensionHelpComponent } from '../../components/listing-extension-help/listing-extension-help.component';
 import { ListingImageEditorComponent } from '../../../../shared/components/listing-image-editor/listing-image-editor.component';
-import { ListingImagesService } from '../../services/listing-images.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import { ListingImagesService, listingImagesKey } from '../../services/listing-images.service';
 import type { ListingImageDraft } from '../../models/listing.models';
 import type { InventoryItem } from '../../../../core/models/flipbase.models';
 
@@ -75,6 +77,7 @@ export class ListingEditorComponent {
   readonly extension = inject(ListingExtensionService);
   private readonly listingTemplate = inject(ListingTemplateService);
   private readonly listingImages = inject(ListingImagesService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly location = inject(Location);
   private readonly workspaceService = inject(WorkspaceService);
   private readonly confirmDialog = inject(ConfirmDialogService);
@@ -176,8 +179,11 @@ export class ListingEditorComponent {
   readonly preparedListingId = signal<string | null>(null);
   readonly listingId = signal<string | null>(this.route.snapshot.paramMap.get('id'));
   readonly isEdit = computed(() => this.listingId() !== null);
-  readonly isLoading = computed(() =>
-    typeof this.listingService?.loading === 'function' ? this.listingService.loading() : false,
+  /** Bestätigte Bestände bleiben beim Nachladen stehen. */
+  readonly isLoading = computed(
+    () =>
+      this.listingService.loading() &&
+      this.listingService.loadedWorkspaceId() !== this.workspaceService.currentWorkspace()?.id,
   );
   readonly loadError = computed(() =>
     typeof this.listingService?.error === 'function' ? this.listingService.error() : null,
@@ -334,14 +340,26 @@ export class ListingEditorComponent {
       if (key === this.loadedImageKey) return;
       this.loadedImageKey = key;
       const request = ++this.imageLoadRequest;
-      this.imagesLoading.set(Boolean(id));
+      const imagesKey = listingImagesKey(id ?? '');
+      const prepared = id
+        ? this.preparedReads.take<readonly ListingImageDraft[]>(imagesKey)?.value
+        : null;
       this.imagesLoadError.set(null);
+      if (prepared) {
+        this.imageDrafts.set(prepared);
+        this.imageBaseline = untracked(() => this.imageSnapshot());
+        this.imagesLoading.set(false);
+        return;
+      }
+      this.imagesLoading.set(Boolean(id));
       void (
         id
-          ? this.listingImages.load(
-              id,
-              item,
-              this.listingService.getById(id)?.listing.imageSelectionSaved === true,
+          ? this.preparedReads.read(imagesKey, () =>
+              this.listingImages.load(
+                id,
+                item,
+                this.listingService.getById(id)?.listing.imageSelectionSaved === true,
+              ),
             )
           : this.listingImages.defaults(item!)
       )

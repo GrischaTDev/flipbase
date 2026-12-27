@@ -10,8 +10,10 @@ import {
   inject,
   resource,
   signal,
+  type ResourceStreamItem,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { PartnerManagementService } from '../../services/partner-management.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
@@ -32,7 +34,11 @@ import { BetaApplicationsComponent } from '../beta-applications/beta-application
 import { BetaDurationDialogComponent } from '../../components/beta-duration-dialog/beta-duration-dialog.component';
 import { BetaApplicationService } from '../../services/beta-application.service';
 import { PlatformUserService } from '../../services/platform-user.service';
-import { CustomerCloudAccountsService } from '../../services/customer-cloud-accounts.service';
+import {
+  CustomerCloudAccountsService,
+  type CustomerCloudDetails,
+} from '../../services/customer-cloud-accounts.service';
+import { PLATFORM_USERS_KEY, cloudAccountsKey } from '../../services/platform-page-reads';
 import { BetaLifecycleClockService } from '../../services/beta-lifecycle-clock.service';
 import type { PlatformUser } from '../../models/platform-user.model';
 import { customerProfile, type Customer } from '../../models/customer-directory';
@@ -66,6 +72,7 @@ export class CustomerPanelComponent {
   readonly service = inject(PartnerManagementService);
   private readonly directory = inject(PlatformUserService);
   private readonly cloud = inject(CustomerCloudAccountsService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly route = inject(ActivatedRoute);
   private readonly beta = inject(BetaApplicationService);
   private readonly clock = inject(BetaLifecycleClockService);
@@ -183,7 +190,15 @@ export class CustomerPanelComponent {
   );
   readonly cloudDetails = resource({
     params: () => (this.tab() === 0 ? this.selected()?.id : undefined),
-    loader: ({ params, abortSignal }) => this.cloud.details(params, abortSignal),
+    stream: ({ params, abortSignal }) => {
+      const key = cloudAccountsKey(params);
+      const shown = (value: CustomerCloudDetails) =>
+        signal<ResourceStreamItem<CustomerCloudDetails>>({ value });
+      const prepared = this.prepared.take<CustomerCloudDetails>(key);
+      return prepared
+        ? shown(prepared.value)
+        : this.prepared.read(key, () => this.cloud.details(params, abortSignal)).then(shown);
+    },
   });
   readonly canGrant = computed(() => {
     const p = this.selected(),
@@ -213,20 +228,34 @@ export class CustomerPanelComponent {
   async load() {
     if (this.directoryLoading() || this.service.busy()) return;
     if (this.cloudList.error()) this.cloudList.reload();
-    this.directoryLoading.set(true);
     this.directoryError.set('');
+    const prepared = this.users().length
+      ? null
+      : this.prepared.take<readonly PlatformUser[]>(PLATFORM_USERS_KEY);
+    const report = this.service.reload();
+    if (prepared && this.service.report()) {
+      this.showDirectory(prepared.value);
+      return;
+    }
+    this.directoryLoading.set(true);
     try {
-      const [directory] = await Promise.allSettled([this.directory.list(), this.service.reload()]);
+      const [directory] = await Promise.allSettled([
+        prepared?.value ?? this.prepared.read(PLATFORM_USERS_KEY, () => this.directory.list()),
+        report,
+      ]);
       if (directory.status === 'rejected') {
         this.directoryError.set('Die Kundenliste konnte nicht geladen werden.');
         return;
       }
-      this.users.set(directory.value);
-      const account = this.route.snapshot.paramMap.get('account');
-      if (account && this.service.report()) this.jump(account);
+      this.showDirectory(directory.value);
     } finally {
       this.directoryLoading.set(false);
     }
+  }
+  private showDirectory(users: readonly PlatformUser[]) {
+    this.users.set(users);
+    const account = this.route.snapshot.paramMap.get('account');
+    if (account && this.service.report()) this.jump(account);
   }
   choose(i: number) {
     this.group.set(i);

@@ -1,5 +1,5 @@
 <app-page-header [title]="title()" [icon]="icon()">
-  @let live = dashboard.live() && !stale();
+  @let live = dashboard.current() && !stale();
   <span header-badge class="inline-flex min-w-16"
     ><app-badge [tone]="live ? 'success' : 'neutral'">
       <span class="mr-1 inline-block size-1.5 rounded-full bg-current"></span
@@ -29,7 +29,7 @@
   <app-button
     header-actions
     [icon]="icons.refresh"
-    [disabled]="busy() || dashboard.loading() || dashboard.revoked()"
+    [disabled]="refreshing() || dashboard.revoked()"
     (clicked)="update()"
     >Aktualisieren</app-button
   >

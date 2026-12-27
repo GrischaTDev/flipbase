@@ -11,6 +11,7 @@ import { ExpenseCategoryService } from './services/expense-category.service';
 import { ExpenseDocumentService } from './services/expense-document.service';
 import { ExpenseRecurringService } from '../../core/services/expense-recurring.service';
 import { ExpenseService } from '../../core/services/expense.service';
+import { PreparedReadService } from '../../core/services/prepared-read.service';
 import { TablePreferencesService } from '../../core/services/table-preferences.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
@@ -263,10 +264,10 @@ const rules: ExpenseRecurringRule[] = [
   },
 ];
 
-function createFixture() {
+function createFixture({ prepared = false } = {}) {
   const expenseService = {
     expenses: signal(expenses),
-    loadedWorkspaceId: signal<string | null>(null),
+    loadedWorkspaceId: signal<string | null>(prepared ? 'ws-1' : null),
     isLoading: signal(false),
     loadError: signal(null),
     load: vi.fn().mockResolvedValue(undefined),
@@ -325,6 +326,10 @@ function createFixture() {
       { provide: WorkspaceService, useValue: workspaceService },
       { provide: ExpenseDocumentService, useValue: documentService },
       { provide: ConfirmDialogService, useValue: dialog },
+      {
+        provide: PreparedReadService,
+        useValue: { take: vi.fn(() => (prepared ? { value: true, readAt: Date.now() } : null)) },
+      },
     ],
   }).createComponent(ExpensesComponent);
   fixture.detectChanges();
@@ -356,6 +361,20 @@ describe('ExpensesComponent', () => {
       'Ausgaben werden geladen',
     );
     expect(host.querySelector('[data-data-table-empty]')).toBeNull();
+  });
+
+  it('zeigt gerade vorbereitete Ausgaben sofort und liest sie nicht noch einmal', () => {
+    const { fixture, expenseService, categoryService, documentService } = createFixture({
+      prepared: true,
+    });
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(host.textContent).toContain('64,90');
+    expect(host.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(host.querySelector('[data-data-table-loading]')).toBeNull();
+    expect(categoryService.load).not.toHaveBeenCalled();
+    expect(expenseService.ensureCurrentWorkspaceLoaded).not.toHaveBeenCalled();
+    expect(documentService.loadSummaryForExpenses).not.toHaveBeenCalled();
   });
 
   it('zeigt Summen, Filter und die Ausgabentabelle verständlich', async () => {

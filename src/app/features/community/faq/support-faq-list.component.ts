@@ -7,13 +7,15 @@ import {
   output,
   resource,
   signal,
+  type ResourceStreamItem,
 } from '@angular/core';
 import { LucideChevronDown, LucideDynamicIcon, LucidePencil } from '@lucide/angular';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CustomSearchInputComponent } from '../../../shared/components/custom-search-input/custom-search-input.component';
 import { CustomSelectComponent } from '../../../shared/components/custom-select/custom-select.component';
 import { LoadingIndicatorComponent } from '../../../shared/components/loading-indicator/loading-indicator.component';
-import { SupportFaqService, type SupportFaq } from './support-faq.service';
+import { SUPPORT_FAQ_KEY, SupportFaqService, type SupportFaq } from './support-faq.service';
 
 @Component({
   selector: 'app-support-faq-list',
@@ -30,13 +32,22 @@ import { SupportFaqService, type SupportFaq } from './support-faq.service';
 })
 export class SupportFaqListComponent {
   private readonly service = inject(SupportFaqService);
+  private readonly prepared = inject(PreparedReadService);
   readonly management = input(false);
   readonly edit = output<SupportFaq>();
   protected readonly expandIcon = LucideChevronDown;
   protected readonly editIcon = LucidePencil;
   protected readonly query = signal('');
   readonly category = signal<string | null>('');
-  protected readonly entries = resource({ loader: () => this.service.list() });
+  protected readonly entries = resource({
+    stream: () => {
+      const shown = (value: SupportFaq[]) => signal<ResourceStreamItem<SupportFaq[]>>({ value });
+      const prepared = this.prepared.take<SupportFaq[]>(SUPPORT_FAQ_KEY);
+      return prepared
+        ? shown(prepared.value)
+        : this.prepared.read(SUPPORT_FAQ_KEY, () => this.service.list()).then(shown);
+    },
+  });
   readonly ready = computed(() => this.entries.hasValue());
   protected readonly items = computed(() => (this.entries.hasValue() ? this.entries.value() : []));
   readonly categories = computed(() =>

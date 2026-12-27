@@ -13,9 +13,12 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { WorkspaceAccessService } from '../../../../core/services/workspace-access.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { LabelMediaService } from '../../services/label-media.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
+
+export const labelImageKey = (assetId: number) => `label-image:${assetId}`;
 
 @Component({
   selector: 'app-label-image',
@@ -29,6 +32,7 @@ export class LabelImageComponent {
   readonly canEnlarge = input(false);
   private readonly expandedKey = signal<string | null>(null);
   private readonly service = inject(LabelMediaService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly access = inject(WorkspaceAccessService);
@@ -65,9 +69,15 @@ export class LabelImageComponent {
       const assetId = this.assetId();
       const load = async () => {
         const generation = ++this.generation;
-        this.response.set(null);
         if (!key) return;
-        const src = await this.service.signedUrl(assetId).catch(() => null);
+        const prepared = this.prepared.take<string | null>(labelImageKey(assetId));
+        if (prepared) {
+          this.response.set({ key, src: prepared.value });
+          return;
+        }
+        const src = await this.prepared
+          .read(labelImageKey(assetId), () => this.service.signedUrl(assetId))
+          .catch(() => null);
         if (!this.destroyRef.destroyed && generation === this.generation && key === this.key())
           this.response.set({ key, src });
       };

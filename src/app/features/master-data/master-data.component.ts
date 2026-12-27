@@ -35,6 +35,7 @@ import {
   TableSortState,
 } from '../../core/models/table-preferences.models';
 import { BrandService } from '../../core/services/brand.service';
+import { PreparedReadService } from '../../core/services/prepared-read.service';
 import { SourcesService } from '../../core/services/sources.service';
 import { TablePreferencesService } from '../../core/services/table-preferences.service';
 import { UnsavedEntryLockService } from '../../core/services/unsaved-entry-lock.service';
@@ -60,6 +61,7 @@ import {
   MasterDataStatus,
   canEditMasterData,
   canManageMasterData,
+  masterDataPreparedKey,
   resolveMasterDataSection,
   selectMasterDataRows,
   validMergeTarget,
@@ -102,6 +104,7 @@ export class MasterDataComponent {
   private readonly toast = inject(ToastService);
   private readonly brands = inject(BrandService);
   private readonly sources = inject(SourcesService);
+  private readonly preparedReads = inject(PreparedReadService);
   readonly salePlatforms = inject(SalePlatformsService);
   readonly moveUpIcon = LucideArrowUp;
   readonly moveDownIcon = LucideArrowDown;
@@ -144,6 +147,8 @@ export class MasterDataComponent {
         : this.salePlatforms.loadedWorkspaceId() === this.workspaceId(),
   );
   readonly loading = signal(false);
+  /** Bereits bestätigte Einträge bleiben bedienbar, während sie im Hintergrund erneuert werden. */
+  readonly awaitingEntries = computed(() => this.loading() && !this.confirmed());
   readonly loadError = signal<string | null>(null);
   readonly saving = signal(false);
   readonly dialogMode = signal<DialogMode | null>(null);
@@ -252,7 +257,9 @@ export class MasterDataComponent {
         this.search.set('');
         this.status.set('active');
         this.dismissDialog();
-        void this.reload(workspaceId);
+        // Direkt vor dem Öffnen gelesen: kein zweiter Abruf.
+        if (!this.preparedReads.take<boolean>(masterDataPreparedKey(this.section))?.value)
+          void this.reload(workspaceId);
       });
     });
 
@@ -316,7 +323,7 @@ export class MasterDataComponent {
   }
 
   create(): void {
-    if (!this.canEdit() || this.loading() || this.isSaving()) return;
+    if (!this.canEdit() || this.awaitingEntries() || this.isSaving()) return;
 
     if (this.section === 'sellers') this.sellers()?.openCreateDialog();
     else this.openDialog('create');
@@ -504,7 +511,7 @@ export class MasterDataComponent {
   }
 
   private openDialog(mode: DialogMode, row: MasterDataRow | null = null): void {
-    if (this.saving() || this.loading() || !this.workspaceId()) return;
+    if (this.saving() || this.awaitingEntries() || !this.workspaceId()) return;
 
     this.dismissDialog();
     this.dialogWorkspaceId = this.workspaceId();

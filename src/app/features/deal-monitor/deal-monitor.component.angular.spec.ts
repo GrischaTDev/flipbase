@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 import { AuthService } from '../../core/services/auth.service';
 import { PageLayoutService } from '../../core/services/page-layout.service';
+import { PreparedReadService } from '../../core/services/prepared-read.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
@@ -18,6 +19,7 @@ import {
   FEED_PLAN_REQUIRED_MESSAGE,
   FeedPlanRequiredError,
 } from './services/deal-monitor.service';
+import { feedPreparedReadKeys } from './services/feed-prepared-reads';
 
 const pausedFeed: PersonalFeed = {
   id: 'feed-1',
@@ -88,6 +90,22 @@ describe('Persönliche Vinted-Feeds', () => {
     await page.loadFeeds();
     expect(page.planRequired()).toBe(false);
     expect(page.selectedFeed()).toEqual(pausedFeed);
+  });
+
+  it.each([
+    { answer: [pausedFeed], shown: ['feed-1'], planRequired: false },
+    { answer: new FeedPlanRequiredError(), shown: [], planRequired: true },
+  ])('zeigt die vorbereitete Antwort beim ersten Zeichnen ($planRequired)', async (expected) => {
+    await TestBed.inject(PreparedReadService).prepare(
+      feedPreparedReadKeys.feeds('workspace-1'),
+      async () => expected.answer,
+      () => true,
+    );
+    TestBed.tick();
+    expect(page.loadingFeeds()).toBe(false);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(expected.shown);
+    expect(page.planRequired()).toBe(expected.planRequired);
+    expect(api.personalFeeds).not.toHaveBeenCalled();
   });
 
   it('startet leer und wählt einen neu gespeicherten gestoppten Feed aus', async () => {

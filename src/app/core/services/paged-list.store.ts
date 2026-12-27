@@ -1,6 +1,6 @@
 import { computed, inject, linkedSignal, resource, signal, type Signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { debounceTime } from 'rxjs';
+import { debounceTime, filter, merge, skip, take } from 'rxjs';
 import { latestResourceValue } from '../utils/latest-resource-value';
 import { PagedListCacheService } from './paged-list-cache.service';
 import { readContext } from './pending-read';
@@ -51,17 +51,23 @@ export abstract class PagedListStore<
   ): PageQuery;
 
   private readonly criteriaSource = signal<Signal<Criteria> | null>(null);
+  private readonly requestedSearch = toObservable(
+    computed(() => this.criteriaSource()?.().search.trim() ?? null),
+  ).pipe(filter((search) => search !== null));
   private readonly search = toSignal(
-    toObservable(computed(() => this.criteriaSource()?.().search.trim() ?? '')).pipe(
-      debounceTime(SEARCH_DELAY_MS),
+    merge(
+      this.requestedSearch.pipe(take(1)),
+      this.requestedSearch.pipe(skip(1), debounceTime(SEARCH_DELAY_MS)),
     ),
-    { initialValue: '' },
+    { initialValue: null },
   );
   private readonly request = computed<PagedListRequest<Criteria> | null>(
     () => {
       const criteria = this.criteriaSource()?.();
       const workspaceId = this.workspace.currentWorkspace()?.id;
-      return criteria && workspaceId ? { ...criteria, search: this.search(), workspaceId } : null;
+      if (!criteria || !workspaceId) return null;
+      // Eine gemerkte Suche gilt schon beim Öffnen; verzögert wird erst das Tippen danach.
+      return { ...criteria, search: this.search() ?? criteria.search.trim(), workspaceId };
     },
     { equal: (first, second) => JSON.stringify(first) === JSON.stringify(second) },
   );
@@ -119,6 +125,8 @@ export abstract class PagedListStore<
     if (!workspaceId) return null;
     const request = { ...criteria, search: criteria.search.trim(), workspaceId };
     const position = { page: 1, linkedEntryId: null };
+    const known = this.cache.read(this.cacheKey(request, position)) as Page | undefined;
+    if (known) return known;
     const context = readContext(this.workspace);
     const { data, error } = await this.queryPage(request, position).abortSignal(
       new AbortController().signal,

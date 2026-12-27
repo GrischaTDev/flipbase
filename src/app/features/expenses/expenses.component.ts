@@ -33,6 +33,7 @@ import { ExpenseCategoryService } from './services/expense-category.service';
 import { ExpenseDocumentService } from './services/expense-document.service';
 import { ExpenseRecurringService } from '../../core/services/expense-recurring.service';
 import { ExpenseService } from '../../core/services/expense.service';
+import { PreparedReadService } from '../../core/services/prepared-read.service';
 import { TablePreferencesService } from '../../core/services/table-preferences.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { nextOccurrence as nextExpenseOccurrence } from '../../core/utils/expense-recurrence';
@@ -52,6 +53,7 @@ import { ExpenseCategoryDialogComponent } from './components/expense-category-di
 import { ExpenseDialogComponent } from './components/expense-dialog/expense-dialog.component';
 import { ExpenseDocumentsComponent } from './components/expense-documents/expense-documents.component';
 import { RecurringExpenseDialogComponent } from './components/recurring-expense-dialog/recurring-expense-dialog.component';
+import { EXPENSES_PAGE_PREPARED } from './preload-expenses-page';
 
 type ExpenseTab = 'expenses' | 'recurring';
 type ExpenseStatusFilter = 'all' | 'overdue' | ExpenseStatus;
@@ -104,6 +106,7 @@ export class ExpensesComponent {
   private readonly tablePreferences = inject(TablePreferencesService);
   private readonly workspaceService = inject(WorkspaceService);
   private readonly dialog = inject(ConfirmDialogService);
+  private readonly preparedReads = inject(PreparedReadService);
   private initializationSequence = 0;
 
   readonly activeTab = signal<ExpenseTab>('expenses');
@@ -289,7 +292,8 @@ export class ExpensesComponent {
   private async initializeWorkspace(workspaceId: string | null): Promise<void> {
     const sequence = ++this.initializationSequence;
     this.isInitializing.set(true);
-    if (!workspaceId) {
+    // Direkt vor dem Öffnen gelesen: kein zweiter Abruf.
+    if (!workspaceId || this.preparedReads.take<boolean>(EXPENSES_PAGE_PREPARED)?.value) {
       this.isInitializing.set(false);
       return;
     }

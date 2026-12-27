@@ -3,7 +3,12 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { AiConnectionService, type AiConnection } from '../../services/ai-connection.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import {
+  AiConnectionService,
+  aiConnectionsKey,
+  type AiConnection,
+} from '../../services/ai-connection.service';
 import { AiConnectionsComponent } from './ai-connections.component';
 
 const connection: AiConnection = {
@@ -38,6 +43,25 @@ describe('editing personal AI access', () => {
     await vi.waitFor(() => expect(component.busy()).toBe(false));
     return { component, service, currentWorkspace };
   }
+
+  it('übernimmt eine vorbereitete, auch leere Liste ohne Ladezustand und zweiten Abruf', async () => {
+    const list = vi.fn().mockResolvedValue([]);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AiConnectionService, useValue: { endpoint: '', list } },
+        {
+          provide: WorkspaceService,
+          useValue: { currentWorkspace: signal({ id: 'own' }), currentRole: signal('owner') },
+        },
+      ],
+    });
+    await TestBed.inject(PreparedReadService).prepare(aiConnectionsKey('own'), list, () => true);
+    const component = TestBed.runInInjectionContext(() => new AiConnectionsComponent());
+    TestBed.tick();
+    expect(component.busy()).toBe(false);
+    expect(component.items()).toEqual([]);
+    expect(list).toHaveBeenCalledOnce();
+  });
 
   it('speichert globale Rechte nur bei einer Änderung', async () => {
     const { component, service } = await setup();

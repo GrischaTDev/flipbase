@@ -1,9 +1,12 @@
 import { computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import type { VintedCategory } from '../../../../core/models/vinted-category.model';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
+import type { VintedPublicationCategories } from '../../services/vinted-category-catalog';
 import { VintedCategoryFieldStore } from '../../services/vinted-category-field.store';
+import { vintedPreparedReadKeys } from '../../services/vinted-prepared-read-keys';
 import { VintedListingCategoryService } from '../../services/vinted-listing-category.service';
 import {
   emptyVintedListingContent,
@@ -46,6 +49,7 @@ export class VintedListingDraftFields {
   private readonly store = inject(MarketplaceAccountStore);
   private readonly liveCategoryApi = inject(VintedListingCategoryService);
   private readonly categoryFields = inject(VintedCategoryFieldStore);
+  private readonly preparedReads = inject(PreparedReadService);
 
   constructor(private readonly session: VintedListingEditorSession) {}
 
@@ -555,7 +559,12 @@ export class VintedListingDraftFields {
     this.publicationCategoryIds.set(new Set());
     this.loadedCategoryAccount.set(scope);
     try {
-      const snapshot = await this.liveCategoryApi.readPublicationSnapshot(connectionId);
+      const key = vintedPreparedReadKeys.publicationCategories();
+      const snapshot =
+        this.preparedReads.take<VintedPublicationCategories>(key)?.value ??
+        (await this.preparedReads.read(key, () =>
+          this.liveCategoryApi.readPublicationSnapshot(connectionId),
+        ));
       if (isCurrent()) {
         this.categories.set(snapshot.categories);
         this.publicationCategoryIds.set(snapshot.publishableCategoryIds);
@@ -582,7 +591,10 @@ export class VintedListingDraftFields {
   }
 
   async loadCurrentCatalog(scope: string): Promise<boolean> {
-    await this.categoryFields.load(this.selectedAccount()?.connectionId, this.currentCategoryId());
+    const connectionId = this.selectedAccount()?.connectionId;
+    const categoryId = this.currentCategoryId();
+    const loading = this.categoryFields.load(connectionId, categoryId);
+    if (!this.categoryFields.fields(connectionId, categoryId)) await loading;
     if (this.session.destroyRef.destroyed || scope !== this.catalogScope()) return false;
     this.loadedCatalogScope.set(scope);
     this.syncCategoryControls();

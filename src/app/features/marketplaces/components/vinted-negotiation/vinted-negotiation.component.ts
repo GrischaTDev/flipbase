@@ -13,6 +13,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { LucideX } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -31,6 +32,7 @@ import { tablePageRows } from '../../../../shared/components/table-pager/table-p
 import type { BadgeTone } from '../../../../shared/components/badge/badge.component';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedNegotiationApiService } from '../../services/vinted-negotiation-api.service';
+import { vintedPreparedReadKeys } from '../../services/vinted-prepared-read-keys';
 import {
   calculateNegotiationPrices,
   createDefaultNegotiationConfig,
@@ -110,6 +112,7 @@ function bandForm(band?: VintedNegotiationConfig['priceBands'][number]) {
 export class VintedNegotiationComponent {
   readonly store = inject(MarketplaceAccountStore);
   private readonly api = inject(VintedNegotiationApiService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly errorToast = signal<number | null>(null);
@@ -314,7 +317,7 @@ export class VintedNegotiationComponent {
         this.showError(null);
         this.saved.set(false);
         this.apply(createDefaultNegotiationConfig(), false);
-        void this.reload();
+        void this.reload(false, true);
       });
     });
     const timer = setInterval(() => {
@@ -450,7 +453,7 @@ export class VintedNegotiationComponent {
       delaySeconds: step.delaySeconds ?? -1,
     }));
   }
-  async reload(background = false) {
+  async reload(background = false, opening = false) {
     const workspaceId = this.workspace.currentWorkspace()?.id;
     const context = this.context();
     if (!workspaceId || !context || this.busy()) {
@@ -460,7 +463,13 @@ export class VintedNegotiationComponent {
     const revision = ++this.revision;
     if (!background) this.loading.set(true);
     try {
-      const settings = await this.api.read(workspaceId);
+      const key = vintedPreparedReadKeys.negotiation(workspaceId);
+      const read = () => this.api.read(workspaceId);
+      // Nur beim Öffnen gilt der vorbereitete Stand; später wird immer neu gelesen.
+      const settings = opening
+        ? (this.preparedReads.take<NegotiationSettings>(key)?.value ??
+          (await this.preparedReads.read(key, read)))
+        : await read();
       if (!this.current(context, revision)) return;
       const previous = this.settings();
       this.settings.set(

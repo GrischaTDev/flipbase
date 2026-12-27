@@ -23,6 +23,8 @@ import { MarketplaceApiService } from '../../services/marketplace-api.service';
 import { VintedListingOriginalPhotoService } from '../../services/vinted-listing-original-photo.service';
 import { VintedSoldItemCopyService } from '../../services/vinted-sold-item-copy.service';
 import { VintedListingJobService } from '../../services/vinted-listing-job.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import { vintedPreparedReadKeys } from '../../services/vinted-prepared-read-keys';
 import { VintedListingDraftService } from '../../services/vinted-listing-draft.service';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
 import { VintedListingImageService } from '../../services/vinted-listing-image.service';
@@ -663,6 +665,32 @@ it('erkennt beim geplanten Relist nur Änderungen gegenüber den geladenen Fotos
   time.setValue(savedTime);
   expect(editor.checks.hasUnsavedChanges()).toBe(false);
   expect(await editor.canLeave()).toBe(true);
+});
+
+it('zeigt den vorbereiteten Entwurf beim ersten Zeichnen und überschreibt spätere Eingaben nicht', async () => {
+  const f = setup();
+  f.routeParams.next(convertToParamMap({ draftId: draft.id }));
+  const prepared = {
+    ...draft,
+    connectionId: 'account-a',
+    revision: 4,
+    content: { ...draft.content, title: 'Vorbereitet' },
+  };
+  await TestBed.inject(PreparedReadService).prepare(
+    vintedPreparedReadKeys.listingDraft('workspace-a', draft.id),
+    async () => ({ draft: prepared, images: [] }),
+    () => true,
+  );
+  const { title } = f.component.fields.form.controls;
+  TestBed.tick();
+  expect(title.value).toBe('Vorbereitet');
+  expect(f.component.session.loading()).toBe(false);
+  title.setValue('Meine Eingabe');
+  await settle();
+  expect(title.value).toBe('Meine Eingabe');
+  expect(TestBed.inject(VintedListingDraftService).load).not.toHaveBeenCalled();
+  await f.component.drafts.save();
+  expect(f.save.mock.lastCall?.[0]).toMatchObject({ revision: 4 });
 });
 
 it('erhält Einzelrabatt und KI-Kennzeichnung ohne Einstellungsabruf und speichert die Rückkehr zum Kontostandard', async () => {

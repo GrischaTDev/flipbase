@@ -1,8 +1,8 @@
-@if (documentText.hasValue()) {
+@if (blocks(); as text) {
   <article
     class="max-w-prose space-y-3 text-sm leading-6 text-fb-text-secondary [overflow-wrap:anywhere]"
   >
-    @for (block of documentText.value(); track $index) {
+    @for (block of text; track $index) {
       @switch (block.tag) {
         @case ('h1') {
           <h3 tabindex="-1" class="text-base font-semibold text-fb-text-primary">

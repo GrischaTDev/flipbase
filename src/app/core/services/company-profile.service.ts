@@ -45,6 +45,7 @@ export class CompanyProfileService {
   private loadVersion = 0;
   private logoVersion = 0;
   private logoRefreshAt = 0;
+  private logoRequest = Promise.resolve();
 
   constructor() {
     try {
@@ -93,7 +94,7 @@ export class CompanyProfileService {
 
       const state = this.parseState(data);
       this.applyState(state, requestedWorkspaceId);
-      void this.refreshLogoUrl(requestedWorkspaceId, state.profile.logoPath, version);
+      this.logoRequest = this.refreshLogoUrl(requestedWorkspaceId, state.profile.logoPath, version);
     } catch (cause: unknown) {
       if (
         context !== readContext(this.workspaceService) ||
@@ -105,6 +106,11 @@ export class CompanyProfileService {
     } finally {
       if (this.isCurrentLoad(requestedWorkspaceId, version)) this.isLoading.set(false);
     }
+  }
+
+  /** Endet auch ohne Logo oder nach einem Fehler; die Adresse steht dann in `logoUrl`. */
+  logoSettled(): Promise<void> {
+    return this.logoRequest;
   }
 
   async save(

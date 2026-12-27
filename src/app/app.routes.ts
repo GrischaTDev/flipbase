@@ -15,6 +15,12 @@ const loadAccountShell = () =>
   import('./layout/account-shell/account-shell.component').then((m) => m.AccountShellComponent);
 const loadCommunity = () =>
   import('./features/community/community.component').then((m) => m.CommunityComponent);
+const preparedCommunity = (base: string) =>
+  preparedPage(
+    () =>
+      import('./features/community/preload-community-page').then((m) => m.preloadCommunity(base)),
+    { everyTime: true },
+  );
 
 export const routes: Routes = [
   {
@@ -46,6 +52,13 @@ export const routes: Routes = [
     path: 'privacy-requests',
     title: 'Datenschutzanfragen · Flipbase',
     canActivate: [authGuard],
+    resolve: preparedPage(
+      () =>
+        import('./features/privacy-requests/preload-privacy-requests').then((m) =>
+          m.preloadPrivacyRequests(false),
+        ),
+      { everyTime: true },
+    ),
     loadComponent: () =>
       import('./features/privacy-requests/privacy-requests.component').then(
         (m) => m.PrivacyRequestsComponent,
@@ -59,6 +72,13 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
+        resolve: preparedPage(
+          () =>
+            import('./features/platform-admin/team/preload-team-access').then(
+              (m) => m.preloadTeamAccess,
+            ),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./features/platform-admin/team/team-access.component').then(
             (m) => m.TeamAccessComponent,
@@ -67,6 +87,7 @@ export const routes: Routes = [
       {
         path: 'community/:area',
         data: { admin: true, accountOnly: true },
+        resolve: preparedCommunity('/team/community'),
         loadComponent: loadCommunity,
       },
     ],
@@ -76,7 +97,14 @@ export const routes: Routes = [
     path: 'support',
     canActivateChild: [authGuard],
     loadComponent: loadAccountShell,
-    children: [{ path: ':area', data: { accountOnly: true }, loadComponent: loadCommunity }],
+    children: [
+      {
+        path: ':area',
+        data: { accountOnly: true },
+        resolve: preparedCommunity('/support'),
+        loadComponent: loadCommunity,
+      },
+    ],
   },
   // Ausschließlich die Tarifwahl und Aborückkehr sind nach Ablauf ohne App-Rahmen erreichbar.
   ...['plans', 'settings/subscription'].map((path): Route => ({
@@ -115,6 +143,10 @@ export const routes: Routes = [
     children: [
       {
         path: '',
+        resolve: preparedPage(
+          () => import('./features/store/preload-store-pages').then((m) => m.preloadStoreCatalog),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./features/store/pages/store-catalog/store-catalog.component').then(
             (m) => m.StoreCatalogComponent,
@@ -122,6 +154,10 @@ export const routes: Routes = [
       },
       {
         path: 'item/:id/:handle',
+        resolve: preparedPage(
+          () => import('./features/store/preload-store-pages').then((m) => m.preloadStoreItem),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./features/store/pages/store-item-detail/store-item-detail.component').then(
             (m) => m.StoreItemDetailComponent,
@@ -129,6 +165,10 @@ export const routes: Routes = [
       },
       {
         path: 'item/:id',
+        resolve: preparedPage(
+          () => import('./features/store/preload-store-pages').then((m) => m.preloadStoreItem),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./features/store/pages/store-item-detail/store-item-detail.component').then(
             (m) => m.StoreItemDetailComponent,
@@ -136,6 +176,10 @@ export const routes: Routes = [
       },
       {
         path: 'checkout',
+        resolve: preparedPage(
+          () => import('./features/store/preload-store-pages').then((m) => m.preloadStorePage),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./features/store/pages/store-checkout/store-checkout.component').then(
             (m) => m.StoreCheckoutComponent,
@@ -143,6 +187,10 @@ export const routes: Routes = [
       },
       {
         path: 'order-success/:orderId',
+        resolve: preparedPage(
+          () => import('./features/store/preload-store-pages').then((m) => m.preloadStorePage),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./features/store/pages/store-order-success/store-order-success.component').then(
             (m) => m.StoreOrderSuccessComponent,
@@ -216,12 +264,21 @@ export const routes: Routes = [
       { path: 'community', pathMatch: 'full', redirectTo: 'community/home' },
       {
         path: 'community/:area',
+        resolve: preparedCommunity('/community'),
         loadComponent: loadCommunity,
       },
       {
         path: 'dashboard',
-        loadComponent: () =>
-          import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent),
+        loadComponent: () => {
+          // Die Logos laden neben dem Code der Seite, damit sie mit ihr zusammen erscheinen.
+          void import('./features/dashboard/preload-dashboard-logos').then(
+            (m) => m.preloadDashboardLogos(),
+            () => undefined,
+          );
+          return import('./features/dashboard/dashboard.component').then(
+            (m) => m.DashboardComponent,
+          );
+        },
       },
       { path: 'store', pathMatch: 'full', redirectTo: 'store/overview' },
       {
@@ -234,6 +291,11 @@ export const routes: Routes = [
       { path: 'store/settings', pathMatch: 'full', redirectTo: 'settings/store' },
       {
         path: 'store/orders',
+        resolve: preparedPage(() =>
+          import('./features/store/pages/store-orders/preload-store-orders').then(
+            (m) => m.preloadStoreOrders,
+          ),
+        ),
         loadComponent: () =>
           import('./features/store/pages/store-orders/store-orders.component').then(
             (module) => module.StoreOrdersComponent,
@@ -249,6 +311,13 @@ export const routes: Routes = [
       },
       {
         path: 'purchases/new',
+        resolve: preparedPage(
+          () =>
+            import('./features/purchases/preload-purchase-entry').then(
+              (m) => m.preloadPurchaseEntry,
+            ),
+          { everyTime: true },
+        ),
         canDeactivate: [unsavedEntryGuard],
         loadComponent: () =>
           import('./features/purchases/pages/purchase-create/purchase-create.component').then(
@@ -257,6 +326,13 @@ export const routes: Routes = [
       },
       {
         path: 'purchases/:id/edit',
+        resolve: preparedPage(
+          () =>
+            import('./features/purchases/preload-purchase-pages').then(
+              (m) => m.preloadPurchaseEditPage,
+            ),
+          { everyTime: true },
+        ),
         canDeactivate: [unsavedEntryGuard],
         data: { edit: true },
         loadComponent: () =>
@@ -266,6 +342,13 @@ export const routes: Routes = [
       },
       {
         path: 'purchases/:id/print',
+        resolve: preparedPage(
+          () =>
+            import('./features/purchases/preload-purchase-pages').then(
+              (m) => m.preloadPurchasePrintPage,
+            ),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./features/purchases/pages/purchase-print/purchase-print.component').then(
             (m) => m.PurchasePrintComponent,
@@ -273,6 +356,13 @@ export const routes: Routes = [
       },
       {
         path: 'purchases/:id',
+        resolve: preparedPage(
+          () =>
+            import('./features/purchases/preload-purchase-pages').then(
+              (m) => m.preloadPurchasePage,
+            ),
+          { everyTime: true },
+        ),
         canDeactivate: [unsavedEntryGuard],
         loadComponent: () =>
           import('./features/purchases/pages/purchase-detail/purchase-detail.component').then(
@@ -285,6 +375,10 @@ export const routes: Routes = [
       },
       {
         path: 'inventory/:id',
+        resolve: preparedPage(
+          () => import('./features/inventory/preload-item-page').then((m) => m.preloadItemPage),
+          { everyTime: true },
+        ),
         canActivate: [workspaceShopGuard],
         loadComponent: () =>
           import('./features/inventory/pages/item-detail/item-detail.component').then(
@@ -294,12 +388,20 @@ export const routes: Routes = [
       { path: 'inventory', pathMatch: 'full', redirectTo: '/catalog?view=stock' },
       {
         path: 'catalog',
+        resolve: preparedPage(
+          () => import('./features/catalog/preload-catalog-page').then((m) => m.preloadCatalogPage),
+          { everyTime: true },
+        ),
         canActivate: [workspaceShopGuard],
         loadComponent: () =>
           import('./features/catalog/catalog.component').then((m) => m.CatalogComponent),
       },
       {
         path: 'catalog/new',
+        resolve: preparedPage(
+          () => import('./features/catalog/preload-product-page').then((m) => m.preloadProductPage),
+          { everyTime: true },
+        ),
         canActivate: [workspaceShopGuard],
         canDeactivate: [unsavedEntryGuard],
         loadComponent: () =>
@@ -314,6 +416,10 @@ export const routes: Routes = [
       },
       {
         path: 'catalog/:id',
+        resolve: preparedPage(
+          () => import('./features/catalog/preload-product-page').then((m) => m.preloadProductPage),
+          { everyTime: true },
+        ),
         canActivate: [workspaceShopGuard],
         canDeactivate: [unsavedEntryGuard],
         loadComponent: () =>
@@ -323,6 +429,9 @@ export const routes: Routes = [
       },
       {
         path: 'research',
+        resolve: preparedPage(() =>
+          import('./features/research/preload-research-page').then((m) => m.preloadResearchPage),
+        ),
         loadComponent: () =>
           import('./features/research/research.component').then((m) => m.ResearchComponent),
       },
@@ -363,6 +472,11 @@ export const routes: Routes = [
       },
       {
         path: 'maintenance/:feature',
+        resolve: preparedPage(
+          () =>
+            import('./features/maintenance/preload-maintenance').then((m) => m.preloadMaintenance),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./features/maintenance/maintenance.component').then(
             (m) => m.MaintenanceComponent,
@@ -387,6 +501,10 @@ export const routes: Routes = [
       },
       {
         path: 'sales/ebay/:connectionId/:orderId',
+        resolve: preparedPage(
+          () => import('./features/sales/preload-sale-entry').then((m) => m.preloadSaleEntry),
+          { everyTime: true },
+        ),
         canDeactivate: [unsavedEntryGuard],
         loadComponent: () =>
           import('./features/sales/pages/ebay-sale-review/ebay-sale-review.component').then(
@@ -395,6 +513,10 @@ export const routes: Routes = [
       },
       {
         path: 'sales/new',
+        resolve: preparedPage(
+          () => import('./features/sales/preload-sale-entry').then((m) => m.preloadSaleCreatePage),
+          { everyTime: true },
+        ),
         canDeactivate: [unsavedEntryGuard],
         loadComponent: () =>
           import('./features/sales/pages/sale-create/sale-create.component').then(
@@ -416,11 +538,21 @@ export const routes: Routes = [
       },
       {
         path: 'expenses',
+        resolve: preparedPage(() =>
+          import('./features/expenses/preload-expenses-page').then((m) => m.preloadExpensesPage),
+        ),
         loadComponent: () =>
           import('./features/expenses/expenses.component').then((m) => m.ExpensesComponent),
       },
       {
         path: 'analytics',
+        resolve: preparedPage(
+          () =>
+            import('./features/analytics/preload-analytics-page').then(
+              (m) => m.preloadAnalyticsPage,
+            ),
+          { everyTime: true },
+        ),
         loadComponent: () =>
           import('./features/analytics/analytics.component').then((m) => m.AnalyticsComponent),
       },

@@ -2,6 +2,7 @@ import '@angular/compiler';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthService } from '../core/services/auth.service';
 import { LastOverviewStartService } from '../core/services/last-overview-start.service';
 import { PlatformFeatureSwitchService } from '../core/services/platform-feature-switch.service';
 import { WorkspaceService } from '../core/services/workspace.service';
@@ -48,6 +49,7 @@ vi.mock(
 
 describe('Seiten im Hintergrund vorbereiten', () => {
   const readContext = signal<object | null>(null);
+  const currentUser = signal<{ id: string } | null>(null);
   const currentRole = signal<string | null>('owner');
   const permissions = signal<readonly string[]>([]);
   const locked = signal(false);
@@ -62,6 +64,7 @@ describe('Seiten im Hintergrund vorbereiten', () => {
     vi.stubGlobal('requestIdleCallback', (run: () => void) => run());
     Object.values(preloads).forEach((preload) => preload.mockReset().mockResolvedValue(undefined));
     readContext.set({});
+    currentUser.set({ id: 'user-1' });
     currentRole.set('owner');
     permissions.set([]);
     locked.set(false);
@@ -69,6 +72,7 @@ describe('Seiten im Hintergrund vorbereiten', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: WorkspaceService, useValue: { readContext, currentRole, permissions } },
+        { provide: AuthService, useValue: { currentUser } },
         { provide: LastOverviewStartService, useValue: { locked } },
         { provide: PlatformFeatureSwitchService, useValue: { isEnabled } },
       ],
@@ -206,8 +210,20 @@ describe('Seiten im Hintergrund vorbereiten', () => {
       await prepare();
       expect(page).toHaveBeenCalledTimes(2);
       readContext.set(null);
+      currentUser.set(null);
       expect((await prepare())()).toBe(true);
       expect(page).toHaveBeenCalledTimes(2);
+    });
+
+    it('bereitet Teamseiten auch für ein Konto ohne Arbeitsbereich vor', async () => {
+      readContext.set(null);
+      await prepare('/team');
+      const [, preparation] = page.mock.lastCall ?? [];
+      expect(preparation?.isCurrent()).toBe(true);
+      currentUser.set({ id: 'user-1' });
+      expect(preparation?.isCurrent()).toBe(true);
+      currentUser.set({ id: 'user-2' });
+      expect(preparation?.isCurrent()).toBe(false);
     });
   });
 });

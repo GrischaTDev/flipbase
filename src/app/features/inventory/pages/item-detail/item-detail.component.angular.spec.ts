@@ -4,6 +4,7 @@ import { FormControl, FormGroup } from '@angular/forms';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { InventoryItem, ItemMedia } from '../../../../core/models/flipbase.models';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { SyncFehlerAktion, SyncStatusService } from '../../../../core/services/sync-status.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { ItemDetailComponent } from './item-detail.component';
@@ -71,6 +72,7 @@ describe('ItemDetailComponent', () => {
         currentItem,
         inventoryService,
         mediaService,
+        preparedReads: new PreparedReadService(),
         mediaList: signal<ItemMedia[]>([]),
         isUploading: signal(false),
         uploadError: signal<string | null>(null),

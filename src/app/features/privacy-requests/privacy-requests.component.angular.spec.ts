@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { signal } from '@angular/core';
+import { Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
@@ -14,6 +14,7 @@ import { ConfirmDialogService } from '../../shared/components/confirm-dialog/con
 import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { CommunityApiService, communityNotification } from '../community/community-api.service';
+import { preloadPrivacyRequests } from './preload-privacy-requests';
 import { PrivacyRequestsComponent } from './privacy-requests.component';
 import { PrivacyRequestService } from './privacy-request.service';
 import type { PrivacyCase, PrivacyActions, EvidenceMessage } from './privacy-contracts';
@@ -60,6 +61,7 @@ describe('Datenschutzanfragen', () => {
     record = {},
     evidence = {},
     confirmed = false,
+    prepared = false,
     respond,
   }: {
     admin?: boolean;
@@ -69,6 +71,7 @@ describe('Datenschutzanfragen', () => {
     record?: Partial<PrivacyCase>;
     evidence?: Partial<EvidenceMessage>;
     confirmed?: boolean;
+    prepared?: boolean;
     respond?: (action: Action) => Promise<Reply> | undefined;
   } = {}) {
     let entry = { ...sample, ...record };
@@ -231,6 +234,12 @@ describe('Datenschutzanfragen', () => {
         query.next(convertToParamMap(extras?.queryParams ?? {}));
         return true;
       });
+    if (prepared)
+      await preloadPrivacyRequests(admin)(TestBed.inject(Injector), {
+        withImages: true,
+        isCurrent: () => true,
+        params: { section },
+      });
     const fixture = TestBed.createComponent(PrivacyRequestsComponent);
     const settle = async () => {
       fixture.detectChanges();
@@ -241,7 +250,8 @@ describe('Datenschutzanfragen', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     };
-    await settle();
+    if (prepared) fixture.detectChanges();
+    else await settle();
     const page = fixture.nativeElement as HTMLElement;
     const button = (name: string) =>
       Array.from(page.querySelectorAll<HTMLButtonElement>('button')).find(
@@ -278,6 +288,29 @@ describe('Datenschutzanfragen', () => {
       confirm,
     };
   }
+
+  it.each([
+    { section: 'inbox', action: 'list', text: sample.email },
+    { section: 'evidence', action: 'tickets', text: 'Erstattung' },
+    { section: 'archives', action: 'archives', text: '27' },
+    { section: 'holds', action: 'holds', text: '15' },
+    { section: 'monitor', action: 'monitor', text: '4' },
+  ] as const)(
+    'zeigt $section vorbereitet beim ersten Zeichnen und liest nur einmal',
+    async ({ section, action, text }) => {
+      const { page, rpc, settle } = await render({ admin: true, section, prepared: true });
+      expect(page.querySelector('app-loading-indicator')).toBeNull();
+      expect(page.textContent).toContain(text);
+      await settle();
+      expect(rpc.mock.calls.map(([, { p_action }]) => p_action)).toEqual([action]);
+    },
+  );
+
+  it('zeigt ohne Betreiberrecht auch vorbereitet nichts', async () => {
+    const { page, rpc } = await render({ admin: true, operator: false, prepared: true });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(page.textContent).not.toContain(sample.email);
+  });
 
   it('zeigt den Filter in der Tabellenleiste und blättert ohne bekannte Gesamtzahl', async () => {
     let response: Reply = {

@@ -7,6 +7,10 @@ import {
   NumberSettings,
 } from '../models/numbering.models';
 
+export function numberSettingsKey(workspaceId: string): string {
+  return `number-settings:${workspaceId}`;
+}
+
 @Injectable({ providedIn: 'root' })
 export class NumberingService {
   private readonly supabase = inject(SupabaseService);

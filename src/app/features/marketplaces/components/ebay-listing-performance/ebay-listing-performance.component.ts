@@ -22,6 +22,9 @@ import type {
   EbayListingPerformanceReport,
   EbayAdvertisingReport,
 } from '../../../../../../supabase/functions/_shared/ebay-contracts';
+import { LastKnownValuesService } from '../../../../core/services/last-known-values.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import { ebayReadKey, lastEbayReadKey } from '../../models/ebay-read-key';
 import { EbayAccountApiService } from '../../services/ebay-account-api.service';
 import { summarizeEbayTraffic } from '../../models/ebay-traffic-summary';
 
@@ -92,13 +95,17 @@ export class EbayListingPerformanceComponent {
       });
   });
   private readonly api = inject(EbayAccountApiService);
+  private readonly lastKnown = inject(LastKnownValuesService);
+  private readonly prepared = inject(PreparedReadService);
   private revision = 0;
 
   constructor() {
+    const readKey = computed(() =>
+      ebayReadKey('listing-performance', this.connection(), this.days()),
+    );
     effect(() => {
-      const connection = this.connection(),
-        days = this.days();
-      untracked(() => void this.load(connection, days));
+      readKey();
+      untracked(() => void this.load(this.connection(), this.days()));
     });
     inject(DestroyRef).onDestroy(() => this.revision++);
   }
@@ -109,7 +116,10 @@ export class EbayListingPerformanceComponent {
 
   private async load(connection: EbayConnection, days: EbayTrafficDays): Promise<void> {
     const revision = ++this.revision;
-    this.report.set(null);
+    const context = this.lastKnown.currentContext();
+    const knownKey = lastEbayReadKey('listing-performance', connection, days);
+    const preparedKey = ebayReadKey('listing-performance', connection, days);
+    this.report.set(this.lastKnown.read<EbayListingPerformanceReport>(knownKey));
     this.error.set(null);
     this.search.set('');
     this.sort.set('impressions');
@@ -119,15 +129,23 @@ export class EbayListingPerformanceComponent {
     this.advertisingChanged.emit(null);
     this.loading.set(true);
     try {
-      const report = await this.api.loadListingPerformance(connection, days);
-      if (revision === this.revision) this.report.set(report);
+      const report =
+        this.prepared.take<EbayListingPerformanceReport>(preparedKey)?.value ??
+        (await this.prepared.read(preparedKey, () =>
+          this.api.loadListingPerformance(connection, days),
+        ));
+      if (revision !== this.revision) return;
+      this.report.set(report);
+      this.lastKnown.store(knownKey, report, context);
     } catch (error) {
-      if (revision === this.revision)
-        this.error.set(
-          error instanceof Error
-            ? error.message
-            : 'Die Artikelauswertung konnte nicht geladen werden.',
-        );
+      if (revision !== this.revision) return;
+      this.lastKnown.forget(knownKey);
+      this.report.set(null);
+      this.error.set(
+        error instanceof Error
+          ? error.message
+          : 'Die Artikelauswertung konnte nicht geladen werden.',
+      );
     } finally {
       if (revision === this.revision) this.loading.set(false);
     }

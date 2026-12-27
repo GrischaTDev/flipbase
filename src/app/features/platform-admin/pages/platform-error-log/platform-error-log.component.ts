@@ -24,6 +24,7 @@ import {
   LucideSearch,
 } from '@lucide/angular';
 import { map } from 'rxjs';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
@@ -41,6 +42,11 @@ import {
   PLATFORM_ERROR_PAGE_SIZE,
   PlatformErrorLogService,
 } from '../../services/platform-error-log.service';
+import {
+  loadPlatformErrors,
+  platformErrorsKey,
+  type PlatformErrorRows,
+} from '../../services/platform-page-reads';
 
 /** Detailanalyse eines Bereichs: jeder protokollierte Abbruch als Tabellenzeile. */
 @Component({
@@ -64,6 +70,7 @@ import {
 })
 export class PlatformErrorLogComponent {
   private readonly log = inject(PlatformErrorLogService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly route = inject(ActivatedRoute);
   private readonly slug = toSignal(this.route.paramMap.pipe(map((params) => params.get('area'))), {
     initialValue: null,
@@ -271,67 +278,25 @@ export class PlatformErrorLogComponent {
       return;
     }
     const revision = ++this.revision;
+    const key = platformErrorsKey(area.area, target);
+    const opening = !this.loaded();
+    const prepared = opening ? this.prepared.take<PlatformErrorRows | null>(key)?.value : null;
+    if (prepared) {
+      this.loading.set(false);
+      this.receive(prepared, target, background);
+      return;
+    }
     this.loading.set(true);
     try {
-      const previous = this.events();
-      const last = previous.at(-1);
-      const rows: PlatformErrorEvent[] = [];
-      const seen = new Set<number>();
-      let more = false;
-      // Bis zum bisherigen Seitenende bzw. zum Direktlink nachholen. Keine Lücken bei langen Pausen.
-      do {
-        const cursor = rows.at(-1);
-        const block = cursor
-          ? await this.log.list(area.area, cursor.id)
-          : await this.log.list(area.area);
-        if (revision !== this.revision) return;
-        if (block.length && seen.has(block[block.length - 1].id))
-          throw new Error('Doppelter Seitenstand');
-        for (const row of block)
-          if (!seen.has(row.id)) {
-            seen.add(row.id);
-            rows.push(row);
-          }
-        more = block.length >= PLATFORM_ERROR_PAGE_SIZE;
-      } while (more && ((target && !seen.has(target)) || (last && !seen.has(last.id))));
-      this.error.set(null);
-      this.loaded.set(true);
-      const reading =
-        this.expanded() ||
-        this.page() > 1 ||
-        this.query() ||
-        this.source() !== 'all' ||
-        this.level() !== 'all' ||
-        this.sort().field !== 'occurredAt' ||
-        this.sort().direction !== 'desc' ||
-        window.scrollY > 80 ||
-        (document.querySelector('[data-shell-main]')?.scrollTop ?? 0) > 80;
-      if (
-        background &&
-        reading &&
-        previous.length &&
-        (rows.length !== previous.length ||
-          rows.some((e, i) => e.id !== previous[i]?.id || e.resolution !== previous[i]?.resolution))
-      ) {
-        this.pendingMore = more;
-        this.pending.set(rows);
-        return;
-      }
-      this.show(rows, more);
-      const focusId = target ?? (!background ? this.expanded() : null);
-      if (focusId) {
-        const index = this.filtered().findIndex((e) => e.id === focusId);
-        if (index >= 0) {
-          this.page.set(Math.floor(index / this.pageSize) + 1);
-          if (!target) return;
-          void this.dashboard.mark([this.filtered()[index]]);
-          window.requestAnimationFrame?.(() =>
-            Array.from(document.querySelectorAll('[data-event-diagnosis]'))
-              .find((el) => el.getClientRects().length)
-              ?.scrollIntoView?.({ block: 'nearest' }),
-          );
-        } else this.error.set('Diese Meldung ist im Protokoll nicht mehr verfügbar.');
-      }
+      const read = () =>
+        loadPlatformErrors(
+          this.log,
+          area.area,
+          [target, this.events().at(-1)?.id],
+          () => revision === this.revision,
+        );
+      const result = await (opening ? this.prepared.read(key, read) : read());
+      if (result && revision === this.revision) this.receive(result, target, background);
     } catch {
       if (revision === this.revision)
         this.error.set('Das Fehlerprotokoll konnte nicht geladen werden.');
@@ -339,6 +304,49 @@ export class PlatformErrorLogComponent {
       if (revision === this.revision) this.loading.set(false);
       this.completeLoad();
     }
+  }
+
+  private receive({ rows, more }: PlatformErrorRows, target: number | null, background: boolean) {
+    const previous = this.events();
+    this.error.set(null);
+    this.loaded.set(true);
+    const reading =
+      this.expanded() ||
+      this.page() > 1 ||
+      this.query() ||
+      this.source() !== 'all' ||
+      this.level() !== 'all' ||
+      this.sort().field !== 'occurredAt' ||
+      this.sort().direction !== 'desc' ||
+      window.scrollY > 80 ||
+      (document.querySelector('[data-shell-main]')?.scrollTop ?? 0) > 80;
+    if (
+      background &&
+      reading &&
+      previous.length &&
+      (rows.length !== previous.length ||
+        rows.some((e, i) => e.id !== previous[i]?.id || e.resolution !== previous[i]?.resolution))
+    ) {
+      this.pendingMore = more;
+      this.pending.set(rows);
+      return;
+    }
+    this.show(rows, more);
+    const focusId = target ?? (!background ? this.expanded() : null);
+    if (!focusId) return;
+    const index = this.filtered().findIndex((e) => e.id === focusId);
+    if (index < 0) {
+      this.error.set('Diese Meldung ist im Protokoll nicht mehr verfügbar.');
+      return;
+    }
+    this.page.set(Math.floor(index / this.pageSize) + 1);
+    if (!target) return;
+    void this.dashboard.mark([this.filtered()[index]]);
+    window.requestAnimationFrame?.(() =>
+      Array.from(document.querySelectorAll('[data-event-diagnosis]'))
+        .find((el) => el.getClientRects().length)
+        ?.scrollIntoView?.({ block: 'nearest' }),
+    );
   }
 
   async loadMore(): Promise<void> {

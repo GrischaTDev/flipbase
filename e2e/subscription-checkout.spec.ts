@@ -92,6 +92,10 @@ for (const width of [320, 1024, 1440]) {
       await expect(cards).toHaveCount(4);
       await expect(page.getByRole('button', { name: /Tarifanimationen/ })).toHaveCount(0);
       await expect(page.getByText('Wähle eine Leistung für mehr Details.')).toHaveCount(0);
+      // Der gerade gelesene Stand gilt auch hier; erst nach dem Neuladen fehlt er noch einmal.
+      await expect(page.getByText('Tarifverfügbarkeit wird geprüft …')).toHaveCount(0);
+      await page.reload();
+      await expect(cards).toHaveCount(4);
       await expect(page.getByText('Tarifverfügbarkeit wird geprüft …')).toHaveCount(1);
       await page.evaluate(() => document.fonts.ready);
       const loadingPosition = await grid.boundingBox();

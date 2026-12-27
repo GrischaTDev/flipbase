@@ -14,6 +14,7 @@ import {
   BusinessEntityType,
   BusinessEvent,
   BusinessEventFilter,
+  BusinessEventPage,
 } from '../../../../core/models/business-event.models';
 import { WorkspaceRole } from '../../../../core/models/flipbase.models';
 import { AuditExportService } from '../../services/audit-export.service';
@@ -22,6 +23,7 @@ import {
   redactBusinessEventValue,
 } from '../../../../core/services/business-event.service';
 import { ExportService } from '../../services/export.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { InventoryService } from '../../../../core/services/inventory.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { SalesService } from '../../../../core/services/sales.service';
@@ -103,6 +105,10 @@ export function toBusinessEventFilter(
   };
 }
 
+export function auditPageKey(workspaceId: string, filters: AuditFilterValue): string {
+  return `audit-page:${JSON.stringify([workspaceId, filters])}`;
+}
+
 function localDayBoundaryAsUtc(value: string, endOfDay: boolean): string {
   const parts = value.split('-');
   const year = Number(parts[0]);
@@ -148,6 +154,7 @@ export class DataAndAuditComponent {
   private readonly workspaceService = inject(WorkspaceService);
   readonly memberService = inject(WorkspaceMemberService);
   private readonly eventService = inject(BusinessEventService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly exportService = inject(AuditExportService);
   private readonly csvExportService = inject(ExportService);
   private readonly purchaseService = inject(PurchaseService);
@@ -407,33 +414,34 @@ export class DataAndAuditComponent {
       return;
     }
     const sequence = ++this.requestSequence;
-    const filter = JSON.stringify([workspaceId, this.filters.getRawValue()]);
+    const filters = this.filters.getRawValue();
+    const filter = auditPageKey(workspaceId, filters);
     if (reset && filter !== this.lastFilter) {
       this.confirmed.set(false);
       this.events.set([]);
       this.nextCursor.set(null);
     }
+    const prepared = reset ? this.preparedReads.take<BusinessEventPage>(filter) : null;
+    if (prepared) {
+      this.error.set(null);
+      this.showPage(prepared.value, reset, filter);
+      return;
+    }
     if (reset) this.isLoading.set(true);
     else this.isLoadingMore.set(true);
     this.error.set(null);
     try {
-      const page = await this.eventService.listEvents(
-        toBusinessEventFilter(
-          workspaceId,
-          this.filters.getRawValue(),
-          reset ? undefined : (this.nextCursor() ?? undefined),
-        ),
-      );
+      const cursor = reset ? undefined : (this.nextCursor() ?? undefined);
+      const read = () =>
+        this.eventService.listEvents(toBusinessEventFilter(workspaceId, filters, cursor));
+      const page = await (reset ? this.preparedReads.read(filter, read) : read());
       if (
         sequence !== this.requestSequence ||
         this.workspaceService.currentWorkspace()?.id !== workspaceId
       ) {
         return;
       }
-      this.events.update((current) => (reset ? page.events : [...current, ...page.events]));
-      this.lastFilter = filter;
-      this.confirmed.set(true);
-      this.nextCursor.set(page.nextCursor);
+      this.showPage(page, reset, filter);
     } catch (error) {
       if (sequence !== this.requestSequence) return;
       this.error.set(
@@ -445,5 +453,12 @@ export class DataAndAuditComponent {
         this.isLoadingMore.set(false);
       }
     }
+  }
+
+  private showPage(page: BusinessEventPage, reset: boolean, filter: string): void {
+    this.events.update((current) => (reset ? page.events : [...current, ...page.events]));
+    this.lastFilter = filter;
+    this.confirmed.set(true);
+    this.nextCursor.set(page.nextCursor);
   }
 }

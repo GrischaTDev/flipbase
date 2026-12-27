@@ -11,6 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { WorkspaceAccessService } from '../../../../core/services/workspace-access.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
@@ -18,6 +19,7 @@ import { CardComponent } from '../../../../shared/components/card/card.component
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
+import { PUBLISHED_SIZES_KEY } from '../../services/label-page-reads';
 import { SizeReferenceService } from '../../services/size-reference.service';
 import type { SizeReference } from '../../models/size-reference';
 import type { GuideFilters, GuideSource } from '../../models/clothing-size-guide';
@@ -29,6 +31,7 @@ import type { GuideFilters, GuideSource } from '../../models/clothing-size-guide
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PublishedSizeReferencesComponent {
+  private readonly prepared = inject(PreparedReadService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly access = inject(WorkspaceAccessService);
@@ -98,22 +101,17 @@ export class PublishedSizeReferencesComponent {
     this.loading.set(false);
     this.error.set(null);
     if (!scope) return;
+    const prepared = this.prepared.take<readonly SizeReference[]>(PUBLISHED_SIZES_KEY);
+    if (prepared) {
+      this.show(scope, prepared.value);
+      return;
+    }
     this.loading.set(true);
     try {
-      const references = await this.service.list(false);
-      if (!this.current(generation, scope)) return;
-      const items = references.filter((reference) => reference.published && !reference.archived);
-      this.response.set({ scope, items });
-      this.brandsLoaded.emit(
-        items.flatMap((reference) => (reference.brandName ? [reference.brandName] : [])),
+      const references = await this.prepared.read(PUBLISHED_SIZES_KEY, () =>
+        this.service.list(false),
       );
-      this.sourcesLoaded.emit(
-        items.map((item) => ({
-          title: item.content.sourceTitle,
-          url: item.content.sourceUrl,
-          reviewedAt: item.content.reviewedAt,
-        })),
-      );
+      if (this.current(generation, scope)) this.show(scope, references);
     } catch {
       if (this.current(generation, scope)) {
         this.response.set(null);
@@ -126,6 +124,21 @@ export class PublishedSizeReferencesComponent {
     } finally {
       if (this.current(generation, scope)) this.loading.set(false);
     }
+  }
+
+  private show(scope: string, references: readonly SizeReference[]): void {
+    const items = references.filter((reference) => reference.published && !reference.archived);
+    this.response.set({ scope, items });
+    this.brandsLoaded.emit(
+      items.flatMap((reference) => (reference.brandName ? [reference.brandName] : [])),
+    );
+    this.sourcesLoaded.emit(
+      items.map((item) => ({
+        title: item.content.sourceTitle,
+        url: item.content.sourceUrl,
+        reviewedAt: item.content.reviewedAt,
+      })),
+    );
   }
 
   private current(generation: number, scope: string): boolean {

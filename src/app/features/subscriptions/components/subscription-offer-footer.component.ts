@@ -2,6 +2,7 @@ import { NgOptimizedImage } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { LucideCheck, LucideDynamicIcon, LucideLock, LucideRefreshCw } from '@lucide/angular';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
+import { paymentMethods } from '../models/payment-methods';
 
 @Component({
   selector: 'app-subscription-offer-footer',
@@ -25,15 +26,7 @@ export class SubscriptionOfferFooterComponent {
       : { icon: LucideRefreshCw, label: 'Monatlich kündbar' },
   ]);
 
-  // Aktivierte Zahlungsarten. Stripe bestimmt die konkrete Auswahl pro Checkout.
-  protected readonly paymentMethods = [
-    { label: 'Apple Pay', icon: 'apple-pay' },
-    { label: 'PayPal', icon: 'paypal' },
-    { label: 'Visa', icon: 'visa' },
-    { label: 'Mastercard', icon: 'mastercard' },
-    { label: 'Amazon Pay', icon: 'amazon-pay' },
-    { label: 'Klarna', icon: 'klarna' },
-  ] as const;
+  protected readonly paymentMethods = paymentMethods;
 
   protected readonly legalLinks = [
     { label: 'AGB', slug: 'agb' },

@@ -4,22 +4,30 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../core/services/auth.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
+import { PreparedReadService } from '../../core/services/prepared-read.service';
 import { StoredImagePreviewService } from '../../core/services/stored-image-preview.service';
 import { SupabaseService } from '../../core/services/supabase.service';
+import { VintedCategoryService } from '../../core/services/vinted-category.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
+import { VintedShippingService } from '../fulfillment/vinted-shipping.service';
 import { VintedListingDraftsComponent } from './components/vinted-listing-drafts/vinted-listing-drafts.component';
 import { emptyVintedListingContent } from './models/vinted-listing-content';
 import type { VintedListingDraft } from './models/vinted-listing-draft';
-import { preloadVintedPage, preloadVintedPages } from './preload-vinted-pages';
+import { preloadVintedPage, preloadVintedPages, type VintedPage } from './preload-vinted-pages';
 import { MarketplaceAccountStore } from './services/marketplace-account.store';
 import { MarketplaceApiService } from './services/marketplace-api.service';
 import { MarketplaceCloudSetupApiService } from './services/marketplace-cloud-setup-api.service';
+import { MarketplaceFavoriteNotificationApiService } from './services/marketplace-favorite-notification-api.service';
+import { MarketplaceMessageNotificationApiService } from './services/marketplace-message-notification-api.service';
 import { MarketplaceSyncScheduleApiService } from './services/marketplace-sync-schedule-api.service';
 import { VintedAccountViewService } from './services/vinted-account-view.service';
+import { VintedFavoriteMessageApiService } from './services/vinted-favorite-message-api.service';
 import { VintedListingDraftService } from './services/vinted-listing-draft.service';
 import { VintedListingJobService } from './services/vinted-listing-job.service';
+import { VintedListingImageService } from './services/vinted-listing-image.service';
 import { VintedMediaLibraryService } from './services/vinted-media-library.service';
+import { vintedPreparedReadKeys } from './services/vinted-prepared-read-keys';
 import { VintedShippingLabelStore } from './services/vinted-shipping-label.store';
 import { VintedUncertainPublicationService } from './services/vinted-uncertain-publication.service';
 import { VintedWorkspaceCacheService } from './services/vinted-workspace-cache.service';
@@ -49,11 +57,11 @@ const draft: VintedListingDraft = {
 };
 const emptyPage = { items: [], total: 0, nextCursor: null };
 
-const preparation = (withImages: boolean, isCurrent: () => boolean) => ({
-  withImages,
-  isCurrent,
-  params: {},
-});
+const preparation = (
+  withImages: boolean,
+  isCurrent: () => boolean,
+  params: Record<string, string> = {},
+) => ({ withImages, isCurrent, params });
 
 describe('Vinted-Seiten vorladen', () => {
   const canManage = signal(true);
@@ -66,6 +74,14 @@ describe('Vinted-Seiten vorladen', () => {
   const preloadLabels = vi.fn();
   const readAccountPreview = vi.fn();
   const readListingStatistics = vi.fn();
+  const rpc = vi.fn();
+  const loadDraft = vi.fn();
+  const readListingDiscount = vi.fn();
+  const readPublication = vi.fn();
+  const readShippingSettings = vi.fn();
+  const readFavoriteNotifications = vi.fn();
+  const readMessageNotifications = vi.fn();
+  const settingsWrites = vi.fn();
   let current: boolean;
 
   beforeEach(() => {
@@ -86,12 +102,20 @@ describe('Vinted-Seiten vorladen', () => {
     preloadLabels.mockReset().mockResolvedValue(undefined);
     readAccountPreview.mockReset().mockResolvedValue({ profile: null, publications: 5, sales: 2 });
     readListingStatistics.mockReset().mockRejectedValue(new Error('offline'));
+    rpc.mockReset().mockResolvedValue({ data: [], error: null });
+    loadDraft.mockReset().mockResolvedValue(draft);
+    readListingDiscount.mockReset().mockResolvedValue({ enabled: true });
+    readPublication.mockReset().mockResolvedValue(null);
+    readShippingSettings.mockReset().mockResolvedValue({ auto_request: true });
+    readFavoriteNotifications.mockReset().mockResolvedValue({ enabled: true });
+    readMessageNotifications.mockReset().mockResolvedValue({ enabled: false });
+    settingsWrites.mockReset();
     TestBed.configureTestingModule({
       providers: [
         {
           provide: SupabaseService,
           useValue: {
-            client: { rpc: vi.fn().mockResolvedValue({ data: [], error: null }) },
+            client: { rpc },
             storedUserId: () => 'user-1',
           },
         },
@@ -130,13 +154,34 @@ describe('Vinted-Seiten vorladen', () => {
             readCloudAccountCapacity: async () => ({ used: 1, free: 2 }),
             readAccountPreview,
             readListingStatistics,
+            readPublication,
           },
         },
         {
           provide: MarketplaceSyncScheduleApiService,
           useValue: { read: vi.fn().mockResolvedValue({ connectionId, enabled: true }) },
         },
-        { provide: VintedListingDraftService, useValue: { list: listDrafts } },
+        {
+          provide: VintedListingDraftService,
+          useValue: { list: listDrafts, load: loadDraft, save: settingsWrites },
+        },
+        {
+          provide: VintedCategoryService,
+          useValue: { readSnapshot: async () => ({ categories: [] }) },
+        },
+        { provide: VintedFavoriteMessageApiService, useValue: { readListingDiscount } },
+        {
+          provide: VintedShippingService,
+          useValue: { settings: readShippingSettings, save: settingsWrites },
+        },
+        {
+          provide: MarketplaceFavoriteNotificationApiService,
+          useValue: { readSettings: readFavoriteNotifications, setSettings: settingsWrites },
+        },
+        {
+          provide: MarketplaceMessageNotificationApiService,
+          useValue: { readSettings: readMessageNotifications, setSettings: settingsWrites },
+        },
         { provide: VintedListingJobService, useValue: {} },
         { provide: VintedMediaLibraryService, useValue: { load: loadMedia } },
         {
@@ -232,5 +277,77 @@ describe('Vinted-Seiten vorladen', () => {
     await preload();
     expect(listDrafts).not.toHaveBeenCalled();
     expect(loadMedia).not.toHaveBeenCalled();
+  });
+
+  const open = (page: VintedPage, params: Record<string, string> = {}) =>
+    preloadVintedPage(
+      page,
+      TestBed.inject(Injector),
+      preparation(true, () => current, params),
+    );
+  const prepared = (key: string) => TestBed.inject(PreparedReadService).take(key)?.value;
+
+  it('hält lesbare Einstellungen bereit, auch wenn eine Karte scheitert, und speichert nichts', async () => {
+    readFavoriteNotifications.mockRejectedValue(new Error('offline'));
+    await open('settings');
+    expect(prepared(vintedPreparedReadKeys.shippingSettings(workspaceId))).toEqual({
+      auto_request: true,
+    });
+    expect(prepared(vintedPreparedReadKeys.messageNotifications(workspaceId))).toEqual({
+      enabled: false,
+    });
+    expect(prepared(vintedPreparedReadKeys.favoriteNotifications(workspaceId))).toBeUndefined();
+    expect(readSnapshot).not.toHaveBeenCalled();
+    expect(settingsWrites).not.toHaveBeenCalled();
+  });
+
+  it('übergibt nach einem Kontowechsel keine vorbereiteten Einstellungen', async () => {
+    await open('settings');
+    current = false;
+    expect(prepared(vintedPreparedReadKeys.shippingSettings(workspaceId))).toBeUndefined();
+  });
+
+  it('bereitet ohne Verkaufsrecht weder Einstellungen noch Entwurf vor', async () => {
+    listConnections.mockResolvedValue({ canManage: false, connections: [] });
+    await open('settings');
+    await open('listing-editor', { draftId: draft.id });
+    expect(readShippingSettings).not.toHaveBeenCalled();
+    expect(loadDraft).not.toHaveBeenCalled();
+  });
+
+  it('bereitet genau den geöffneten Entwurf samt Rabatt und Kategorien vor, ohne ihn zu speichern', async () => {
+    vi.spyOn(TestBed.inject(VintedListingImageService), 'previews').mockResolvedValue([]);
+    await open('listing-editor', { draftId: draft.id });
+    expect(loadDraft).toHaveBeenCalledExactlyOnceWith(workspaceId, draft.id);
+    expect(prepared(vintedPreparedReadKeys.listingDraft(workspaceId, draft.id))).toEqual({
+      draft,
+      images: [],
+    });
+    expect(prepared(vintedPreparedReadKeys.listingDiscount(connectionId))).toEqual({
+      enabled: true,
+    });
+    expect(prepared(vintedPreparedReadKeys.publicationCategories())).toBeDefined();
+    expect(settingsWrites).not.toHaveBeenCalled();
+  });
+
+  it('liest das adressierte Inserat nach, wenn es nicht auf der ersten Seite steht', async () => {
+    readSnapshot.mockResolvedValue({ publications: emptyPage });
+    const entry = { id: 'e9', externalId: '721', publicationState: 'active' };
+    readPublication.mockResolvedValue(entry);
+    await open('listing-detail', { connectionId, entryId: 'e9' });
+    expect(readPublication).toHaveBeenCalledExactlyOnceWith({ workspaceId, connectionId }, 'e9');
+    expect(prepared(vintedPreparedReadKeys.publication(connectionId, 'e9'))).toEqual(entry);
+    expect(prepared(vintedPreparedReadKeys.listingDiscount(connectionId, '721'))).toBeDefined();
+  });
+
+  it('liest für das Postfach nur die gespeicherte Liste', async () => {
+    readSnapshot.mockResolvedValue({
+      publications: emptyPage,
+      conversations: { ...emptyPage, items: [{ id: 'c1' }] },
+    });
+    await open('messages');
+    expect(readSnapshot).toHaveBeenCalledExactlyOnceWith({ workspaceId, connectionId });
+    // Nur das Guthaben im Kontokopf; insbesondere kein Aufruf, der etwas als gelesen markiert.
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(['marketplace_read_wallet_balances']);
   });
 });

@@ -29,6 +29,7 @@ import {
   purchaseWithTotals,
 } from '../models/purchase-record';
 import {
+  PurchaseSaleHistoryOutcome,
   PurchaseSaleHistoryState,
   PurchaseSaleHistoryRpcClient,
   parsePurchaseSaleHistoryOutcome,
@@ -85,6 +86,12 @@ export {
   PURCHASE_SELLER_DETAILS_CONFLICT_MESSAGE,
 } from '../models/purchase-entry';
 export type { PurchaseSaleHistoryState } from '../models/purchase-sale-history';
+
+/** Was eine Einkaufsseite beim Öffnen zeigt. */
+export interface PurchaseDetailRead {
+  readonly purchase: Purchase;
+  readonly saleHistory: PurchaseSaleHistoryOutcome;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -314,7 +321,11 @@ export class PurchaseService {
     );
   }
 
-  async getPurchaseById(id: string): Promise<Purchase | null> {
+  /** `prepared` ist ein vor dem Öffnen begonnener Abruf; ohne Ergebnis liest der Dienst selbst. */
+  async getPurchaseById(
+    id: string,
+    prepared?: Promise<PurchaseDetailRead | null>,
+  ): Promise<Purchase | null> {
     const requestId = Number.isFinite(this.detailLoadRequestId) ? this.detailLoadRequestId + 1 : 1;
     this.detailLoadRequestId = requestId;
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
@@ -323,6 +334,11 @@ export class PurchaseService {
     this.purchaseItemsFallback.set([]);
     this.purchaseLinesRaw.set([]);
     if (!workspaceId) return null;
+    if (prepared) {
+      const detail = await prepared.catch(() => null);
+      if (!this.isCurrentDetailLoad(requestId, workspaceId)) return null;
+      if (detail) return this.showPurchaseDetail(detail);
+    }
     const saleHistoryLoad = this.loadPurchaseSaleHistory(workspaceId, id);
     try {
       const { data, error } = await fetchPurchaseDetail(this.supabase, workspaceId, id);
@@ -357,6 +373,47 @@ export class PurchaseService {
   }
 
   /**
+   * Liest einen Einkauf für eine Seite, die gleich erscheint, ohne die Anzeige zu verändern. Bei
+   * jedem Fehler `null`: Die Seite liest dann selbst und meldet, was bleibt.
+   */
+  async readPurchaseDetail(id: string, workspaceId: string): Promise<PurchaseDetailRead | null> {
+    const [detail, history] = await Promise.all([
+      fetchPurchaseDetail(this.supabase, workspaceId, id),
+      this.requestPurchaseSaleHistory(workspaceId, id),
+    ]);
+    const saleHistory = history.error ? null : parsePurchaseSaleHistoryOutcome(history.data);
+    const purchase = detail.data as unknown as Purchase | null;
+    if (detail.error || !purchase || purchase.workspace_id !== workspaceId || !saleHistory)
+      return null;
+    return { purchase: purchaseForWorkspace(purchase, workspaceId), saleHistory };
+  }
+
+  /** Zeigt einen vor dem Öffnen gelesenen Einkauf. */
+  showPurchaseDetail({ purchase, saleHistory }: PurchaseDetailRead): Purchase | null {
+    if (this.workspaceService.currentWorkspace()?.id !== purchase.workspace_id) return null;
+    this.resetPurchaseDetail();
+    this.detailWorkspaceId = purchase.workspace_id;
+    this.purchaseSaleHistoryState.set(saleHistory.state);
+    this.purchaseSaleReviewInventoryItemId.set(saleHistory.reviewInventoryItemId);
+    this.purchaseLinesRaw.set(
+      [...(purchase.purchase_lines ?? [])].sort((first, second) =>
+        (first.created_at ?? '').localeCompare(second.created_at ?? ''),
+      ),
+    );
+    this.replaceLoadedPurchase(purchase);
+    this.selectedPurchaseRaw.set(purchase);
+    this.purchaseItemsFallback.set(purchase.items ?? []);
+    return purchase;
+  }
+
+  private requestPurchaseSaleHistory(workspaceId: string, purchaseId: string) {
+    return (this.supabase.client as unknown as PurchaseSaleHistoryRpcClient).rpc(
+      'get_purchase_sale_history',
+      { p_workspace_id: workspaceId, p_purchase_id: purchaseId },
+    );
+  }
+
+  /**
    * Prüft unveränderliche Verkaufsbelege des Einkaufs. Der Zustand `none`
    * wird ausschließlich nach einer erfolgreichen Serverantwort gesetzt;
    * Ladefehler können deshalb niemals versehentlich das Wiederöffnen erlauben.
@@ -375,12 +432,7 @@ export class PurchaseService {
     let nextState: PurchaseSaleHistoryState;
     let nextReviewInventoryItemId: string | null = null;
     try {
-      const { data, error } = await (
-        this.supabase.client as unknown as PurchaseSaleHistoryRpcClient
-      ).rpc('get_purchase_sale_history', {
-        p_workspace_id: workspaceId,
-        p_purchase_id: purchaseId,
-      });
+      const { data, error } = await this.requestPurchaseSaleHistory(workspaceId, purchaseId);
       if (
         requestId !== this.saleHistoryLoadRequestId ||
         this.workspaceService.currentWorkspace()?.id !== workspaceId

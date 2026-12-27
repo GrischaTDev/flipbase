@@ -15,7 +15,8 @@ export class DealFeedState {
 
   constructor(private readonly fetchPage: (request: FeedRequest) => Promise<FeedPage>) {}
 
-  setContext(request: FeedRequest | null): void {
+  /** Eine schon vor dem Öffnen gelesene Seite steht sofort da und ersetzt den ersten Abruf. */
+  setContext(request: FeedRequest | null, prepared?: FeedPage): void {
     this.generation++;
     this.pendingUpdate = null;
     this.request = request;
@@ -25,7 +26,8 @@ export class DealFeedState {
     this.covered.set(false);
     this.reportedAt.set(null);
     this.lastCheckedAt.set(null);
-    if (request) void this.refresh();
+    if (request && prepared) this.showPage(prepared, false);
+    else if (request) void this.refresh();
   }
 
   /** Aktualisiert Live-Filter im selben Feed ohne hartes Leeren bis die Serverantwort eintrifft. */
@@ -63,16 +65,7 @@ export class DealFeedState {
         page = await this.fetchPage(request);
       }
       if (generation !== this.generation) return;
-      this.covered.set(page.covered);
-      this.reportedAt.set(page.reported_at);
-      this.lastCheckedAt.set(page.last_checked_at ?? null);
-      if (useDelta) {
-        this.applyDelta(page.items);
-      } else {
-        this.items.set(page.items);
-      }
-      this.loaded.set(true);
-      this.error.set(null);
+      this.showPage(page, useDelta);
     } catch (error) {
       if (generation === this.generation)
         this.error.set(error instanceof Error ? error.message : 'Laden fehlgeschlagen.');
@@ -91,6 +84,16 @@ export class DealFeedState {
     this.generation++;
     this.pendingUpdate = null;
     this.request = null;
+  }
+
+  private showPage(page: FeedPage, delta: boolean): void {
+    this.covered.set(page.covered);
+    this.reportedAt.set(page.reported_at);
+    this.lastCheckedAt.set(page.last_checked_at ?? null);
+    if (delta) this.applyDelta(page.items);
+    else this.items.set(page.items);
+    this.loaded.set(true);
+    this.error.set(null);
   }
 
   private applyDelta(updates: FeedItem[]): void {

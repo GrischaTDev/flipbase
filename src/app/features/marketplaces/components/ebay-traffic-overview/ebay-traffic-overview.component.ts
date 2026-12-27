@@ -16,7 +16,10 @@ import { DatePipe, DecimalPipe, PercentPipe } from '@angular/common';
 import { LucideExternalLink, LucideInfo, LucideRefreshCw } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
+import { LastKnownValuesService } from '../../../../core/services/last-known-values.service';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { ThemeService } from '../../../../core/services/theme.service';
+import { ebayReadKey, lastEbayReadKey } from '../../models/ebay-read-key';
 import { readChartPalette } from '../../models/chart-palette';
 import {
   BarChartRenderer,
@@ -34,6 +37,7 @@ import { EbayAccountApiService } from '../../services/ebay-account-api.service';
 import {
   calculateEbayTrafficChange,
   summarizeEbayTraffic,
+  EBAY_STATISTICS_START_DAYS,
 } from '../../models/ebay-traffic-summary';
 import { EbayListingPerformanceComponent } from '../ebay-listing-performance/ebay-listing-performance.component';
 
@@ -54,7 +58,7 @@ import { EbayListingPerformanceComponent } from '../ebay-listing-performance/eba
 export class EbayTrafficOverviewComponent {
   readonly connection = input.required<EbayConnection>();
   readonly periods = [7, 30, 90] as const;
-  readonly selectedDays = signal<EbayTrafficDays>(30);
+  readonly selectedDays = signal<EbayTrafficDays>(EBAY_STATISTICS_START_DAYS);
   readonly report = signal<EbayTrafficOverview | null>(null);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
@@ -112,6 +116,8 @@ export class EbayTrafficOverviewComponent {
   private readonly chartElement = viewChild<ElementRef<HTMLDivElement>>('chart');
   private readonly rendered = signal(false);
   private readonly api = inject(EbayAccountApiService);
+  private readonly lastKnown = inject(LastKnownValuesService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly theme = inject(ThemeService);
   private readonly palette = computed(() => readChartPalette(this.theme.currentTheme()));
   protected readonly impressionChartColors = computed(
@@ -121,10 +127,13 @@ export class EbayTrafficOverviewComponent {
   private revision = 0;
 
   constructor() {
+    // Ein erneut bestätigter Status derselben Freigabe ruft eBay nicht noch einmal ab.
+    const readKey = computed(() =>
+      ebayReadKey('traffic-overview', this.connection(), this.selectedDays()),
+    );
     effect(() => {
-      const connection = this.connection();
-      const days = this.selectedDays();
-      untracked(() => void this.load(connection, days));
+      readKey();
+      untracked(() => void this.load(this.connection(), this.selectedDays()));
     });
     afterNextRender(() => this.rendered.set(true));
     effect(() => {
@@ -148,6 +157,10 @@ export class EbayTrafficOverviewComponent {
     });
   }
   refresh(): void {
+    // Ohne bekannten Stand entsteht auch die Artikelauswertung neu und liest mit.
+    this.lastKnown.forget(
+      lastEbayReadKey('traffic-overview', this.connection(), this.selectedDays()),
+    );
     void this.load(this.connection(), this.selectedDays());
   }
   updateAdvertising(report: EbayAdvertisingReport | null): void {
@@ -157,18 +170,29 @@ export class EbayTrafficOverviewComponent {
   }
   private async load(connection: EbayConnection, days: EbayTrafficDays): Promise<void> {
     const revision = ++this.revision;
-    this.report.set(null);
+    const context = this.lastKnown.currentContext();
+    const knownKey = lastEbayReadKey('traffic-overview', connection, days);
+    const preparedKey = ebayReadKey('traffic-overview', connection, days);
+    this.report.set(this.lastKnown.read<EbayTrafficOverview>(knownKey));
     this.updateAdvertising(null);
     this.error.set(null);
     this.loading.set(true);
     try {
-      const report = await this.api.loadTrafficOverview(connection, days);
-      if (revision === this.revision) this.report.set(report);
+      const report =
+        this.prepared.take<EbayTrafficOverview>(preparedKey)?.value ??
+        (await this.prepared.read(preparedKey, () =>
+          this.api.loadTrafficOverview(connection, days),
+        ));
+      if (revision !== this.revision) return;
+      this.report.set(report);
+      this.lastKnown.store(knownKey, report, context);
     } catch (error) {
-      if (revision === this.revision)
-        this.error.set(
-          error instanceof Error ? error.message : 'Die Trafficdaten konnten nicht geladen werden.',
-        );
+      if (revision !== this.revision) return;
+      this.lastKnown.forget(knownKey);
+      this.report.set(null);
+      this.error.set(
+        error instanceof Error ? error.message : 'Die Trafficdaten konnten nicht geladen werden.',
+      );
     } finally {
       if (revision === this.revision) this.loading.set(false);
     }

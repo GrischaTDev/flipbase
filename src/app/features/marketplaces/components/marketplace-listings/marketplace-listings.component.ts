@@ -110,8 +110,7 @@ export class MarketplaceListingsComponent {
       .flatMap((a) => this.store.section(a) ?? []),
   );
   readonly loading = computed(
-    () =>
-      this.groups().some((g) => g.loading) || this.sections().some((s) => s.loading || !s.expanded),
+    () => this.groups().some((g) => g.loading) || this.sections().some((s) => !s.page && !s.error),
   );
   readonly incomplete = computed(
     () => this.groups().some((g) => !!g.error) || this.sections().some((s) => !!s.error),
@@ -170,12 +169,8 @@ export class MarketplaceListingsComponent {
   });
   constructor() {
     effect(() => {
-      const sections = this.sections();
-      const available = Math.max(
-        0,
-        3 - Object.values(this.store.sections()).filter((s) => s.loading).length,
-      );
-      for (const s of sections.filter((s) => !s.expanded).slice(0, available))
+      // Der Dienst begrenzt die gleichzeitigen Abrufe; bekannte Bestände erscheinen alle sofort.
+      for (const s of this.sections().filter((s) => !s.expanded))
         untracked(() => void this.store.expand(s.account, true));
     });
     effect(() => {

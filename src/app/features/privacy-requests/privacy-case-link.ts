@@ -9,6 +9,7 @@ export class PrivacyCaseLink {
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
   private readonly api = inject(PrivacyRequestService);
   readonly id = computed(() => positiveId(this.params().get('request')));
+  readonly linked = computed(() => this.params().has('request'));
   async load() {
     const request = this.params().get('request');
     if (request === null) return null;

@@ -31,27 +31,39 @@ export class PurchaseDocumentService {
   readonly loadError = signal<string | null>(null);
   readonly loadedPurchaseId = signal<string | null>(null);
 
-  async loadForPurchase(purchaseId: string): Promise<void> {
+  /** `read` übernimmt beim Öffnen einer Seite einen bereits begonnenen Abruf. */
+  async loadForPurchase(
+    purchaseId: string,
+    read: () => Promise<readonly PurchaseDocument[]> = () => this.readForPurchase(purchaseId),
+  ): Promise<void> {
     this.loadedPurchaseId.set(null);
     this.loadError.set(null);
     this.isLoading.set(true);
     try {
-      const { data, error } = await this.supabase.client
-        .from('purchase_documents')
-        .select('*')
-        .eq('purchase_id', purchaseId)
-        .order('created_at', { ascending: true });
-      if (error) {
-        this.loadError.set(this.syncStatus.melde('Laden der Belege', error).message);
-        return;
-      }
-      this.documentsRaw.set((data ?? []) as PurchaseDocument[]);
-      this.loadedPurchaseId.set(purchaseId);
+      this.showForPurchase(purchaseId, await read());
     } catch (cause: unknown) {
       this.loadError.set(this.syncStatus.melde('Laden der Belege', cause).message);
     } finally {
       this.isLoading.set(false);
     }
+  }
+
+  /** Liest die Belege, ohne die Anzeige zu verändern. */
+  async readForPurchase(purchaseId: string): Promise<readonly PurchaseDocument[]> {
+    const { data, error } = await this.supabase.client
+      .from('purchase_documents')
+      .select('*')
+      .eq('purchase_id', purchaseId)
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    return (data ?? []) as PurchaseDocument[];
+  }
+
+  showForPurchase(purchaseId: string, documents: readonly PurchaseDocument[]): void {
+    this.documentsRaw.set(documents);
+    this.loadedPurchaseId.set(purchaseId);
+    this.loadError.set(null);
+    this.isLoading.set(false);
   }
 
   async upload(

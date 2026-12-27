@@ -1,4 +1,5 @@
 import '@angular/compiler';
+import { Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import axe from 'axe-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,8 @@ import { VintedRequestRunDetailsComponent } from '../../components/vinted-reques
 import { VintedRequestTimelineComponent } from '../../components/vinted-request-runs/vinted-request-timeline.component';
 import { VintedRequestVolumeChartComponent } from '../../components/vinted-request-runs/vinted-request-volume-chart.component';
 import { parseVintedRequestAccounts } from '../../models/vinted-request-accounts';
+import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
+import { preloadRequestRuns } from '../../preload-platform-pages';
 import { VintedRequestRunsService } from '../../services/vinted-request-runs.service';
 import { VintedRequestRunsComponent } from './vinted-request-runs.component';
 
@@ -113,12 +116,13 @@ describe('VintedRequestRunsComponent', () => {
     vi.useRealTimers();
   });
 
-  async function render(list = vi.fn().mockResolvedValue({ runs, total: 1 })) {
+  async function render(list = vi.fn().mockResolvedValue({ runs, total: 1 }), prepared = false) {
     const accounts = vi.fn().mockResolvedValue(accountsAt('2026-12-18T14:23:00Z'));
     const live = { changed: vi.fn(), status: vi.fn(), disconnect: vi.fn() };
     await TestBed.configureTestingModule({
       imports: [VintedRequestRunsComponent],
       providers: [
+        { provide: PlatformOperatorService, useValue: { operator: signal(true) } },
         {
           provide: VintedRequestRunsService,
           useValue: {
@@ -134,12 +138,30 @@ describe('VintedRequestRunsComponent', () => {
         },
       ],
     }).compileComponents();
+    if (prepared)
+      await preloadRequestRuns(TestBed.inject(Injector), {
+        withImages: true,
+        isCurrent: () => true,
+        params: {},
+      });
     const fixture = TestBed.createComponent(VintedRequestRunsComponent);
     fixture.detectChanges();
+    if (prepared)
+      return { fixture, list, accounts, live, element: fixture.nativeElement as HTMLElement };
     await vi.waitFor(() => expect(fixture.componentInstance.loading()).toBe(false));
     fixture.detectChanges();
     return { fixture, list, accounts, live, element: fixture.nativeElement as HTMLElement };
   }
+
+  it('zeigt vorbereitete Läufe beim ersten Zeichnen und verliert ohne Verbindung „Live“', async () => {
+    const { fixture, element, list, live } = await render(undefined, true);
+    expect(list).toHaveBeenCalledOnce();
+    expect(element.querySelector('[data-request-metrics]')?.textContent).toContain('91,6 %');
+    expect(fixture.componentInstance.loading()).toBe(false);
+    expect(fixture.componentInstance.liveStatus()).toBe('Live');
+    live.status(false);
+    expect(fixture.componentInstance.liveStatus()).toBe('Pausiert');
+  });
 
   it('stellt beide Wege gegenüber und zeigt Blockade, Last und Einzelabrufe', async () => {
     const { fixture, element } = await render();

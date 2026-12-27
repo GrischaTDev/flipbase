@@ -1,4 +1,19 @@
 import { Routes } from '@angular/router';
+import { preparedPage } from '../../layout/prepared-page.resolver';
+
+type PlatformPagePreload = keyof typeof import('./preload-platform-pages');
+type PlatformSystemPreload = keyof typeof import('./preload-platform-system');
+
+// Admindaten werden nie zwischengespeichert, deshalb bereitet jedes Öffnen frisch vor.
+const platformPage = (name: PlatformPagePreload) =>
+  preparedPage(() => import('./preload-platform-pages').then((m) => m[name]), { everyTime: true });
+const systemPage = (name: PlatformSystemPreload) =>
+  preparedPage(() => import('./preload-platform-system').then((m) => m[name]), {
+    everyTime: true,
+  });
+
+/** Beim Wechsel zwischen den Unterpunkten bleiben Seite und Daten stehen. */
+const onlyWhenOpened = () => false;
 
 // Die Unterseiten der Administration stehen in der Seitenleiste
 // (core/config/platform-admin-navigation.ts) und ersetzen dort das Hauptmenü.
@@ -8,6 +23,13 @@ export const platformAdminRoutes: Routes = [
     path,
     title: 'Datenschutz · Flipbase',
     data: { admin: true },
+    resolve: preparedPage(
+      () =>
+        import('../privacy-requests/preload-privacy-requests').then((m) =>
+          m.preloadPrivacyRequests(true),
+        ),
+      { everyTime: true },
+    ),
     loadComponent: () =>
       import('../privacy-requests/privacy-requests.component').then(
         (m) => m.PrivacyRequestsComponent,
@@ -16,11 +38,14 @@ export const platformAdminRoutes: Routes = [
   { path: 'team', pathMatch: 'full', redirectTo: 'team/members' },
   {
     path: 'team/:section',
+    resolve: platformPage('preloadPlatformTeam'),
+    runGuardsAndResolvers: onlyWhenOpened,
     loadComponent: () =>
       import('./team/platform-team.component').then((m) => m.PlatformTeamComponent),
   },
   {
     path: 'faq',
+    resolve: platformPage('preloadSupportFaq'),
     loadComponent: () =>
       import('./pages/support-faq/support-faq-admin.component').then(
         (m) => m.SupportFaqAdminComponent,
@@ -30,11 +55,19 @@ export const platformAdminRoutes: Routes = [
   {
     path: 'community/:area',
     data: { admin: true },
+    resolve: preparedPage(
+      () =>
+        import('../community/preload-community-page').then((m) =>
+          m.preloadCommunity('/admin/community'),
+        ),
+      { everyTime: true },
+    ),
     loadComponent: () =>
       import('../community/community.component').then((m) => m.CommunityComponent),
   },
   {
     path: 'overview',
+    resolve: systemPage('preloadPlatformOverview'),
     loadComponent: () =>
       import('./pages/platform-overview/platform-overview.component').then(
         (m) => m.PlatformOverviewComponent,
@@ -42,6 +75,7 @@ export const platformAdminRoutes: Routes = [
   },
   {
     path: 'system',
+    resolve: systemPage('preloadPlatformSystem'),
     loadComponent: () =>
       import('./pages/platform-system/platform-system.component').then(
         (m) => m.PlatformSystemComponent,
@@ -49,6 +83,7 @@ export const platformAdminRoutes: Routes = [
   },
   {
     path: 'system/:area',
+    resolve: systemPage('preloadPlatformErrorLog'),
     loadComponent: () =>
       import('./pages/platform-error-log/platform-error-log.component').then(
         (m) => m.PlatformErrorLogComponent,
@@ -64,11 +99,13 @@ export const platformAdminRoutes: Routes = [
   {
     path: 'proxy-ips',
     title: 'Proxy-IPs · Flipbase',
+    resolve: platformPage('preloadProxyIps'),
     loadComponent: () =>
       import('./pages/proxy-admin/proxy-admin.component').then((m) => m.ProxyAdminComponent),
   },
   {
     path: 'vinted-requests',
+    resolve: platformPage('preloadRequestRuns'),
     loadComponent: () =>
       import('./pages/vinted-request-runs/vinted-request-runs.component').then(
         (m) => m.VintedRequestRunsComponent,
@@ -76,6 +113,7 @@ export const platformAdminRoutes: Routes = [
   },
   {
     path: 'vinted-catalog',
+    resolve: platformPage('preloadListingCatalog'),
     loadComponent: () =>
       import('./pages/vinted-listing-catalog/vinted-listing-catalog.component').then(
         (m) => m.VintedListingCatalogComponent,
@@ -83,6 +121,7 @@ export const platformAdminRoutes: Routes = [
   },
   {
     path: 'server-storage',
+    resolve: platformPage('preloadServerStorage'),
     loadComponent: () =>
       import('./pages/server-storage/server-storage.component').then(
         (component) => component.ServerStorageComponent,
@@ -91,6 +130,8 @@ export const platformAdminRoutes: Routes = [
   { path: 'system-prompts', redirectTo: 'system-prompts/listing-rules', pathMatch: 'full' },
   {
     path: 'system-prompts/:prompt',
+    resolve: platformPage('preloadSystemPrompts'),
+    runGuardsAndResolvers: onlyWhenOpened,
     loadComponent: () =>
       import('./pages/ai-system-prompt/ai-system-prompt.component').then(
         (m) => m.AiSystemPromptComponent,
@@ -98,6 +139,7 @@ export const platformAdminRoutes: Routes = [
   },
   {
     path: 'partners',
+    resolve: platformPage('preloadPartners'),
     loadComponent: () =>
       import('./pages/partner-management/partner-management.component').then(
         (m) => m.PartnerManagementComponent,
@@ -107,6 +149,7 @@ export const platformAdminRoutes: Routes = [
   {
     path: 'users/applications',
     data: { applications: true },
+    resolve: platformPage('preloadApplications'),
     loadComponent: () =>
       import('./pages/customer-panel/customer-panel.component').then(
         (m) => m.CustomerPanelComponent,
@@ -114,6 +157,7 @@ export const platformAdminRoutes: Routes = [
   },
   {
     path: 'users/profile/:account',
+    resolve: platformPage('preloadCustomers'),
     loadComponent: () =>
       import('./pages/customer-panel/customer-panel.component').then(
         (m) => m.CustomerPanelComponent,
@@ -121,6 +165,7 @@ export const platformAdminRoutes: Routes = [
   },
   {
     path: 'users',
+    resolve: platformPage('preloadCustomers'),
     loadComponent: () =>
       import('./pages/customer-panel/customer-panel.component').then(
         (m) => m.CustomerPanelComponent,
@@ -128,6 +173,7 @@ export const platformAdminRoutes: Routes = [
   },
   {
     path: 'users/:userId',
+    resolve: platformPage('preloadUserUsage'),
     loadComponent: () =>
       import('./pages/platform-user-usage/platform-user-usage.component').then(
         (m) => m.PlatformUserUsageComponent,

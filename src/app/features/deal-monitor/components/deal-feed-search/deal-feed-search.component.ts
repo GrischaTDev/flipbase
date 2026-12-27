@@ -11,6 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { LucideRotateCcw, LucideSlidersHorizontal } from '@lucide/angular';
+import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
@@ -18,7 +19,7 @@ import { FormFieldComponent } from '../../../../shared/components/form-field/for
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import {
   FeedItem,
-  FeedRequest,
+  FeedPage,
   LiveFeedFilter,
   PersonalFeed,
   availableLiveSizes,
@@ -31,22 +32,19 @@ import { DealFeedState } from '../../services/deal-feed-state';
 import { DealFeedUpdatesService } from '../../services/deal-feed-updates.service';
 import { DealMonitorService } from '../../services/deal-monitor.service';
 import { FeedClockService } from '../../services/feed-clock.service';
+import { feedPreparedReadKeys } from '../../services/feed-prepared-reads';
 import { discoveryAge } from '../../utils/discovery-date';
+import {
+  buildFeedRequest,
+  liveFilterStorageKey,
+  normalizeFeedPrice,
+  readStoredLiveFilter,
+} from '../../utils/feed-view';
 import { DealCardComponent } from '../deal-card/deal-card.component';
 import { DealDetailModalComponent } from '../deal-detail-modal/deal-detail-modal.component';
 
 const RECONCILE_INTERVAL_MS = 15_000;
 const LIVE_QUERY_DEBOUNCE_MS = 250;
-const LIVE_FILTER_STORAGE_PREFIX = 'flipbase:vinted-feed:live-filters:';
-
-export function liveFilterStorageKey(workspaceId: string, feedId: string): string {
-  return `${LIVE_FILTER_STORAGE_PREFIX}${workspaceId}:${feedId}`;
-}
-
-function normalizePrice(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
-}
-
 @Component({
   selector: 'app-deal-feed-search',
   imports: [
@@ -70,11 +68,14 @@ export class DealFeedSearchComponent {
   private readonly startedAt = computed(() => this.feed().started_at);
   private readonly active = computed(() => this.feed().is_active);
   private readonly api = inject(DealMonitorService);
+  private readonly preparedReads = inject(PreparedReadService);
   private readonly updates = inject(DealFeedUpdatesService);
   private readonly document = inject(DOCUMENT);
   private readonly clock = inject(FeedClockService);
   readonly favorites = inject(DealFavoritesService);
-  readonly state = new DealFeedState((request) => this.api.feed(request));
+  readonly state = new DealFeedState((request) =>
+    this.preparedReads.read(feedPreparedReadKeys.page(request), () => this.api.feed(request)),
+  );
   readonly selectedDeal = signal<FeedItem | null>(null);
   readonly icons = {
     filter: LucideSlidersHorizontal,
@@ -155,10 +156,12 @@ export class DealFeedSearchComponent {
       untracked(() => {
         this.clearQuerySyncTimer();
         this.selectedDeal.set(null);
-        this.restoreLiveFilters(workspace, watchlist);
-        this.state.setContext(
-          active && startedAt ? this.buildServerRequest(workspace, watchlist) : null,
-        );
+        this.restoreLiveFilters(workspace);
+        const request =
+          active && startedAt ? buildFeedRequest(workspace, watchlist, this.liveFilter()) : null;
+        const prepared =
+          request && this.preparedReads.take<FeedPage>(feedPreparedReadKeys.page(request));
+        this.state.setContext(request, prepared?.value);
       });
       if (!active || !startedAt) return;
       const refresh = (delta: boolean) => {
@@ -187,13 +190,13 @@ export class DealFeedSearchComponent {
   }
 
   setLiveMinPrice(value: number | null): void {
-    this.liveMinPrice.set(normalizePrice(value));
+    this.liveMinPrice.set(normalizeFeedPrice(value));
     this.persistLiveFilters();
     this.syncServerFilter();
   }
 
   setLiveMaxPrice(value: number | null): void {
-    this.liveMaxPrice.set(normalizePrice(value));
+    this.liveMaxPrice.set(normalizeFeedPrice(value));
     this.persistLiveFilters();
     this.syncServerFilter();
   }
@@ -216,24 +219,21 @@ export class DealFeedSearchComponent {
     this.syncServerFilter();
   }
 
-  private buildServerRequest(workspace: string, watchlist: string): FeedRequest {
-    const query = this.liveQuery().trim();
-    const sizes = this.liveSizes();
-    const minPrice = this.liveMinPrice();
-    const maxPrice = this.liveMaxPrice();
-    const validPriceRange = minPrice === null || maxPrice === null || minPrice <= maxPrice;
-    const request: FeedRequest = { workspace, watchlist };
-    if (query) request.titleQuery = query;
-    if (sizes.length > 0) request.sizes = [...sizes];
-    if (validPriceRange && minPrice !== null) request.minPrice = minPrice;
-    if (validPriceRange && maxPrice !== null) request.maxPrice = maxPrice;
-    return request;
+  private liveFilter(): LiveFeedFilter {
+    return {
+      query: this.liveQuery(),
+      sizes: this.liveSizes(),
+      minPrice: this.liveMinPrice(),
+      maxPrice: this.liveMaxPrice(),
+    };
   }
 
   private syncServerFilter(): void {
     this.clearQuerySyncTimer();
     if (!this.active() || !this.startedAt()) return;
-    this.state.updateRequest(this.buildServerRequest(this.workspaceId(), this.feedId()));
+    this.state.updateRequest(
+      buildFeedRequest(this.workspaceId(), this.feedId(), this.liveFilter()),
+    );
   }
 
   private scheduleServerFilterSync(): void {
@@ -252,38 +252,12 @@ export class DealFeedSearchComponent {
     }
   }
 
-  private restoreLiveFilters(workspaceId: string, feedId: string): void {
-    const allowedSizes = new Set(this.sizeChoices().map((option) => option.value));
-    const stored = this.readStoredLiveFilters(workspaceId, feedId);
-    this.liveQuery.set(stored?.query ?? '');
-    this.liveSizes.set((stored?.sizes ?? []).filter((size) => allowedSizes.has(size)));
-    this.liveMinPrice.set(stored?.minPrice ?? null);
-    this.liveMaxPrice.set(stored?.maxPrice ?? null);
-  }
-
-  private readStoredLiveFilters(workspaceId: string, feedId: string): LiveFeedFilter | null {
-    try {
-      const raw = this.document.defaultView?.localStorage.getItem(
-        liveFilterStorageKey(workspaceId, feedId),
-      );
-      if (!raw) return null;
-      const parsed: unknown = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-      const record = parsed as Record<string, unknown>;
-      const sizes = Array.isArray(record['sizes'])
-        ? Array.from(
-            new Set(record['sizes'].filter((entry): entry is string => typeof entry === 'string')),
-          )
-        : [];
-      return {
-        query: typeof record['query'] === 'string' ? record['query'] : '',
-        sizes,
-        minPrice: normalizePrice(record['minPrice']),
-        maxPrice: normalizePrice(record['maxPrice']),
-      };
-    } catch {
-      return null;
-    }
+  private restoreLiveFilters(workspaceId: string): void {
+    const stored = readStoredLiveFilter(this.document.defaultView, workspaceId, this.feed());
+    this.liveQuery.set(stored.query);
+    this.liveSizes.set(stored.sizes);
+    this.liveMinPrice.set(stored.minPrice);
+    this.liveMaxPrice.set(stored.maxPrice);
   }
 
   private persistLiveFilters(): void {
@@ -291,12 +265,7 @@ export class DealFeedSearchComponent {
     try {
       const storage = this.document.defaultView?.localStorage;
       if (!storage) return;
-      const filter: LiveFeedFilter = {
-        query: this.liveQuery(),
-        sizes: this.liveSizes(),
-        minPrice: this.liveMinPrice(),
-        maxPrice: this.liveMaxPrice(),
-      };
+      const filter = this.liveFilter();
       if (
         !filter.query.trim() &&
         filter.sizes.length === 0 &&

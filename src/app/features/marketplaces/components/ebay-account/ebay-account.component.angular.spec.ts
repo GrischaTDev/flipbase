@@ -25,6 +25,7 @@ import axe from 'axe-core';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
+import { PagePreloadService } from '../../../../layout/page-preload.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -307,6 +308,8 @@ describe('Persönliche eBay-Oberfläche', () => {
         provideRouter([], withComponentInputBinding()),
         { provide: AuthService, useValue: { currentUser: user } },
         { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
+        // Die Vorbereitung prüft preload-ebay-pages; hier zählt das eigene Laden der Seite.
+        { provide: PagePreloadService, useValue: { prepare: async () => undefined } },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },

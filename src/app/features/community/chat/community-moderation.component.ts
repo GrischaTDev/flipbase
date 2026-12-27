@@ -11,11 +11,13 @@ import {
   untracked,
 } from '@angular/core';
 import { LucideArrowLeft, LucideRotateCcw, LucideShieldCheck } from '@lucide/angular';
+import { PreparedReadService } from '../../../core/services/prepared-read.service';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CustomSearchInputComponent } from '../../../shared/components/custom-search-input/custom-search-input.component';
 import { CustomSelectComponent } from '../../../shared/components/custom-select/custom-select.component';
 import { CommunityApiService } from '../community-api.service';
+import { communityReadKey } from '../community-page-reads';
 import { type ChatDecisionMode, ChatDecisionComponent } from './chat-decision.component';
 import { ChatMessageComponent } from './chat-message.component';
 import {
@@ -47,6 +49,7 @@ export class CommunityModerationComponent {
   readonly admin = input(false);
   readonly target = input('');
   private readonly api = inject(CommunityApiService);
+  private readonly prepared = inject(PreparedReadService);
   private readonly destroy = inject(DestroyRef);
   private listSeq = 0;
   private reviewSeq = 0;
@@ -109,41 +112,46 @@ export class CommunityModerationComponent {
         this.listSeq++;
         if (this.list()) this.closeReview();
       });
-      const timer = setTimeout(() => void this.loadList(), term ? 180 : 0);
+      if (!term) {
+        untracked(() => void this.loadList());
+        return;
+      }
+      const timer = setTimeout(() => void this.loadList(), 180);
       cleanup(() => clearTimeout(timer));
     });
+    let revision = this.api.revision();
     effect(() => {
-      this.api.revision();
-      if (!this.admin()) return;
+      const current = this.api.revision();
+      if (!this.admin() || current === revision) return;
+      revision = current;
       untracked(() => {
         if (this.list()) void this.loadList(this.before, true);
-        if (this.review() && !this.mode()) void this.loadReview(this.historyBefore);
+        if (this.review() && !this.mode()) void this.loadReview(this.historyBefore, true);
       });
     });
   }
 
-  protected async loadList(before?: number, keepSelection = false): Promise<void> {
+  protected async loadList(before?: number, background = false): Promise<void> {
     if (!this.admin()) return;
     const seq = ++this.listSeq;
     this.before = before;
     this.paged.set(!!before);
-    this.loading.set(true);
     this.listError.set('');
+    const payload = { beforeId: before, status: this.status(), query: this.query().trim() };
+    const key = communityReadKey('chat_reports', payload);
+    const prepared = this.prepared.take<ReportsPage>(key);
+    if (prepared) {
+      this.loading.set(false);
+      this.showList(prepared.value, background);
+      return;
+    }
+    if (!background) this.loading.set(true);
     try {
-      const page = await this.api.request<ReportsPage>('chat_reports', {
-        beforeId: before,
-        status: this.status(),
-        query: this.query().trim(),
-      });
+      const page = await this.prepared.read(key, () =>
+        this.api.request<ReportsPage>('chat_reports', payload),
+      );
       if (seq !== this.listSeq || this.destroy.destroyed) return;
-      this.list.set(page);
-      if (
-        !keepSelection &&
-        !this.selected() &&
-        page.reports.length &&
-        window.matchMedia('(min-width:768px)').matches
-      )
-        this.open(page.reports[0].id);
+      this.showList(page, background);
     } catch (error) {
       if (seq !== this.listSeq) return;
       this.listError.set(errorText(error));
@@ -152,6 +160,16 @@ export class CommunityModerationComponent {
     } finally {
       if (seq === this.listSeq) this.loading.set(false);
     }
+  }
+  private showList(page: ReportsPage, background: boolean): void {
+    this.list.set(page);
+    if (
+      !background &&
+      !this.selected() &&
+      page.reports.length &&
+      window.matchMedia('(min-width:768px)').matches
+    )
+      this.open(page.reports[0].id);
   }
   protected changePage(beforeId?: number): void {
     this.closeReview();
@@ -179,14 +197,14 @@ export class CommunityModerationComponent {
     this.history.set(history);
     void this.loadReview();
   }
-  protected async loadReview(beforeId?: number): Promise<void> {
+  protected async loadReview(beforeId?: number, background = false): Promise<void> {
     const id = this.selected();
     if (!id || !this.admin()) return;
     const seq = ++this.reviewSeq;
     this.historyBefore = beforeId;
     this.historyPaged.set(!!beforeId);
     this.reviewError.set('');
-    this.reviewing.set(true);
+    if (!background) this.reviewing.set(true);
     try {
       const details = await this.api.request<ReportReview>('chat_review', {
         id,

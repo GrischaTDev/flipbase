@@ -5,6 +5,8 @@ type InlineContent =
   | { kind: 'link' | 'download'; text: string; href: string }
   | { kind: 'route'; text: string; path: string; document?: string; fragment?: string };
 
+export type LegalDocumentText = ReturnType<typeof readLegalDocument>;
+
 function readInline(node: ChildNode, source: string): InlineContent {
   const text = node.textContent ?? '';
   if (!(node instanceof Element)) return { kind: 'text', text };

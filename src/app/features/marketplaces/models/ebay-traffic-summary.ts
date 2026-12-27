@@ -1,4 +1,10 @@
-import type { EbayTrafficMetrics } from '../../../../../supabase/functions/_shared/ebay-contracts';
+import type {
+  EbayTrafficDays,
+  EbayTrafficMetrics,
+} from '../../../../../supabase/functions/_shared/ebay-contracts';
+
+/** Mit diesem Zeitraum öffnet die Statistikseite. */
+export const EBAY_STATISTICS_START_DAYS: EbayTrafficDays = 30;
 
 export function calculateEbayTrafficChange(
   current: number | null,

@@ -1,12 +1,13 @@
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import axe from 'axe-core';
 import { TestBed } from '@angular/core/testing';
-import { signal, ɵresolveComponentResources } from '@angular/core';
+import { Injector, signal, ɵresolveComponentResources } from '@angular/core';
 import { afterAll, beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { NumberingService } from '../../services/numbering.service';
 import { defaultNumberSeries } from '../../models/numbering.models';
 import { NumberingSettingsComponent } from './numbering-settings.component';
+import { preloadNumberingSettings } from './preload-numbering-settings';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
@@ -192,6 +193,54 @@ describe('NumberingSettingsComponent', () => {
     expect(load).toHaveBeenCalledWith('workspace-a');
     expect(fixture.componentInstance.previews()).toHaveLength(3);
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('zeigt vorbereitete Angaben beim ersten Zeichnen und liest sie nicht noch einmal', async () => {
+    const saved = { ...defaultNumberSeries('purchase'), prefix: 'EK' };
+    load.mockResolvedValue({ can_edit: true, timezone: 'Europe/Berlin', series: [saved] });
+    await preloadNumberingSettings(TestBed.inject(Injector), {
+      withImages: true,
+      isCurrent: () => true,
+      params: {},
+    });
+    const fixture = TestBed.createComponent(NumberingSettingsComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    expect(component.isLoading()).toBe(false);
+    expect(component.canEdit()).toBe(true);
+    expect(component.form.controls.prefix.value).toBe('EK');
+
+    component.form.controls.prefix.setValue('BEST');
+    component.form.markAsDirty();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.form.controls.prefix.value).toBe('BEST');
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it('liest selbst, wenn das Konto seit der Vorbereitung gewechselt hat', async () => {
+    let current = true;
+    await preloadNumberingSettings(TestBed.inject(Injector), {
+      withImages: true,
+      isCurrent: () => current,
+      params: {},
+    });
+    current = false;
+    const fixture = TestBed.createComponent(NumberingSettingsComponent);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isLoading()).toBe(true);
+    await fixture.whenStable();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('wechselt den Nummernkreis ohne erneutes Laden', async () => {
+    const fixture = TestBed.createComponent(NumberingSettingsComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await fixture.componentInstance.selectEntity('sale');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isLoading()).toBe(false);
+    expect(load).toHaveBeenCalledOnce();
   });
 
   it('wechselt den Nummernkreis mit Änderungen nur nach ausdrücklicher Zustimmung', async () => {

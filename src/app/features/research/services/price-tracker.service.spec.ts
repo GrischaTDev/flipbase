@@ -65,9 +65,12 @@ describe('PriceTrackerService & Competitor Radar (Chapter 26)', () => {
       supabase: { client: { from: () => query } },
     });
 
-    await service.loadFromSupabase('workspace-1');
+    const loading = service.loadFromSupabase('workspace-1');
+    expect(service.hasLoaded()).toBe(false);
+    await loading;
 
     expect(service.trackedItems()).toEqual([]);
+    expect(service.hasLoaded()).toBe(true);
   });
 
   it('verwirft eine verspätete Antwort des vorherigen Workspaces', async () => {

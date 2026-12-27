@@ -134,6 +134,8 @@ async function changeErrorMessage(error: unknown, fallback: string): Promise<str
   return fallback;
 }
 
+/** So lange gilt ein vor dem Öffnen geprüfter Stand beim Erzeugen der Seite als frisch. */
+const JUST_CHECKED_MS = 10_000;
 const SHOWN_PLAN = 'subscription-shown-plan';
 
 interface ShownPlan {
@@ -150,12 +152,14 @@ export class AccountSubscriptionService {
   private readonly toast = inject(ToastService);
   private readonly lastKnown = inject(LastKnownValuesService);
   private paymentErrorId: number | null = null;
+  private checkedAt = 0;
   readonly pending = signal(false);
   readonly message = signal('');
   readonly state = resource({
     params: () => this.auth.currentUser()?.id,
     loader: async () => {
       const data = await accountSubscriptionStatus(this.client);
+      this.checkedAt = Date.now();
       const planKey = isSubscriptionPlanKey(data.planKey) ? data.planKey : null;
       return {
         ...data,
@@ -242,6 +246,11 @@ export class AccountSubscriptionService {
     effect(() => {
       if (this.subscription()) this.lastKnown.storeOnDevice(SHOWN_PLAN, this.shownPlan());
     });
+  }
+
+  /** Beim Öffnen einer Seite; den gerade dafür vorbereiteten Stand liest sie nicht noch einmal. */
+  refreshOnOpen(): void {
+    if (!this.subscription() || Date.now() - this.checkedAt > JUST_CHECKED_MS) this.state.reload();
   }
 
   async open(

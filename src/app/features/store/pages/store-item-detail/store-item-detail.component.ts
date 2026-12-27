@@ -22,15 +22,17 @@ import { StoreService } from '../../../../core/services/store.service';
 import { MediaService } from '../../../../core/services/media.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { SellableItemRef } from '../../../../core/models/store.models';
+import { LastKnownValuesService } from '../../../../core/services/last-known-values.service';
 import { ProductPageSeoService } from '../../services/product-page-seo.service';
+import {
+  catalogProductPhotos,
+  inventoryItemPhotos,
+  readCatalogProductMedia,
+  storeProductPhotosKey,
+  type ProductPhoto,
+} from '../../services/store-product-photos';
 import { productStorePath } from '../../../../core/utils/product-seo';
 import { CatalogService } from '../../../../core/services/catalog.service';
-
-interface ProductPhoto {
-  readonly id: string;
-  readonly path: string;
-  readonly altText?: string | null;
-}
 
 @Component({
   selector: 'app-store-item-detail',
@@ -47,6 +49,7 @@ export class StoreItemDetailComponent {
   readonly mediaService = inject(MediaService);
   private readonly catalog = inject(CatalogService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly lastKnown = inject(LastKnownValuesService);
   private readonly seo = inject(ProductPageSeoService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly params = toSignal(this.route.paramMap, {
@@ -140,50 +143,28 @@ export class StoreItemDetailComponent {
       });
       if (!item || !workspaceId) return;
       if (item.kind === 'inventory_item') {
-        const photos = [...(item.media ?? [])].sort(
-          (a, b) =>
-            Number(b.is_primary) - Number(a.is_primary) ||
-            (a.sort_order ?? 0) - (b.sort_order ?? 0),
-        );
-        this.loadedPhotos.set({
-          item,
-          workspaceId,
-          photos: photos.map((photo) => ({ id: photo.id, path: photo.storage_path })),
-        });
+        this.loadedPhotos.set({ item, workspaceId, photos: inventoryItemPhotos(item) });
         return;
       }
-      this.imagesLoading.set(true);
-      const groupId = item.variantGroupId ?? item.id;
-      void Promise.all([
-        this.mediaService.loadProductMedia(item.id),
-        groupId === item.id ? Promise.resolve([]) : this.mediaService.loadProductMedia(groupId),
-      ])
-        .then(([ownPhotos, groupPhotos]) => {
-          const ownerId = ownPhotos.length ? item.id : groupId;
-          const photos = ownPhotos.length ? ownPhotos : groupPhotos;
-          if (!current || this.workspace.currentWorkspace()?.id !== workspaceId) return;
-          this.loadedPhotos.set({
-            item,
-            workspaceId,
-            photos: photos
-              .filter(
-                (photo) =>
-                  photo.workspace_id === workspaceId && photo.catalog_product_id === ownerId,
-              )
-              .sort(
-                (a, b) =>
-                  Number(b.is_primary) - Number(a.is_primary) || a.sort_order - b.sort_order,
-              )
-              .map((photo) => ({
-                id: photo.id,
-                path: photo.storage_path,
-                altText: photo.alt_text,
-              })),
-          });
-        })
-        .catch(() => {
-          if (current) this.imageError.set(true);
-        })
+      const key = storeProductPhotosKey(item);
+      const known = this.lastKnown.read<readonly ProductPhoto[]>(key);
+      if (known) this.loadedPhotos.set({ item, workspaceId, photos: known });
+      this.imagesLoading.set(!known);
+      const context = this.lastKnown.currentContext();
+      void readCatalogProductMedia(this.mediaService, item)
+        .then(
+          (media) => {
+            if (!current || this.workspace.currentWorkspace()?.id !== workspaceId) return;
+            const photos = catalogProductPhotos(item, workspaceId, media);
+            this.lastKnown.store(key, photos, context);
+            this.loadedPhotos.set({ item, workspaceId, photos });
+          },
+          () => {
+            if (!current) return;
+            this.loadedPhotos.set(null);
+            this.imageError.set(true);
+          },
+        )
         .finally(() => {
           if (current) this.imagesLoading.set(false);
         });
