@@ -48,10 +48,10 @@ create policy "Worker reads IP purchases" on public.marketplace_cloud_ip_purchas
 create policy "Worker inserts IP purchases" on public.marketplace_cloud_ip_purchases for insert to service_role with check(true);
 create policy "Worker updates IP purchases" on public.marketplace_cloud_ip_purchases for update to service_role using(true) with check(true);
 
+-- Bestehende Pilotgrenzen gelten weiterhin, ein bezahlter Platz zÃ¤hlt auch Reservierungen.
 create or replace function public.marketplace_cloud_ip_limit_reached(p_workspace_id uuid)
 returns boolean language sql stable security invoker set search_path='' as $$
-  select exists(select 1 from public.marketplace_cloud_ip_allowances allowance where allowance.workspace_id=p_workspace_id
-    and (select count(*) from public.marketplace_cloud_setups setup where setup.workspace_id=p_workspace_id and setup.state<>'cancelled')>=allowance.ip_limit);
+ select public.marketplace_cloud_actor_limit_reached(p_workspace_id,(select auth.uid()));
 $$;
 revoke all on function public.marketplace_cloud_ip_limit_reached(uuid) from public,anon,authenticated;
 grant execute on function public.marketplace_cloud_ip_limit_reached(uuid) to service_role;

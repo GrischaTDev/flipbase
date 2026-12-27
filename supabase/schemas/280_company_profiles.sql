@@ -142,24 +142,25 @@ using (
   )
 );
 
-create or replace function public.can_manage_company_logo_path(p_path text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+-- Fach-RPCs mit direkter Mitgliedschaftsprüfung dürfen RLS nicht umgehen.
+CREATE OR REPLACE FUNCTION public.can_manage_company_logo_path(p_path text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
   select exists (
     select 1
     from public.workspace_members as member
     join public.workspaces as workspace on workspace.id = member.workspace_id
-    where member.user_id = (select auth.uid())
+    where public.can_access_workspace(member.workspace_id) and member.user_id = (select auth.uid())
       and member.role in ('owner', 'admin')
       and workspace.archived_at is null
       and member.workspace_id::text = pg_catalog.split_part(p_path, '/', 1)
       and public.is_company_logo_path(p_path, member.workspace_id)
   );
-$$;
+$function$
+;
 
 alter function public.can_manage_company_logo_path(text) owner to postgres;
 revoke all on function public.can_manage_company_logo_path(text)
@@ -181,19 +182,18 @@ using (
 );
 
 create or replace function public.get_workspace_company_settings(p_workspace_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_profile public.workspace_company_profiles;
   v_tax_mode text;
 begin
   if (select auth.uid()) is null
     or p_workspace_id is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.team_can_read_settings(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -212,27 +212,23 @@ begin
   return pg_catalog.jsonb_build_object(
     'profile', to_jsonb(v_profile),
     'tax_mode', v_tax_mode,
-    'can_edit', (select public.is_workspace_admin(p_workspace_id))
+    'can_edit', (select public.can_administer_workspace(p_workspace_id))
   );
 end;
-$$;
+$function$
+;
 
 alter function public.get_workspace_company_settings(uuid) owner to postgres;
 revoke all on function public.get_workspace_company_settings(uuid)
   from public, anon, authenticated, service_role;
 grant execute on function public.get_workspace_company_settings(uuid) to authenticated;
 
-create or replace function public.update_workspace_company_settings(
-  p_workspace_id uuid,
-  p_profile jsonb,
-  p_tax_mode text
-)
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function public.update_workspace_company_settings(p_workspace_id uuid, p_profile jsonb, p_tax_mode text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_before public.workspace_company_profiles;
   v_after public.workspace_company_profiles;
@@ -246,7 +242,7 @@ declare
 begin
   if (select auth.uid()) is null
     or p_workspace_id is null
-    or not (select public.is_workspace_admin(p_workspace_id)) then
+    or not (select public.can_administer_workspace(p_workspace_id)) then
     raise exception using
       errcode = '42501',
       message = 'Nur Inhaber und Administratoren dürfen Unternehmensdaten ändern.';
@@ -472,7 +468,8 @@ begin
     'can_edit', true
   );
 end;
-$$;
+$function$
+;
 
 alter function public.update_workspace_company_settings(uuid, jsonb, text) owner to postgres;
 revoke all on function public.update_workspace_company_settings(uuid, jsonb, text)
@@ -480,16 +477,12 @@ revoke all on function public.update_workspace_company_settings(uuid, jsonb, tex
 grant execute on function public.update_workspace_company_settings(uuid, jsonb, text)
   to authenticated;
 
-create or replace function public.set_workspace_company_logo(
-  p_workspace_id uuid,
-  p_logo_path text
-)
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function public.set_workspace_company_logo(p_workspace_id uuid, p_logo_path text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_profile public.workspace_company_profiles;
   v_tax_mode text;
@@ -498,7 +491,7 @@ declare
 begin
   if (select auth.uid()) is null
     or p_workspace_id is null
-    or not (select public.is_workspace_admin(p_workspace_id)) then
+    or not (select public.can_administer_workspace(p_workspace_id)) then
     raise exception using
       errcode = '42501',
       message = 'Nur Inhaber und Administratoren dürfen das Unternehmenslogo ändern.';
@@ -563,79 +556,10 @@ begin
     'can_edit', true
   );
 end;
-$$;
+$function$
+;
 
 alter function public.set_workspace_company_logo(uuid, text) owner to postgres;
 revoke all on function public.set_workspace_company_logo(uuid, text)
   from public, anon, authenticated, service_role;
 grant execute on function public.set_workspace_company_logo(uuid, text) to authenticated;
-
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $function$
-declare
-  new_ws_id uuid;
-  v_beta_application_id uuid;
-  v_granted_days integer;
-  v_application_id_text text := new.raw_user_meta_data->>'beta_application_id';
-begin
-  insert into public.profiles (id, email, full_name)
-  values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', 'Reseller'));
-
-  insert into public.workspaces (name, min_roi_percent, min_profit_amount)
-  values ('Mein Konto', 30.0, 15.0)
-  returning id into new_ws_id;
-
-  insert into public.workspace_members (workspace_id, user_id, role)
-  values (new_ws_id, new.id, 'owner');
-
-  insert into public.workspace_company_profiles(workspace_id)
-  values (new_ws_id);
-
-  insert into public.sources (workspace_id, name, is_default)
-  values
-    (new_ws_id, 'Kleinanzeigen', true),
-    (new_ws_id, 'eBay', false),
-    (new_ws_id, 'Vinted', false),
-    (new_ws_id, 'Flohmarkt', false),
-    (new_ws_id, 'meinePacks', false),
-    (new_ws_id, 'B-Stock / Retouren', false),
-    (new_ws_id, 'Grosshaendler / Palette', false);
-
-  if v_application_id_text is not null
-     and v_application_id_text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
-    v_beta_application_id := v_application_id_text::uuid;
-
-    update public.beta_applications
-    set auth_user_id = new.id
-    where id = v_beta_application_id
-      and status = 'accepted'
-      and lower(email) = lower(new.email)
-      and (auth_user_id is null or auth_user_id = new.id)
-    returning id, granted_days
-    into v_beta_application_id, v_granted_days;
-
-    if found then
-      insert into public.workspace_licenses (
-        workspace_id,
-        beta_application_id,
-        access_source,
-        status,
-        granted_days
-      ) values (
-        new_ws_id,
-        v_beta_application_id,
-        'beta',
-        'pending',
-        v_granted_days
-      )
-      on conflict (workspace_id) do nothing;
-    end if;
-  end if;
-
-  return new;
-end;
-$function$;

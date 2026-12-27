@@ -49,22 +49,29 @@ grant select on public.marketplace_account_entries to authenticated;
 grant all on public.marketplace_account_entries to service_role;
 
 create or replace function public.marketplace_can_manage(p_workspace_id uuid)
-returns boolean language sql stable security invoker set search_path = '' as $$
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
   select (select auth.uid()) is not null
     and coalesce((select auth.jwt())->>'is_anonymous', 'false') = 'false'
-    and public.is_workspace_admin(p_workspace_id)
+    and public.can_administer_workspace(p_workspace_id)
     and exists (select 1 from public.workspaces w where w.id = p_workspace_id and w.archived_at is null);
-$$;
+$function$
+;
 revoke all on function public.marketplace_can_manage(uuid) from public, anon;
 grant execute on function public.marketplace_can_manage(uuid) to authenticated;
 
 -- Cloud-Sitzungen und Einrichtungen bleiben unabhängig vom lokalen Beta-Zugriff gesperrt.
 create or replace function public.marketplace_can_manage_cloud(p_workspace_id uuid)
-returns boolean language sql stable security invoker set search_path = '' as $$
-  select public.marketplace_can_manage(p_workspace_id) and (select public.is_platform_operator());
+returns boolean language sql stable security definer set search_path='' as $$
+ select public.marketplace_can_manage(p_workspace_id) and (public.is_platform_operator() or public.cloud_beta_is_paid(p_workspace_id)
+   or exists(select 1 from public.cloud_beta_subscriptions b where b.account_id=(select auth.uid())
+     and public.account_beta_has_access(b) and public.account_beta_owns_workspace(b.account_id,p_workspace_id)));
 $$;
-revoke all on function public.marketplace_can_manage_cloud(uuid) from public, anon;
-grant execute on function public.marketplace_can_manage_cloud(uuid) to authenticated;
+revoke all on function public.marketplace_can_manage_cloud(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.marketplace_can_manage_cloud(uuid) to authenticated, service_role;
 
 create policy "Administrators read their marketplace accounts" on public.marketplace_connections
 for select to authenticated using (public.marketplace_can_manage(workspace_id));
@@ -74,25 +81,42 @@ for select to authenticated using (public.marketplace_can_manage(workspace_id));
 -- Diese RPCs besitzen keine Browserbefugnisse. SECURITY DEFINER ist nur für
 -- kontrollierte Metadatenänderungen und private Versandbelege nötig; jede Funktion prüft die echte auth.uid().
 create or replace function public.marketplace_list_connections(p_workspace_id uuid)
-returns jsonb language plpgsql stable security invoker set search_path = '' as $$
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
 begin
-  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
+  if not public.team_can_sell(p_workspace_id) then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
   return jsonb_build_object('canManage', true, 'connections', coalesce((
     select jsonb_agg(jsonb_build_object(
       'workspaceId', c.workspace_id, 'connectionId', c.id, 'marketplace', c.marketplace,
       'displayName', c.display_name, 'externalAccountId', c.external_account_id,
       'status', c.status, 'executionMode', c.execution_mode, 'capabilities', c.capabilities,
-      'allowedActions', case when c.execution_mode = 'local' then
-        jsonb_build_array('profile.read', 'listings.read') || case when c.capabilities->>'conversations.read' = 'verified' then jsonb_build_array('conversations.read') else '[]'::jsonb end
-        || case when c.capabilities->>'messages.sendText' = 'verified' then jsonb_build_array('messages.sendText') else '[]'::jsonb end
-        else jsonb_build_array('profile.read', 'listings.read', 'metrics.read', 'conversations.read', 'messages.sendText', 'listings.update', 'listings.publish', 'sales.read') end,
-      'lastSyncedAt', c.last_synced_at
-    ) order by c.created_at, c.id) from public.marketplace_connections c
+      'allowedActions', case
+        when c.account_banned then
+          case when c.execution_mode = 'local' then
+            jsonb_build_array('profile.read', 'listings.read') || case when c.capabilities->>'conversations.read' = 'verified' then jsonb_build_array('conversations.read') else '[]'::jsonb end
+          else
+            jsonb_build_array('profile.read', 'listings.read', 'metrics.read', 'conversations.read', 'sales.read')
+          end
+        when c.execution_mode = 'local' then
+          jsonb_build_array('profile.read', 'listings.read') || case when c.capabilities->>'conversations.read' = 'verified' then jsonb_build_array('conversations.read') else '[]'::jsonb end
+          || case when c.capabilities->>'messages.sendText' = 'verified' then jsonb_build_array('messages.sendText') else '[]'::jsonb end
+        else
+          jsonb_build_array('profile.read', 'listings.read', 'metrics.read', 'conversations.read', 'messages.sendText', 'listings.update', 'listings.publish', 'sales.read')
+        end,
+      'lastSyncedAt', c.last_synced_at,
+      'accountBanned', c.account_banned,
+      'accountBannedAt', c.account_banned_at,
+      'accountBanUntil', c.account_ban_until
+    ) order by c.sort_order, c.created_at, c.id) from public.marketplace_connections c
     where c.workspace_id = p_workspace_id and c.marketplace = 'vinted'
   ), '[]'::jsonb));
 end;
 $$;
-revoke all on function public.marketplace_list_connections(uuid) from public, anon;
+revoke all on function public.marketplace_list_connections(uuid) from public, anon, authenticated;
 grant execute on function public.marketplace_list_connections(uuid) to authenticated;
 
 create or replace function public.marketplace_create_connection(p_workspace_id uuid, p_display_name text)
@@ -154,7 +178,7 @@ returns text language sql stable security invoker set search_path = '' as $$
   from public.marketplace_account_entries e
   join public.marketplace_connections c on c.workspace_id=e.workspace_id and c.id=e.connection_id and c.marketplace='vinted'
   left join public.marketplace_account_entries m on m.workspace_id=e.workspace_id and m.connection_id=e.connection_id and m.parent_id=e.id and m.kind='message' and m.body->>'direction'='inbound'
-  where e.workspace_id=p_workspace_id and e.connection_id=p_connection_id and e.id=p_conversation_id and e.kind='conversation' and public.marketplace_can_manage(p_workspace_id)
+  where e.workspace_id=p_workspace_id and e.connection_id=p_connection_id and e.id=p_conversation_id and e.kind='conversation' and public.team_can_sell(p_workspace_id)
   group by c.external_account_id,e.id;
 $$;
 revoke all on function public.marketplace_conversation_read_version(uuid,uuid,uuid) from public,anon;
@@ -164,7 +188,7 @@ create or replace function public.marketplace_read_page(p_workspace_id uuid, p_c
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare v_cursor public.marketplace_account_entries; v_items jsonb; v_total bigint; v_next text;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) or not exists (select 1 from public.marketplace_connections c where c.workspace_id = p_workspace_id and c.id = p_connection_id and c.marketplace = 'vinted') then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
+  if not public.team_can_sell(p_workspace_id) or not exists (select 1 from public.marketplace_connections c where c.workspace_id = p_workspace_id and c.id = p_connection_id and c.marketplace = 'vinted') then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
   if p_kind is null or p_kind not in ('publication', 'conversation', 'message', 'sale', 'activity') or ((p_kind = 'message') <> (p_parent_id is not null)) then raise exception 'Ungültige Seitenart' using errcode = '22023'; end if;
   if p_kind = 'message' and not exists (select 1 from public.marketplace_visible_account_entries e where e.workspace_id = p_workspace_id and e.connection_id = p_connection_id and e.id = p_parent_id and e.kind = 'conversation') then raise exception 'Gespräch nicht verfügbar' using errcode = '42501'; end if;
   if p_cursor is not null then
@@ -236,7 +260,7 @@ create or replace function public.marketplace_read_snapshot(p_workspace_id uuid,
 returns jsonb language plpgsql stable security invoker set search_path = '' as $$
 declare v_profile jsonb;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) or not exists(select 1 from public.marketplace_connections c where c.workspace_id = p_workspace_id and c.id = p_connection_id and c.marketplace = 'vinted') then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
+  if not public.team_can_sell(p_workspace_id) or not exists(select 1 from public.marketplace_connections c where c.workspace_id = p_workspace_id and c.id = p_connection_id and c.marketplace = 'vinted') then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
   select e.body || jsonb_build_object('workspaceId', e.workspace_id, 'connectionId', e.connection_id) into v_profile from public.marketplace_account_entries e where e.workspace_id = p_workspace_id and e.connection_id = p_connection_id and e.kind = 'profile';
   return jsonb_build_object('workspaceId', p_workspace_id, 'connectionId', p_connection_id, 'profile', v_profile,
     'publications', public.marketplace_read_page(p_workspace_id, p_connection_id, 'publication'),

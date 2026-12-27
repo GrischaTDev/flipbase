@@ -48,21 +48,19 @@ create index if not exists idx_purchase_lines_workspace_ean
   on public.purchase_lines (workspace_id, ean_snapshot)
   where ean_snapshot is not null;
 
-create or replace function public.set_purchase_line_eans(
-  p_workspace_id uuid,
-  p_lines jsonb
-)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+CREATE OR REPLACE FUNCTION public.set_purchase_line_eans(p_workspace_id uuid, p_lines jsonb)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor uuid := (select auth.uid());
   v_line jsonb;
   v_line_id uuid;
   v_ean text;
 begin
+  if exists(select 1 from public.workspace_licenses as access_license where access_license.workspace_id=p_workspace_id) and not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   if v_actor is null or p_workspace_id is null or jsonb_typeof(p_lines) <> 'array'
     or not exists (
       select 1 from public.workspace_members as member
@@ -95,7 +93,8 @@ begin
     end if;
   end loop;
 end;
-$$;
+$function$
+;
 alter function public.set_purchase_line_eans(uuid, jsonb) owner to postgres;
 revoke all on function public.set_purchase_line_eans(uuid, jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.set_purchase_line_eans(uuid, jsonb) to authenticated;

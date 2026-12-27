@@ -223,15 +223,13 @@ create trigger protect_shop_sale_lines before insert or update or delete on publ
 create trigger protect_shop_orders before insert or update or delete on public.store_orders for each row execute function public.guard_workspace_stock_write();
 create trigger protect_shop_order_items before insert or update or delete on public.store_order_items for each row execute function public.guard_workspace_stock_write();
 
--- Die bisherigen Implementierungen bleiben unverändert erhalten. Nur diese
--- autorisierten Aufrufe setzen die interne, transaktionsgebundene Freigabe.
-alter function public.record_sale_return(uuid,uuid,numeric,boolean,text,text,text,text) rename to record_sale_return_with_inventory;
-revoke all on function public.record_sale_return_with_inventory(uuid,uuid,numeric,boolean,text,text,text,text) from public,anon,authenticated,service_role;
+-- Die Aufrufe ohne Zusatz „_with_inventory“ prüfen die Berechtigung und setzen die interne,
+-- transaktionsgebundene Freigabe; die eigentliche Buchung steht jeweils in „…_with_inventory“.
 create function public.record_sale_return(p_workspace_id uuid,p_sale_id uuid,p_refund_amount numeric,p_restock boolean,p_reason text,p_notes text,p_restock_action text,p_buyer_name text)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare result jsonb;
 begin
-  if not public.can_access_workspace(p_workspace_id) then
+  if not (public.team_can_read_settings(p_workspace_id) or public.team_has_permission(p_workspace_id,'management')) then
     raise exception using errcode='42501',message='Kein Zugriff auf dieses Konto.';
   end if;
   perform public.lock_workspace_shop(p_workspace_id);
@@ -243,9 +241,6 @@ end;
 $$;
 revoke all on function public.record_sale_return(uuid,uuid,numeric,boolean,text,text,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.record_sale_return(uuid,uuid,numeric,boolean,text,text,text,text) to authenticated;
-
-alter function public.correct_purchase_costing(uuid,uuid,text,numeric,jsonb,jsonb) rename to correct_purchase_costing_with_inventory;
-revoke all on function public.correct_purchase_costing_with_inventory(uuid,uuid,text,numeric,jsonb,jsonb) from public,anon,authenticated,service_role;
 create function public.correct_purchase_costing(p_workspace_id uuid,p_purchase_id uuid,p_reason text,p_purchase_price numeric,p_lines jsonb,p_costs jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare result jsonb;
@@ -262,9 +257,6 @@ end;
 $$;
 revoke all on function public.correct_purchase_costing(uuid,uuid,text,numeric,jsonb,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.correct_purchase_costing(uuid,uuid,text,numeric,jsonb,jsonb) to authenticated;
-
-alter function public.reopen_purchase_costing(uuid,uuid) rename to reopen_purchase_costing_with_inventory;
-revoke all on function public.reopen_purchase_costing_with_inventory(uuid,uuid) from public,anon,authenticated,service_role;
 create function public.reopen_purchase_costing(p_workspace_id uuid,p_purchase_id uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare result jsonb;

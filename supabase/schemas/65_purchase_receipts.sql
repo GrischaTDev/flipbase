@@ -18,24 +18,20 @@ grant select on table public.purchase_receipt_requests to authenticated;
 create policy "Wareneingangsrequests lesen" on public.purchase_receipt_requests
   for select to authenticated using ((select public.is_workspace_member(workspace_id)));
 
-create function public.receive_purchase_lines_idempotent(
-  p_workspace_id uuid,
-  p_purchase_id uuid,
-  p_request_id uuid,
-  p_lines jsonb
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.receive_purchase_lines_idempotent(p_workspace_id uuid, p_purchase_id uuid, p_request_id uuid, p_lines jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_previous public.purchase_receipt_requests;
   v_response jsonb;
   v_archived_at timestamptz;
 begin
+  perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if p_request_id is null then
@@ -68,7 +64,8 @@ begin
     values (gen_random_uuid(),p_workspace_id,p_purchase_id,p_request_id,p_lines,v_response);
   return v_response;
 end;
-$$;
+$function$
+;
 alter function public.receive_purchase_lines_idempotent(uuid,uuid,uuid,jsonb) owner to postgres;
 revoke all on function public.receive_purchase_lines_idempotent(uuid,uuid,uuid,jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.receive_purchase_lines_idempotent(uuid,uuid,uuid,jsonb) to authenticated;

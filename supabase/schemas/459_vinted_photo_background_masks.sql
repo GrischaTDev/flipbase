@@ -62,7 +62,7 @@ begin
       select 1 from public.workspace_members m
       join public.workspaces w on w.id = m.workspace_id
       where m.workspace_id = p_workspace_id and m.user_id = p_user_id
-        and m.role in ('owner', 'admin') and w.archived_at is null
+        and 'vinted'=any(public.team_permissions(p_workspace_id,p_user_id)) and w.archived_at is null
     ) then
     raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
   end if;

@@ -82,9 +82,6 @@ $$;
 revoke all on function public.save_team_role(uuid,bigint,text,text[]) from public,anon;
 grant execute on function public.save_team_role(uuid,bigint,text,text[]) to authenticated;
 
-alter function public.list_my_workspace_access() rename to workspace_license_access;
-revoke all on function public.workspace_license_access() from public,anon,authenticated;
-
 create function public.list_my_workspace_access()
 returns table(workspace_id uuid,access_status text,ends_at timestamptz,server_time timestamptz,
   member_role text,owner_name text,workspace_name text,archived boolean,permissions text[],role_name text)
@@ -220,31 +217,6 @@ create trigger guard_team_changes before insert or update or delete on public.st
 create trigger guard_team_changes before insert or update or delete on public.invoice_items
   for each row execute function public.guard_team_changes('finance','invoices','invoice_id');
 
--- Die Vorabprüfung bleibt für reine Lesezugänge aktiv. Gemischte Rollen werden am Ziel geprüft.
-create or replace function public.current_user_is_accountant()
-returns boolean language sql stable security definer set search_path = '' as $$
-  select coalesce(bool_and(role='accountant'),false) from public.workspace_members
-    where user_id=(select auth.uid());
-$$;
-
-create or replace function public.block_accountant_storage_writes()
-returns trigger language plpgsql security definer set search_path = '' as $$
-declare f record;
-begin
-  for f in select * from (values (old.bucket_id,old.name),(new.bucket_id,new.name)) paths(bucket,path)
-    where bucket is not null and bucket<>'profile-avatars'
-  loop
-    if public.current_user_is_accountant() or exists(
-      select 1 from public.workspace_members where user_id=(select auth.uid())
-        and workspace_id::text=any(string_to_array(lower(f.path),'/'))
-        and (role='accountant' or (role='member' and f.bucket in ('company-assets','purchase-documents','expense-documents')))
-    ) then raise exception 'accountant_read_only' using errcode='42501'; end if;
-  end loop;
-  if tg_op='DELETE' then return old; end if;
-  return new;
-end;
-$$;
-
 alter policy "Mitgliedschaften lesen" on public.workspace_members using (
   user_id=(select auth.uid()) or public.can_administer_workspace(workspace_id));
 alter policy "Mitgliedsrolle aendern" on public.workspace_members using (
@@ -262,11 +234,6 @@ alter policy "webhook_configs_update" on public.webhook_configs using (public.ca
   with check (public.can_administer_workspace(workspace_id));
 alter policy "webhook_configs_insert" on public.webhook_configs with check (public.can_administer_workspace(workspace_id));
 alter policy "webhook_configs_delete" on public.webhook_configs using (public.can_administer_workspace(workspace_id));
-
-create or replace function public.ebay_can_connect(p_workspace_id uuid)
-returns boolean language sql stable set search_path = '' as $$
-  select coalesce(public.team_role(p_workspace_id) in ('owner','admin'),false);
-$$;
 
 create function public.team_candidate(p_workspace_id uuid,p_query text)
 returns table(user_id uuid,display_name text,handle text)
@@ -354,29 +321,6 @@ revoke all on function public.team_candidate(uuid,text),public.invite_team_user(
 grant execute on function public.team_candidate(uuid,text),public.invite_team_user(uuid,text,uuid,text,bigint),
   public.my_team_invitations(),public.respond_team_invitation(bigint,boolean) to authenticated;
 
-create or replace function public.get_team_overview(p_workspace_id uuid)
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
-begin
-  if not public.can_administer_workspace(p_workspace_id) then
-    if not public.can_access_workspace(p_workspace_id) then raise exception 'team_forbidden' using errcode='42501'; end if;
-    return jsonb_build_object('invitations','[]'::jsonb,'members',(select jsonb_agg(m) from public.workspace_members m where m.workspace_id=p_workspace_id and m.user_id=(select auth.uid())));
-  end if;
-  return jsonb_build_object('limit',public.workspace_team_member_limit(p_workspace_id),
-    'used',public.workspace_team_member_count(p_workspace_id),
-    'members',coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'user_id',m.user_id,'role',m.role,
-      'workspace_id',m.workspace_id,'created_at',m.created_at,'joined_at',m.created_at,'full_name',p.full_name,
-      'team_role_id',m.team_role_id,'email',p.email) order by m.created_at)
-      from public.workspace_members m join public.profiles p on p.id=m.user_id
-      where m.workspace_id=p_workspace_id),'[]'::jsonb),
-    'commissions',coalesce((select jsonb_agg(s) from public.team_commission_summary(p_workspace_id) s),'[]'::jsonb),
-    'roles',coalesce((select jsonb_agg(r order by r.name) from public.team_roles r where r.workspace_id=p_workspace_id),'[]'::jsonb),
-    'invitations',coalesce((select jsonb_agg(jsonb_build_object('id',i.id,'email',coalesce(i.email,p.full_name,'Flipbase-Nutzer'),
-      'role',i.role,'team_role_id',i.team_role_id,'created_at',i.created_at,'expires_at',i.expires_at) order by i.created_at desc)
-      from public.team_invitations i left join public.profiles p on p.id=i.invited_user_id
-      where i.workspace_id=p_workspace_id and i.accepted_at is null and i.revoked_at is null and i.expires_at>now()),'[]'::jsonb));
-end;
-$$;
-
 create function public.create_team_email_invitation(p_actor uuid,p_workspace_id uuid,p_email text,p_role text,
   p_team_role_id bigint,p_token_hash text,p_expires_at timestamptz)
 returns jsonb language plpgsql security invoker set search_path = '' as $$
@@ -393,76 +337,6 @@ end;
 $$;
 revoke all on function public.create_team_email_invitation(uuid,uuid,text,text,bigint,text,timestamptz) from public,anon,authenticated;
 grant execute on function public.create_team_email_invitation(uuid,uuid,text,text,bigint,text,timestamptz) to service_role;
-
-create or replace function public.account_subscription_team(p_actor uuid)
-returns jsonb language sql stable security invoker set search_path = '' as $$
-  with owned as (
-    select w.id from public.workspaces w join public.workspace_members m on m.workspace_id=w.id
-    where m.user_id=p_actor and m.role='owner' and w.archived_at is null
-      and public.workspace_team_member_limit(w.id) is not null
-  ), team as (
-    select 'member:'||m.id as id,coalesce(nullif(btrim(p.full_name),''),p.email,'') as name,
-      coalesce(p.email,'') as email,m.role,false as invitation
-    from owned o join public.workspace_members m on m.workspace_id=o.id
-      join public.profiles p on p.id=m.user_id
-    union all
-    select 'invitation:'||i.id,coalesce(i.email,p.full_name,'Flipbase-Nutzer'),coalesce(i.email,''),i.role,true
-    from owned o join public.team_invitations i on i.workspace_id=o.id left join public.profiles p on p.id=i.invited_user_id
-    where i.accepted_at is null and i.revoked_at is null and i.expires_at>now()
-  )
-  select jsonb_build_object('members',coalesce(jsonb_agg(team order by (role='owner') desc,invitation,name,id),'[]'))
-  from team where (select count(*) from owned)=1;
-$$;
-
-create or replace function public.accept_team_invitation(p_token_hash text, p_user_id uuid)
-returns jsonb language plpgsql security definer set search_path = '' as $$
-declare v_invitation public.team_invitations; v_workspace_id uuid;
-begin
-  -- Auch zwei Links aus unterschiedlichen Teams dürfen nur eine Mitgliedschaft ergeben.
-  perform 1 from auth.users where id=p_user_id for update;
-  select workspace_id into v_workspace_id from public.team_invitations where token_hash = p_token_hash;
-  perform 1 from public.workspaces where id = v_workspace_id and archived_at is null for update;
-  if not found or not public.workspace_access_is_valid(v_workspace_id) then
-    raise exception 'team_invitation_invalid' using errcode = '22023';
-  end if;
-  select * into v_invitation from public.team_invitations
-    where token_hash = p_token_hash and accepted_at is null and revoked_at is null and expires_at > now()
-    for update;
-  if v_invitation.id is null or v_workspace_id is null
-    or not exists(select 1 from auth.users where id = p_user_id and lower(email) = v_invitation.email
-      and email_confirmed_at is not null and nullif(encrypted_password, '') is not null)
-    or exists(select 1 from public.workspace_members where user_id = p_user_id)
-    or exists(select 1 from public.platform_operators where user_id = p_user_id) then
-    raise exception 'team_invitation_invalid' using errcode = '22023';
-  end if;
-  if not exists(select from public.workspace_members m where m.workspace_id=v_workspace_id
-      and m.user_id=v_invitation.invited_by and (m.role='owner' or (m.role='admin' and v_invitation.role<>'admin')) for share)
-  then raise exception 'team_invitation_invalid' using errcode='22023'; end if;
-  perform public.check_team_invitation_capacity(v_invitation);
-  insert into public.workspace_members(workspace_id, user_id, role, team_role_id)
-    values (v_workspace_id, p_user_id, v_invitation.role, v_invitation.team_role_id);
-  update public.team_invitations set accepted_at = now(), accepted_user_id = p_user_id
-    where id = v_invitation.id;
-  return jsonb_build_object('workspace_id', v_workspace_id);
-end;
-$$;
-
-create or replace function public.guard_accountant_writes()
-returns void language plpgsql stable security definer set search_path = '' as $$
-begin
-  if current_setting('transaction_read_only', true) = 'on' then return; end if;
-  -- Profil, Support und Datenschutz betreffen die eigene Person. Die RPCs prüfen
-  -- Plattformrechte selbst. Die KI beschränkt Geschäftsdaten auf Lesezugriff.
-  if current_setting('request.path', true) in ('/rpc/my_team_invitations','/rpc/respond_team_invitation','/profiles','/rpc/ai_connection_grant',
-    '/rpc/ai_connection_update','/rpc/ai_connection_revoke','/rpc/platform_report_app_error',
-    '/rpc/community_request','/rpc/privacy_request') then
-    return;
-  end if;
-  if public.current_user_is_accountant() then
-    raise exception 'accountant_read_only' using errcode='42501',
-      hint='Steuerberater haben nur Lesezugriff.';
-  end if;
-end $$;
 
 -- Archivierte Konten behalten ihre bisherigen Leserechte. Schreibrechte setzen weiterhin ein aktives Konto voraus.
 create function public.team_can_read_settings(p_workspace_id uuid)
@@ -504,19 +378,6 @@ using (bucket_id not in ('company-assets','purchase-documents','expense-document
   select 1 from public.workspace_members m where m.user_id=(select auth.uid()) and m.role='member'
     and m.workspace_id::text=any(string_to_array(lower(name),'/')) and not public.team_has_permission(m.workspace_id,
       case bucket_id when 'purchase-documents' then 'inventory' when 'expense-documents' then 'finance' else 'management' end)));
-
--- Nicht freigegebene Einstellungen auch bei direkten Funktionsaufrufen sperren.
-do $$
-declare routine record;
-begin
-  for routine in select pg_get_functiondef(oid) as body from pg_proc where pronamespace='public'::regnamespace
-    and proname in ('get_number_settings','get_workspace_company_settings','ai_connection_context','ai_connection_grant','ai_connection_settings','ai_connection_update')
-  loop
-    execute replace(replace(routine.body,'public.can_access_workspace(','public.team_can_read_settings('),
-      'if v_role is null then raise insufficient_privilege;', 'if v_role is null or v_role=''member'' then raise insufficient_privilege;');
-  end loop;
-end;
-$$;
 
 -- Ein späterer Rollenwechsel darf keine alte externe KI-Verbindung offen lassen.
 create function public.revoke_member_ai_connections()

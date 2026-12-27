@@ -249,7 +249,8 @@ returns jsonb language plpgsql volatile security definer set search_path = '' as
 declare v_entry public.marketplace_account_entries; v_version text; v_account text; v_conversation_changed boolean;
 begin
   perform pg_advisory_xact_lock(91731,1);
-  if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if not public.team_can_sell(p_workspace_id) or not (public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid()))
+        or public.team_seller_valid(p_workspace_id,(select auth.uid()))) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   if p_read_version is null or p_read_version !~ '^[a-f0-9]{32}$' or (p_observed_at is not null and (not isfinite(p_observed_at) or p_observed_at>clock_timestamp())) then raise exception 'Ungültiger Lesebeleg' using errcode='22023'; end if;
   select e.* into v_entry from public.marketplace_account_entries e join public.marketplace_connections c on c.workspace_id=e.workspace_id and c.id=e.connection_id and c.marketplace='vinted' and (p_observed_at is null or c.status='connected')
     where e.workspace_id=p_workspace_id and e.connection_id=p_connection_id and e.id=p_conversation_id and e.kind='conversation' for update of e;

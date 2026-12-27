@@ -4,21 +4,6 @@ alter table public.community_limits add column window_seconds integer not null d
 update public.community_limits set window_seconds=60
   where scope in ('chat_send','chat_contact','feedback_vote','ticket_send','ticket_state');
 
-create or replace function public.community_limit(p_scope text,p_count integer,p_seconds integer)
-returns void language plpgsql security invoker set search_path = '' as $$
-declare v_count integer;
-begin
-  insert into public.community_limits as l (user_id,scope,window_seconds)
-    values ((select auth.uid()),p_scope,p_seconds)
-  on conflict (user_id,scope) do update
-  set actions=case when l.started_at<=now()-make_interval(secs=>p_seconds) then 1 else l.actions+1 end,
-      started_at=case when l.started_at<=now()-make_interval(secs=>p_seconds) then now() else l.started_at end,
-      window_seconds=p_seconds
-  returning actions into v_count;
-  if v_count>p_count then raise exception 'Bitte warte einen Moment und versuche es erneut.'; end if;
-end;
-$$;
-
 -- Die ursprünglichen Zeitpunkte von Abschluss, Ausblendung und Zusammenführung
 -- sind im Bestand nicht rekonstruierbar. Deren Frist beginnt daher erst jetzt.
 alter table public.feedback_posts
@@ -109,91 +94,6 @@ begin
   update public.community_chat_cases
     set checked_at=now(),checked_by=p_operator_id,check_basis=p_basis,notified_at=null
     where id=p_case_id;
-end;
-$$;
-
--- Gesperrte Personen und eng begrenzt gesicherte Fälle bleiben auch nach
--- Entfernung des öffentlichen Profils für die Moderation erreichbar.
-create or replace function public.community_chat_case_summary(p_case public.community_chat_cases)
-returns jsonb language sql stable security invoker set search_path = '' as $$
-  with reports as (
-    select r.id,r.reason,r.body,r.created_at,coalesce(public.community_person(r.reporter_id),
-      jsonb_build_object('id',null,'name','Gelöschtes Konto','handle','')) as reporter
-    from public.community_chat_reports r where r.case_id = p_case.id
-  )
-  select jsonb_build_object(
-    'id',p_case.id,'author',coalesce(public.community_person(p_case.author_id),
-      jsonb_build_object('id',p_case.author_id,'name','Ehemaliges Mitglied','handle','')),
-    'reason',coalesce((select reason from reports order by id limit 1),'Archiviert'),
-    'reporter',coalesce((select reporter from reports order by id limit 1), jsonb_build_object('id',null,'name','Archiviert','handle','')),
-    'body',coalesce((select body from reports order by id limit 1),''),
-    'private',p_case.is_direct,'createdAt',p_case.created_at,
-    'message',jsonb_build_object('id',p_case.message_id,'author',coalesce(public.community_person(p_case.author_id),
-      jsonb_build_object('id',p_case.author_id,'name','Ehemaliges Mitglied','handle','')),
-       'body',coalesce(p_case.original_body,'Beleg gelöscht'),'createdAt',p_case.sent_at,'reply',null,'mentions','[]'::jsonb),
-    'status',case when p_case.decision is null then 'new' when p_case.decision = 'dismiss' then 'dismissed' else 'decided' end,
-    'decision',p_case.decision,
-    'note',(select a.reason from public.community_chat_actions a where a.case_id = p_case.id and a.kind = p_case.decision order by a.id desc limit 1),
-    'restriction',public.community_chat_restriction(p_case.author_id,p_case.id),
-    'reportCount',(select count(*) from reports)
-  )
-$$;
-
-create or replace function public.community_chat_reports_page(p_payload jsonb)
-returns jsonb language sql stable security invoker set search_path = '' as $$
-  with matches as (
-    select c.id from public.community_chat_cases c
-      left join public.community_profiles cp on cp.user_id = c.author_id
-    where (case when c.is_direct then 'private_reports' else 'moderate' end)=any(public.platform_permissions((select auth.uid())))
-      and (p_payload->>'beforeId' is null or c.id < (p_payload->>'beforeId')::bigint)
-      and case p_payload->>'status'
-        when 'new' then c.decision is null
-        when 'decided' then c.decision is not null and c.decision <> 'dismiss'
-        when 'dismissed' then c.decision = 'dismiss' else true end
-      and (coalesce(p_payload->>'query','') = ''
-        or strpos(lower('M-' || c.id || ' ' || coalesce(cp.display_name,'Ehemaliges Mitglied') || ' @' || coalesce(cp.handle,'')),lower(p_payload->>'query')) > 0
-        or exists (select from public.community_chat_reports r
-          where r.case_id = c.id and strpos(lower(r.reason),lower(p_payload->>'query')) > 0))
-    order by c.id desc limit 41
-  )
-  select jsonb_build_object(
-    'count',public.community_chat_open_reports(),'hasOlder',(select count(*) from matches) > 40,
-    'reports',coalesce((select jsonb_agg(public.community_chat_case_summary(c) order by c.id desc)
-       from public.community_chat_cases c where c.id in (select id from matches order by id desc limit 40)),'[]'::jsonb))
-$$;
-
--- Einzelgespräche, deren Gegenkonto im Löschverfahren sein Profil
--- verloren hat, erscheinen auch während einer Einzelsicherung nicht.
-create or replace function public.community_chat_read(p_user uuid, p_payload jsonb, p_restriction jsonb)
-returns jsonb language plpgsql stable security invoker set search_path = '' as $$
-declare
-  peer_id uuid := (p_payload->>'peerId')::uuid;
-  thread public.community_direct_chats;
-  chats jsonb;
-begin
-  if peer_id is not null then
-    if peer_id = p_user or public.community_person(peer_id) is null then
-      raise exception 'Dieses Konto ist nicht verfügbar.';
-    end if;
-    select * into thread from public.community_direct_chats c
-    where c.first_id = least(p_user,peer_id) and c.second_id = greatest(p_user,peer_id);
-  end if;
-
-  select coalesce(jsonb_agg(public.community_direct_summary(
-      case when c.first_id = p_user then c.second_id else c.first_id end,c)
-      order by c.updated_at desc,c.id desc),'[]'::jsonb)
-    into chats from public.community_direct_chats c
-    where (c.first_id = p_user or c.second_id = p_user)
-      and exists(select from public.community_profiles cp
-        where cp.user_id=case when c.first_id=p_user then c.second_id else c.first_id end)
-      and (c.status <> 'new' or (case when c.first_id = p_user then c.first_blocked else c.second_blocked end));
-
-  return jsonb_build_object(
-    'access','paid','restriction',p_restriction,'chats',chats,
-    'peer',case when peer_id is not null then public.community_person(peer_id) end,
-    'direct',case when peer_id is not null then public.community_direct_summary(peer_id,thread) end,
-    'people',public.community_chat_people(p_user,lower(left(coalesce(p_payload->>'query',''),60)))
-  ) || public.community_chat_page(case when peer_id is not null then coalesce(thread.id,0) end,p_payload);
 end;
 $$;
 
@@ -346,64 +246,6 @@ begin
 end;
 $$;
 
-create or replace function public.community_chat_cleanup()
-returns void language plpgsql security invoker set search_path = '' as $$
-declare
-  introduced timestamptz:=public.privacy_cutover();
-  due record;
-begin
-  -- Reguläre Fristen gelten weiterhin, auch bei einer separaten Fallkopie.
-  delete from public.community_chat_messages m where m.created_at<=now()-interval '30 days'
-    and not public.privacy_is_held('account',m.author_id::text);
-  delete from public.community_direct_messages m using public.community_direct_chats d
-    where d.id=m.chat_id
-      and (m.created_at<=now()-interval '90 days' or
-        (d.status='declined' and (d.updated_at>=introduced or now()>=introduced+interval '30 days')))
-      and not public.privacy_is_held('account',m.author_id::text);
-  -- Leere abgelaufene Dialoge löschen. Bei Blockierung nur das Kontopaar
-  -- mit der Sperre erhalten. Eine Ablehnung gilt bis zum Ende der Kontaktfrist.
-  delete from public.community_direct_chats d where not d.first_blocked and not d.second_blocked
-    and d.updated_at<=now()-interval '90 days'
-    and not exists(select from public.community_direct_messages m where m.chat_id=d.id)
-    and not public.privacy_is_held('account',d.first_id::text)
-    and not public.privacy_is_held('account',d.second_id::text);
-  update public.community_direct_chats d
-    set requester_id=case when d.updated_at<=now()-interval '90 days' then null else d.requester_id end,
-        status=case when d.updated_at<=now()-interval '90 days' then 'new' else d.status end,
-        first_read=0,second_read=0
-    where (d.status='declined' or ((d.first_blocked or d.second_blocked) and d.updated_at<=now()-interval '90 days'))
-      and (d.status<>'new' or d.first_read<>0 or d.second_read<>0)
-      and (d.updated_at>=introduced or now()>=introduced+interval '30 days')
-      and not exists(select from public.community_direct_messages m where m.chat_id=d.id)
-      and not public.privacy_is_held('account',d.first_id::text)
-      and not public.privacy_is_held('account',d.second_id::text);
-
-  -- Abgewiesene Meldungen früher bereinigen. Eine offene Beschwerde wird
-  -- ausschließlich durch den gezielten Vorbehalt auf diesen Fall gesichert.
-  delete from public.community_chat_cases c
-    where c.decision<>'ban'
-      and (c.decided_at<=now()-interval '90 days'
-        or (c.decision='dismiss' and c.decided_at<=now()-interval '30 days'
-          and (c.decided_at>=introduced or now()>=introduced+interval '30 days')))
-      and not public.community_case_held(c);
-  perform public.community_minimize_cases(null);
-  -- Jede Fälligkeit einmal melden. Bloßes Öffnen setzt die Frist nicht zurück.
-  for due in select * from public.community_moderation_due() loop
-    update public.community_chat_cases set notified_at=now()
-      where id=due.case_id and (notified_at is null or notified_at<due.due_at)
-        and (checked_at is null or checked_at<due.due_at)
-        and ((due.review_kind='open' and decision is null) or (due.review_kind='ban' and decision='ban'));
-    if found then perform public.community_notify(null,'report','reports',due.case_id::text); end if;
-  end loop;
-
-  perform public.community_feedback_cleanup(null);
-  delete from public.community_limits l
-    where l.started_at+make_interval(secs=>l.window_seconds)<=now()
-      and (l.started_at>=introduced or now()>=introduced+interval '30 days')
-      and not public.privacy_is_held('account',l.user_id::text);
-end;
-$$;
-
 -- Gezielte Community-Löschung ohne Löschung des Anmeldekontos.
 -- Support, Buchungsunterlagen und behördliche Nachweise haben eigene Abläufe.
 create function public.erase_community_content(p_user_id uuid)
@@ -467,20 +309,15 @@ end;
 $$;
 
 revoke all on function
-  public.community_limit(text,integer,integer),
   public.community_feedback_retirement(),
   public.community_restrict_feedback(),
   public.community_moderation_due(),
   public.community_moderation_checked(bigint,uuid,text),
-  public.community_chat_read(uuid,jsonb,jsonb),
-  public.community_chat_case_summary(public.community_chat_cases),
-  public.community_chat_reports_page(jsonb),
   public.community_case_held(public.community_chat_cases),
   public.community_post_held(public.feedback_posts),
   public.community_declined_request(),
   public.community_feedback_cleanup(uuid),
   public.community_minimize_cases(uuid),
   public.community_notification_cleanup(),
-  public.community_chat_cleanup(),
   public.erase_community_content(uuid)
 from public,anon,authenticated,service_role;

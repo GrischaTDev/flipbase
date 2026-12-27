@@ -83,10 +83,13 @@ create index marketplace_browser_cloud_setup on public.marketplace_browser_sessi
 
 create or replace function public.marketplace_cloud_setup_public(p_setup public.marketplace_cloud_setups)
 returns jsonb language sql stable security invoker set search_path='' as $$
-  select jsonb_build_object('workspaceId',p_setup.workspace_id,'connectionId',p_setup.connection_id,
-    'setupId',p_setup.public_id,'state',p_setup.state,'sessionId',(
-      select public_id from public.marketplace_browser_sessions where cloud_setup_id=p_setup.public_id
-        and state in ('active','stopping') order by created_at desc limit 1));
+  select jsonb_build_object('workspaceId',p_setup.workspace_id,'connectionId',p_setup.connection_id,'setupId',p_setup.public_id,'state',p_setup.state,
+    'sessionId',session.public_id,'startState',case when action.state='running' then 'starting' when session.state in ('active','stopping') then 'running' when action.state='queued' then 'queued' else 'idle' end,
+    'waitReason',case when action.state='queued' then public.marketplace_browser_slot_status(p_setup.workspace_id,p_setup.connection_id) end,'version',coalesce(action.version,1),'startActionId',action.public_id)
+  from (select 1) singleton
+  left join lateral(select * from public.marketplace_account_actions where workspace_id=p_setup.workspace_id and connection_id=p_setup.connection_id
+    and kind='cloud_setup_open' and payload->>'setupId'=p_setup.public_id::text order by queue_order desc limit 1) action on true
+  left join lateral(select * from public.marketplace_browser_sessions where cloud_setup_id=p_setup.public_id and state in ('active','stopping') order by created_at desc limit 1) session on true;
 $$;
 revoke all on function public.marketplace_cloud_setup_public(public.marketplace_cloud_setups) from public,anon,authenticated;
 grant execute on function public.marketplace_cloud_setup_public(public.marketplace_cloud_setups) to service_role;
@@ -673,27 +676,6 @@ end;
 $$;
 revoke all on function public.marketplace_cloud_setup_session_check(uuid,uuid,uuid) from public,anon;
 grant execute on function public.marketplace_cloud_setup_session_check(uuid,uuid,uuid) to authenticated;
-
-create or replace function public.marketplace_require_cloud_execution()
-returns trigger language plpgsql volatile security invoker set search_path='' as $$
-declare v_setup_id uuid;
-begin
-  perform pg_advisory_xact_lock(91731,1);
-  perform 1 from public.marketplace_connections where workspace_id=new.workspace_id and id=new.connection_id for update;
-  if tg_table_name='marketplace_browser_sessions' then v_setup_id:=new.cloud_setup_id; end if;
-  if v_setup_id is not null then
-    if not exists(select 1 from public.marketplace_cloud_setups setup join public.marketplace_cloud_ips ip on ip.id=setup.cloud_ip_id
-      where setup.public_id=v_setup_id and setup.workspace_id=new.workspace_id and setup.connection_id=new.connection_id
-        and setup.requested_by=new.started_by and setup.provider_profile_id=new.provider_profile_id and setup.state in ('login','verified')
-        and setup.expires_at>clock_timestamp() and ip.enabled and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp()) then
-      raise exception 'Ungültige Cloud-Einrichtungssitzung' using errcode='42501'; end if;
-  elsif not exists(select 1 from public.marketplace_connections where workspace_id=new.workspace_id and id=new.connection_id and execution_mode='cloud')
-    or not public.marketplace_cloud_network_valid(new.workspace_id,new.connection_id) then
-    raise exception 'Keine aktive Cloudfreigabe' using errcode='42501';
-  end if;
-  return new;
-end;
-$$;
 
 -- Eine Verbindung darf den Bestand nicht durch Kaskadenlöschung vorzeitig freigeben.
 create or replace function public.marketplace_prevent_cloud_setup_delete()

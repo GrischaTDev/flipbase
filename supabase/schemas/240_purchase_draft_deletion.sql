@@ -2,21 +2,19 @@
 revoke delete on public.purchases from authenticated;
 drop policy "Einkauf loeschen" on public.purchases;
 
-create or replace function public.delete_purchase_draft(
-  p_workspace_id uuid,
-  p_purchase_id uuid
-)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.delete_purchase_draft(p_workspace_id uuid, p_purchase_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_purchase public.purchases;
   v_audit_before jsonb;
 begin
+  perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -85,6 +83,8 @@ begin
 
   v_audit_before := public.purchase_draft_audit_snapshot(p_workspace_id, p_purchase_id);
 
+  insert into public.shop_history_operations values(pg_catalog.txid_current(),p_workspace_id,'purchase_draft_delete',p_purchase_id);
+
   delete from public.purchase_costs as cost
   where cost.workspace_id = p_workspace_id and cost.purchase_id = p_purchase_id;
 
@@ -104,8 +104,10 @@ begin
       'costs', pg_catalog.jsonb_build_object('before', v_audit_before -> 'costs', 'after', null)
     )
   );
+  delete from public.shop_history_operations where transaction_id=pg_catalog.txid_current() and workspace_id=p_workspace_id and operation='purchase_draft_delete' and entity_id=p_purchase_id;
 end;
-$$;
+$function$
+;
 
 alter function public.delete_purchase_draft(uuid, uuid) owner to postgres;
 revoke all on function public.delete_purchase_draft(uuid, uuid)

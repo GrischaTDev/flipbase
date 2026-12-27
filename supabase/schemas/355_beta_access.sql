@@ -1,14 +1,26 @@
 -- Beta-Laufzeiten und serverseitig überprüfbare Workspace-Zugänge.
 alter table public.workspace_licenses add column ended_at timestamptz;
 
-create function public.workspace_access_is_valid(p_workspace_id uuid)
+create or replace function public.workspace_access_is_valid(p_workspace_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
-  select exists(select 1 from public.workspaces where id=p_workspace_id)
-    and not exists(select 1 from public.workspace_licenses as license
-      left join public.beta_applications as application on application.id=license.beta_application_id
-      where license.workspace_id=p_workspace_id and
-        (license.status<>'active' or license.ended_at is not null
-        or (license.ends_at is not null and license.ends_at<=now()) or application.revoked_at is not null));
+  select exists(select 1 from public.workspaces where id = p_workspace_id)
+    and not exists(select 1 from public.workspace_licenses license
+      left join public.beta_applications application on application.id = license.beta_application_id
+      where license.workspace_id = p_workspace_id
+        and (license.status in ('pending','suspended') or application.revoked_at is not null))
+    and (coalesce(public.account_subscription_workspace_paid_until(p_workspace_id) > now(),false)
+      or not exists(select 1 from public.workspace_licenses license where license.workspace_id = p_workspace_id
+        and (license.account_subscription_id is not null or license.status <> 'active'
+          or license.ended_at is not null or license.ends_at <= now()
+          -- Nach der ersten Zahlung lebt die Gratiszeit auch bei einer offenen Wiederbuchung nicht auf.
+          or (license.access_source = 'beta' and (
+            exists(select 1 from public.workspace_members owner
+              join public.cloud_beta_subscriptions booking on booking.account_id = owner.user_id
+              where owner.workspace_id = p_workspace_id and owner.role = 'owner'
+                and (booking.first_paid_at is not null or booking.paid_from is not null))
+            or exists(select 1 from public.cloud_beta_subscriptions pilot
+              where pilot.workspace_id = p_workspace_id
+                and (pilot.first_paid_at is not null or pilot.paid_until is not null)))))));
 $$;
 create function public.can_access_workspace(ws_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
@@ -35,24 +47,28 @@ revoke all on function public.workspace_access_is_valid(uuid),public.can_access_
 grant execute on function public.can_access_workspace(uuid),public.can_administer_workspace(uuid) to authenticated,service_role;
 grant execute on function public.workspace_access_is_valid(uuid),public.user_can_access_workspace(uuid,uuid) to service_role;
 
-create function public.list_my_workspace_access()
+create or replace function public.workspace_license_access()
 returns table(workspace_id uuid,access_status text,ends_at timestamptz,server_time timestamptz)
 language sql stable security definer set search_path = '' as $$
   select member.workspace_id,
     case when application.revoked_at is not null then 'revoked'
+      when license.status = 'pending' then 'pending'
+      when license.status = 'suspended' then 'suspended'
+      when paid.until > now() then 'active'
+      when license.account_subscription_id is not null then 'expired'
       when license.ended_at is not null then 'ended'
-      when license.status='pending' then 'pending'
-      when license.status='suspended' then 'suspended'
-      when license.status='expired' or license.ends_at<=now() then 'expired'
+      when not public.workspace_access_is_valid(member.workspace_id) then 'expired'
       else 'active' end,
-    license.ends_at,now()
-  from public.workspace_members as member
-  left join public.workspace_licenses as license on license.workspace_id=member.workspace_id
-  left join public.beta_applications as application on application.id=license.beta_application_id
-  where member.user_id=(select auth.uid());
+    case when paid.until > now() then paid.until
+      when license.ends_at > now() and not public.workspace_access_is_valid(member.workspace_id) then null
+      else license.ends_at end,now()
+  from public.workspace_members member
+  left join public.workspace_licenses license on license.workspace_id = member.workspace_id
+  left join public.beta_applications application on application.id = license.beta_application_id
+  cross join lateral (select public.account_subscription_workspace_paid_until(member.workspace_id) as until) paid
+  where member.user_id = (select auth.uid());
 $$;
-revoke all on function public.list_my_workspace_access() from public,anon;
-grant execute on function public.list_my_workspace_access() to authenticated;
+revoke all on function public.workspace_license_access() from public, anon, authenticated;
 
 create function public.list_platform_beta_lifecycle()
 returns table(application_id uuid,auth_user_id uuid,workspace_id uuid,invitation_expires_at timestamptz,revoked_at timestamptz,ended_at timestamptz)

@@ -67,7 +67,7 @@ create or replace function public.marketplace_read_listing_photo_sources(p_works
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare v_account text; v_items jsonb;
 begin
-  perform public.marketplace_lock_listing_workspace(p_workspace_id);
+  perform public.team_lock_listing_workspace(p_workspace_id);
   if p_external_ids is null or cardinality(p_external_ids)>50 or exists(select 1 from unnest(p_external_ids) id where id is null or id !~ '^[1-9][0-9]{0,31}$') then raise exception 'Ungültige Artikelzuordnung.' using errcode='22023'; end if;
   select external_account_id into v_account from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id;
   if not found then raise exception 'Kein Zugriff auf dieses Marktplatzkonto.' using errcode='42501'; end if;

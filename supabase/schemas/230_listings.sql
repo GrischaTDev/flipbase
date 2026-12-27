@@ -199,15 +199,12 @@ begin
 end;
 $$;
 
-create or replace function public.prepare_listing(
-  p_workspace_id uuid,
-  p_inventory_item_id uuid default null,
-  p_content jsonb default '{}'::jsonb,
-  p_catalog_product_id uuid default null
-)
-returns public.listings
-language plpgsql security definer set search_path = ''
-as $$
+create or replace function public.prepare_listing(p_workspace_id uuid, p_inventory_item_id uuid DEFAULT NULL::uuid, p_content jsonb DEFAULT '{}'::jsonb, p_catalog_product_id uuid DEFAULT NULL::uuid)
+ RETURNS listings
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_workspace public.workspaces;
   v_item public.inventory_items;
@@ -216,7 +213,7 @@ declare
   v_content jsonb;
   v_available_qty integer;
 begin
-  if not (select public.is_workspace_member(p_workspace_id)) then
+  if not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Kontos.';
   end if;
   select * into v_workspace from public.workspaces where id = p_workspace_id for share;
@@ -296,11 +293,15 @@ begin
 
   return v_listing;
 end;
-$$;
+$function$
+;
 
 create or replace function public.set_listing_online(p_workspace_id uuid, p_listing_id uuid)
-returns public.listings language plpgsql security definer set search_path = ''
-as $$
+ RETURNS listings
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_listing public.listings;
   v_item public.inventory_items;
@@ -313,7 +314,7 @@ declare
   v_source_package_line_id uuid;
   v_available_qty integer;
 begin
-  if not (select public.is_workspace_member(p_workspace_id)) then raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Kontos.'; end if;
+  if not (select public.can_access_workspace(p_workspace_id)) then raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Kontos.'; end if;
   select archived_at into v_archived_at from public.workspaces where id = p_workspace_id for share;
   if v_archived_at is not null then raise exception using errcode = '42501', message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.'; end if;
   select inventory_item_id, catalog_product_id into v_inventory_item_id, v_catalog_product_id
@@ -349,11 +350,15 @@ begin
     return v_listing;
   end if;
 end;
-$$;
+$function$
+;
 
 create or replace function public.end_listing(p_workspace_id uuid, p_listing_id uuid)
-returns public.listings language plpgsql security definer set search_path = ''
-as $$
+ RETURNS listings
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_listing public.listings;
   v_item public.inventory_items;
@@ -362,7 +367,7 @@ declare
   v_inventory_item_id uuid;
   v_catalog_product_id uuid;
 begin
-  if not (select public.is_workspace_member(p_workspace_id)) then raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Kontos.'; end if;
+  if not (select public.can_access_workspace(p_workspace_id)) then raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Kontos.'; end if;
   select archived_at into v_archived_at from public.workspaces where id = p_workspace_id for share;
   if v_archived_at is not null then raise exception using errcode = '42501', message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.'; end if;
   select inventory_item_id, catalog_product_id into v_inventory_item_id, v_catalog_product_id
@@ -388,7 +393,8 @@ begin
     return v_listing;
   end if;
 end;
-$$;
+$function$
+;
 
 create or replace function public.end_listings_after_inventory_sale()
 returns trigger language plpgsql security definer set search_path = ''

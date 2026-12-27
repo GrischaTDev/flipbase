@@ -1,15 +1,11 @@
 -- Lesende Einzelkauf-Vorschau. Der Fingerabdruck bindet die Bestätigung an
 -- genau die geprüften Einkaufs-, Artikel- und Verkaufsdaten.
-create or replace function public.preview_purchase_cost_repair(
-  p_workspace_id uuid,
-  p_purchase_id uuid
-)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+CREATE OR REPLACE FUNCTION public.preview_purchase_cost_repair(p_workspace_id uuid, p_purchase_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_purchase public.purchases;
   v_classification text;
@@ -19,6 +15,7 @@ declare
   v_sales jsonb;
   v_state jsonb;
 begin
+  if exists(select 1 from public.workspace_licenses as access_license where access_license.workspace_id=p_workspace_id) and not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   if (select auth.uid()) is null or not exists (
     select 1 from public.workspace_members
     where workspace_id = p_workspace_id
@@ -61,7 +58,8 @@ begin
     'fingerprint', md5(v_state::text)
   );
 end;
-$$;
+$function$
+;
 
 alter function public.preview_purchase_cost_repair(uuid, uuid) owner to postgres;
 revoke execute on function public.preview_purchase_cost_repair(uuid, uuid) from public, anon, service_role;

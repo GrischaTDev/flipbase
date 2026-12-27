@@ -148,7 +148,7 @@ create or replace function public.marketplace_read_listing_metric_changes(p_work
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare v_items jsonb;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) or not exists(select 1 from public.marketplace_connections where workspace_id = p_workspace_id and id = p_connection_id and marketplace = 'vinted') then
+  if not public.team_can_sell(p_workspace_id) or not exists(select 1 from public.marketplace_connections where workspace_id = p_workspace_id and id = p_connection_id and marketplace = 'vinted') then
     raise exception 'Kontozugriff verweigert' using errcode = '42501';
   end if;
   if p_period_minutes is null or p_period_minutes not in (5,60,1440,10080) then
@@ -200,6 +200,7 @@ create or replace function public.marketplace_listing_statistics_previous_end(p_
 returns timestamptz language sql immutable strict security invoker set search_path = '' as $$
   select ((p_at at time zone p_zone) - p_length) at time zone p_zone;
 $$;
+
 -- Security definer ist hier nötig: mit security invoker prüft die Lesepolicy das Verwaltungsrecht für
 -- jede einzelne Messzeile (gemessen: 46 s statt 0,7 s bei 1,7 Mio. Zeilen). Die Funktion prüft das Recht
 -- deshalb einmal selbst und liest danach ausschließlich Zeilen des geprüften Workspace.
@@ -211,7 +212,7 @@ declare
   v_start timestamptz; v_previous_start timestamptz; v_previous_end timestamptz;
   v_result jsonb;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) or (p_connection_id is not null and not exists(
+  if not public.team_can_sell(p_workspace_id) or (p_connection_id is not null and not exists(
     select 1 from public.marketplace_connections where workspace_id = p_workspace_id and id = p_connection_id and marketplace = 'vinted')) then
     raise exception 'Kontozugriff verweigert' using errcode = '42501';
   end if;

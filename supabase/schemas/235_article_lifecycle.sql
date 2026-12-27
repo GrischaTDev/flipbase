@@ -23,14 +23,19 @@ create trigger protect_catalog_product_archive_metadata before insert or update 
 for each row execute function public.protect_catalog_product_archive_metadata();
 revoke execute on function public.protect_catalog_product_archive_metadata() from public, anon, authenticated, service_role;
 
-create function public.set_catalog_product_archived(p_workspace_id uuid, p_product_id uuid, p_archived boolean)
-returns public.catalog_products language plpgsql security definer set search_path = '' as $$
+CREATE OR REPLACE FUNCTION public.set_catalog_product_archived(p_workspace_id uuid, p_product_id uuid, p_archived boolean)
+ RETURNS catalog_products
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor uuid := (select auth.uid());
   v_product public.catalog_products;
   v_before timestamptz;
   v_workspace_archived_at timestamptz;
 begin
+  if exists(select 1 from public.workspace_licenses as access_license where access_license.workspace_id=p_workspace_id) and not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   if v_actor is null or p_workspace_id is null or p_product_id is null then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Artikel.';
   end if;
@@ -100,7 +105,8 @@ begin
       v_actor, jsonb_build_object('archived_at', jsonb_build_object('before', v_before, 'after', v_product.archived_at)));
   return v_product;
 end;
-$$;
+$function$
+;
 alter function public.set_catalog_product_archived(uuid,uuid,boolean) owner to postgres;
 comment on function public.set_catalog_product_archived(uuid,uuid,boolean) is 'Reversible Archivmetadaten ohne Änderung von Lagerbestand und Buchungen.';
 revoke execute on function public.set_catalog_product_archived(uuid,uuid,boolean) from public, anon, authenticated, service_role;
@@ -131,13 +137,18 @@ grant select, update on public.article_media_cleanup_jobs to service_role;
 create policy "Eigene Bildbereinigung lesen" on public.article_media_cleanup_jobs
   for select to authenticated using ((select public.is_workspace_member(workspace_id)));
 
-create function public.delete_unused_article(p_workspace_id uuid, p_article_kind text, p_article_id uuid)
-returns jsonb language plpgsql security definer set search_path = '' as $$
+CREATE OR REPLACE FUNCTION public.delete_unused_article(p_workspace_id uuid, p_article_kind text, p_article_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor uuid := (select auth.uid());
   v_title text;
   v_queued integer := 0;
 begin
+  if exists(select 1 from public.workspace_licenses as access_license where access_license.workspace_id=p_workspace_id) and not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   if v_actor is null or p_workspace_id is null or p_article_id is null then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Artikel.';
   end if;
@@ -212,7 +223,8 @@ begin
       p_article_id, 'article_deleted', v_actor, jsonb_build_object('title', v_title, 'queued_media', v_queued));
   return jsonb_build_object('deleted', true, 'queued_media', v_queued);
 end;
-$$;
+$function$
+;
 alter function public.delete_unused_article(uuid,text,uuid) owner to postgres;
 comment on function public.delete_unused_article(uuid,text,uuid) is 'Löscht ausschließlich unbenutzte Artikel und merkt private Bilder transaktional vor.';
 revoke execute on function public.delete_unused_article(uuid,text,uuid) from public, anon, authenticated, service_role;

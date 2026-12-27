@@ -7,7 +7,7 @@ begin
   if p_event.execution_mode is distinct from 'cloud' then return false; end if;
   if p_event.origin='manual' then
     return p_event.cloud_authorization_version is not null
-      and public.marketplace_cloud_message_permission_valid(p_event.workspace_id,p_event.connection_id,p_event.requested_by,p_event.cloud_authorization_version)
+      and public.team_message_permission_valid(p_event.workspace_id,p_event.connection_id,p_event.requested_by,p_event.cloud_authorization_version)
       and p_event.external_account_id=(select external_account_id from public.marketplace_connections where workspace_id=p_event.workspace_id and id=p_event.connection_id);
   end if;
   return exists(select 1 from public.marketplace_favorite_message_settings settings where settings.workspace_id=p_event.workspace_id and settings.connection_id=p_event.connection_id

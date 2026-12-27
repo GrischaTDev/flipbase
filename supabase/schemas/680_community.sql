@@ -43,14 +43,16 @@ create policy "Eigenes Community-Profil" on public.community_profiles for select
 create policy "Eigene Community-Ereignisse" on public.community_notifications for select to authenticated using (recipient_id=(select auth.uid()));
 create policy "Eigene Aktionsgrenzen" on public.community_limits for select to authenticated using (user_id=(select auth.uid()));
 
-create function public.community_limit(p_scope text,p_count integer,p_seconds integer)
+create or replace function public.community_limit(p_scope text,p_count integer,p_seconds integer)
 returns void language plpgsql security invoker set search_path = '' as $$
 declare v_count integer;
 begin
-  insert into public.community_limits as l (user_id,scope) values (auth.uid(),p_scope)
+  insert into public.community_limits as l (user_id,scope,window_seconds)
+    values ((select auth.uid()),p_scope,p_seconds)
   on conflict (user_id,scope) do update
   set actions=case when l.started_at<=now()-make_interval(secs=>p_seconds) then 1 else l.actions+1 end,
-      started_at=case when l.started_at<=now()-make_interval(secs=>p_seconds) then now() else l.started_at end
+      started_at=case when l.started_at<=now()-make_interval(secs=>p_seconds) then now() else l.started_at end,
+      window_seconds=p_seconds
   returning actions into v_count;
   if v_count>p_count then raise exception 'Bitte warte einen Moment und versuche es erneut.'; end if;
 end;
@@ -136,6 +138,6 @@ create function public.community_notify(p_recipient uuid,p_kind text,p_target te
 returns void language sql security invoker set search_path = '' as $$
   select public.community_notify_message(p_recipient,p_kind,p_target,p_entity,null)
 $$;
-revoke all on function public.community_limit(text,integer,integer),public.community_person(uuid),
+revoke all on function public.community_person(uuid),
   public.community_paid(uuid),public.community_signal(uuid),public.community_admin_signal(),
-  public.community_notify(uuid,text,text,text) from public,anon,authenticated;
+  public.community_notify(uuid,text,text,text) from public,anon,authenticated;revoke all on function public.community_limit(text, integer, integer) from public, anon, authenticated, service_role;

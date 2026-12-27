@@ -159,13 +159,14 @@ revoke all on function public.lock_catalog_product_media() from public, anon, au
 create trigger lock_catalog_product_media before insert or update or delete on public.catalog_product_media
 for each row execute function public.lock_catalog_product_media();
 
-create function public.update_product_media_layout(
-  p_product_id uuid, p_ordered_media_ids uuid[], p_expected_media_ids uuid[], p_workspace_id uuid
-) returns setof public.catalog_product_media
-language plpgsql volatile security invoker set search_path = '' as $$
+create or replace function public.update_product_media_layout(p_product_id uuid, p_ordered_media_ids uuid[], p_expected_media_ids uuid[], p_workspace_id uuid)
+ RETURNS SETOF catalog_product_media
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
 declare v_current uuid[];
 begin
-  if (select auth.uid()) is null or not public.is_workspace_member(p_workspace_id) then
+  if (select auth.uid()) is null or not public.can_access_workspace(p_workspace_id) then
     raise exception using errcode = '42501', message = 'Konto ist nicht zugänglich.';
   end if;
   perform 1 from public.catalog_products where id = p_product_id and workspace_id = p_workspace_id for update;
@@ -197,6 +198,7 @@ begin
   return query select m.* from public.catalog_product_media m
     where m.catalog_product_id = p_product_id and m.workspace_id = p_workspace_id order by m.sort_order;
 end;
-$$;
+$function$
+;
 revoke all on function public.update_product_media_layout(uuid,uuid[],uuid[],uuid) from public,anon,authenticated,service_role;
 grant execute on function public.update_product_media_layout(uuid,uuid[],uuid[],uuid) to authenticated;

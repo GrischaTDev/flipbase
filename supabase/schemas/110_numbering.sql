@@ -143,8 +143,12 @@ create trigger assign_purchase_number before insert or update on public.purchase
 create trigger assign_sale_number before insert or update on public.sales for each row execute function public.assign_record_number();
 
 -- Atomare Administration samt Kollisionsprüfung und Änderungsprotokoll.
-create function public.save_number_series(p_workspace_id uuid,p_entity_type text,p_configuration jsonb,p_expected_version integer default 0)
-returns public.number_series language plpgsql volatile security definer set search_path = '' as $$
+create or replace function public.save_number_series(p_workspace_id uuid, p_entity_type text, p_configuration jsonb, p_expected_version integer DEFAULT 0)
+ RETURNS number_series
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_series public.number_series;
   v_timezone text := p_configuration->>'timezone';
@@ -154,7 +158,7 @@ declare
   v_leading text;
   v_number text;
 begin
-  if (select auth.uid()) is null or not (select public.is_workspace_admin(p_workspace_id)) then
+  if (select auth.uid()) is null or not (select public.can_administer_workspace(p_workspace_id)) then
     raise exception using errcode='42501',message='Nur Administratoren dürfen Nummernkreise ändern.';
   end if;
   perform 1 from public.workspaces where id=p_workspace_id and archived_at is null for update;
@@ -191,23 +195,26 @@ begin
   insert into public.number_series_changes(workspace_id,series_id,changed_by,configuration) values(p_workspace_id,v_series.id,(select auth.uid()),to_jsonb(v_series)||jsonb_build_object('timezone',v_timezone));
   return v_series;
 end;
-$$;
+$function$
+;
 revoke all on function public.save_number_series(uuid,text,jsonb,integer) from public,anon,authenticated;
 grant execute on function public.save_number_series(uuid,text,jsonb,integer) to authenticated;
 
-create function public.get_number_settings(p_workspace_id uuid)
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
+create or replace function public.get_number_settings(p_workspace_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 begin
-  if (select auth.uid()) is null or not (select public.is_workspace_member(p_workspace_id)) then
+  if (select auth.uid()) is null or not (select public.team_can_read_settings(p_workspace_id)) then
     raise exception using errcode='42501',message='Kein Zugriff auf dieses Konto.';
   end if;
-  return jsonb_build_object('can_edit',(select public.is_workspace_admin(p_workspace_id)),
+  return jsonb_build_object('can_edit',(select public.can_administer_workspace(p_workspace_id)),
     'timezone',(select numbering_timezone from public.workspaces where id=p_workspace_id),
     'series',coalesce((select jsonb_agg(to_jsonb(s) order by s.entity_type) from public.number_series s where s.workspace_id=p_workspace_id),'[]'::jsonb));
 end;
-$$;
+$function$
+;
 revoke all on function public.get_number_settings(uuid) from public,anon,authenticated;
 grant execute on function public.get_number_settings(uuid) to authenticated;
-
-
-

@@ -64,7 +64,8 @@ create function public.ebay_cache_can_read(p_workspace_id uuid,p_environment tex
 returns boolean language sql stable security definer set search_path='' as $$
   select exists(select 1 from public.ebay_connections c join public.workspaces w on w.id=c.workspace_id
     where c.workspace_id=p_workspace_id and c.environment=p_environment and c.external_account_id=p_account_id
-      and c.user_id=(select auth.uid()) and c.status='connected' and w.archived_at is null
+      and (c.user_id=public.team_ebay_seller(p_workspace_id)
+        or (c.user_id=(select auth.uid()) and public.team_has_permission(p_workspace_id,'ebay'))) and c.status='connected' and w.archived_at is null
       and public.user_can_access_workspace(c.workspace_id,(select auth.uid())));
 $$;
 revoke all on function public.ebay_cache_can_read(uuid,text,text) from public,anon;
@@ -75,7 +76,7 @@ returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare v_connection public.ebay_connections; v_scan public.ebay_cache_scans; v_items jsonb; v_total integer;
 begin
   select * into v_connection from public.ebay_connections where id=p_connection_id and workspace_id=p_workspace_id
-    and environment=p_environment and user_id=(select auth.uid()) and status='connected';
+    and environment=p_environment and user_id=public.team_ebay_seller(p_workspace_id) and status='connected';
   if not found or not public.ebay_cache_can_read(p_workspace_id,p_environment,v_connection.external_account_id)
     then raise exception 'Privater Kontozugriff verweigert' using errcode='42501'; end if;
   if p_kind is null or p_kind not in ('orders','listings') or p_page is null or p_page<1 or p_page>100000
@@ -113,7 +114,7 @@ returns void language plpgsql security definer set search_path='' as $$
 declare v_account text;
 begin
   select c.external_account_id into v_account from public.ebay_connections c
-    where c.id=p_connection_id and c.workspace_id=p_workspace_id and c.environment=p_environment and c.user_id=(select auth.uid()) and c.status='connected';
+    where c.id=p_connection_id and c.workspace_id=p_workspace_id and c.environment=p_environment and c.user_id=public.team_ebay_seller(p_workspace_id) and c.status='connected';
   if not found or not public.ebay_cache_can_read(p_workspace_id,p_environment,v_account)
     then raise exception 'Privater Kontozugriff verweigert' using errcode='42501'; end if;
   if p_kind is null or p_kind not in ('orders','listings') then raise exception 'Ungültige Cachequelle' using errcode='22023'; end if;

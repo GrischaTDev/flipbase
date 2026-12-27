@@ -111,18 +111,12 @@ comment on function public.purchase_seller_details_snapshot(public.purchases) is
 -- security definer ist nötig: guard_purchase_costing_fields sperrt abgeschlossene
 -- Einkäufe für direkte Änderungen. Diese Funktion schreibt deshalb ausschließlich
 -- Herkunftsangaben und prüft Mitgliedschaft, Workspace-Zugehörigkeit und Version selbst.
-create or replace function public.update_purchase_seller_details(
-  p_workspace_id uuid,
-  p_purchase_id uuid,
-  p_expected_version integer,
-  p_details jsonb,
-  p_reason text default null
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.update_purchase_seller_details(p_workspace_id uuid, p_purchase_id uuid, p_expected_version integer, p_details jsonb, p_reason text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_before public.purchases;
@@ -133,7 +127,7 @@ declare
   v_reason text := nullif(pg_catalog.btrim(p_reason), '');
   v_event_id uuid;
 begin
-  if v_actor_id is null or not public.is_workspace_member(p_workspace_id) then
+  if v_actor_id is null or not public.can_access_workspace(p_workspace_id) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -253,7 +247,8 @@ begin
 
   return pg_catalog.jsonb_build_object('purchase', pg_catalog.to_jsonb(v_after), 'eventId', v_event_id);
 end;
-$$;
+$function$
+;
 
 alter function public.update_purchase_seller_details(uuid, uuid, integer, jsonb, text) owner to postgres;
 revoke all on function public.update_purchase_seller_details(uuid, uuid, integer, jsonb, text)

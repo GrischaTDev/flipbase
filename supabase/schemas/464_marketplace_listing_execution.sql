@@ -1,8 +1,10 @@
+-- Dieselbe Prüfung gilt beim Claim und erneut unmittelbar vor einer externen Aktion.
 create or replace function public.marketplace_listing_job_valid(p_job public.marketplace_listing_jobs)
 returns boolean language plpgsql volatile security invoker set search_path='' as $$
 declare v_image jsonb; v_inventory_id uuid;
 begin
-  if p_job.connection_id is null or not public.marketplace_listing_permission_valid(p_job.permission_id,p_job.requested_by,p_job.authorization_version) then return false; end if;
+  if not public.ai_connection_listing_job_valid(p_job) then return false; end if;
+  if p_job.connection_id is null or not public.team_listing_permission_valid(p_job.permission_id,p_job.requested_by,p_job.authorization_version) then return false; end if;
   if jsonb_typeof(p_job.snapshot->'images')<>'array' or jsonb_array_length(p_job.snapshot->'images') not between 1 and 20 then return false; end if;
   for v_image in select value from jsonb_array_elements(p_job.snapshot->'images') loop
     if not exists(select 1 from public.marketplace_listing_images image join storage.objects object on object.bucket_id='marketplace-listing-media' and object.name=image.storage_path
@@ -14,9 +16,7 @@ begin
   if v_inventory_id is not null and not exists(select 1 from public.inventory_items item join public.inventory_item_sale_states sale on sale.inventory_item_id=item.id and sale.workspace_id=item.workspace_id
     where item.workspace_id=p_job.workspace_id and item.id=v_inventory_id and item.archived_at is null and item.status in ('ready','listed') and sale.sale_state='no_active_sale') then return false; end if;
   return true;
-end;
-$$;
-
+end $$;
 
 -- Bestätigtes Relisten wechselt die Anbieterkennung derselben Flipbase-Zeile.
 -- Eine schon importierte neue Anzeige liefert echte Daten; fremde Lebenszyklen werden nicht gelöscht.
@@ -333,7 +333,7 @@ for each row when(old.execution_mode is distinct from new.execution_mode or old.
   or (old.status is distinct from new.status and new.status in ('paused','blocked','disconnected')))
 execute function public.marketplace_revoke_changed_listing_connection();
 
--- Erst nach der letzten Karte des vollständigen Kontoabrufs ist eine eindeutige Zuordnung möglich.
+-- Ob ein Inserat auf Vinted steht, hängt nicht davon ab, wer es eingestellt hat.
 create or replace function public.marketplace_confirm_imported_relist_photos()
 returns trigger language plpgsql volatile security invoker set search_path='' as $$
 declare
@@ -353,7 +353,7 @@ begin
       and (not (job.snapshot ? 'relistExternalId') or (public.marketplace_relisting_job_is_latest(job)
         and exists(select 1 from public.marketplace_listing_drafts draft where draft.id=job.draft_id and draft.workspace_id=job.workspace_id
           and draft.connection_id=job.connection_id and draft.relist_deleted_at is not null and draft.relist_deleted_account_id=job.external_account_id)))
-      and public.marketplace_workspace_authorization_valid(job.workspace_id,job.requested_by)
+      and public.marketplace_workspace_authorization_valid(job.workspace_id,public.marketplace_account_owner(job.workspace_id))
     for update of job
   loop
     select array_agg(candidate.id) into v_candidates from (
@@ -424,7 +424,7 @@ declare
   v_observed timestamptz;
 begin
   perform pg_advisory_xact_lock(91731,1);
-  perform public.marketplace_lock_listing_workspace(p_workspace_id);
+  perform public.team_lock_listing_workspace(p_workspace_id);
   if coalesce(p_job_id,'') !~ '^[1-9][0-9]{0,17}$' or p_expected_version is null
     or (p_external_id is not null and p_external_id !~ '^[1-9][0-9]{0,31}$') then
     raise exception 'Ungültige Artikelzuordnung.' using errcode='22023';
@@ -513,7 +513,7 @@ declare
   v_job public.marketplace_listing_jobs;
 begin
   perform pg_advisory_xact_lock(91731,1);
-  perform public.marketplace_lock_listing_workspace(p_workspace_id);
+  perform public.team_lock_listing_workspace(p_workspace_id);
   if coalesce(p_id,'') !~ '^[1-9][0-9]{0,17}$' or coalesce(p_job_id,'') !~ '^[1-9][0-9]{0,17}$'
     or p_expected_revision is null or p_expected_job_version is null then
     raise exception 'Ungültige Auftragszuordnung.' using errcode='22023';
@@ -555,7 +555,7 @@ declare
   v_title text;
 begin
   perform pg_advisory_xact_lock(91731,1);
-  perform public.marketplace_lock_listing_workspace(p_workspace_id);
+  perform public.team_lock_listing_workspace(p_workspace_id);
   if coalesce(p_id,'') !~ '^[1-9][0-9]{0,17}$' or coalesce(p_job_id,'') !~ '^[1-9][0-9]{0,17}$'
     or p_expected_revision is null or p_expected_job_version is null then
     raise exception 'Ungültige Auftragszuordnung.' using errcode='22023';

@@ -53,17 +53,24 @@ create policy "Worker reads runtime" on public.marketplace_worker_runtime for se
 create policy "Worker inserts runtime" on public.marketplace_worker_runtime for insert to service_role with check (true);
 create policy "Worker updates runtime" on public.marketplace_worker_runtime for update to service_role using (true) with check (true);
 
-create or replace function public.marketplace_sync_authorization_valid(p_workspace_id uuid, p_user_id uuid)
+create or replace function public.marketplace_sync_authorization_valid(p_workspace_id uuid,p_user_id uuid)
 returns boolean language plpgsql volatile security invoker set search_path = '' as $$
 begin
-  perform 1 from public.platform_operators where user_id = p_user_id for share;
+  if not public.workspace_access_is_valid(p_workspace_id) then return false; end if;
+  perform 1 from public.platform_operators where user_id=p_user_id for share;
+  if not found then
+    perform 1 from public.cloud_beta_subscriptions s where (s.workspace_id=p_workspace_id and public.cloud_beta_is_paid(p_workspace_id))
+      or (s.account_id=p_user_id and public.account_beta_has_access(s) and public.account_beta_owns_workspace(s.account_id,p_workspace_id)) for share;
+    if not found then return false; end if;
+  end if;
+  perform 1 from public.workspace_members where workspace_id=p_workspace_id and user_id=p_user_id and role in ('owner','admin') for share;
   if not found then return false; end if;
-  perform 1 from public.workspace_members where workspace_id = p_workspace_id and user_id = p_user_id and role in ('owner','admin') for share;
-  if not found then return false; end if;
-  perform 1 from public.workspaces where id = p_workspace_id and archived_at is null for share;
+  perform 1 from public.workspaces where id=p_workspace_id and archived_at is null for share;
   return found;
 end;
 $$;
+revoke all on function public.marketplace_sync_authorization_valid(uuid, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.marketplace_sync_authorization_valid(uuid, uuid) to service_role;
 
 -- Merkt sich eine Abschaltung durch Flipbase selbst (Anmeldung, Zugriff, Sicherheitsprüfung).
 -- Eine bewusste Pause trägt keinen solchen Grund und läuft deshalb nie von allein wieder an.
@@ -97,9 +104,19 @@ begin
 end;
 $$;
 
--- SECURITY DEFINER ist ausschließlich für die kontrollierte Änderung einer echten Nutzerfreigabe erforderlich.
-create or replace function public.marketplace_set_sync_schedule(p_workspace_id uuid, p_connection_id uuid, p_enabled boolean, p_interval_minutes integer, p_authorization_version bigint)
-returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+-- Der Zeitplan hängt am Inhaber und läuft weiter, wenn der einrichtende Verwalter das Team verlässt.
+create or replace function public.marketplace_set_sync_schedule (
+  p_workspace_id          uuid,
+  p_connection_id         uuid,
+  p_enabled               boolean,
+  p_interval_minutes      integer,
+  p_authorization_version bigint
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path to ''
+  AS $function$
 declare v_schedule public.marketplace_sync_schedules;
 begin
   perform pg_advisory_xact_lock(91731,1);
@@ -114,7 +131,7 @@ begin
   if coalesce(v_schedule.authorization_version,0) <> p_authorization_version then raise exception 'Zeitplan wurde zwischenzeitlich geändert' using errcode = '40001'; end if;
   if not public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid())) then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
   insert into public.marketplace_sync_schedules(workspace_id,connection_id,enabled,activated_by,interval_minutes,next_due_at)
-    values(p_workspace_id,p_connection_id,p_enabled,(select auth.uid()),p_interval_minutes,case when p_enabled then clock_timestamp()+make_interval(mins=>p_interval_minutes) end)
+    values(p_workspace_id,p_connection_id,p_enabled,public.marketplace_sync_actor(p_workspace_id),p_interval_minutes,case when p_enabled then clock_timestamp()+make_interval(mins=>p_interval_minutes) end)
     on conflict(workspace_id,connection_id) do update set enabled=excluded.enabled,activated_by=excluded.activated_by,
       authorization_version=public.marketplace_sync_schedules.authorization_version+1,interval_minutes=excluded.interval_minutes,next_due_at=excluded.next_due_at,
       paused_reason=null,retry_after=null,consecutive_failures=0,resume_after_login=false,updated_at=clock_timestamp();
@@ -123,7 +140,7 @@ begin
       and schedule_authorization_version is distinct from (select authorization_version from public.marketplace_sync_schedules where workspace_id=p_workspace_id and connection_id=p_connection_id);
   return public.marketplace_read_sync_schedule(p_workspace_id,p_connection_id);
 end;
-$$;
+$function$;
 
 create or replace function public.marketplace_worker_claim(p_worker_id uuid)
 returns jsonb language plpgsql volatile security invoker set search_path = '' as $$
@@ -304,8 +321,11 @@ begin
 end;
 $$;
 
-create or replace function public.marketplace_apply_vinted_sync_import(p_operation_id uuid,p_runner_id uuid,p_worker_epoch bigint,p_session_id uuid,p_snapshot jsonb)
-returns jsonb language plpgsql volatile security invoker set search_path = '' as $$
+CREATE OR REPLACE FUNCTION public.marketplace_apply_vinted_sync_import(p_operation_id uuid, p_runner_id uuid, p_worker_epoch bigint, p_session_id uuid, p_snapshot jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
 declare v_operation public.marketplace_operations; v_valid jsonb; v_counts jsonb;
 begin
   v_valid := public.marketplace_sync_validate(p_operation_id,p_runner_id,p_worker_epoch,false);
@@ -320,7 +340,8 @@ begin
   end if;
   return v_counts;
 end;
-$$;
+$function$
+;
 
 create or replace function public.marketplace_sync_finish(p_operation_id uuid,p_runner_id uuid,p_worker_epoch bigint,p_outcome jsonb)
 returns boolean language plpgsql volatile security invoker set search_path = '' as $$

@@ -180,10 +180,10 @@ create policy "Worker deletes negotiation jobs" on public.marketplace_negotiatio
 
 create or replace function public.marketplace_negotiation_authorized(p_workspace_id uuid,p_connection_id uuid,p_user_id uuid,p_mode text,p_account_id text,p_grant_generation bigint,p_authorization_version bigint)
 returns boolean language sql volatile security invoker set search_path='' as $$
-  select public.marketplace_workspace_authorization_valid(p_workspace_id,p_user_id)
+  select (public.marketplace_workspace_authorization_valid(p_workspace_id,p_user_id) or (p_mode='cloud' and public.team_cloud_seller(p_workspace_id,p_user_id)))
     and public.marketplace_local_extension_user_valid(p_user_id)
-    and exists(select 1 from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' and status='connected' and execution_mode=p_mode and external_account_id=p_account_id)
-    and case p_mode when 'cloud' then public.marketplace_cloud_message_permission_valid(p_workspace_id,p_connection_id,p_user_id,p_authorization_version)
+    and exists(select 1 from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' and status='connected' and not account_banned and execution_mode=p_mode and external_account_id=p_account_id)
+    and case p_mode when 'cloud' then public.team_message_permission_valid(p_workspace_id,p_connection_id,p_user_id,p_authorization_version)
       and public.marketplace_cloud_write_available(p_workspace_id,p_connection_id)
     when 'local' then exists(select 1 from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id and approved_by=p_user_id and external_account_id=p_account_id
       and grant_generation=p_grant_generation and messages_read and messages_send and revoked_at is null and expires_at>clock_timestamp()) else false end;
@@ -269,7 +269,7 @@ returns jsonb language plpgsql volatile security definer set search_path='' as $
 declare v_connection public.marketplace_connections; v_grant public.marketplace_local_extension_grants; v_permission public.marketplace_cloud_message_permissions;
   v_context jsonb; v_can_send boolean; v_pending boolean:=false;
 begin
-  if not public.marketplace_can_manage(p_workspace_id)
+  if not public.team_can_sell(p_workspace_id)
     or not exists(select 1 from auth.users where id=(select auth.uid()) and not is_anonymous) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted';
   if not found or not exists(select 1 from public.marketplace_account_entries where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_conversation_id and kind='conversation') then
@@ -293,7 +293,7 @@ declare v_connection public.marketplace_connections; v_grant public.marketplace_
   v_job public.marketplace_negotiation_jobs; v_context jsonb; v_user uuid:=(select auth.uid());
 begin
   perform pg_advisory_xact_lock(91731,1);
-  if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_local_extension_user_valid(v_user) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if not public.team_can_sell(p_workspace_id) or not public.marketplace_local_extension_user_valid(v_user) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   if p_request_id is null or p_item_id is null or p_item_id !~ '^[1-9][0-9]{0,31}$'
     or p_original_price_cents is null or p_original_price_cents not between 2 and 100000000
     or p_price_cents is null or p_price_cents<ceil(p_original_price_cents::numeric/2) or p_price_cents>=p_original_price_cents then
@@ -354,19 +354,26 @@ begin
 end;
 $$;
 
-create or replace function public.marketplace_read_negotiation(p_workspace_id uuid,p_connection_id uuid)
-returns jsonb language plpgsql volatile security definer set search_path='' as $$
+CREATE OR REPLACE FUNCTION public.marketplace_read_negotiation (
+  p_workspace_id  uuid,
+  p_connection_id uuid
+)
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
 declare v_settings public.marketplace_negotiation_settings; v_events jsonb;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_local_extension_user_valid((select auth.uid()))
+  if not public.team_can_sell(p_workspace_id) or not public.marketplace_local_extension_user_valid((select auth.uid()))
     or not exists(select 1 from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted') then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   select * into v_settings from public.marketplace_negotiation_settings where workspace_id=p_workspace_id and connection_id=p_connection_id;
   select coalesce(jsonb_agg(jsonb_build_object('id',job.id,'action',job.action,'state',case when job.state='sending' and job.lease_expires_at<=clock_timestamp() then 'outcome_unknown' else job.state end,'errorCode',job.error_code,'createdAt',job.created_at) order by job.created_at desc,job.id desc),'[]'::jsonb) into v_events
     from (select * from public.marketplace_negotiation_jobs where workspace_id=p_workspace_id and connection_id=p_connection_id order by created_at desc,id desc limit 50) job;
   return jsonb_build_object('ok',true,'enabled',coalesce(v_settings.enabled,false),'version',coalesce(v_settings.version,0),'config',coalesce(v_settings.config,public.marketplace_negotiation_default_config()),'events',v_events,
-    'active',coalesce((v_settings.enabled or (v_settings.config->>'purchaseEnabled')::boolean) and public.marketplace_negotiation_authorized(p_workspace_id,p_connection_id,v_settings.approved_by,v_settings.execution_mode,v_settings.external_account_id,v_settings.grant_generation,v_settings.cloud_authorization_version),false));
+    'active',coalesce((v_settings.enabled or (v_settings.config->>'purchaseEnabled')::boolean) and public.marketplace_automated_negotiation_authorized(p_workspace_id,p_connection_id,v_settings.approved_by,v_settings.execution_mode,v_settings.external_account_id,v_settings.grant_generation,v_settings.cloud_authorization_version),false));
 end;
-$$;
+$function$;
 
 create or replace function public.marketplace_save_negotiation(p_workspace_id uuid,p_connection_id uuid,p_expected_version bigint,p_enabled boolean,p_config jsonb)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
@@ -385,7 +392,7 @@ begin
   if coalesce(v_settings.version,0)<>p_expected_version then raise exception 'Einstellung inzwischen geändert' using errcode='40001'; end if;
   select * into v_grant from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id for update;
   select * into v_permission from public.marketplace_cloud_message_permissions where workspace_id=p_workspace_id and connection_id=p_connection_id for update;
-  if (p_enabled or (p_config->>'purchaseEnabled')::boolean) and not public.marketplace_negotiation_authorized(p_workspace_id,p_connection_id,(select auth.uid()),v_connection.execution_mode,v_connection.external_account_id,v_grant.grant_generation,v_permission.authorization_version) then raise exception 'Nachrichtenfreigabe ungültig' using errcode='42501'; end if;
+  if (p_enabled or (p_config->>'purchaseEnabled')::boolean) and not public.marketplace_automated_negotiation_authorized(p_workspace_id,p_connection_id,(select auth.uid()),v_connection.execution_mode,v_connection.external_account_id,v_grant.grant_generation,v_permission.authorization_version) then raise exception 'Nachrichtenfreigabe ungültig' using errcode='42501'; end if;
   insert into public.marketplace_negotiation_settings(workspace_id,connection_id,enabled,config,approved_by,execution_mode,external_account_id,grant_generation,cloud_authorization_version)
     values(p_workspace_id,p_connection_id,p_enabled,p_config,(select auth.uid()),v_connection.execution_mode,v_connection.external_account_id,case when v_connection.execution_mode='local' then v_grant.grant_generation end,case when v_connection.execution_mode='cloud' then v_permission.authorization_version end)
     on conflict(workspace_id,connection_id) do update set enabled=excluded.enabled,config=excluded.config,version=public.marketplace_negotiation_settings.version+1,activated_at=clock_timestamp(),approved_by=excluded.approved_by,execution_mode=excluded.execution_mode,external_account_id=excluded.external_account_id,grant_generation=excluded.grant_generation,cloud_authorization_version=excluded.cloud_authorization_version,updated_at=clock_timestamp();
@@ -437,7 +444,7 @@ returns jsonb language plpgsql volatile security definer set search_path='' as $
 declare v_connection public.marketplace_connections; v_grant public.marketplace_local_extension_grants; v_permission public.marketplace_cloud_message_permissions; v_message public.marketplace_account_entries; v_thread public.marketplace_negotiation_threads; v_job public.marketplace_negotiation_jobs; v_command jsonb; v_account text;
 begin
   perform pg_advisory_xact_lock(91731,1);
-  if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if not public.team_can_sell(p_workspace_id) or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   if p_request_id is null or p_action is null or p_action not in ('accept','decline','counter') or (p_action='counter' and (p_price_cents is null or p_price_cents<1)) or (p_action<>'counter' and p_price_cents is not null) then raise exception 'Ungültige Angebotsaktion' using errcode='22023'; end if;
   select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' for update;
   if not found then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
@@ -471,8 +478,11 @@ begin
 end;
 $$;
 
-create or replace function public.marketplace_record_negotiation_entry()
-returns trigger language plpgsql volatile security invoker set search_path='' as $$
+CREATE OR REPLACE FUNCTION public.marketplace_record_negotiation_entry()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
 declare v_settings public.marketplace_negotiation_settings; v_thread public.marketplace_negotiation_threads; v_offer jsonb:=new.body->'negotiationOffer'; v_event jsonb:=new.body->'negotiationEvent'; v_conversation uuid:=new.parent_id; v_item text; v_event_name text; v_action text; v_price bigint; v_original bigint; v_minimum bigint; v_event_offer jsonb;
 begin
   perform pg_advisory_xact_lock(91731,1);
@@ -507,7 +517,7 @@ begin
     end if;
   end if;
   select * into v_settings from public.marketplace_negotiation_settings where workspace_id=new.workspace_id and connection_id=new.connection_id for update;
-  if not found or new.sort_at<v_settings.activated_at or not public.marketplace_negotiation_authorized(new.workspace_id,new.connection_id,v_settings.approved_by,v_settings.execution_mode,v_settings.external_account_id,v_settings.grant_generation,v_settings.cloud_authorization_version) then return null; end if;
+  if not found or new.sort_at<v_settings.activated_at or not public.marketplace_automated_negotiation_authorized(new.workspace_id,new.connection_id,v_settings.approved_by,v_settings.execution_mode,v_settings.external_account_id,v_settings.grant_generation,v_settings.cloud_authorization_version) then return null; end if;
   if v_event is not null then
     if v_thread.id is null or v_event->'confirmed' is distinct from 'true'::jsonb or v_event->>'type' not in ('buyer_accepted','purchased') then return null; end if;
     if (v_event->>'type'='purchased' and (v_settings.config->>'purchaseEnabled')::boolean) or (v_event->>'type'='buyer_accepted' and v_settings.enabled and not v_thread.purchased) then
@@ -544,7 +554,7 @@ begin
   perform public.marketplace_negotiation_plan(v_settings,v_thread,'offer:'||(v_offer->>'offerId'),v_offer,v_action,v_event_name,v_price,new.id);
   return null;
 end;
-$$;
+$function$;
 create trigger marketplace_record_negotiation_entry after insert or update of body on public.marketplace_account_entries for each row execute function public.marketplace_record_negotiation_entry();
 
 create or replace function public.marketplace_cancel_unknown_negotiation_followups()
@@ -566,8 +576,11 @@ revoke all on function public.marketplace_cancel_unknown_negotiation_followups()
 grant execute on function public.marketplace_cancel_unknown_negotiation_followups() to service_role;
 create trigger marketplace_cancel_unknown_negotiation_followups after update of state on public.marketplace_negotiation_jobs for each row execute function public.marketplace_cancel_unknown_negotiation_followups();
 
-create or replace function public.marketplace_negotiation_job_valid(p_job public.marketplace_negotiation_jobs)
-returns boolean language plpgsql volatile security invoker set search_path='' as $$
+create or replace function public.marketplace_negotiation_job_valid(p_job marketplace_negotiation_jobs)
+ returns boolean
+ language plpgsql
+ set search_path to ''
+as $function$
 declare v_settings public.marketplace_negotiation_settings; v_message public.marketplace_account_entries; v_context jsonb; v_price numeric; v_original bigint;
 begin
   if not public.marketplace_negotiation_authorized(p_job.workspace_id,p_job.connection_id,p_job.requested_by,p_job.execution_mode,p_job.external_account_id,p_job.grant_generation,p_job.cloud_authorization_version) then return false; end if;
@@ -591,6 +604,10 @@ begin
   if exists(select 1 from public.marketplace_negotiation_threads where id=p_job.thread_id and accepted)
     and (p_job.action<>'message' or (p_job.automated and p_job.source_key like 'offer:%' and p_job.event_name in ('counter','final'))) then return false; end if;
   if p_job.automated then
+    if not public.marketplace_automated_negotiation_authorized(
+      p_job.workspace_id, p_job.connection_id, p_job.requested_by, p_job.execution_mode,
+      p_job.external_account_id, p_job.grant_generation, p_job.cloud_authorization_version
+    ) then return false; end if;
     select * into v_settings from public.marketplace_negotiation_settings where workspace_id=p_job.workspace_id and connection_id=p_job.connection_id;
     if not found or v_settings.version<>p_job.setting_version or v_settings.approved_by<>p_job.requested_by
       or v_settings.external_account_id<>p_job.external_account_id or v_settings.execution_mode<>p_job.execution_mode
@@ -608,7 +625,7 @@ begin
   end if;
   return true;
 end;
-$$;
+$function$;
 
 create or replace function public.marketplace_negotiation_finish_job(p_job public.marketplace_negotiation_jobs,p_outcome text,p_external_id text,p_error_code text)
 returns jsonb language plpgsql volatile security invoker set search_path='' as $$
@@ -768,8 +785,9 @@ end;
 $$;
 
 -- Keine neuen Funktionen sind implizit öffentlich; ausschließlich die drei UI-RPCs sind authentifiziert erreichbar.
-revoke all on function public.marketplace_negotiation_discount_valid(jsonb),public.marketplace_negotiation_config_valid(jsonb),public.marketplace_negotiation_default_config(),public.marketplace_negotiation_authorized(uuid,uuid,uuid,text,text,bigint,bigint),public.marketplace_negotiation_offer_valid(uuid,uuid,uuid,jsonb),public.marketplace_negotiation_minimum_price(bigint,jsonb),public.marketplace_negotiation_plan(public.marketplace_negotiation_settings,public.marketplace_negotiation_threads,text,jsonb,text,text,bigint,uuid),public.marketplace_record_negotiation_entry(),public.marketplace_negotiation_job_valid(public.marketplace_negotiation_jobs),public.marketplace_negotiation_finish_job(public.marketplace_negotiation_jobs,text,text,text) from public,anon,authenticated;
-grant execute on function public.marketplace_negotiation_discount_valid(jsonb),public.marketplace_negotiation_config_valid(jsonb),public.marketplace_negotiation_default_config(),public.marketplace_negotiation_authorized(uuid,uuid,uuid,text,text,bigint,bigint),public.marketplace_negotiation_offer_valid(uuid,uuid,uuid,jsonb),public.marketplace_negotiation_minimum_price(bigint,jsonb),public.marketplace_negotiation_plan(public.marketplace_negotiation_settings,public.marketplace_negotiation_threads,text,jsonb,text,text,bigint,uuid),public.marketplace_record_negotiation_entry(),public.marketplace_negotiation_job_valid(public.marketplace_negotiation_jobs),public.marketplace_negotiation_finish_job(public.marketplace_negotiation_jobs,text,text,text) to service_role;
+revoke all on function public.marketplace_negotiation_discount_valid(jsonb),public.marketplace_negotiation_config_valid(jsonb),public.marketplace_negotiation_default_config(),public.marketplace_negotiation_offer_valid(uuid,uuid,uuid,jsonb),public.marketplace_negotiation_minimum_price(bigint,jsonb),public.marketplace_negotiation_plan(public.marketplace_negotiation_settings,public.marketplace_negotiation_threads,text,jsonb,text,text,bigint,uuid),public.marketplace_record_negotiation_entry(),public.marketplace_negotiation_job_valid(public.marketplace_negotiation_jobs),public.marketplace_negotiation_finish_job(public.marketplace_negotiation_jobs,text,text,text) from public,anon,authenticated;
+grant execute on function public.marketplace_negotiation_discount_valid(jsonb),public.marketplace_negotiation_config_valid(jsonb),public.marketplace_negotiation_default_config(),public.marketplace_negotiation_offer_valid(uuid,uuid,uuid,jsonb),public.marketplace_negotiation_minimum_price(bigint,jsonb),public.marketplace_negotiation_plan(public.marketplace_negotiation_settings,public.marketplace_negotiation_threads,text,jsonb,text,text,bigint,uuid),public.marketplace_record_negotiation_entry(),public.marketplace_negotiation_job_valid(public.marketplace_negotiation_jobs),public.marketplace_negotiation_finish_job(public.marketplace_negotiation_jobs,text,text,text) to service_role;revoke all on function public.marketplace_negotiation_authorized(uuid, uuid, uuid, text, text, bigint, bigint) from public, anon, authenticated, service_role;
+grant execute on function public.marketplace_negotiation_authorized(uuid, uuid, uuid, text, text, bigint, bigint) to service_role;
 revoke all on function public.marketplace_read_negotiation(uuid,uuid),public.marketplace_save_negotiation(uuid,uuid,bigint,boolean,jsonb),public.marketplace_enqueue_negotiation(uuid,uuid,uuid,uuid,uuid,text,bigint) from public,anon,authenticated;
 grant execute on function public.marketplace_read_negotiation(uuid,uuid),public.marketplace_save_negotiation(uuid,uuid,bigint,boolean,jsonb),public.marketplace_enqueue_negotiation(uuid,uuid,uuid,uuid,uuid,text,bigint) to authenticated;
 revoke all on function public.marketplace_local_negotiation_claim(uuid,uuid,text),public.marketplace_local_negotiation_check(uuid,uuid,text,uuid,uuid),public.marketplace_local_negotiation_begin(uuid,uuid,text,uuid,uuid),public.marketplace_local_negotiation_finish(uuid,uuid,text,uuid,uuid,text,text,text),public.marketplace_cloud_negotiation_claim(uuid,bigint,uuid,uuid),public.marketplace_cloud_negotiation_check(uuid,uuid,uuid,uuid,uuid,bigint),public.marketplace_cloud_negotiation_begin(uuid,uuid,uuid,uuid,uuid,bigint),public.marketplace_cloud_negotiation_finish(uuid,uuid,uuid,uuid,uuid,bigint,text,text,text) from public,anon,authenticated;

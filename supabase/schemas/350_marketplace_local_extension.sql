@@ -157,16 +157,15 @@ begin
     end if;
   end loop;
   v_complete:=(p_snapshot->>'publicationsComplete')::boolean;
-  -- Auch vollständige lokale Lesekopien löschen niemals Anzeigen oder interpretieren fehlende Datensätze als Verkauf.
   insert into public.marketplace_account_sync_sources(workspace_id,connection_id,area,status,observed_at,last_success_at,last_complete_at)
     values(p_workspace_id,p_connection_id,'profile','complete',v_observed,v_observed,v_observed),
       (p_workspace_id,p_connection_id,'publications',case when v_complete then 'complete' else 'partial' end,v_observed,v_observed,case when v_complete then v_observed end)
     on conflict(workspace_id,connection_id,area) do update set status=excluded.status,failure=null,observed_at=excluded.observed_at,last_success_at=excluded.last_success_at,
       last_complete_at=coalesce(excluded.last_complete_at,public.marketplace_account_sync_sources.last_complete_at);
   update public.marketplace_connections set external_account_id=v_grant.external_account_id,status='connected',capabilities=capabilities || '{"profile.read":"verified","listings.read":"verified"}'::jsonb,last_synced_at=greatest(last_synced_at,v_observed),updated_at=clock_timestamp() where id=p_connection_id;
+  perform public.marketplace_account_ban_apply(p_connection_id, p_snapshot->'accountBan', v_observed);
   update public.marketplace_local_extension_grants set last_seen_at=clock_timestamp() where id=v_grant.id;
   if v_grant.expires_at<=clock_timestamp() then raise exception 'Lokale Freigabe abgelaufen' using errcode='42501'; end if;
-  -- Der bestehende Connection-Trigger sendet account_imported mit last_synced_at.
   return jsonb_build_object('ok',true,'counts',jsonb_build_object('profile',1,'publication',v_count),'observedAt',v_observed);
 end;
 $$;
@@ -174,10 +173,21 @@ $$;
 -- Defensive Schranke auch für direkte Worker-Inserts; Ablauf ändert den Modus nicht.
 create or replace function public.marketplace_require_cloud_execution()
 returns trigger language plpgsql volatile security invoker set search_path='' as $$
+declare v_setup_id uuid;
 begin
   perform pg_advisory_xact_lock(91731,1);
-  perform 1 from public.marketplace_connections where workspace_id=new.workspace_id and id=new.connection_id and execution_mode='cloud' for update;
-  if not found then raise exception 'Lokale Verbindung erlaubt keinen Cloudauftrag' using errcode='42501'; end if;
+  perform 1 from public.marketplace_connections where workspace_id=new.workspace_id and id=new.connection_id for update;
+  if tg_table_name='marketplace_browser_sessions' then v_setup_id:=new.cloud_setup_id; end if;
+  if v_setup_id is not null then
+    if not exists(select 1 from public.marketplace_cloud_setups setup join public.marketplace_cloud_ips ip on ip.id=setup.cloud_ip_id
+      where setup.public_id=v_setup_id and setup.workspace_id=new.workspace_id and setup.connection_id=new.connection_id
+        and setup.requested_by=new.started_by and setup.provider_profile_id=new.provider_profile_id and setup.state in ('login','verified')
+        and setup.expires_at>clock_timestamp() and ip.enabled and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp()) then
+      raise exception 'Ungültige Cloud-Einrichtungssitzung' using errcode='42501'; end if;
+  elsif not exists(select 1 from public.marketplace_connections where workspace_id=new.workspace_id and id=new.connection_id and execution_mode='cloud')
+    or not public.marketplace_cloud_network_valid(new.workspace_id,new.connection_id) then
+    raise exception 'Keine aktive Cloudfreigabe' using errcode='42501';
+  end if;
   return new;
 end;
 $$;
@@ -187,8 +197,8 @@ create trigger marketplace_schedule_requires_cloud before insert or update on pu
 revoke all on function public.marketplace_require_cloud_execution() from public,anon,authenticated;
 revoke all on function public.marketplace_approve_local_extension(uuid,uuid,text,text),public.marketplace_read_local_extension(uuid,uuid),public.marketplace_revoke_local_extension(uuid,uuid) from public,anon;
 grant execute on function public.marketplace_approve_local_extension(uuid,uuid,text,text),public.marketplace_read_local_extension(uuid,uuid),public.marketplace_revoke_local_extension(uuid,uuid) to authenticated;
-revoke all on function public.marketplace_ingest_local_extension(uuid,uuid,text,jsonb) from public,anon,authenticated;
-grant execute on function public.marketplace_ingest_local_extension(uuid,uuid,text,jsonb),public.marketplace_require_cloud_execution() to service_role;
+grant execute on function public.marketplace_require_cloud_execution() to service_role;revoke all on function public.marketplace_ingest_local_extension(uuid, uuid, text, jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.marketplace_ingest_local_extension(uuid, uuid, text, jsonb) to service_role;
 
 -- Die Nachrichtenfreigabe gilt ausschließlich für den unveränderten aktiven Grant.
 create or replace function public.marketplace_approve_local_inbox(p_workspace_id uuid,p_connection_id uuid,p_token_hash text,p_expected_external_account_id text)

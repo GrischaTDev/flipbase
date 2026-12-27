@@ -80,11 +80,15 @@ create trigger "00_protect_archived_workspace" before insert or update or delete
 for each row execute function public.protect_archived_workspace_data();
 
 -- Privater Sperrbaustein: Mitgliedschaft → Workspace → persönliche Verbindung.
--- Dienstfunktionen laufen mit bestätigtem p_user_id; Nutzerfunktionen über auth.uid().
-create or replace function public.ebay_lock_import_connection(p_user_id uuid, p_workspace_id uuid, p_connection_id uuid)
-returns public.ebay_connections language plpgsql security invoker set search_path = '' as $$
+-- Auch Importe mit Dienstrechten prüfen vor dem Lesen externer Kontodaten.
+CREATE OR REPLACE FUNCTION public.ebay_lock_import_connection(p_user_id uuid, p_workspace_id uuid, p_connection_id uuid)
+ RETURNS ebay_connections
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
 declare v_connection public.ebay_connections;
 begin
+  if not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   perform 1 from public.workspace_members where workspace_id = p_workspace_id and user_id = p_user_id for share;
   if not found then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
   perform 1 from public.workspaces where id = p_workspace_id and archived_at is null for share;
@@ -95,7 +99,8 @@ begin
   if not found then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
   return v_connection;
 end;
-$$;
+$function$
+;
 revoke all on function public.ebay_lock_import_connection(uuid,uuid,uuid) from public, anon, authenticated;
 grant execute on function public.ebay_lock_import_connection(uuid,uuid,uuid) to service_role;
 
@@ -186,7 +191,7 @@ grant execute on function public.ebay_get_order_booking(uuid,uuid,text) to servi
 
 create or replace function public.ebay_store_order_snapshot(p_user_id uuid, p_connection_id uuid, p_version bigint, p_operation_id uuid, p_source_key text, p_review_hash text, p_source jsonb, p_booking_ready boolean)
 returns jsonb language plpgsql security invoker set search_path = '' as $$
-declare v_connection public.ebay_connections; v_snapshot public.ebay_order_snapshots; v_now timestamptz := clock_timestamp(); v_assignments jsonb;
+declare v_connection public.ebay_connections; v_snapshot public.ebay_order_snapshots; v_now timestamptz := clock_timestamp(); v_assignments jsonb; v_draft jsonb;
 begin
   select * into v_connection from public.ebay_connections where id = p_connection_id;
   v_connection := public.ebay_lock_import_connection(p_user_id,v_connection.workspace_id,p_connection_id);
@@ -217,7 +222,16 @@ begin
       and m.external_account_id = v_connection.external_account_id and m.listing_id = line->>'listingId'
       and m.variation_id is not distinct from line->>'variationId'
       and (m.variation_id is not null or line->'variationAspects' = '[]'::jsonb);
-  return jsonb_build_object('workspaceId',v_connection.workspace_id,'connectionId',p_connection_id,'snapshotId',v_snapshot.id,'reviewHash',p_review_hash,
+  -- Vor der Cachezeile dieselbe Quellensperre wie Hintergrundabgleich und Buchung.
+  perform pg_advisory_xact_lock(hashtextextended(v_connection.workspace_id::text||':'||v_connection.environment||':'||p_source_key,0));
+  -- Der neue Anbieterstand aktualisiert nur bereits bekannte Quellen; historisches Öffnen reserviert nichts.
+  -- Sichtbarer Prüfstand und zuletzt vom Hintergrund erkannter Zahlungsstand bleiben getrennt.
+  update public.ebay_cached_orders set last_scanned_payment_status=coalesce(last_scanned_payment_status,source->>'paymentStatus'),source=p_source,observed_at=v_now where workspace_id=v_connection.workspace_id
+    and environment=v_connection.environment and external_account_id=v_connection.external_account_id and source_key=p_source_key;
+  select public.ebay_sale_draft_json(d) into v_draft from public.ebay_sale_drafts d
+    where workspace_id=v_connection.workspace_id and environment=v_connection.environment and source_key=p_source_key;
+  if v_draft is not null then v_assignments:=v_draft->'assignments'; end if;
+  return jsonb_build_object('draft',v_draft,'workspaceId',v_connection.workspace_id,'connectionId',p_connection_id,'snapshotId',v_snapshot.id,'reviewHash',p_review_hash,
     'expiresAt',v_snapshot.expires_at,'source',p_source,'assignments',v_assignments,
     'booking',public.ebay_get_order_booking(p_user_id,p_connection_id,p_source_key));
 end;
@@ -234,8 +248,9 @@ declare
   v_source jsonb; v_line jsonb; v_assignment jsonb; v_target jsonb; v_cost jsonb;
   v_lines jsonb := '[]'; v_links jsonb := '[]'; v_costs jsonb := '[]'; v_result jsonb;
   v_quantity integer; v_cents bigint; v_base bigint; v_remainder integer; v_count integer;
-  v_total bigint := 0; v_id uuid; v_index integer := 0; v_sale_date date;
+  v_draft public.ebay_sale_drafts; v_total bigint := 0; v_id uuid; v_index integer := 0; v_sale_date date;
 begin
+  perform public.lock_workspace_shop(p_workspace_id);
   v_connection := public.ebay_lock_import_connection((select auth.uid()),p_workspace_id,p_connection_id);
   select * into v_snapshot from public.ebay_order_snapshots where id = p_snapshot_id and workspace_id = p_workspace_id
     and connection_id = p_connection_id and user_id = (select auth.uid())
@@ -307,7 +322,16 @@ begin
     or v_total > 999999999999 then raise exception 'Quellbeträge passen nicht zusammen' using errcode = '22023'; end if;
   v_sale_date := ((v_source->>'createdAt')::timestamptz at time zone 'Europe/Berlin')::date;
   if v_sale_date is null then raise exception 'Verkaufsdatum fehlt' using errcode = '22023'; end if;
-  v_result := public.record_sale(p_workspace_id,jsonb_build_object('platform','ebay','sale_date',v_sale_date,
+  select * into v_draft from public.ebay_sale_drafts where workspace_id=p_workspace_id
+    and environment=v_connection.environment and source_key=v_snapshot.source_key for update;
+  if v_draft.id is not null then
+    if v_draft.requires_explicit_preparation or v_draft.state in ('blocked','dismissed','linked_existing','booked')
+      or (select jsonb_agg(a order by a->>'lineItemId') from jsonb_array_elements(v_draft.assignments) a)
+        is distinct from (select jsonb_agg(a order by a->>'lineItemId') from jsonb_array_elements(p_assignments) a)
+    then raise exception 'Gespeicherten Entwurf bitte erneut prüfen' using errcode='22023'; end if;
+    perform public.ebay_release_sale_reservations(v_draft.id);
+  end if;
+  v_result := public.record_sale(p_workspace_id,jsonb_build_object('booking_key',v_snapshot.id,'platform','ebay','sale_date',v_sale_date,
     'external_order_id',v_source->>'orderId','shipping_revenue',round((v_source->>'shippingRevenueCents')::numeric/100,2),
     'platform_fee',round((p_costs->>'platformFeeCents')::numeric/100,2),'shipping_cost',round((p_costs->>'shippingCostCents')::numeric/100,2),
     'shipping_mode',p_costs->>'shippingMode','cost_entries',v_costs),v_lines);
@@ -318,6 +342,7 @@ begin
     into v_links from jsonb_array_elements(v_links) with ordinality as link(value,ordinality);
   insert into public.ebay_order_bookings(workspace_id,environment,source_key,status,sale_id,source_lines,recorded_by)
     values (p_workspace_id,v_connection.environment,v_snapshot.source_key,'imported',v_id,v_links,(select auth.uid()));
+  update public.ebay_sale_drafts set state='booked',sale_id=v_id,costs=p_costs,source=v_source,updated_at=clock_timestamp() where id=v_draft.id;
   return jsonb_build_object('status','imported','saleId',v_id,'alreadyRecorded',false);
 end;
 $$;
@@ -339,11 +364,13 @@ begin
   if found then return public.ebay_get_order_booking(p_user_id,p_connection_id,v_snapshot.source_key); end if;
   if v_snapshot.expires_at <= clock_timestamp() or p_reason is null or char_length(trim(p_reason)) not between 1 and 500
   then raise exception 'Grund und aktuelle Bestellprüfung erforderlich' using errcode = '22023'; end if;
+  if p_sale_id is not null then raise exception 'Bestehenden Verkauf mit vollständigen Positionen zuordnen' using errcode='22023'; end if;
   if p_sale_id is not null and (not exists (select 1 from public.sales where id = p_sale_id and workspace_id = v_connection.workspace_id)
     or exists (select 1 from public.ebay_order_bookings where sale_id = p_sale_id and status = 'imported'))
   then raise exception 'Ungültiger manueller Verkauf' using errcode = '22023'; end if;
   insert into public.ebay_order_bookings(workspace_id,environment,source_key,status,sale_id,reason,recorded_by)
     values (v_connection.workspace_id,v_connection.environment,v_snapshot.source_key,'recorded_elsewhere',p_sale_id,trim(p_reason),p_user_id);
+  perform public.ebay_close_sale_draft(v_connection.workspace_id,v_connection.environment,v_snapshot.source_key,'dismissed',null,p_reason);
   return jsonb_build_object('status','recorded_elsewhere','saleId',p_sale_id);
 end;
 $$;
@@ -352,7 +379,7 @@ grant execute on function public.ebay_mark_order_recorded_elsewhere(uuid,uuid,uu
 
 create or replace function public.ebay_clear_order_recorded_elsewhere(p_user_id uuid, p_connection_id uuid, p_source_key text)
 returns boolean language plpgsql security invoker set search_path = '' as $$
-declare v_connection public.ebay_connections;
+declare v_connection public.ebay_connections; v_cleared boolean;
 begin
   select * into v_connection from public.ebay_connections where id = p_connection_id;
   v_connection := public.ebay_lock_import_connection(p_user_id,v_connection.workspace_id,p_connection_id);
@@ -360,20 +387,16 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(v_connection.workspace_id::text || ':' || v_connection.environment || ':' || p_source_key,0));
   delete from public.ebay_order_bookings where workspace_id = v_connection.workspace_id and environment = v_connection.environment
     and source_key = p_source_key and status = 'recorded_elsewhere';
-  return found;
+  v_cleared:=found;
+  if v_cleared then
+    -- Der alte Beleg ist aufgehoben. Keine stillschweigende Wiederreservierung durch Cache/Review.
+    update public.ebay_sale_drafts set state='needs_mapping',sale_id=null,resolution_reason=null,
+      requires_explicit_preparation=true,updated_at=clock_timestamp()
+      where workspace_id=v_connection.workspace_id and environment=v_connection.environment and source_key=p_source_key
+        and state in ('dismissed','linked_existing');
+  end if;
+  return v_cleared;
 end;
 $$;
 revoke all on function public.ebay_clear_order_recorded_elsewhere(uuid,uuid,text) from public, anon, authenticated;
 grant execute on function public.ebay_clear_order_recorded_elsewhere(uuid,uuid,text) to service_role;
-
--- eBay-Kontolöschung darf auch nach Workspace-Archivierung private Zuordnungen
--- und Prüfstände entfernen; dauerhafte Quellenbelege haben keinen OAuth-FK.
-create or replace function public.ebay_delete_account(p_environment text, p_external_account_id text)
-returns void language plpgsql security invoker set search_path = '' as $$
-begin
-  delete from public.ebay_article_mappings where environment = p_environment and external_account_id = p_external_account_id;
-  delete from public.ebay_connections where environment = p_environment and external_account_id = p_external_account_id;
-end;
-$$;
-revoke all on function public.ebay_delete_account(text,text) from public, anon, authenticated;
-grant execute on function public.ebay_delete_account(text,text) to service_role;

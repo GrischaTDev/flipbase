@@ -89,8 +89,9 @@ begin
     or not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' for update;
   if not found or v_connection.execution_mode<>'local' or v_connection.status<>'connected' then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if v_connection.account_banned then raise exception 'Dieses Vinted-Konto ist bei Vinted gesperrt.' using errcode='42501'; end if;
   select * into v_grant from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id for update;
-  if not found or v_grant.approved_by<>(select auth.uid()) or not v_grant.messages_send or v_grant.revoked_at is not null or v_grant.expires_at<=clock_timestamp()
+  if not found or v_grant.approved_by<>(select auth.uid()) or v_grant.revoked_at is not null or v_grant.expires_at<=clock_timestamp()
     or v_connection.external_account_id is distinct from v_grant.external_account_id then raise exception 'Nachrichtenfreigabe ungültig' using errcode='42501'; end if;
   select * into v_conversation from public.marketplace_account_entries where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_conversation_id and kind='conversation' for share;
   if not found or v_conversation.external_id !~ '^[1-9][0-9]{0,31}$' then raise exception 'Gespräch nicht verfügbar' using errcode='42501'; end if;
@@ -120,8 +121,8 @@ begin
   return jsonb_build_object('ok',true,'workspaceId',p_workspace_id,'connectionId',p_connection_id,'message',public.marketplace_local_message_public(v_message));
 end;
 $$;
-revoke all on function public.marketplace_enqueue_local_message(uuid,uuid,uuid,uuid,text,jsonb) from public,anon;
-grant execute on function public.marketplace_enqueue_local_message(uuid,uuid,uuid,uuid,text,jsonb) to authenticated;
+revoke all on function public.marketplace_enqueue_local_message(uuid, uuid, uuid, uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.marketplace_enqueue_local_message(uuid, uuid, uuid, uuid, text, jsonb) to authenticated;
 
 create or replace function public.marketplace_retry_local_message(p_workspace_id uuid,p_connection_id uuid,p_conversation_id uuid,p_message_id uuid,p_confirmed_unknown boolean default false)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
@@ -134,9 +135,9 @@ begin
     where workspace_id=p_workspace_id and connection_id=p_connection_id and execution_mode='local' and conversation_id=p_conversation_id and id=p_message_id for update;
   if not found or v_message.requested_by<>(select auth.uid()) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   if not exists(select 1 from public.marketplace_local_extension_grants g join public.marketplace_connections c on c.workspace_id=g.workspace_id and c.id=g.connection_id
-    where g.workspace_id=p_workspace_id and g.connection_id=p_connection_id and g.approved_by=(select auth.uid()) and g.messages_send
+    where g.workspace_id=p_workspace_id and g.connection_id=p_connection_id and g.approved_by=(select auth.uid())
       and g.revoked_at is null and g.expires_at>clock_timestamp() and g.external_account_id=v_message.external_account_id
-      and c.external_account_id=v_message.external_account_id and c.execution_mode='local' and c.status='connected')
+      and c.external_account_id=v_message.external_account_id and c.execution_mode='local' and c.status='connected' and not c.account_banned)
     then raise exception 'Nachrichtenfreigabe ungültig' using errcode='42501'; end if;
   if v_message.state='outcome_unknown' and p_confirmed_unknown is distinct from true then raise exception 'Unklaren Versand zuerst prüfen' using errcode='22023'; end if;
   if v_message.state not in ('failed','outcome_unknown') and not (v_message.state='cancelled' and v_message.error_code='retried')
@@ -148,20 +149,27 @@ begin
   if v_message.attachment_name is not null then
     v_attachment:=jsonb_build_object('name',v_message.attachment_name,'mimeType',v_message.attachment_mime_type,'base64',v_message.attachment_base64);
   end if;
-  -- Die ursprüngliche Nachrichten-ID ist die dauerhafte Kennung genau dieser Wiederholung.
   v_result:=public.marketplace_enqueue_local_message(p_workspace_id,p_connection_id,p_conversation_id,v_message.id,v_message.message_text,v_attachment);
   update public.marketplace_local_message_outbox set state='cancelled',error_code='retried',lease_expires_at=null,updated_at=clock_timestamp() where id=v_message.id;
   return v_result;
 end;
 $$;
-revoke all on function public.marketplace_retry_local_message(uuid,uuid,uuid,uuid,boolean) from public,anon;
-grant execute on function public.marketplace_retry_local_message(uuid,uuid,uuid,uuid,boolean) to authenticated;
+revoke all on function public.marketplace_retry_local_message(uuid, uuid, uuid, uuid, boolean) from public, anon, authenticated;
+grant execute on function public.marketplace_retry_local_message(uuid, uuid, uuid, uuid, boolean) to authenticated;
 
-create or replace function public.marketplace_read_local_messages(p_workspace_id uuid,p_connection_id uuid,p_conversation_id uuid)
-returns jsonb language plpgsql volatile security definer set search_path='' as $$
+create or replace function public.marketplace_read_local_messages (
+  p_workspace_id    uuid,
+  p_connection_id   uuid,
+  p_conversation_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path to ''
+  as $function$
 declare v_messages jsonb;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) or not exists(select 1 from auth.users where id=(select auth.uid()) and not is_anonymous)
+  if not public.team_can_sell(p_workspace_id) or not exists(select 1 from auth.users where id=(select auth.uid()) and not is_anonymous)
     or not exists(select 1 from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted')
     or not exists(select 1 from public.marketplace_account_entries where workspace_id=p_workspace_id and connection_id=p_connection_id and kind='conversation' and id=p_conversation_id) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   -- Nicht begonnene Aufträge überleben keine abgelaufene oder erneuerte Kontofreigabe.
@@ -169,14 +177,14 @@ begin
     where m.workspace_id=p_workspace_id and m.connection_id=p_connection_id and m.execution_mode='local' and m.state in ('queued','claimed')
       and not exists(select 1 from public.marketplace_local_extension_grants g join public.marketplace_connections c on c.workspace_id=g.workspace_id and c.id=g.connection_id
         where g.workspace_id=m.workspace_id and g.connection_id=m.connection_id and g.revoked_at is null and g.expires_at>clock_timestamp()
-          and g.messages_send and g.grant_generation=m.grant_generation and g.external_account_id=m.external_account_id and c.external_account_id=m.external_account_id);
+          and g.grant_generation=m.grant_generation and g.external_account_id=m.external_account_id and c.external_account_id=m.external_account_id);
   update public.marketplace_local_message_outbox set state='outcome_unknown',error_code='timeout',updated_at=clock_timestamp()
     where workspace_id=p_workspace_id and connection_id=p_connection_id and execution_mode='local' and state='sending' and lease_expires_at<=clock_timestamp();
   select coalesce(jsonb_agg(public.marketplace_local_message_public(m) order by m.created_at desc,m.id desc),'[]'::jsonb) into v_messages
     from (select * from public.marketplace_local_message_outbox where workspace_id=p_workspace_id and connection_id=p_connection_id and execution_mode='local' and conversation_id=p_conversation_id order by created_at desc,id desc limit 50) m;
   return jsonb_build_object('ok',true,'workspaceId',p_workspace_id,'connectionId',p_connection_id,'messages',v_messages);
 end;
-$$;
+$function$;
 revoke all on function public.marketplace_read_local_messages(uuid,uuid,uuid) from public,anon;
 grant execute on function public.marketplace_read_local_messages(uuid,uuid,uuid) to authenticated;
 
@@ -197,17 +205,17 @@ declare v_connection public.marketplace_connections; v_grant public.marketplace_
 begin
   perform pg_advisory_xact_lock(91731,1);
   select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' for update;
-  if not found or v_connection.execution_mode<>'local' or v_connection.status<>'connected' then raise exception 'Lokale Freigabe ungültig' using errcode='42501'; end if;
+  if not found or v_connection.execution_mode<>'local' or v_connection.status<>'connected' or v_connection.account_banned then raise exception 'Lokale Freigabe ungültig' using errcode='42501'; end if;
   select * into v_grant from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id and token_hash=p_token_hash for update;
-  if not found or not v_grant.messages_send or v_grant.revoked_at is not null or v_grant.expires_at<=clock_timestamp()
+  if not found or v_grant.revoked_at is not null or v_grant.expires_at<=clock_timestamp()
     or not public.marketplace_workspace_authorization_valid(p_workspace_id,v_grant.approved_by)
     or not public.marketplace_local_extension_user_valid(v_grant.approved_by)
     or v_connection.external_account_id is distinct from v_grant.external_account_id then raise exception 'Lokale Freigabe ungültig' using errcode='42501'; end if;
   return v_grant;
 end;
 $$;
-revoke all on function public.marketplace_local_message_authorized(uuid,uuid,text) from public,anon,authenticated;
-grant execute on function public.marketplace_local_message_authorized(uuid,uuid,text) to service_role;
+revoke all on function public.marketplace_local_message_authorized(uuid, uuid, text) from public, anon, authenticated, service_role;
+grant execute on function public.marketplace_local_message_authorized(uuid, uuid, text) to service_role;
 
 create or replace function public.marketplace_local_message_claim(p_workspace_id uuid,p_connection_id uuid,p_token_hash text)
 returns jsonb language plpgsql volatile security invoker set search_path='' as $$

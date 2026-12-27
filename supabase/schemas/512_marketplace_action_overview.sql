@@ -3,7 +3,7 @@ create or replace function public.marketplace_read_action_overview(p_workspace_i
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare v_actions jsonb;
 begin
-  if not public.marketplace_can_manage(p_workspace_id)
+  if not public.team_can_sell(p_workspace_id)
     -- Die reine Lesefunktion prüft denselben Nutzerstatus ohne die Schreibsperre des Versandhelpers.
     or not exists(select 1 from auth.users where id=(select auth.uid()) and not is_anonymous)
     or not exists(select 1 from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted') then

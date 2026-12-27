@@ -137,7 +137,7 @@ begin
     or not public.marketplace_local_extension_user_valid(p_user_id)
     or not public.marketplace_workspace_authorization_valid(v_permission.workspace_id,p_user_id) then return false; end if;
   select * into v_connection from public.marketplace_connections where workspace_id=v_permission.workspace_id and id=v_permission.connection_id
-    and marketplace='vinted' and status='connected' and execution_mode='cloud' and external_account_id=v_permission.external_account_id;
+    and marketplace='vinted' and status='connected' and not account_banned and execution_mode='cloud' and external_account_id=v_permission.external_account_id;
   if not found then return false; end if;
   return public.marketplace_sync_authorization_valid(v_permission.workspace_id,p_user_id)
     and exists(select 1 from public.marketplace_browser_profiles where id=v_permission.browser_profile_id and workspace_id=v_permission.workspace_id
@@ -145,19 +145,19 @@ begin
     and public.marketplace_cloud_network_valid(v_permission.workspace_id,v_permission.connection_id);
 end;
 $$;
-revoke all on function public.marketplace_listing_permission_valid(bigint,uuid,bigint) from public,anon,authenticated;
-grant execute on function public.marketplace_listing_permission_valid(bigint,uuid,bigint) to service_role;
+revoke all on function public.marketplace_listing_permission_valid(bigint, uuid, bigint) from public, anon, authenticated, service_role;
+grant execute on function public.marketplace_listing_permission_valid(bigint, uuid, bigint) to service_role;
 
 -- SECURITY DEFINER ist für die kontrollierte Freigabe ohne direkte Tabellenschreibrechte nötig.
 create or replace function public.marketplace_read_listing_permission(p_workspace_id uuid,p_connection_id uuid)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare v_permission public.marketplace_listing_permissions; v_connection public.marketplace_connections;
 begin
-  perform public.marketplace_lock_listing_workspace(p_workspace_id);
+  perform public.team_lock_listing_workspace(p_workspace_id);
   select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted';
   if not found then raise exception 'Kontozugriff verweigert.' using errcode='42501'; end if;
   select * into v_permission from public.marketplace_listing_permissions where workspace_id=p_workspace_id and connection_id=p_connection_id;
-  return jsonb_build_object('allowed',public.marketplace_listing_permission_valid(v_permission.id,(select auth.uid())),
+  return jsonb_build_object('allowed',public.team_listing_permission_valid(v_permission.id,(select auth.uid())),
     'authorizationVersion',coalesce(v_permission.authorization_version,0),'executionMode',v_connection.execution_mode);
 end;
 $$;
@@ -171,6 +171,7 @@ begin
   if not public.marketplace_local_extension_user_valid((select auth.uid())) or not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) then raise exception 'Kontozugriff verweigert.' using errcode='42501'; end if;
   select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' for update;
   if not found or v_connection.status<>'connected' or p_expected_external_account_id is null or v_connection.external_account_id is distinct from p_expected_external_account_id then raise exception 'Kontozugriff verweigert.' using errcode='42501'; end if;
+  if v_connection.account_banned then raise exception 'Dieses Vinted-Konto ist bei Vinted gesperrt.' using errcode='42501'; end if;
   if v_connection.execution_mode<>'cloud' then raise exception 'Inserieren ist nur mit einer Cloud-Verbindung möglich.' using errcode='42501'; end if;
   if not public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid())) then raise exception 'Kontozugriff verweigert.' using errcode='42501'; end if;
   select * into v_profile from public.marketplace_browser_profiles where workspace_id=p_workspace_id and connection_id=p_connection_id for share;
@@ -202,8 +203,9 @@ begin
   return public.marketplace_read_listing_permission(p_workspace_id,p_connection_id);
 end;
 $$;
-revoke all on function public.marketplace_read_listing_permission(uuid,uuid),public.marketplace_approve_listings(uuid,uuid,text),public.marketplace_revoke_listings(uuid,uuid,bigint) from public,anon;
-grant execute on function public.marketplace_read_listing_permission(uuid,uuid),public.marketplace_approve_listings(uuid,uuid,text),public.marketplace_revoke_listings(uuid,uuid,bigint) to authenticated;
+revoke all on function public.marketplace_read_listing_permission(uuid,uuid),public.marketplace_revoke_listings(uuid,uuid,bigint) from public,anon;
+grant execute on function public.marketplace_read_listing_permission(uuid,uuid),public.marketplace_revoke_listings(uuid,uuid,bigint) to authenticated;revoke all on function public.marketplace_approve_listings(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.marketplace_approve_listings(uuid, uuid, text) to authenticated;
 
 create or replace function public.marketplace_listing_job_timing(p_scheduled_at timestamptz,p_late_policy text,p_now timestamptz)
 returns text language plpgsql immutable security invoker set search_path='' as $$
@@ -348,7 +350,7 @@ begin
   perform pg_advisory_xact_lock(91731,1);
   select * into v_draft from public.marketplace_listing_drafts where id=p_draft_id::bigint and deleted_at is null;
   if not found then raise exception 'Kein Zugriff auf diesen Entwurf.' using errcode='42501'; end if;
-  perform public.marketplace_lock_listing_workspace(v_draft.workspace_id);
+  perform public.team_lock_listing_workspace(v_draft.workspace_id);
   if p_expected_revision is null or p_expected_revision not between 1 and 9007199254740991 or p_request_id is null or p_action is null or p_action not in ('publish','vinted_draft') or p_ai_photo is null
     or p_late_policy is null or p_late_policy not in ('pause_after_30_minutes','publish_when_available')
     or (p_scheduled_at is null and p_time_zone is not null) or (p_scheduled_at is not null and (not isfinite(p_scheduled_at) or p_time_zone is null
@@ -369,7 +371,7 @@ begin
     return public.marketplace_listing_job_document(v_job);
   end if;
   select * into v_permission from public.marketplace_listing_permissions where workspace_id=v_draft.workspace_id and connection_id=v_draft.connection_id for share;
-  if not public.marketplace_listing_permission_valid(v_permission.id,(select auth.uid())) then raise exception 'Inserataktionen sind für dieses Konto nicht freigegeben.' using errcode='42501'; end if;
+  if not public.team_listing_permission_valid(v_permission.id,(select auth.uid())) then raise exception 'Inserataktionen sind für dieses Konto nicht freigegeben.' using errcode='42501'; end if;
   if p_scheduled_at is not null and p_scheduled_at<=clock_timestamp() then raise exception 'Der Veröffentlichungstermin muss in der Zukunft liegen.' using errcode='22023'; end if;
   v_draft:=public.marketplace_lock_listing_draft(p_draft_id);
   if v_draft.revision<>p_expected_revision then raise exception 'Der Entwurf wurde inzwischen geändert.' using errcode='40001'; end if;
@@ -392,7 +394,7 @@ begin
     if v_previous.version<>p_replaces_version then raise exception 'Der Auftrag wurde inzwischen geändert.' using errcode='40001'; end if;
     if v_previous.state not in ('queued','paused') or (v_previous.scheduled_at is null and v_previous.relist_publish_at is null
       and not (v_previous.state='paused' and v_previous.error_code='editing' and v_previous.editing_previous_state in ('failed','cancelled'))) then raise exception 'Dieser Auftrag kann nicht mehr ersetzt werden.' using errcode='22023'; end if;
-    if not public.marketplace_listing_permission_valid(v_previous.permission_id,v_previous.requested_by,v_previous.authorization_version)
+    if not public.team_listing_permission_valid(v_previous.permission_id,v_previous.requested_by,v_previous.authorization_version)
       or v_previous.connection_id is distinct from v_draft.connection_id or v_previous.execution_mode<>v_permission.execution_mode or v_previous.external_account_id<>v_permission.external_account_id then
       raise exception 'Die bisherige Planung gehört nicht zur aktuellen Kontofreigabe.' using errcode='42501';
     end if;
@@ -467,7 +469,7 @@ begin
   perform pg_advisory_xact_lock(91731,1);
   select * into v_job from public.marketplace_listing_jobs where id=p_job_id::bigint;
   if not found then raise exception 'Kein Zugriff auf diesen Inseratauftrag.' using errcode='42501'; end if;
-  perform public.marketplace_lock_listing_workspace(v_job.workspace_id);
+  perform public.team_lock_listing_workspace(v_job.workspace_id);
   return public.marketplace_enqueue_listing_internal(v_job.draft_id::text,p_expected_revision,v_job.action,p_request_id,
     (v_job.snapshot->>'aiPhoto')::boolean,p_scheduled_at,p_time_zone,p_late_policy,v_job.id,p_expected_version);
 end;
@@ -482,7 +484,7 @@ begin
   perform pg_advisory_xact_lock(91731,1);
   select * into v_job from public.marketplace_listing_jobs where id=p_job_id::bigint;
   if not found then raise exception 'Kein Zugriff auf diesen Inseratauftrag.' using errcode='42501'; end if;
-  perform public.marketplace_lock_listing_workspace(v_job.workspace_id);
+  perform public.team_lock_listing_workspace(v_job.workspace_id);
   select * into v_job from public.marketplace_listing_jobs where id=p_job_id::bigint for update;
   if p_expected_version is null or v_job.version<>p_expected_version then raise exception 'Der Auftrag wurde inzwischen geändert.' using errcode='40001'; end if;
   -- Ein endgültig vor der Quellenlöschung gescheiterter Cloud-Relist darf die Originalanzeige
@@ -506,7 +508,7 @@ returns jsonb language plpgsql volatile security definer set search_path='' as $
 declare v_items jsonb;
 begin
   perform pg_advisory_xact_lock(91731,1);
-  perform public.marketplace_lock_listing_workspace(p_workspace_id);
+  perform public.team_lock_listing_workspace(p_workspace_id);
   perform public.marketplace_expire_cloud_listing_attempts(p_workspace_id);
   if p_draft_id is not null and (p_draft_id !~ '^[1-9][0-9]{0,18}$' or not exists(
     select 1 from public.marketplace_listing_drafts where workspace_id=p_workspace_id and id=p_draft_id::bigint)) then
@@ -516,7 +518,7 @@ begin
     state=case when job.state='writing' then 'outcome_unknown' else 'cancelled' end,
     error_code='authorization_revoked'
     where job.workspace_id=p_workspace_id and job.state in ('queued','paused','claimed','writing')
-      and not public.marketplace_listing_permission_valid(job.permission_id,job.requested_by,job.authorization_version);
+      and not public.team_listing_permission_valid(job.permission_id,job.requested_by,job.authorization_version);
   update public.marketplace_listing_jobs job set state='paused',error_code='schedule_late'
     where job.workspace_id=p_workspace_id and job.state='queued'
       and public.marketplace_listing_next_step_timing(job,clock_timestamp())='paused';
@@ -549,7 +551,7 @@ begin
   perform pg_advisory_xact_lock(91731,1);
   select * into v_job from public.marketplace_listing_jobs where id=p_job_id::bigint;
   if not found then raise exception 'Kein Zugriff auf diesen Inseratauftrag.' using errcode='42501'; end if;
-  perform public.marketplace_lock_listing_workspace(v_job.workspace_id);
+  perform public.team_lock_listing_workspace(v_job.workspace_id);
   select * into v_job from public.marketplace_listing_jobs where id=p_job_id::bigint for update;
   if v_job.version is distinct from p_expected_version then raise exception 'Der Auftrag wurde inzwischen geändert.' using errcode='40001'; end if;
   if p_editing is null or not (v_job.snapshot ? 'relistExternalId') or v_job.state not in ('queued','paused','failed','cancelled')
@@ -581,9 +583,8 @@ returns jsonb language sql stable security invoker set search_path='' as $$
 $$;
 revoke all on function public.marketplace_listing_job_draft_document(public.marketplace_listing_jobs) from public,anon,authenticated;
 
--- Der Veröffentlichungsauftrag umfasst auch den lesenden Abgleich des bestätigten Ergebnisses.
-create or replace function public.marketplace_request_relisting_import(p_job public.marketplace_listing_jobs)
-returns void language plpgsql volatile security invoker set search_path='' as $$
+-- Auch der Kontrollabruf hängt allein am Zugang des Inhabers.
+create or replace function public.marketplace_request_relisting_import (p_job public.marketplace_listing_jobs) returns void language plpgsql set search_path to '' as $function$
 declare v_owner uuid:=public.marketplace_account_owner(p_job.workspace_id);
 begin
   if p_job.state not in ('confirmed','outcome_unknown') or (p_job.external_id is null and not coalesce(p_job.provider_result ? 'uploadedPhotoFolders',false))
@@ -595,7 +596,6 @@ begin
       'provider_unconfirmed_save_navigation','provider_unconfirmed_saved_navigation','provider_unconfirmed_saved_form',
       'provider_unconfirmed_active_navigation','provider_unconfirmed_active_filter','provider_unconfirmed_active_loading','provider_unconfirmed_active_evidence'))
     or ((p_job.snapshot ? 'relistExternalId') and (not public.marketplace_relisting_job_is_latest(p_job) or p_job.relist_imported_at is not null))
-    or not public.marketplace_workspace_authorization_valid(p_job.workspace_id,p_job.requested_by)
     or not exists(select 1 from public.marketplace_connections where id=p_job.connection_id and workspace_id=p_job.workspace_id
       and external_account_id=p_job.external_account_id and execution_mode='cloud' and status='connected') then return; end if;
   if p_job.state='confirmed' and not (p_job.snapshot ? 'relistExternalId')
@@ -612,7 +612,7 @@ begin
     values(p_job.workspace_id,p_job.connection_id,v_owner,'manual_read',1,clock_timestamp())
     on conflict(workspace_id,connection_id) where state in ('queued','running') do nothing;
 end;
-$$;
+$function$;
 revoke all on function public.marketplace_request_relisting_import(public.marketplace_listing_jobs) from public,anon,authenticated;
 grant execute on function public.marketplace_request_relisting_import(public.marketplace_listing_jobs) to service_role;
 
@@ -670,7 +670,7 @@ returns jsonb language plpgsql volatile security definer set search_path='' as $
 declare v_items jsonb; v_account text; v_job public.marketplace_listing_jobs;
 begin
   perform pg_advisory_xact_lock(91731,1);
-  perform public.marketplace_lock_listing_workspace(p_workspace_id);
+  perform public.team_lock_listing_workspace(p_workspace_id);
   select external_account_id into v_account from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id;
   if not found then raise exception 'Kein Zugriff auf dieses Marktplatzkonto.' using errcode='42501'; end if;
   for v_job in select * from public.marketplace_listing_jobs where workspace_id=p_workspace_id and connection_id=p_connection_id and external_account_id=v_account

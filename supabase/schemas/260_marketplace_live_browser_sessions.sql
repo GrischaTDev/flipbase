@@ -130,7 +130,6 @@ $$;
 revoke all on function public.marketplace_browser_session_check(uuid, uuid, uuid) from public, anon;
 grant execute on function public.marketplace_browser_session_check(uuid, uuid, uuid) to authenticated;
 
-
 create or replace function public.marketplace_revoke_live_browsers_on_pause()
 returns trigger language plpgsql volatile security invoker set search_path = '' as $$
 begin

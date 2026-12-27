@@ -130,12 +130,3 @@ end;
 $$;
 revoke all on function public.archive_size_reference(integer,integer,boolean,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.archive_size_reference(integer,integer,boolean,uuid) to authenticated;
-
--- Auch eine eigenständig veröffentlichte Größentabelle kann den Leserzugang eröffnen.
-create or replace function public.label_library_has_publication()
-returns boolean language sql stable security invoker set search_path = '' as $$
- select exists(select 1 from public.label_references r where public.label_reference_is_published(r.id))
- or exists(select 1 from public.size_references s left join public.label_brands b on b.id=s.label_brand_id
-   where s.published_content is not null and not s.archived and coalesce(b.archived,false)=false);
-$$;
-revoke all on function public.label_library_has_publication() from public,anon,authenticated,service_role;

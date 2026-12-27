@@ -1,3 +1,7 @@
+-- Jede Funktion steht genau einmal, in der Datei ihres Themas, und darf deshalb Tabellen
+-- und Funktionen nutzen, die erst eine spätere Datei anlegt. Gilt für alle Schemadateien.
+set check_function_bodies = off;
+
 -- Enable UUID Extension
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
@@ -1156,33 +1160,16 @@ create trigger prevent_business_event_truncate
 before truncate on public.business_events
 for each statement execute function public.prevent_business_event_mutation();
 
-create or replace function public.list_business_events(
-  p_workspace_id uuid,
-  p_filter jsonb,
-  p_cursor_created_at timestamptz,
-  p_cursor_id uuid,
-  p_page_size integer
-)
-returns table (
-  id uuid,
-  workspace_id uuid,
-  entity_type text,
-  entity_id uuid,
-  event_type text,
-  actor_id uuid,
-  reason text,
-  changes jsonb,
-  correlation_id uuid,
-  created_at timestamptz
-)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+CREATE OR REPLACE FUNCTION public.list_business_events(p_workspace_id uuid, p_filter jsonb, p_cursor_created_at timestamp with time zone, p_cursor_id uuid, p_page_size integer)
+ RETURNS TABLE(id uuid, workspace_id uuid, entity_type text, entity_id uuid, event_type text, actor_id uuid, reason text, changes jsonb, correlation_id uuid, created_at timestamp with time zone)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
 begin
+  if exists(select 1 from public.workspace_licenses as access_license where access_license.workspace_id=p_workspace_id) and not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   if v_actor_id is null or p_workspace_id is null then
     raise exception using
       errcode = '42501',
@@ -1264,7 +1251,8 @@ begin
   order by event.created_at desc, event.id desc
   limit p_page_size;
 end;
-$$;
+$function$
+;
 
 alter function public.list_business_events(uuid, jsonb, timestamptz, uuid, integer)
   owner to postgres;
@@ -1272,36 +1260,18 @@ alter function public.list_business_events(uuid, jsonb, timestamptz, uuid, integ
 comment on function public.list_business_events(uuid, jsonb, timestamptz, uuid, integer) is
   'Liefert den globalen Ereignisverlauf fuer privilegierte Workspace-Rollen per Keyset-Paginierung.';
 
-create or replace function public.list_entity_business_events(
-  p_workspace_id uuid,
-  p_entity_type text,
-  p_entity_id uuid,
-  p_cursor_created_at timestamptz,
-  p_cursor_id uuid,
-  p_page_size integer
-)
-returns table (
-  id uuid,
-  workspace_id uuid,
-  entity_type text,
-  entity_id uuid,
-  event_type text,
-  actor_id uuid,
-  reason text,
-  changes jsonb,
-  correlation_id uuid,
-  created_at timestamptz
-)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+CREATE OR REPLACE FUNCTION public.list_entity_business_events(p_workspace_id uuid, p_entity_type text, p_entity_id uuid, p_cursor_created_at timestamp with time zone, p_cursor_id uuid, p_page_size integer)
+ RETURNS TABLE(id uuid, workspace_id uuid, entity_type text, entity_id uuid, event_type text, actor_id uuid, reason text, changes jsonb, correlation_id uuid, created_at timestamp with time zone)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_has_entity_access boolean := false;
   v_privileged_role boolean := false;
 begin
+  if exists(select 1 from public.workspace_licenses as access_license where access_license.workspace_id=p_workspace_id) and not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   if v_actor_id is null or p_workspace_id is null or p_entity_id is null then
     raise exception using
       errcode = '42501',
@@ -1413,7 +1383,8 @@ begin
   order by event.created_at desc, event.id desc
   limit p_page_size;
 end;
-$$;
+$function$
+;
 
 alter function public.list_entity_business_events(uuid, text, uuid, timestamptz, uuid, integer)
   owner to postgres;
@@ -1421,15 +1392,41 @@ alter function public.list_entity_business_events(uuid, text, uuid, timestamptz,
 comment on function public.list_entity_business_events(uuid, text, uuid, timestamptz, uuid, integer) is
   'Liefert nach einer typbezogenen Zugriffspruefung den Ereignisverlauf eines Datensatzes.';
 
+-- Legt für jeden Auth-Nutzer Profil, Workspace und Standardquellen an. Eine vom Betreiber
+-- erzeugte Beta-Einladung trägt die Bewerbungs-ID in den Metadaten; nur eine angenommene
+-- Bewerbung mit derselben E-Mail darf dadurch verknüpft werden.
+-- Verhindert verspätete Auth-Kontoerstellung nach Rücknahme oder Ablauf der Einladungsvorbereitung.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $function$
 declare
   new_ws_id uuid;
+  v_beta_application_id uuid;
+  v_granted_days integer;
+  v_application_id_text text := new.raw_user_meta_data->>'beta_application_id';
 begin
+  if v_application_id_text is not null then
+    if v_application_id_text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
+      raise exception 'Ungültige Beta-Bewerbung' using errcode='42501'; end if;
+    perform 1 from public.beta_applications as application where application.id=v_application_id_text::uuid
+      and application.status='accepted' and application.revoked_at is null
+      and application.auth_user_id is null and lower(application.email)=lower(new.email)
+      and (application.registration_link_kind='legacy' or exists(select 1 from public.beta_lifecycle_operations
+        where application_id=application.id and action='invite' and status='processing' and lease_expires_at>now())) for update;
+    if not found then raise exception 'Beta-Freigabe ist nicht mehr gültig' using errcode='42501'; end if;
+  end if;
+  -- Eingeladene Teammitglieder treten einem bestehenden Konto bei und erhalten kein eigenes.
+  if new.raw_user_meta_data->>'team_invitation' = 'true' then
+    if v_application_id_text is not null or not exists(select 1 from public.team_invitations
+      where email=lower(new.email) and accepted_at is null and revoked_at is null and expires_at>now()) then
+      raise exception 'Team-Einladung ist ungültig oder abgelaufen' using errcode='42501'; end if;
+    insert into public.profiles (id, email, full_name)
+    values (new.id, new.email, coalesce(nullif(btrim(new.raw_user_meta_data->>'full_name'), ''), split_part(new.email, '@', 1)));
+    return new;
+  end if;
   insert into public.profiles (id, email, full_name)
   values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', 'Reseller'));
 
@@ -1439,6 +1436,9 @@ begin
 
   insert into public.workspace_members (workspace_id, user_id, role)
   values (new_ws_id, new.id, 'owner');
+
+  insert into public.workspace_company_profiles(workspace_id)
+  values (new_ws_id);
 
   insert into public.sources (workspace_id, name, is_default)
   values
@@ -1450,10 +1450,42 @@ begin
     (new_ws_id, 'B-Stock / Retouren', false),
     (new_ws_id, 'Grosshaendler / Palette', false);
 
+  if v_application_id_text is not null
+     and v_application_id_text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
+    v_beta_application_id := v_application_id_text::uuid;
+
+    update public.beta_applications
+    set auth_user_id = new.id
+    where id = v_beta_application_id
+      and status = 'accepted'
+      and lower(email) = lower(new.email)
+      and (auth_user_id is null or auth_user_id = new.id)
+    returning id, granted_days
+    into v_beta_application_id, v_granted_days;
+
+    if found then
+      insert into public.workspace_licenses (
+        workspace_id,
+        beta_application_id,
+        access_source,
+        status,
+        granted_days
+      ) values (
+        new_ws_id,
+        v_beta_application_id,
+        'beta',
+        'pending',
+        v_granted_days
+      )
+      on conflict (workspace_id) do nothing;
+    end if;
+  end if;
+
   return new;
 end;
-$$;
+$function$;
 
+-- Ergänzung des festen Retention-Inventars nach Anlage der Produktmedientabelle.
 create or replace function public.prevent_workspace_with_business_data_deletion()
 returns trigger
 language plpgsql
@@ -1476,12 +1508,17 @@ begin
     or exists (select 1 from public.store_orders where workspace_id = old.id)
     or exists (select 1 from public.bank_transactions where workspace_id = old.id)
     or exists (select 1 from public.offline_purchase_entries where workspace_id = old.id)
-    or exists (select 1 from public.cash_wallet_sessions where workspace_id = old.id) then
-    raise exception using
-      errcode = 'P0001',
+    or exists (select 1 from public.cash_wallet_sessions where workspace_id = old.id)
+    or exists (select 1 from public.catalog_product_media where workspace_id = old.id)
+    or exists (select 1 from public.purchase_receipt_requests where workspace_id = old.id)
+    or exists (select 1 from public.purchase_documents where workspace_id = old.id)
+    or exists (select 1 from public.expense_recurring_rules where workspace_id = old.id)
+    or exists (select 1 from public.expenses where workspace_id = old.id)
+    or exists (select 1 from public.expense_documents where workspace_id = old.id)
+    or exists (select 1 from public.ebay_order_bookings where workspace_id = old.id) then
+    raise exception using errcode = 'P0001',
       message = 'Das Konto enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.';
   end if;
-
   return old;
 end;
 $$;
@@ -2242,27 +2279,11 @@ comment on column public.shipping_orders.bundled_orders_snapshot is
 -- ATOMARE SAMMELPAKETE
 -- ------------------------------------------------------------------------------
 
-create or replace function public.bundle_shipping_orders(
-  p_workspace_id uuid,
-  p_order_ids uuid[],
-  p_order_number text,
-  p_order_date date,
-  p_platform text,
-  p_item_title text,
-  p_item_sku text,
-  p_item_condition text,
-  p_sale_price numeric,
-  p_customer jsonb,
-  p_carrier text,
-  p_package_type text,
-  p_bundled_item_titles text[],
-  p_notes text
-)
-returns public.shipping_orders
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function public.bundle_shipping_orders(p_workspace_id uuid, p_order_ids uuid[], p_order_number text, p_order_date date, p_platform text, p_item_title text, p_item_sku text, p_item_condition text, p_sale_price numeric, p_customer jsonb, p_carrier text, p_package_type text, p_bundled_item_titles text[], p_notes text)
+ RETURNS shipping_orders
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
 declare
   v_snapshot jsonb;
   v_bundled_order public.shipping_orders;
@@ -2273,7 +2294,7 @@ declare
   v_sale_ids uuid[];
 begin
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -2356,24 +2377,21 @@ begin
 
   return v_bundled_order;
 end;
-$$;
+$function$
+;
 
-create or replace function public.unbundle_shipping_order(
-  p_workspace_id uuid,
-  p_bundled_order_id uuid
-)
-returns setof public.shipping_orders
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function public.unbundle_shipping_order(p_workspace_id uuid, p_bundled_order_id uuid)
+ RETURNS SETOF shipping_orders
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
 declare
   v_snapshot jsonb;
   v_expected_ids text[];
   v_snapshot_ids text[];
 begin
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -2426,7 +2444,8 @@ begin
   from jsonb_array_elements(v_snapshot) as snapshot(order_row)
   returning *;
 end;
-$$;
+$function$
+;
 
 -- ------------------------------------------------------------------------------
 -- ATOMARER SHOP-CHECKOUT UND BANKABGLEICH
@@ -2889,25 +2908,47 @@ declare
 begin
   update public.purchases
   set receiving_status = case
-        when receiving_status = 'draft' then 'draft'
         when exists (
-          select 1 from public.purchase_lines
+          select 1
+          from public.purchase_lines
           where workspace_id = p_workspace_id
             and purchase_id = p_purchase_id
             and received_quantity < ordered_quantity
         ) and exists (
-          select 1 from public.purchase_lines
+          select 1
+          from public.purchase_lines
           where workspace_id = p_workspace_id
             and purchase_id = p_purchase_id
             and received_quantity > 0
         ) then 'partially_received'
         when exists (
-          select 1 from public.purchase_lines
+          select 1
+          from public.purchase_lines
           where workspace_id = p_workspace_id
             and purchase_id = p_purchase_id
             and received_quantity < ordered_quantity
-        ) then 'ordered'
+        ) then case when receiving_status = 'draft' then 'draft' else 'ordered' end
         else 'received'
+      end,
+      shipment_status = case
+        when exists (
+          select 1
+          from public.purchase_lines
+          where workspace_id = p_workspace_id
+            and purchase_id = p_purchase_id
+            and received_quantity > 0
+        ) then 'arrived'
+        else shipment_status
+      end,
+      arrived_at = case
+        when exists (
+          select 1
+          from public.purchase_lines
+          where workspace_id = p_workspace_id
+            and purchase_id = p_purchase_id
+            and received_quantity > 0
+        ) then coalesce(arrived_at, now())
+        else arrived_at
       end,
       updated_at = now()
   where id = p_purchase_id
@@ -2917,6 +2958,7 @@ begin
   return v_purchase;
 end;
 $$;
+alter function public.refresh_purchase_receiving_status(uuid, uuid) owner to postgres;
 
 create or replace function public.sync_purchase_receiving_status()
 returns trigger
@@ -3104,7 +3146,9 @@ begin
       message = 'Der Einkauf wurde nicht gefunden.';
   end if;
 
-  if v_purchase.content_status = 'unknown' then
+  if v_purchase.content_status = 'unknown' and not exists(
+    select 1 from public.purchase_lines where purchase_id=p_purchase_id group by purchase_id having bool_and(position_kind='free')
+  ) then
     raise exception using
       errcode = '22023',
       message = 'Der Inhalt muss vor dem Abschluss vollständig erfasst sein.';
@@ -3258,20 +3302,10 @@ begin
       end loop;
     end loop;
   else
-    if exists (
-      select 1
-      from public.purchase_lines as line
-      where line.workspace_id = p_workspace_id
-        and line.purchase_id = p_purchase_id
-        and (
-          line.price_mode <> 'priced'
-          or line.unit_purchase_price is null
-          or line.line_total is null
-        )
-    ) then
+    if public.purchase_has_open_prices(p_workspace_id, p_purchase_id) then
       raise exception using
         errcode = '22023',
-        message = 'Normale Einkaufspositionen müssen vollständig bepreist sein.';
+        message = 'Offene Einkaufspreise müssen vor dem Abschluss ergänzt werden.';
     end if;
 
     select pg_catalog.sum((line.line_total * 100)::bigint)
@@ -3469,6 +3503,7 @@ begin
   );
 end;
 $$;
+alter function public.build_purchase_costing_plan(uuid, uuid) owner to postgres;
 
 alter function public.build_purchase_costing_plan(uuid, uuid)
   owner to postgres;
@@ -3476,15 +3511,12 @@ alter function public.build_purchase_costing_plan(uuid, uuid)
 comment on function public.build_purchase_costing_plan(uuid, uuid) is
   'Interner centgenauer Kostenplan für Finalisierung und Korrektur.';
 
-create or replace function public.finalize_purchase_costing(
-  p_workspace_id uuid,
-  p_purchase_id uuid
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+CREATE OR REPLACE FUNCTION public.finalize_purchase_costing(p_workspace_id uuid, p_purchase_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_purchase public.purchases;
@@ -3520,6 +3552,8 @@ declare
   v_latest_received_at timestamptz;
   v_next_received_at timestamptz;
 begin
+  perform public.lock_workspace_shop(p_workspace_id);
+  if exists(select 1 from public.workspace_licenses as access_license where access_license.workspace_id=p_workspace_id) and not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   if v_actor_id is null
     or p_workspace_id is null
     or p_purchase_id is null
@@ -3557,13 +3591,22 @@ begin
       message = 'Der Einkauf ist bereits finalisiert.';
   end if;
 
-  if v_purchase.request_id is not null and v_purchase.shipment_status <> 'arrived' then
+  if public.purchase_has_open_prices(p_workspace_id, p_purchase_id) then
+    raise exception using
+      errcode = '22023',
+      message = 'Offene Einkaufspreise müssen vor dem Abschluss ergänzt werden.';
+  end if;
+
+  if v_purchase.request_id is not null and v_purchase.shipment_status <> 'arrived'
+    and exists(select 1 from public.purchase_lines where purchase_id = p_purchase_id and position_kind = 'stock') then
     raise exception using
       errcode = '22023',
       message = 'Vor dem Abschluss muss die Ankunft bestätigt sein.';
   end if;
 
-  if v_purchase.content_status = 'unknown' then
+  if v_purchase.content_status = 'unknown' and not exists(
+    select 1 from public.purchase_lines where purchase_id=p_purchase_id group by purchase_id having bool_and(position_kind='free')
+  ) then
     raise exception using
       errcode = '22023',
       message = 'Der Inhalt muss vor dem Abschluss vollständig erfasst sein.';
@@ -3736,7 +3779,7 @@ begin
       and line.purchase_id = p_purchase_id
       and (
         (
-          line.line_kind = 'individual' and not line.is_package
+          line.line_kind = 'individual' and not line.is_package and line.position_kind = 'stock'
           and line.received_quantity <> (
             select pg_catalog.count(*)::integer
             from public.inventory_items as item
@@ -3827,7 +3870,7 @@ begin
     from pg_catalog.jsonb_array_elements_text(nullif(v_line_plan -> 'unitTaxPurchaseCents', 'null'::jsonb))
       with ordinality as unit_share(value, ordinality);
 
-    if v_line.is_package then
+    if v_line.is_package or v_line.position_kind = 'free' then
       -- Der bezahlte Paketpreis bleibt an der Position, ohne verkäuflichen Platzhalter.
       null;
     elsif v_line.line_kind = 'individual' then
@@ -4128,7 +4171,7 @@ begin
     set allocated_additional_cost =
           v_line_additional_shares[v_line_position]::numeric / 100,
         allocated_total_cost = v_line_total_shares[v_line_position]::numeric / 100,
-        received_quantity = ordered_quantity,
+        received_quantity = case when position_kind = 'free' then received_quantity else ordered_quantity end,
         updated_at = v_finalized_at
     where workspace_id = p_workspace_id
       and id = v_line.id;
@@ -4194,10 +4237,10 @@ begin
     where line.workspace_id = p_workspace_id
       and line.purchase_id = p_purchase_id
       and (
-        line.received_quantity <> line.ordered_quantity
+        (line.position_kind = 'stock' and line.received_quantity <> line.ordered_quantity)
         or line.allocated_additional_cost > line.allocated_total_cost
         or (
-          line.line_kind = 'individual' and not line.is_package
+          line.line_kind = 'individual' and not line.is_package and line.position_kind = 'stock'
           and (
             line.ordered_quantity <> (
               select pg_catalog.count(*)::integer
@@ -4294,7 +4337,7 @@ begin
     + coalesce((
       select pg_catalog.sum(line.allocated_total_cost * 100)
       from public.purchase_lines as line
-      where line.workspace_id = p_workspace_id and line.purchase_id = p_purchase_id and line.is_package
+      where line.workspace_id = p_workspace_id and line.purchase_id = p_purchase_id and (line.is_package or line.position_kind = 'free')
     ), 0)
   )::bigint
   into v_inventory_cents;
@@ -4361,7 +4404,9 @@ begin
     'eventId', v_event_id
   );
 end;
-$$;
+$function$
+;
+alter function public.finalize_purchase_costing(uuid, uuid) owner to postgres;
 
 alter function public.finalize_purchase_costing(uuid, uuid)
   owner to postgres;
@@ -4369,21 +4414,17 @@ alter function public.finalize_purchase_costing(uuid, uuid)
 comment on function public.finalize_purchase_costing(uuid, uuid) is
   'Finalisiert Kosten, Bestand und fachliches Ereignis eines Einkaufs atomar und centgenau.';
 
-create or replace function public.get_purchase_sale_history_state(
-  p_workspace_id uuid,
-  p_purchase_id uuid
-)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function public.get_purchase_sale_history_state(p_workspace_id uuid, p_purchase_id uuid)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 begin
   if (select auth.uid()) is null
     or p_workspace_id is null
     or p_purchase_id is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select (public.team_can_read_settings(p_workspace_id) or public.team_has_permission(p_workspace_id,'inventory'))) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -4446,13 +4487,18 @@ begin
         lot.purchase_id = p_purchase_id
         or linked_line.purchase_id = p_purchase_id
       )
+  ) or exists (
+    select 1 from public.sale_lines as sale_line
+    where sale_line.workspace_id=p_workspace_id and sale_line.purchase_id=p_purchase_id
+      and sale_line.position_kind='free'
   ) then
     return 'recorded';
   end if;
 
   return 'none';
 end;
-$$;
+$function$
+;
 
 alter function public.get_purchase_sale_history_state(uuid, uuid)
   owner to postgres;
@@ -4554,15 +4600,12 @@ revoke execute on function public.has_purchase_recorded_sales(uuid, uuid)
 grant execute on function public.has_purchase_recorded_sales(uuid, uuid)
   to authenticated;
 
-create or replace function public.reopen_purchase_costing(
-  p_workspace_id uuid,
-  p_purchase_id uuid
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+CREATE OR REPLACE FUNCTION public.reopen_purchase_costing_with_inventory(p_workspace_id uuid, p_purchase_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_purchase public.purchases;
@@ -4583,6 +4626,7 @@ declare
   v_max_purchase_units constant integer := 100000;
   v_sale_history_state text;
 begin
+  if exists(select 1 from public.workspace_licenses as access_license where access_license.workspace_id=p_workspace_id) and not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   if v_actor_id is null
     or p_workspace_id is null
     or p_purchase_id is null
@@ -4892,27 +4936,21 @@ begin
     'eventId', v_event_id
   );
 end;
-$$;
+$function$
+;
 
-alter function public.reopen_purchase_costing(uuid, uuid)
+alter function public.reopen_purchase_costing_with_inventory(uuid, uuid)
   owner to postgres;
 
-comment on function public.reopen_purchase_costing(uuid, uuid) is
+comment on function public.reopen_purchase_costing_with_inventory(uuid, uuid) is
   'Öffnet einen unverkauften finalisierten Einkauf atomar und ohne Identitätsverlust wieder.';
 
-create or replace function public.correct_purchase_costing(
-  p_workspace_id uuid,
-  p_purchase_id uuid,
-  p_reason text,
-  p_purchase_price numeric,
-  p_lines jsonb,
-  p_costs jsonb
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+CREATE OR REPLACE FUNCTION public.correct_purchase_costing_with_inventory(p_workspace_id uuid, p_purchase_id uuid, p_reason text, p_purchase_price numeric, p_lines jsonb, p_costs jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_purchase public.purchases;
@@ -4978,6 +5016,7 @@ declare
   v_max_purchase_units constant integer := 100000;
   v_sale_history_state text;
 begin
+  if exists(select 1 from public.workspace_licenses as access_license where access_license.workspace_id=p_workspace_id) and not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   if v_actor_id is null
     or p_workspace_id is null
     or p_purchase_id is null
@@ -5206,6 +5245,10 @@ begin
         lot.purchase_id = p_purchase_id
         or linked_line.purchase_id = p_purchase_id
       )
+    union
+    select sale_line.id from public.sale_lines as sale_line
+    where sale_line.workspace_id=p_workspace_id and sale_line.purchase_id=p_purchase_id
+      and sale_line.position_kind='free'
   ) as affected;
 
   if coalesce(pg_catalog.cardinality(v_sale_line_ids), 0) = 0 then
@@ -5416,7 +5459,7 @@ begin
         'condition_snapshot', 'estimated_market_value'
       ])
       or v_input_line - 'is_package' - array[
-        'id', 'catalog_product_id', 'title_snapshot', 'line_kind',
+        'id', 'catalog_product_id', 'title_snapshot', 'position_kind', 'line_kind',
         'ordered_quantity', 'price_mode', 'unit_purchase_price', 'line_total',
         'condition_snapshot', 'estimated_market_value'
       ]::text[] <> '{}'::jsonb
@@ -5562,7 +5605,8 @@ begin
         and id = v_line_id;
     else
       insert into public.purchase_lines (
-        is_package,
+        position_kind,
+      is_package,
         id,
         workspace_id,
         purchase_id,
@@ -5582,7 +5626,8 @@ begin
         created_at,
         updated_at
       ) values (
-        coalesce((v_input_line ->> 'is_package')::boolean, false),
+        coalesce(v_input_line ->> 'position_kind', 'stock'),
+      coalesce((v_input_line ->> 'is_package')::boolean, false),
         v_line_id,
         p_workspace_id,
         p_purchase_id,
@@ -5791,7 +5836,7 @@ begin
     from pg_catalog.jsonb_array_elements_text(nullif(v_line_plan -> 'unitTaxPurchaseCents', 'null'::jsonb))
       with ordinality as unit_share(value, ordinality);
 
-    if v_line.is_package then
+    if v_line.is_package or v_line.position_kind = 'free' then
       -- Der bezahlte Paketpreis bleibt an der Position, ohne verkäuflichen Platzhalter.
       null;
     elsif v_line.line_kind = 'individual' then
@@ -6092,7 +6137,7 @@ begin
     update public.purchase_lines
     set allocated_additional_cost = (v_line_plan ->> 'additionalCents')::bigint::numeric / 100,
         allocated_total_cost = (v_line_plan ->> 'totalCents')::bigint::numeric / 100,
-        received_quantity = ordered_quantity,
+        received_quantity = case when position_kind = 'free' then received_quantity else ordered_quantity end,
         updated_at = v_changed_at
     where workspace_id = p_workspace_id
       and id = v_line.id;
@@ -6117,7 +6162,8 @@ begin
         )
       end
   where sale_line.workspace_id = p_workspace_id
-    and sale_line.id = any(v_sale_line_ids);
+    and sale_line.id = any(v_sale_line_ids)
+    and sale_line.position_kind <> 'free';
 
   update public.purchases
   set purchase_price = pg_catalog.round(v_goods_cents::numeric / 100, 2),
@@ -6286,12 +6332,13 @@ begin
     'eventId', v_event_id
   );
 end;
-$$;
+$function$
+;
 
-alter function public.correct_purchase_costing(uuid, uuid, text, numeric, jsonb, jsonb)
+alter function public.correct_purchase_costing_with_inventory(uuid, uuid, text, numeric, jsonb, jsonb)
   owner to postgres;
 
-comment on function public.correct_purchase_costing(uuid, uuid, text, numeric, jsonb, jsonb) is
+comment on function public.correct_purchase_costing_with_inventory(uuid, uuid, text, numeric, jsonb, jsonb) is
   'Korrigiert Eingaben, Bestandskosten und betroffenen Wareneinsatz atomar mit Begründung.';
 
 -- Fachliche Mengen statt technischer IDs: neu gespeicherte Kosten und ersetzte
@@ -6385,17 +6432,12 @@ alter function public.purchase_draft_audit_snapshot(uuid, uuid) owner to postgre
 revoke all on function public.purchase_draft_audit_snapshot(uuid, uuid)
   from public, anon, authenticated, service_role;
 
-create or replace function public.create_purchase(
-  p_workspace_id uuid,
-  p_purchase jsonb,
-  p_expenses jsonb default '[]'::jsonb,
-  p_lines jsonb default '[]'::jsonb
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.create_purchase(p_workspace_id uuid, p_purchase jsonb, p_expenses jsonb DEFAULT '[]'::jsonb, p_lines jsonb DEFAULT '[]'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_purchase public.purchases;
   v_expense jsonb;
@@ -6419,8 +6461,9 @@ declare
   v_catalog_product_id uuid;
   v_seller_details jsonb := public.normalize_purchase_seller_details(p_purchase);
 begin
+  perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -6625,24 +6668,47 @@ begin
           errcode = '22023',
           message = 'Die Einkaufspositionen passen nicht zur Einkaufsart.';
       end if;
-    elsif coalesce(nullif(v_line ->> 'price_mode', ''), 'priced') <> 'priced'
-      or pg_catalog.jsonb_typeof(v_line -> 'unit_purchase_price') is distinct from 'number'
-      or pg_catalog.jsonb_typeof(v_line -> 'line_total') is distinct from 'number'
-      or (v_line ->> 'unit_purchase_price')::numeric < 0
-      or (v_line ->> 'line_total')::numeric < 0
-      or pg_catalog.scale((v_line ->> 'unit_purchase_price')::numeric) > 16
-      or pg_catalog.scale((v_line ->> 'line_total')::numeric) > 2
-      or (v_line ->> 'line_total')::numeric <>
-        pg_catalog.round(
+    elsif not (
+      (
+        coalesce(nullif(v_line ->> 'price_mode', ''), 'priced') = 'open'
+        and coalesce(pg_catalog.jsonb_typeof(v_line -> 'unit_purchase_price'), 'null') = 'null'
+        and coalesce(pg_catalog.jsonb_typeof(v_line -> 'line_total'), 'null') = 'null'
+      )
+      or (
+        coalesce(nullif(v_line ->> 'price_mode', ''), 'priced') = 'priced'
+        and pg_catalog.jsonb_typeof(v_line -> 'unit_purchase_price') = 'number'
+        and pg_catalog.jsonb_typeof(v_line -> 'line_total') = 'number'
+        and (v_line ->> 'unit_purchase_price')::numeric >= 0
+        and (v_line ->> 'line_total')::numeric >= 0
+        and pg_catalog.scale((v_line ->> 'unit_purchase_price')::numeric) <= 16
+        and pg_catalog.scale((v_line ->> 'line_total')::numeric) <= 2
+        and (v_line ->> 'line_total')::numeric = pg_catalog.round(
           (v_line ->> 'ordered_quantity')::integer
           * (v_line ->> 'unit_purchase_price')::numeric,
           2
-        ) then
+        )
+      )
+    ) then
       raise exception using
         errcode = '22023',
         message = 'Die Einkaufspositionen passen nicht zur Einkaufsart.';
     end if;
   end loop;
+
+  if coalesce(
+    p_purchase ->> 'pricing_mode',
+    case when v_purchase_type = 'mystery_pack' then 'total' else 'individual' end
+  ) = 'individual'
+    and exists (
+      select 1
+      from pg_catalog.jsonb_array_elements(p_lines) as line(value)
+      where coalesce(nullif(line.value ->> 'price_mode', ''), 'priced') = 'open'
+    )
+    and coalesce(pg_catalog.jsonb_typeof(p_purchase -> 'purchase_price'), 'null') <> 'null' then
+    raise exception using
+      errcode = '22023',
+      message = 'Ein Einkauf mit offenen Positionspreisen darf keinen Warenbetrag enthalten.';
+  end if;
 
   insert into public.purchases (
     workspace_id, source_id, supplier_id, type, title, purchase_date,
@@ -6650,7 +6716,7 @@ begin
     tracking_carrier, tracking_status, receiving_status,
     content_status, pricing_mode, supplier_reference, request_id, discount_amount,
     seller_type, seller_name, seller_street, seller_address_extra,
-    seller_postal_code, seller_city, seller_country_code
+    seller_postal_code, seller_city, seller_country_code, receipt_mode
   ) values (
     p_workspace_id,
     v_source_id,
@@ -6676,7 +6742,8 @@ begin
     v_seller_details ->> 'seller_address_extra',
     v_seller_details ->> 'seller_postal_code',
     v_seller_details ->> 'seller_city',
-    v_seller_details ->> 'seller_country_code'
+    v_seller_details ->> 'seller_country_code',
+    coalesce(nullif(p_purchase ->> 'receipt_mode', ''), 'external')
   ) returning * into v_purchase;
 
   for v_line in select value from jsonb_array_elements(p_lines) loop
@@ -6686,6 +6753,7 @@ begin
     end if;
 
     insert into public.purchase_lines (
+      position_kind,
       is_package,
       workspace_id, purchase_id, catalog_product_id, title_snapshot,
       ean_snapshot,
@@ -6693,6 +6761,7 @@ begin
       line_total, allocated_additional_cost, price_mode, condition_snapshot,
       estimated_market_value
     ) values (
+      coalesce(v_line ->> 'position_kind', 'stock'),
       coalesce((v_line ->> 'is_package')::boolean, false),
       p_workspace_id,
       v_purchase.id,
@@ -6826,7 +6895,9 @@ begin
     ), '[]'::jsonb)
   );
 end;
-$$;
+$function$
+;
+alter function public.create_purchase(uuid, jsonb, jsonb, jsonb) owner to postgres;
 
 alter function public.create_purchase(uuid, jsonb, jsonb, jsonb)
   owner to postgres;
@@ -6835,18 +6906,12 @@ revoke all on function public.create_purchase(uuid, jsonb, jsonb, jsonb)
   from public, anon, authenticated, service_role;
 grant execute on function public.create_purchase(uuid, jsonb, jsonb, jsonb) to authenticated;
 
-create or replace function public.update_purchase_draft(
-  p_workspace_id uuid,
-  p_purchase_id uuid,
-  p_purchase jsonb,
-  p_expenses jsonb default '[]'::jsonb,
-  p_lines jsonb default '[]'::jsonb
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.update_purchase_draft(p_workspace_id uuid, p_purchase_id uuid, p_purchase jsonb, p_expenses jsonb DEFAULT '[]'::jsonb, p_lines jsonb DEFAULT '[]'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_purchase public.purchases;
   v_existing_line public.purchase_lines;
@@ -6873,8 +6938,9 @@ declare
   v_seller_details jsonb := public.normalize_purchase_seller_details(p_purchase);
   v_seller_details_before jsonb;
 begin
+  perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -7001,6 +7067,48 @@ begin
       message = 'Der Lieferant gehört nicht zu diesem Konto.';
   end if;
 
+  if coalesce(
+    p_purchase ->> 'pricing_mode',
+    case when v_purchase_type = 'mystery_pack' then 'total' else 'individual' end
+  ) = 'individual'
+    and exists (
+      select 1
+      from pg_catalog.jsonb_array_elements(p_lines) as line(value)
+      where coalesce(nullif(line.value ->> 'price_mode', ''), 'priced') = 'open'
+    ) then
+    if coalesce(pg_catalog.jsonb_typeof(p_purchase -> 'purchase_price'), 'null') <> 'null' then
+      raise exception using
+        errcode = '22023',
+        message = 'Ein Einkauf mit offenen Positionspreisen darf keinen Warenbetrag enthalten.';
+    end if;
+
+    if exists (
+      select 1
+      from public.purchase_lines as line
+      where line.workspace_id = p_workspace_id
+        and line.purchase_id = p_purchase_id
+        and (
+          line.received_quantity > 0
+          or exists (
+            select 1
+            from public.inventory_items as item
+            where item.workspace_id = p_workspace_id
+              and item.purchase_line_id = line.id
+          )
+          or exists (
+            select 1
+            from public.stock_lots as lot
+            where lot.workspace_id = p_workspace_id
+              and lot.purchase_line_id = line.id
+          )
+        )
+    ) then
+      raise exception using
+        errcode = '22023',
+        message = 'Offene Einkaufspreise können nicht bei bereits übernommenem Bestand gespeichert werden.';
+    end if;
+  end if;
+
   for v_line in
     select element.value
     from pg_catalog.jsonb_array_elements(p_lines) as element(value)
@@ -7019,7 +7127,7 @@ begin
       or pg_catalog.jsonb_typeof(v_line -> 'ordered_quantity') <> 'number'
       or (v_line ->> 'ordered_quantity') !~ '^[1-9][0-9]*$'
       or coalesce(nullif(v_line ->> 'price_mode', ''), 'priced')
-        not in ('priced', 'unpriced_mystery')
+        not in ('priced', 'open', 'unpriced_mystery')
       or coalesce(pg_catalog.jsonb_typeof(v_line -> 'catalog_product_id'), 'null')
         not in ('null', 'string')
       or coalesce(pg_catalog.jsonb_typeof(v_line -> 'condition_snapshot'), 'null')
@@ -7066,19 +7174,27 @@ begin
           errcode = '22023',
           message = 'Die Einkaufspositionen passen nicht zur Einkaufsart.';
       end if;
-    elsif coalesce(nullif(v_line ->> 'price_mode', ''), 'priced') <> 'priced'
-      or pg_catalog.jsonb_typeof(v_line -> 'unit_purchase_price') is distinct from 'number'
-      or pg_catalog.jsonb_typeof(v_line -> 'line_total') is distinct from 'number'
-      or (v_line ->> 'unit_purchase_price')::numeric < 0
-      or (v_line ->> 'line_total')::numeric < 0
-      or pg_catalog.scale((v_line ->> 'unit_purchase_price')::numeric) > 16
-      or pg_catalog.scale((v_line ->> 'line_total')::numeric) > 2
-      or (v_line ->> 'line_total')::numeric <>
-        pg_catalog.round(
+    elsif not (
+      (
+        coalesce(nullif(v_line ->> 'price_mode', ''), 'priced') = 'open'
+        and coalesce(pg_catalog.jsonb_typeof(v_line -> 'unit_purchase_price'), 'null') = 'null'
+        and coalesce(pg_catalog.jsonb_typeof(v_line -> 'line_total'), 'null') = 'null'
+      )
+      or (
+        coalesce(nullif(v_line ->> 'price_mode', ''), 'priced') = 'priced'
+        and pg_catalog.jsonb_typeof(v_line -> 'unit_purchase_price') = 'number'
+        and pg_catalog.jsonb_typeof(v_line -> 'line_total') = 'number'
+        and (v_line ->> 'unit_purchase_price')::numeric >= 0
+        and (v_line ->> 'line_total')::numeric >= 0
+        and pg_catalog.scale((v_line ->> 'unit_purchase_price')::numeric) <= 16
+        and pg_catalog.scale((v_line ->> 'line_total')::numeric) <= 2
+        and (v_line ->> 'line_total')::numeric = pg_catalog.round(
           (v_line ->> 'ordered_quantity')::integer
           * (v_line ->> 'unit_purchase_price')::numeric,
           2
-        ) then
+        )
+      )
+    ) then
       raise exception using
         errcode = '22023',
         message = 'Die Einkaufspositionen passen nicht zur Einkaufsart.';
@@ -7153,6 +7269,7 @@ begin
               then nullif(pg_catalog.btrim(v_line ->> 'ean_snapshot'), '')
             else v_existing_line.ean_snapshot
           end,
+          position_kind = coalesce(v_line ->> 'position_kind', 'stock'),
           line_kind = v_line ->> 'line_kind',
           ordered_quantity = (v_line ->> 'ordered_quantity')::integer,
           price_mode = coalesce(nullif(v_line ->> 'price_mode', ''), 'priced'),
@@ -7186,14 +7303,16 @@ begin
       returning id into v_line_id;
     else
       insert into public.purchase_lines (
-        is_package,
+        position_kind,
+      is_package,
         workspace_id, purchase_id, catalog_product_id, title_snapshot,
         ean_snapshot,
         line_kind, ordered_quantity, received_quantity, unit_purchase_price,
         line_total, allocated_additional_cost, price_mode, condition_snapshot,
         estimated_market_value
       ) values (
-        coalesce((v_line ->> 'is_package')::boolean, false),
+        coalesce(v_line ->> 'position_kind', 'stock'),
+      coalesce((v_line ->> 'is_package')::boolean, false),
         p_workspace_id,
         p_purchase_id,
         v_catalog_product_id,
@@ -7396,6 +7515,7 @@ begin
       seller_postal_code = v_seller_details ->> 'seller_postal_code',
       seller_city = v_seller_details ->> 'seller_city',
       seller_country_code = v_seller_details ->> 'seller_country_code',
+      receipt_mode = coalesce(nullif(p_purchase ->> 'receipt_mode', ''), 'external'),
       updated_at = pg_catalog.clock_timestamp()
   where workspace_id = p_workspace_id
     and id = p_purchase_id
@@ -7440,7 +7560,9 @@ begin
     ), '[]'::jsonb)
   );
 end;
-$$;
+$function$
+;
+alter function public.update_purchase_draft(uuid, uuid, jsonb, jsonb, jsonb) owner to postgres;
 
 alter function public.update_purchase_draft(uuid, uuid, jsonb, jsonb, jsonb)
   owner to postgres;
@@ -7450,16 +7572,12 @@ revoke all on function public.update_purchase_draft(uuid, uuid, jsonb, jsonb, js
 grant execute on function public.update_purchase_draft(uuid, uuid, jsonb, jsonb, jsonb)
   to authenticated;
 
-create or replace function public.add_purchase_lines(
-  p_workspace_id uuid,
-  p_purchase_id uuid,
-  p_lines jsonb
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.add_purchase_lines(p_workspace_id uuid, p_purchase_id uuid, p_lines jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_purchase public.purchases;
   v_line jsonb;
@@ -7477,8 +7595,9 @@ declare
   v_max_purchase_lines constant integer := 1000;
   v_max_purchase_units constant integer := 100000;
 begin
+  perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if p_purchase_id is null
@@ -7585,12 +7704,14 @@ begin
     end if;
 
     insert into public.purchase_lines (
+      position_kind,
       is_package,
       workspace_id, purchase_id, catalog_product_id, title_snapshot,
       ean_snapshot,
       line_kind, ordered_quantity, received_quantity, unit_purchase_price,
       line_total, allocated_additional_cost
     ) values (
+      coalesce(v_line ->> 'position_kind', 'stock'),
       coalesce((v_line ->> 'is_package')::boolean, false),
       p_workspace_id,
       p_purchase_id,
@@ -7677,7 +7798,8 @@ begin
     ), '[]'::jsonb)
   );
 end;
-$$;
+$function$
+;
 
 alter function public.add_purchase_lines(uuid, uuid, jsonb)
   owner to postgres;
@@ -7686,16 +7808,12 @@ revoke all on function public.add_purchase_lines(uuid, uuid, jsonb)
   from public, anon, authenticated, service_role;
 grant execute on function public.add_purchase_lines(uuid, uuid, jsonb) to authenticated;
 
-create or replace function public.receive_purchase_lines(
-  p_workspace_id uuid,
-  p_purchase_id uuid,
-  p_lines jsonb
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.receive_purchase_lines(p_workspace_id uuid, p_purchase_id uuid, p_lines jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_input_line jsonb;
   v_purchase public.purchases;
@@ -7712,8 +7830,9 @@ declare
   v_max_purchase_lines constant integer := 1000;
   v_max_purchase_units constant integer := 100000;
 begin
+  perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -7773,6 +7892,11 @@ begin
   end if;
   if v_purchase.entry_status = 'finalized' then
     raise exception using errcode = '22023', message = 'Finalisierte Einkäufe können keinen weiteren Wareneingang erhalten.';
+  end if;
+  if public.purchase_has_open_prices(p_workspace_id, p_purchase_id) then
+    raise exception using
+      errcode = '22023',
+      message = 'Offene Einkaufspreise müssen vor dem Wareneingang ergänzt werden.';
   end if;
 
   select
@@ -7904,7 +8028,9 @@ begin
     ), '[]'::jsonb)
   );
 end;
-$$;
+$function$
+;
+alter function public.receive_purchase_lines(uuid, uuid, jsonb) owner to postgres;
 
 alter function public.receive_purchase_lines(uuid, uuid, jsonb)
   owner to postgres;
@@ -7913,17 +8039,12 @@ revoke all on function public.receive_purchase_lines(uuid, uuid, jsonb)
   from public, anon, authenticated, service_role;
 grant execute on function public.receive_purchase_lines(uuid, uuid, jsonb) to authenticated;
 
-create or replace function public.receive_individual_purchase_line(
-  p_workspace_id uuid,
-  p_purchase_id uuid,
-  p_purchase_line_id uuid,
-  p_item jsonb
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.receive_individual_purchase_line(p_workspace_id uuid, p_purchase_id uuid, p_purchase_line_id uuid, p_item jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_purchase public.purchases;
   v_purchase_line public.purchase_lines;
@@ -7936,8 +8057,9 @@ declare
   v_max_purchase_lines constant integer := 1000;
   v_max_purchase_units constant integer := 100000;
 begin
+  perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -7967,6 +8089,11 @@ begin
   end if;
   if v_purchase.entry_status = 'finalized' then
     raise exception using errcode = '22023', message = 'Finalisierte Einkäufe können keinen weiteren Wareneingang erhalten.';
+  end if;
+  if public.purchase_has_open_prices(p_workspace_id, p_purchase_id) then
+    raise exception using
+      errcode = '22023',
+      message = 'Offene Einkaufspreise müssen vor dem Wareneingang ergänzt werden.';
   end if;
 
   select
@@ -8038,7 +8165,9 @@ begin
     'purchase', to_jsonb(v_purchase)
   );
 end;
-$$;
+$function$
+;
+alter function public.receive_individual_purchase_line(uuid, uuid, uuid, jsonb) owner to postgres;
 
 alter function public.receive_individual_purchase_line(uuid, uuid, uuid, jsonb)
   owner to postgres;
@@ -8255,17 +8384,12 @@ revoke execute on function public.check_inventory_item_sale_integrity() from pub
 revoke execute on function public.check_sale_line_inventory_integrity() from public, anon, authenticated;
 revoke execute on function public.check_sale_inventory_integrity() from public, anon, authenticated;
 
-create or replace function public.resolve_legacy_sold_item(
-  p_workspace_id uuid,
-  p_inventory_item_id uuid,
-  p_action text,
-  p_reason text
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.resolve_legacy_sold_item(p_workspace_id uuid, p_inventory_item_id uuid, p_action text, p_reason text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_inventory_item public.inventory_items;
@@ -8273,7 +8397,7 @@ declare
   v_sale_state text;
 begin
   if v_actor_id is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -8329,24 +8453,20 @@ begin
     'event', to_jsonb(v_event)
   );
 end;
-$$;
+$function$
+;
 
 revoke execute on function public.resolve_legacy_sold_item(uuid, uuid, text, text)
   from public, anon, service_role;
 grant execute on function public.resolve_legacy_sold_item(uuid, uuid, text, text)
   to authenticated;
 
-create or replace function public.record_legacy_inventory_sale(
-  p_workspace_id uuid,
-  p_inventory_item_id uuid,
-  p_sale jsonb,
-  p_reason text
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.record_legacy_inventory_sale(p_workspace_id uuid, p_inventory_item_id uuid, p_sale jsonb, p_reason text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_inventory_item public.inventory_items;
@@ -8365,7 +8485,7 @@ declare
   v_money_key text;
 begin
   if v_actor_id is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -8547,25 +8667,30 @@ begin
     'event', to_jsonb(v_event)
   );
 end;
-$$;
+$function$
+;
 
 revoke execute on function public.record_legacy_inventory_sale(uuid, uuid, jsonb, text)
   from public, anon, service_role;
 grant execute on function public.record_legacy_inventory_sale(uuid, uuid, jsonb, text)
   to authenticated;
 
-create or replace function public.record_sale(
-  p_workspace_id uuid,
-  p_sale jsonb,
-  p_lines jsonb
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.record_sale(p_workspace_id uuid, p_sale jsonb, p_lines jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_input_line jsonb;
+  v_booking_key uuid;
+  v_request jsonb;
+  v_result jsonb;
+  v_previous_request jsonb;
+  v_correction_id uuid;
+  v_original public.sales;
+  v_original_invoice public.invoices;
+  v_correction_document jsonb;
   v_sale public.sales;
   v_sale_line public.sale_lines;
   v_stock_lot public.stock_lots;
@@ -8610,9 +8735,41 @@ declare
   v_sale_state text;
   v_business_event_id uuid;
 begin
+  perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
+  end if;
+
+  v_booking_key := nullif(p_sale ->> 'booking_key', '')::uuid;
+  v_request := pg_catalog.jsonb_build_object('sale', p_sale, 'lines', p_lines);
+  if v_booking_key is not null then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_workspace_id::text || v_booking_key::text, 0));
+    select request, result into v_previous_request, v_result from public.sale_booking_requests
+      where workspace_id = p_workspace_id and booking_key = v_booking_key;
+    if found then
+      if v_previous_request is distinct from v_request then
+        raise exception using errcode = '22023', message = 'Die Buchungskennung gehört zu anderen Verkaufsdaten.';
+      end if;
+      return v_result;
+    end if;
+  elsif exists (select 1 from pg_catalog.jsonb_array_elements(p_lines) line where line ->> 'position_kind' = 'free') then
+    raise exception using errcode = '22023', message = 'Die Buchungskennung fehlt.';
+  end if;
+  v_correction_id := nullif(p_sale ->> 'correction_sale_id', '')::uuid;
+  if v_correction_id is not null then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_workspace_id::text || v_correction_id::text, 0));
+    select * into v_original from public.sales where workspace_id = p_workspace_id and id = v_correction_id for update;
+    if not found or v_original.voided_at is not null or coalesce(v_original.refund_amount, 0) <> 0
+      or not exists (select 1 from public.sale_lines where sale_id = v_correction_id)
+      or exists (select 1 from public.sale_lines where sale_id = v_correction_id and position_kind <> 'free')
+      or exists (select 1 from public.returns where sale_id = v_correction_id)
+      or nullif(pg_catalog.btrim(p_sale ->> 'correction_reason'), '') is null then
+      raise exception using errcode = '22023', message = 'Dieser Verkauf kann nicht über die freie Korrektur ersetzt werden.';
+    end if;
+    if exists (select 1 from pg_catalog.jsonb_array_elements(p_lines) line where coalesce(line ->> 'position_kind', 'stock') <> 'free') then
+      raise exception using errcode = '22023', message = 'Eine freie Korrektur benötigt freie Ersatzpositionen.';
+    end if;
   end if;
 
   if p_workspace_id is null
@@ -8703,6 +8860,7 @@ begin
     from jsonb_array_elements(p_lines) as element(value)
   loop
     if jsonb_typeof(v_input_line) <> 'object'
+      or coalesce(v_input_line ->> 'position_kind', 'stock') not in ('stock', 'free')
       or jsonb_typeof(v_input_line -> 'quantity') <> 'number'
       or (v_input_line ->> 'quantity') !~ '^[1-9][0-9]*$'
       or jsonb_typeof(v_input_line -> 'unit_sale_price') <> 'number'
@@ -8711,7 +8869,7 @@ begin
       or num_nonnulls(
         nullif(trim(v_input_line ->> 'catalog_product_id'), ''),
         nullif(trim(v_input_line ->> 'inventory_item_id'), '')
-      ) <> 1
+      ) <> (case when v_input_line ->> 'position_kind' = 'free' then 0 else 1 end)
       or (
         nullif(trim(v_input_line ->> 'catalog_product_id'), '') is not null
         and jsonb_typeof(v_input_line -> 'catalog_product_id') <> 'string'
@@ -8947,6 +9105,7 @@ begin
     from jsonb_array_elements(p_lines) as element(value)
   loop
     if jsonb_typeof(v_input_line) <> 'object'
+      or coalesce(v_input_line ->> 'position_kind', 'stock') not in ('stock', 'free')
       or jsonb_typeof(v_input_line -> 'quantity') <> 'number'
       or (v_input_line ->> 'quantity') !~ '^[1-9][0-9]*$'
       or jsonb_typeof(v_input_line -> 'unit_sale_price') <> 'number'
@@ -8955,7 +9114,7 @@ begin
       or num_nonnulls(
         nullif(v_input_line ->> 'catalog_product_id', ''),
         nullif(v_input_line ->> 'inventory_item_id', '')
-      ) <> 1 then
+      ) <> (case when v_input_line ->> 'position_kind' = 'free' then 0 else 1 end) then
       raise exception using errcode = '22023', message = 'Eine Verkaufsposition ist ungültig.';
     end if;
 
@@ -8968,7 +9127,16 @@ begin
     v_line_tax_costs := array[]::numeric[];
     v_tax_unknown := false;
 
-    if v_catalog_product_id is not null then
+    if v_input_line ->> 'position_kind' = 'free' then
+      if jsonb_typeof(v_input_line -> 'title_snapshot') is distinct from 'string' or nullif(pg_catalog.btrim(v_input_line ->> 'title_snapshot'), '') is null then
+        raise exception using errcode = '22023', message = 'Die Verkaufsbeschreibung fehlt.';
+      end if;
+      insert into public.sale_lines (workspace_id, sale_id, position_kind, purchase_id, title_snapshot, quantity,
+        unit_sale_price, line_total, cost_of_goods_sold, tax_mode)
+      values (p_workspace_id, v_sale.id, 'free', nullif(v_input_line ->> 'purchase_id', '')::uuid, pg_catalog.btrim(v_input_line ->> 'title_snapshot'),
+        v_quantity, v_unit_sale_price, v_line_total, null, coalesce((select tax_mode from public.sale_lines where sale_id = v_correction_id order by id limit 1), v_workspace.tax_mode))
+      returning * into v_sale_line;
+    elsif v_catalog_product_id is not null then
       select * into v_catalog_product
       from public.catalog_products
       where id = v_catalog_product_id
@@ -9018,7 +9186,10 @@ begin
       loop
         exit when v_remaining_quantity = 0;
 
-        v_allocated_quantity := least(v_remaining_quantity, v_stock_lot.remaining_quantity);
+        -- Fremde und manuelle Reservierungen bleiben auch beim allgemeinen FIFO geschützt.
+        v_allocated_quantity := least(v_remaining_quantity, greatest(0,
+          v_stock_lot.remaining_quantity - public.stock_lot_reserved_quantity(v_stock_lot.id)));
+        continue when v_allocated_quantity = 0;
 
         select
           coalesce(pg_catalog.sum(coalesce(
@@ -9071,6 +9242,8 @@ begin
 
         if v_invalid_restocked_quantity_count <> 0
           or v_stock_lot.remaining_quantity + v_previously_active_quantity
+            + coalesce((select sum(case when m.direction = 'out' then m.quantity else -m.quantity end) from public.stock_movements m
+              where m.stock_lot_id = v_stock_lot.id and m.stock_removal_id is not null), 0)
             <> v_stock_lot.received_quantity then
           raise exception using
             errcode = '22023',
@@ -9091,7 +9264,10 @@ begin
           v_stock_lot.unit_cost * v_stock_lot.received_quantity,
           2
         );
-        v_remaining_lot_cost := v_lot_total_cost - v_previously_allocated_cost;
+        -- Gebuchte Abgänge tragen ihre Kosten selbst; sie gehören nicht zum nächsten Verkauf.
+        v_remaining_lot_cost := v_lot_total_cost - v_previously_allocated_cost
+          - coalesce((select sum(case when m.direction = 'out' then m.removed_cost else -m.removed_cost end) from public.stock_movements m
+            where m.stock_lot_id = v_stock_lot.id and m.stock_removal_id is not null), 0);
 
         if v_remaining_lot_cost < 0
           or v_remaining_lot_cost <> pg_catalog.round(v_remaining_lot_cost, 2) then
@@ -9337,7 +9513,7 @@ begin
   )
   returning id into v_business_event_id;
 
-  return jsonb_build_object(
+  v_result := jsonb_build_object(
     'sale', to_jsonb(v_sale),
     'business_event_id', v_business_event_id,
     -- Eingabereihenfolge für unveränderliche externe Positionsnachweise.
@@ -9372,27 +9548,50 @@ begin
       where stock_lot.id = any(v_stock_lot_ids)
     ), '[]'::jsonb)
   );
+  if v_correction_id is not null then
+    update public.sales set voided_at = pg_catalog.clock_timestamp(), voided_by = (select auth.uid()),
+      void_reason = pg_catalog.btrim(p_sale ->> 'correction_reason')
+      where workspace_id = p_workspace_id and id = v_correction_id;
+    select * into v_original_invoice from public.invoices where workspace_id = p_workspace_id and sale_id = v_correction_id;
+    if found then
+      v_correction_document := pg_catalog.jsonb_build_object(
+        'documentType', 'correction', 'id', v_correction_id, 'invoiceNumber', v_original.record_number || '-K',
+        'orderNumber', v_original_invoice.order_number, 'invoiceDate', current_date, 'deliveryDate', current_date,
+        'seller', v_original_invoice.seller, 'buyer', v_original_invoice.buyer,
+        'subtotal', -v_original_invoice.subtotal, 'shippingCost', -v_original_invoice.shipping_cost,
+        'total', -v_original_invoice.total, 'taxMode', v_original_invoice.tax_mode,
+        'taxClause', v_original_invoice.tax_clause, 'paymentMethod', 'Erfassungskorrektur', 'paymentStatus', 'paid',
+        'notes', 'Korrektur zu Rechnung ' || v_original_invoice.invoice_number || ': ' || (p_sale ->> 'correction_reason'),
+        'sourceType', 'sale', 'sourceId', v_correction_id,
+        'items', (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('title', title, 'sku', sku,
+          'quantity', quantity, 'unitPrice', -unit_price, 'totalPrice', -total_price))
+          from public.invoice_items where invoice_id = v_original_invoice.id));
+    end if;
+    insert into public.business_events (workspace_id, entity_type, entity_id, event_type, actor_id, changes)
+    values (p_workspace_id, 'sale', v_correction_id, 'sale_corrected', (select auth.uid()),
+      pg_catalog.jsonb_build_object('reason', p_sale ->> 'correction_reason', 'replacement_sale_id', v_sale.id, 'before', pg_catalog.to_jsonb(v_original), 'correction_document', v_correction_document));
+    insert into public.sale_corrections (workspace_id, original_sale_id, replacement_sale_id, reason, document)
+    values (p_workspace_id, v_correction_id, v_sale.id, pg_catalog.btrim(p_sale ->> 'correction_reason'), v_correction_document);
+  end if;
+  if v_booking_key is not null then
+    insert into public.sale_booking_requests (workspace_id, booking_key, request, result)
+    values (p_workspace_id, v_booking_key, v_request, v_result);
+  end if;
+  return v_result;
+
 end;
-$$;
+$function$
+;
 
 revoke all on function public.record_sale(uuid, jsonb, jsonb) from public;
 grant execute on function public.record_sale(uuid, jsonb, jsonb) to authenticated;
 
-create or replace function public.record_sale_return(
-  p_workspace_id uuid,
-  p_sale_id uuid,
-  p_refund_amount numeric,
-  p_restock boolean,
-  p_reason text,
-  p_notes text,
-  p_restock_action text,
-  p_buyer_name text
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.record_sale_return_with_inventory(p_workspace_id uuid, p_sale_id uuid, p_refund_amount numeric, p_restock boolean, p_reason text, p_notes text, p_restock_action text, p_buyer_name text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_sale public.sales;
   v_sale_line public.sale_lines;
@@ -9419,7 +9618,7 @@ declare
   v_return_event_id uuid;
 begin
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -9598,7 +9797,9 @@ begin
       where workspace_id = p_workspace_id
         and sale_id = p_sale_id
     loop
-    if v_sale_line.catalog_product_id is not null then
+    if v_sale_line.position_kind = 'free' then
+      continue;
+    elsif v_sale_line.catalog_product_id is not null then
       for v_allocation in
         select *
         from public.sale_line_lot_allocations
@@ -9834,10 +10035,8 @@ begin
     'restocked_quantity', v_restocked_quantity
   );
 end;
-$$;
-
-revoke all on function public.record_sale_return(uuid, uuid, numeric, boolean, text, text, text, text) from public;
-grant execute on function public.record_sale_return(uuid, uuid, numeric, boolean, text, text, text, text) to authenticated;
+$function$
+;
 
 create or replace function public.check_store_order_item_workspace_integrity()
 returns trigger
@@ -9942,27 +10141,12 @@ create constraint trigger store_order_item_workspace_integrity_on_catalog_produc
 after update on public.catalog_products
 for each row execute function public.check_store_order_item_workspace_integrity();
 
-create or replace function public.place_store_order(
-  p_workspace_id uuid,
-  p_order_id uuid,
-  p_order_number text,
-  p_customer jsonb,
-  p_subtotal numeric,
-  p_shipping_cost numeric,
-  p_total numeric,
-  p_payment_method text,
-  p_payment_status text,
-  p_payment_id text,
-  p_status text,
-  p_sale_date date,
-  p_buyer_notes text,
-  p_items jsonb
-)
-returns public.store_orders
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.place_store_order(p_workspace_id uuid, p_order_id uuid, p_order_number text, p_customer jsonb, p_subtotal numeric, p_shipping_cost numeric, p_total numeric, p_payment_method text, p_payment_status text, p_payment_id text, p_status text, p_sale_date date, p_buyer_notes text, p_items jsonb)
+ RETURNS store_orders
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_order public.store_orders;
   v_inventory_item public.inventory_items;
@@ -9972,7 +10156,7 @@ declare
   v_reference_count integer;
 begin
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -10186,28 +10370,25 @@ begin
 
   return v_order;
 end;
-$$;
+$function$
+;
 
 comment on function public.place_store_order(
   uuid, uuid, text, jsonb, numeric, numeric, numeric, text, text, text, text, date, text, jsonb
 ) is
   'Speichert Bestellung, Positionen, Artikelstatus und Verkäufe atomar und idempotent.';
 
-create or replace function public.replace_bank_transactions(
-  p_workspace_id uuid,
-  p_transactions jsonb
-)
-returns integer
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function public.replace_bank_transactions(p_workspace_id uuid, p_transactions jsonb)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
 declare
   v_expected_count integer;
   v_saved_count integer;
 begin
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -10316,28 +10497,24 @@ begin
 
   return v_saved_count;
 end;
-$$;
+$function$
+;
 
 comment on function public.replace_bank_transactions(uuid, jsonb) is
   'Ersetzt den vollständigen Banktransaktionsbestand eines Workspace atomar.';
 
-create or replace function public.book_bank_transaction(
-  p_workspace_id uuid,
-  p_transaction_id uuid,
-  p_booked_at timestamptz,
-  p_store_order_id uuid default null
-)
-returns public.bank_transactions
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.book_bank_transaction(p_workspace_id uuid, p_transaction_id uuid, p_booked_at timestamp with time zone, p_store_order_id uuid DEFAULT NULL::uuid)
+ RETURNS bank_transactions
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_transaction public.bank_transactions;
   v_order_id uuid;
 begin
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -10371,30 +10548,26 @@ begin
 
   return v_transaction;
 end;
-$$;
+$function$
+;
 
 comment on function public.book_bank_transaction(uuid, uuid, timestamptz, uuid) is
   'Bucht eine Banktransaktion und bestätigt eine zugehörige Shop-Zahlung atomar.';
 
-create or replace function public.create_or_get_invoice(
-  p_workspace_id uuid,
-  p_sale_id uuid,
-  p_store_order_id uuid,
-  p_invoice jsonb,
-  p_items jsonb
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+-- Vorhandene Rechnungen bleiben auch bei inzwischen unvollständigem Profil lesbar.
+create or replace function public.create_or_get_invoice(p_workspace_id uuid, p_sale_id uuid, p_store_order_id uuid, p_invoice jsonb, p_items jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_invoice public.invoices;
   v_created boolean := false;
   v_items jsonb;
 begin
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select (public.team_can_read_settings(p_workspace_id) or public.team_has_permission(p_workspace_id,'finance'))) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
@@ -10402,6 +10575,21 @@ begin
     raise exception using errcode = '22023', message = 'Genau eine Rechnungsquelle ist erforderlich.';
   end if;
 
+  -- Wiederholungen derselben Quelle vor der Prüfung heutiger Unternehmensdaten serialisieren.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    p_workspace_id::text || coalesce(p_sale_id::text, p_store_order_id::text), 0));
+  select * into v_invoice from public.invoices
+    where workspace_id = p_workspace_id
+      and ((p_sale_id is not null and sale_id = p_sale_id)
+        or (p_store_order_id is not null and store_order_id = p_store_order_id));
+  if found then
+    select coalesce(jsonb_agg(to_jsonb(item) order by item.id), '[]'::jsonb)
+      into v_items from public.invoice_items as item where item.invoice_id = v_invoice.id;
+    return jsonb_build_object('invoice', to_jsonb(v_invoice), 'items', v_items, 'created', false);
+  end if;
+  if p_sale_id is not null and exists(select 1 from public.sales where workspace_id = p_workspace_id and id = p_sale_id and voided_at is not null) then
+    raise exception using errcode = '22023', message = 'Für aufgehobene Verkäufe kann keine neue Rechnung erstellt werden.';
+  end if;
   if coalesce(jsonb_typeof(p_invoice), 'null') <> 'object'
     or nullif(btrim(p_invoice ->> 'invoice_number'), '') is null
     or nullif(btrim(p_invoice ->> 'order_number'), '') is null
@@ -10503,7 +10691,8 @@ begin
     'created', v_created
   );
 end;
-$$;
+$function$
+;
 
 comment on function public.create_or_get_invoice(uuid, uuid, uuid, jsonb, jsonb) is
   'Erstellt Rechnung und Positionen atomar oder liefert den vorhandenen Beleg derselben Quelle.';
@@ -10512,25 +10701,17 @@ comment on function public.create_or_get_invoice(uuid, uuid, uuid, jsonb, jsonb)
 -- KONTROLLIERTE PRUEFUNG UND REPARATUR HISTORISCHER EINKAUFSKOSTEN
 -- ------------------------------------------------------------------------------
 
-create or replace function public.preview_purchase_costing_legacy(
-  p_workspace_id uuid
-)
-returns table (
-  purchase_id uuid,
-  classification text,
-  reason text,
-  item_count bigint,
-  line_count bigint
-)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+CREATE OR REPLACE FUNCTION public.preview_purchase_costing_legacy(p_workspace_id uuid)
+ RETURNS TABLE(purchase_id uuid, classification text, reason text, item_count bigint, line_count bigint)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_privileged boolean := false;
 begin
+  if exists(select 1 from public.workspace_licenses as access_license where access_license.workspace_id=p_workspace_id) and not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   if v_actor_id is null or p_workspace_id is null then
     raise exception using
       errcode = '42501',
@@ -10734,7 +10915,8 @@ begin
   from candidates as candidate
   order by candidate.id;
 end;
-$$;
+$function$
+;
 
 alter function public.preview_purchase_costing_legacy(uuid)
   owner to postgres;
@@ -10742,18 +10924,12 @@ alter function public.preview_purchase_costing_legacy(uuid)
 comment on function public.preview_purchase_costing_legacy(uuid) is
   'Prüft historische Einkaufskosten workspacebezogen und ohne Schreibzugriff.';
 
-create or replace function public.migrate_purchase_costing_legacy(
-  p_workspace_id uuid,
-  p_confirm boolean,
-  p_purchase_id uuid default null,
-  p_expected_fingerprint text default null
-)
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+CREATE OR REPLACE FUNCTION public.migrate_purchase_costing_legacy(p_workspace_id uuid, p_confirm boolean, p_purchase_id uuid DEFAULT NULL::uuid, p_expected_fingerprint text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_privileged boolean := false;
@@ -10775,6 +10951,7 @@ declare
   v_items_missing bigint := 0;
   v_manual_review bigint := 0;
 begin
+  if exists(select 1 from public.workspace_licenses as access_license where access_license.workspace_id=p_workspace_id) and not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   if v_actor_id is null or p_workspace_id is null then
     raise exception using
       errcode = '42501',
@@ -11068,7 +11245,8 @@ begin
     'manualReview', v_manual_review
   );
 end;
-$$;
+$function$
+;
 
 alter function public.migrate_purchase_costing_legacy(uuid, boolean, uuid, text)
   owner to postgres;
@@ -11154,14 +11332,6 @@ revoke execute on function public.finalize_purchase_costing(uuid, uuid)
   from public, anon, service_role;
 grant execute on function public.finalize_purchase_costing(uuid, uuid)
   to authenticated;
-revoke execute on function public.reopen_purchase_costing(uuid, uuid)
-  from public, anon, service_role;
-grant execute on function public.reopen_purchase_costing(uuid, uuid)
-  to authenticated;
-revoke execute on function public.correct_purchase_costing(uuid, uuid, text, numeric, jsonb, jsonb)
-  from public, anon, service_role;
-grant execute on function public.correct_purchase_costing(uuid, uuid, text, numeric, jsonb, jsonb)
-  to authenticated;
 revoke execute on function public.preview_purchase_costing_legacy(uuid)
   from public, anon, service_role;
 grant execute on function public.preview_purchase_costing_legacy(uuid)
@@ -11237,11 +11407,7 @@ grant execute on function public.record_legacy_inventory_sale(uuid, uuid, jsonb,
 
 revoke execute on function public.record_sale(uuid, jsonb, jsonb)
   from public, anon, service_role;
-revoke execute on function public.record_sale_return(uuid, uuid, numeric, boolean, text, text, text, text)
-  from public, anon, service_role;
 grant execute on function public.record_sale(uuid, jsonb, jsonb)
-  to authenticated;
-grant execute on function public.record_sale_return(uuid, uuid, numeric, boolean, text, text, text, text)
   to authenticated;
 
 revoke execute on function public.bundle_shipping_orders(
@@ -11310,3 +11476,8 @@ CREATE TRIGGER on_auth_user_created
 
 COMMENT ON CONSTRAINT workspace_members_user_id_profiles_fkey ON public.workspace_members IS
   'Ermoeglicht die verknuepfte Abfrage der Mitglieder mit ihren Profildaten ueber PostgREST.';
+
+-- Nach den Sammelrechten dieser Datei: Diese Funktionen haben eigene Grenzen.
+revoke all on function public.reopen_purchase_costing_with_inventory(uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.correct_purchase_costing_with_inventory(uuid, uuid, text, numeric, jsonb, jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.record_sale_return_with_inventory(uuid, uuid, numeric, boolean, text, text, text, text) from public, anon, authenticated, service_role;

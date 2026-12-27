@@ -152,4 +152,3 @@ end;
 $$;
 revoke all on function public.kleinanzeigen_enqueue_listing(uuid,bigint,uuid,bigint,uuid,uuid,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.kleinanzeigen_enqueue_listing(uuid,bigint,uuid,bigint,uuid,uuid,jsonb) to service_role;
-

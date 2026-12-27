@@ -35,7 +35,7 @@ create or replace function public.marketplace_save_listing_template(p_workspace_
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare v_template public.marketplace_listing_templates;
 begin
-  perform public.marketplace_lock_listing_workspace(p_workspace_id);
+  perform public.team_lock_listing_workspace(p_workspace_id);
   if p_name is null or length(btrim(p_name)) not between 1 and 100 or not public.marketplace_listing_content_valid(p_fields) then raise exception 'Ungültige Inseratvorlage.' using errcode='22023'; end if;
   if p_id is null then
     if p_expected_revision is not null then raise exception 'Eine neue Vorlage hat keine Revision.' using errcode='22023'; end if;
@@ -50,19 +50,21 @@ begin
   return public.marketplace_listing_template_document(v_template);
 end;
 $$;
+
 create or replace function public.marketplace_list_listing_templates(p_workspace_id uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501'; end if;
+  if not public.team_can_sell(p_workspace_id) then raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501'; end if;
   return coalesce((select jsonb_agg(public.marketplace_listing_template_document(t) order by lower(t.name),t.id)
     from public.marketplace_listing_templates t where t.workspace_id=p_workspace_id),'[]'::jsonb);
 end;
 $$;
+
 create or replace function public.marketplace_delete_listing_template(p_workspace_id uuid, p_id text, p_expected_revision bigint)
 returns void language plpgsql volatile security definer set search_path = '' as $$
 declare v_template public.marketplace_listing_templates;
 begin
-  perform public.marketplace_lock_listing_workspace(p_workspace_id);
+  perform public.team_lock_listing_workspace(p_workspace_id);
   select * into v_template from public.marketplace_listing_templates where id=p_id::bigint and workspace_id=p_workspace_id for update;
   if not found then raise exception 'Kein Zugriff auf diese Vorlage.' using errcode='42501'; end if;
   if p_expected_revision is null or v_template.revision <> p_expected_revision then raise exception 'Die Vorlage wurde inzwischen geändert.' using errcode='40001'; end if;

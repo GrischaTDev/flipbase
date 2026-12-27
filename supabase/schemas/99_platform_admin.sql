@@ -332,139 +332,25 @@ $$;
 comment on function public.delete_rejected_beta_application(uuid) is
     'Loescht ausschliesslich unverknuepfte, abgelehnte Bewerbungen, damit die E-Mail-Adresse wieder fuer eine neue Bewerbung frei wird.';
 
--- Der Basistrigger legt fuer jeden Auth-Nutzer Profil, Workspace und
--- Standardquellen an. Eine vom Betreiber erzeugte Beta-Einladung traegt
--- zusaetzlich die Bewerbungs-ID in den Metadaten; nur eine angenommene
--- Bewerbung mit derselben E-Mail darf dadurch verknuepft werden.
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  new_ws_id uuid;
-  v_beta_application_id uuid;
-  v_granted_days integer;
-  v_application_id_text text := new.raw_user_meta_data->>'beta_application_id';
-begin
-  insert into public.profiles (id, email, full_name)
-  values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', 'Reseller'));
-
-  insert into public.workspaces (name, min_roi_percent, min_profit_amount)
-  values ('Mein Konto', 30.0, 15.0)
-  returning id into new_ws_id;
-
-  insert into public.workspace_members (workspace_id, user_id, role)
-  values (new_ws_id, new.id, 'owner');
-
-  insert into public.sources (workspace_id, name, is_default)
-  values
-    (new_ws_id, 'Kleinanzeigen', true),
-    (new_ws_id, 'eBay', false),
-    (new_ws_id, 'Vinted', false),
-    (new_ws_id, 'Flohmarkt', false),
-    (new_ws_id, 'meinePacks', false),
-    (new_ws_id, 'B-Stock / Retouren', false),
-    (new_ws_id, 'Grosshaendler / Palette', false);
-
-  if v_application_id_text is not null
-     and v_application_id_text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
-    v_beta_application_id := v_application_id_text::uuid;
-
-    update public.beta_applications
-    set auth_user_id = new.id
-    where id = v_beta_application_id
-      and status = 'accepted'
-      and lower(email) = lower(new.email)
-      and (auth_user_id is null or auth_user_id = new.id)
-    returning id, granted_days
-    into v_beta_application_id, v_granted_days;
-
-    if found then
-      insert into public.workspace_licenses (
-        workspace_id,
-        beta_application_id,
-        access_source,
-        status,
-        granted_days
-      ) values (
-        new_ws_id,
-        v_beta_application_id,
-        'beta',
-        'pending',
-        v_granted_days
-      )
-      on conflict (workspace_id) do nothing;
-    end if;
-  end if;
-
-  return new;
-end;
-$$;
-
 -- Erst die erfolgreiche Passwortvergabe startet die Beta. Wiederholte Aufrufe
 -- liefern dieselben Zeitpunkte zurueck und verschieben das Ende nicht.
 create or replace function public.activate_beta_access()
-returns setof public.workspace_licenses
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_application public.beta_applications;
-  v_license public.workspace_licenses;
-  v_started_at timestamptz := now();
+returns setof public.workspace_licenses language plpgsql security definer set search_path = '' as $$
+declare v_application public.beta_applications; v_license public.workspace_licenses;
 begin
-  if (select auth.uid()) is null then
-    raise exception 'Nicht angemeldet' using errcode = '42501';
-  end if;
-
-  if not exists (
-    select 1
-    from auth.users as auth_user
-    where auth_user.id = (select auth.uid())
-      and auth_user.raw_user_meta_data->>'beta_registration_completed' = 'true'
-  ) then
-    raise exception 'Die Registrierung ist noch nicht abgeschlossen'
-      using errcode = '22023';
-  end if;
-
-  select application.*
-  into v_application
-  from public.beta_applications as application
-  where application.auth_user_id = (select auth.uid())
-    and application.status = 'accepted'
-  for update;
-
-  if not found then
-    return;
-  end if;
-
-  select license.*
-  into v_license
-  from public.workspace_licenses as license
-  where license.beta_application_id = v_application.id
-  for update;
-
-  if not found then
-    raise exception 'Ausstehende Beta-Lizenz nicht gefunden' using errcode = 'P0002';
-  end if;
-
-  if v_license.status = 'pending' then
-    update public.workspace_licenses
-    set status = 'active',
-        starts_at = v_started_at,
-        ends_at = v_started_at + make_interval(days => granted_days),
-        updated_at = v_started_at
-    where workspace_id = v_license.workspace_id
-    returning * into v_license;
-  end if;
-
-  update public.beta_applications
-  set registered_at = coalesce(registered_at, v_license.starts_at)
-  where id = v_application.id;
-
+  if (select auth.uid()) is null then raise exception 'Nicht angemeldet' using errcode='42501'; end if;
+  select * into v_application from public.beta_applications where auth_user_id=(select auth.uid()) and status='accepted' for update;
+  if not found then return; end if;
+  select * into v_license from public.workspace_licenses where beta_application_id=v_application.id for update;
+  if v_license.status<>'pending' then return next v_license; return; end if;
+  if v_application.registration_link_kind='managed' or v_application.revoked_at is not null
+    or v_application.invitation_expires_at<=now() then raise exception 'Registrierungslink ist ungültig oder abgelaufen' using errcode='22023'; end if;
+  -- Altlinks benötigen einen tatsächlich bestätigten Auth-Nutzer mit Passwort.
+  if not exists(select 1 from auth.users where id=(select auth.uid()) and email_confirmed_at is not null
+    and nullif(encrypted_password,'') is not null) then raise exception 'Die Registrierung ist noch nicht abgeschlossen' using errcode='22023'; end if;
+  update public.workspace_licenses set status='active',starts_at=now(),ends_at=now()+make_interval(days=>granted_days),updated_at=now()
+    where workspace_id=v_license.workspace_id returning * into v_license;
+  update public.beta_applications set registered_at=now() where id=v_application.id;
   return next v_license;
 end;
 $$;

@@ -26,22 +26,18 @@ create index if not exists idx_catalog_products_workspace_sku
   on public.catalog_products (workspace_id, sku)
   where sku is not null;
 
-create or replace function public.replace_and_delete_brand(
-  p_workspace_id uuid,
-  p_brand_id uuid,
-  p_replacement_brand_id uuid default null
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.replace_and_delete_brand(p_workspace_id uuid, p_brand_id uuid, p_replacement_brand_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_changed integer := 0;
   v_step_changed integer := 0;
 begin
   if (select auth.uid()) is null
-    or not (select public.is_workspace_member(p_workspace_id)) then
+    or not (select public.can_access_workspace(p_workspace_id)) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if p_brand_id is null or p_replacement_brand_id = p_brand_id then
@@ -84,7 +80,8 @@ begin
 
   return pg_catalog.jsonb_build_object('deleted', true, 'reassigned', v_changed);
 end;
-$$;
+$function$
+;
 
 revoke all on function public.replace_and_delete_brand(uuid, uuid, uuid)
   from public, anon, authenticated, service_role;

@@ -551,24 +551,6 @@ $$;
 revoke all on function public.record_sniper_search_filter_failure(uuid,integer,integer,text,timestamptz,text,text,integer,text) from public, anon, authenticated;
 grant execute on function public.record_sniper_search_filter_failure(uuid,integer,integer,text,timestamptz,text,text,integer,text) to service_role;
 
--- Zugeordnete Artikel zählen für jeden passenden Filter; ältere Herkunft bleibt gültig.
-create or replace function public.record_sniper_listing_category(p_query_id uuid, p_external_ids text[])
-returns void language plpgsql security invoker set search_path = '' as $$
-begin
-    if cardinality(p_external_ids) > 288 then
-        raise exception 'Zu viele Artikel in einem Paket.' using errcode = '22023';
-    end if;
-    update public.sniper_listings as listing
-    set catalog_id = query.catalog_id, catalog_source_query_id = query.id
-    from public.sniper_queries as query
-    where query.id = p_query_id and query.catalog_id is not null
-      and listing.catalog_id is null and listing.marketplace = query.marketplace
-      and listing.external_id = any(p_external_ids);
-end;
-$$;
-revoke all on function public.record_sniper_listing_category(uuid,text[]) from public, anon, authenticated;
-grant execute on function public.record_sniper_listing_category(uuid,text[]) to service_role;
-
 create or replace function public.sniper_watchlist_matches_criteria(
     p_watchlist public.sniper_watchlists, p_listing public.sniper_listings
 )
@@ -598,40 +580,3 @@ returns boolean language sql stable security invoker set search_path = '' as $$
 $$;
 revoke all on function public.sniper_watchlist_matches_criteria(public.sniper_watchlists,public.sniper_listings) from public, anon, authenticated;
 grant execute on function public.sniper_watchlist_matches_criteria(public.sniper_watchlists,public.sniper_listings) to service_role;
-
-create or replace function public.sniper_watchlist_matches(p_watchlist public.sniper_watchlists, p_listing public.sniper_listings)
-returns boolean language sql stable security invoker set search_path = '' as $$
-    select (p_watchlist.catalog_id is null or p_watchlist.catalog_id = p_listing.catalog_id)
-       and public.sniper_watchlist_matches_criteria(p_watchlist, p_listing);
-$$;
-revoke all on function public.sniper_watchlist_matches(public.sniper_watchlists,public.sniper_listings) from public, anon, authenticated;
-grant execute on function public.sniper_watchlist_matches(public.sniper_watchlists,public.sniper_listings) to service_role;
-create or replace function public.sniper_query_listing_counts()
-returns table (query_id uuid, listing_count bigint)
-language plpgsql stable security definer set search_path = '' as $$
-begin
-    if not public.is_platform_operator() then raise exception 'Nur fuer die Administration' using errcode = '42501'; end if;
-    return query with associations as (
-        select matched.query_id as filter_id, matched.listing_id
-        from public.sniper_query_matches matched
-        join public.sniper_queries filter on filter.id = matched.query_id
-        where matched.first_matched_at >= now() - interval '24 hours'
-          and (filter.results_reset_at is null or (
-              matched.first_matched_at >= filter.results_reset_at and exists (
-                  select 1 from public.sniper_listings listing
-                  where listing.id = matched.listing_id
-                    and public.sniper_listing_after_reset(listing.external_id, listing.first_seen_at,
-                          filter.results_reset_at, filter.reset_baseline_external_id)
-              )
-          ))
-        union
-        select listing.discovered_by_query_id, listing.id from public.sniper_listings listing
-        join public.sniper_queries filter on filter.id = listing.discovered_by_query_id
-        where listing.first_seen_at >= now() - interval '24 hours' and listing.discovered_by_query_id is not null
-          and (filter.results_reset_at is null or public.sniper_listing_after_reset(
-                listing.external_id, listing.first_seen_at, filter.results_reset_at, filter.reset_baseline_external_id))
-    ) select filter_id, count(*) from associations group by filter_id;
-end;
-$$;
-revoke all on function public.sniper_query_listing_counts() from public, anon, authenticated;
-grant execute on function public.sniper_query_listing_counts() to authenticated;

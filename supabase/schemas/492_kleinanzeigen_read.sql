@@ -1,12 +1,13 @@
 -- Öffentliche Kontovorschau und paginierte bestätigte Inserate, ohne Installations- oder Claim-Secrets.
 create index kleinanzeigen_publications_page on public.kleinanzeigen_publications(workspace_id,connection_id,id desc);
+
 -- Definer nur für die ausdrückliche öffentliche Auswahl aus versteckten Freigaben und Laufmetadaten.
 create or replace function public.kleinanzeigen_read_accounts(p_workspace_id uuid)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare v_accounts jsonb; v_now timestamptz;
 begin
- if not public.marketplace_can_manage(p_workspace_id) then return jsonb_build_object('workspaceId',p_workspace_id,'canManage',false,'accounts','[]'::jsonb); end if;
- if not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kein Zugriff auf diese Konten.' using errcode='42501'; end if;
+ if not public.team_has_permission(p_workspace_id,'kleinanzeigen') then return jsonb_build_object('workspaceId',p_workspace_id,'canManage',false,'accounts','[]'::jsonb); end if;
+ if not (public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) or public.team_role(p_workspace_id)='member') or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kein Zugriff auf diese Konten.' using errcode='42501'; end if;
  v_now:=clock_timestamp();
  select coalesce(jsonb_agg(jsonb_build_object(
   'workspaceId',c.workspace_id,'connectionId',c.id::text,'externalAccountId',c.external_account_id,'displayName',c.display_name,'accountType',c.account_type,'status',c.status,'lastSyncedAt',c.last_synced_at,
@@ -31,7 +32,7 @@ create or replace function public.kleinanzeigen_read_publications(p_workspace_id
 returns jsonb language plpgsql stable security invoker set search_path='' as $$
 declare v_connection public.kleinanzeigen_connections; v_snapshot timestamptz; v_rows jsonb; v_next text; v_count integer;
 begin
- if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf diese Inserate.' using errcode='42501'; end if;
+ if not public.team_has_permission(p_workspace_id,'kleinanzeigen') then raise exception 'Kein Zugriff auf diese Inserate.' using errcode='42501'; end if;
  if p_limit is null or p_limit not between 1 and 100 or p_state is null or p_state not in ('all','active','ended') or p_search is null or char_length(p_search)>200 or (p_after_id is not null and (p_after_id<=0 or p_snapshot_at is null)) then raise exception 'Ungültige Inseratauswahl.' using errcode='22023'; end if;
  select * into v_connection from public.kleinanzeigen_connections where workspace_id=p_workspace_id and id=p_connection_id;
  if not found then raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501'; end if;
