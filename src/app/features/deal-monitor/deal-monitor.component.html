@@ -322,33 +322,61 @@
                 [workspaceId]="workspace"
                 [feed]="columnFeed"
                 [compact]="compactFeeds()"
+                (editFeed)="openEditor(columnFeed)"
               />
             } @else {
-              <div
-                class="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-fb-border bg-fb-subtle/40 p-6 text-center"
-              >
+              <div class="flex flex-1 flex-col items-center justify-center px-4 py-10 text-center">
                 <div
-                  class="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-fb-border bg-fb-bg text-fb-text-secondary shadow-xs"
+                  class="mb-4 flex size-12 items-center justify-center rounded-2xl border border-fb-border-subtle bg-fb-subtle text-fb-text-secondary"
                   aria-hidden="true"
                 >
-                  <svg [lucideIcon]="icons.stop" class="h-5 w-5"></svg>
+                  <svg [lucideIcon]="icons.stop" class="size-5"></svg>
                 </div>
                 <h3 class="text-sm font-semibold text-fb-text-primary">Feed pausiert</h3>
-                <p class="mt-1 max-w-xs text-xs text-fb-text-secondary">
-                  Starte diesen Feed über das Play-Symbol oben rechts, um wieder Artikel live zu
-                  empfangen.
+                <p
+                  class="mt-1.5 max-w-xs text-balance text-xs leading-relaxed text-fb-text-secondary"
+                >
+                  Neue Treffer werden aktuell nicht geladen. Starte den Feed, um wieder live zu
+                  beobachten.
                 </p>
+                <div class="mt-4">
+                  <app-button
+                    size="slim"
+                    variant="primary"
+                    [icon]="icons.start"
+                    [loading]="pending() === 'toggle' && pendingFeedId() === columnFeed.id"
+                    [disabled]="isSaving()"
+                    (clicked)="toggle(columnFeed)"
+                    >Jetzt starten</app-button
+                  >
+                </div>
               </div>
             }
           </section>
         }
       </div>
     } @else if (!loadingFeeds() && !error()) {
-      <div class="rounded-xl border border-dashed border-fb-border bg-fb-surface p-6">
+      <div
+        class="flex flex-1 flex-col items-center justify-center rounded-2xl border border-fb-border-subtle bg-fb-surface px-6 py-14 text-center"
+      >
+        <div
+          class="mb-4 flex size-14 items-center justify-center rounded-2xl border border-fb-brand-border bg-fb-brand-surface text-fb-brand"
+          aria-hidden="true"
+        >
+          <svg [lucideIcon]="icons.feed" class="size-6"></svg>
+        </div>
         <h2 class="text-base font-semibold text-fb-text-primary">Noch keine Feeds</h2>
-        <p class="mt-1 text-sm text-fb-text-secondary">
+        <p class="mt-1.5 max-w-sm text-balance text-sm leading-relaxed text-fb-text-secondary">
           Lege deinen ersten Feed an – per Filter oder direkt über einen kopierten Vinted-Suchlink.
         </p>
+        <div class="mt-5">
+          <app-button
+            [icon]="icons.add"
+            [disabled]="editorOpen() || isSaving()"
+            (clicked)="openEditor()"
+            >Ersten Feed anlegen</app-button
+          >
+        </div>
       </div>
     }
 

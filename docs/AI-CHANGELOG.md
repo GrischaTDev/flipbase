@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-27 - Juna - Leerzustände im Vinted Sniper modernisiert
+
+- Die bisherige verschachtelte dunkle `<app-card>` innerhalb leerer Feed-Spalten im **Vinted Sniper** (`DealFeedSearchComponent`) entfernt und durch zentrierte, rahmenlose Leerzustände direkt auf der Feed-Fläche ersetzt.
+- Aktive leere Feeds zeigen ein ruhiges Live-Emblem mit sanftem Puls, klarer Typografie, Live-Status-Pill (`Live · geprüft …` / `Live-Suche aktiv`) und einem direkten Button **Filter anpassen**, der den Feed-Editor für den jeweiligen Feed öffnet.
+- Startende Feeds, leere Live-Filter-Treffer, pausierte Feeds (mit direktem **Jetzt starten**-Button) sowie der Initialzustand **Noch keine Feeds** (mit **Ersten Feed anlegen**-Button) folgen nun derselben klaren, modernen Darstellung.
+
 ## 2026-12-27 - Juna - Seiten erst zeigen, wenn sie vollständig sind
 
 - Alle Seiten der App samt Formularen, Detailseiten, Einstellungen und Adminbereich erscheinen erst, wenn ihre Werte und Bilder bereitliegen. Die Frist beträgt 0,7 s beim Klick und 1,5 s beim Neuladen; danach erscheint die Seite wie bisher mit Ladezustand (`src/app/layout/prepared-page.resolver.ts`).
