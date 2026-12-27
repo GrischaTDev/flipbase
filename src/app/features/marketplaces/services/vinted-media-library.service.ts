@@ -1,10 +1,11 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
-import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
+import { StoredImagePreviewService } from '../../../core/services/stored-image-preview.service';
 import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 import { MarketplaceApiError } from './marketplace-api.service';
 import {
   EMPTY_VINTED_MEDIA_USAGE,
+  VINTED_MEDIA_BUCKET,
   VINTED_MEDIA_LIBRARY_LIMIT_BYTES,
   VINTED_MEDIA_LIBRARY_MAX_FILE_BYTES,
   normalizeMediaFolderName,
@@ -15,9 +16,6 @@ import {
   type VintedMediaUsage,
 } from '../models/vinted-media-library';
 import { compressForVintedMediaLibrary, extensionForMime } from './vinted-photo-compression';
-
-const BUCKET = 'vinted-media-library';
-const SIGNED_URL_TTL_SECONDS = 3600;
 
 export interface VintedMediaLibrarySnapshot {
   readonly folders: readonly VintedMediaFolder[];
@@ -77,7 +75,7 @@ function isQuotaError(error: { code?: string; message?: string } | null | undefi
 @Injectable({ providedIn: 'root' })
 export class VintedMediaLibraryService {
   private readonly client = inject(SupabaseService).client;
-  private readonly signedUrlCache = inject(MarketplaceSignedUrlCacheService);
+  private readonly previews = inject(StoredImagePreviewService);
   private readonly workspaceCache = inject(VintedWorkspaceCacheService);
 
   stageForNewListing(assets: readonly VintedMediaAsset[]): void {
@@ -94,17 +92,6 @@ export class VintedMediaLibraryService {
     return this.workspaceCache.readOnce(['media', workspaceId], () =>
       this.loadMetadata(workspaceId),
     );
-  }
-
-  cachedItems(items: readonly VintedMediaAsset[]): readonly VintedMediaAsset[] {
-    return items.map((item) => ({
-      ...item,
-      previewUrl: this.signedUrlCache.cachedUrl(BUCKET, item.storagePath) ?? '',
-    }));
-  }
-
-  previewUrls(paths: readonly string[]): Promise<ReadonlyMap<string, string>> {
-    return this.signedUrlCache.signPaths(BUCKET, paths, { ignoreErrors: true });
   }
 
   private async loadMetadata(workspaceId: string): Promise<VintedMediaLibrarySnapshot> {
@@ -159,7 +146,6 @@ export class VintedMediaLibraryService {
       width: row.width,
       height: row.height,
       createdAt: row.created_at,
-      previewUrl: this.signedUrlCache.cachedUrl(BUCKET, row.storage_path) ?? '',
     }));
 
     const usage = usageResult.error
@@ -290,10 +276,12 @@ export class VintedMediaLibraryService {
           : 'Foto',
     );
 
-    const upload = await this.client.storage.from(BUCKET).upload(storagePath, prepared.blob, {
-      contentType: prepared.mimeType,
-      upsert: false,
-    });
+    const upload = await this.client.storage
+      .from(VINTED_MEDIA_BUCKET)
+      .upload(storagePath, prepared.blob, {
+        contentType: prepared.mimeType,
+        upsert: false,
+      });
     if (upload.error) {
       throw new Error('Das Bild konnte nicht in der Mediathek gespeichert werden.');
     }
@@ -319,7 +307,7 @@ export class VintedMediaLibraryService {
 
     if (inserted.error || !inserted.data) {
       await this.client.storage
-        .from(BUCKET)
+        .from(VINTED_MEDIA_BUCKET)
         .remove([storagePath])
         .catch(() => undefined);
       if (isQuotaError(inserted.error)) {
@@ -329,11 +317,6 @@ export class VintedMediaLibraryService {
       }
       throw new Error('Das Bild konnte nicht in der Mediathek gespeichert werden.');
     }
-
-    const { data: signed } = await this.client.storage
-      .from(BUCKET)
-      .createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
-    if (signed?.signedUrl) this.signedUrlCache.remember(BUCKET, storagePath, signed.signedUrl);
 
     return {
       id: inserted.data.id,
@@ -347,7 +330,6 @@ export class VintedMediaLibraryService {
       width: inserted.data.width,
       height: inserted.data.height,
       createdAt: inserted.data.created_at,
-      previewUrl: signed?.signedUrl ?? '',
     };
   }
 
@@ -371,7 +353,9 @@ export class VintedMediaLibraryService {
   }
 
   async downloadAsFile(asset: VintedMediaAsset): Promise<File> {
-    const { data, error } = await this.client.storage.from(BUCKET).download(asset.storagePath);
+    const { data, error } = await this.client.storage
+      .from(VINTED_MEDIA_BUCKET)
+      .download(asset.storagePath);
     if (error || !data || !data.size) {
       throw new Error('Das Bild konnte nicht aus der Mediathek geladen werden.');
     }
@@ -400,9 +384,9 @@ export class VintedMediaLibraryService {
     if (error) {
       throw new Error('Die ausgewählten Bilder konnten nicht gelöscht werden.');
     }
-    this.signedUrlCache.invalidate(BUCKET, paths);
+    this.previews.forget(VINTED_MEDIA_BUCKET, paths);
     await this.client.storage
-      .from(BUCKET)
+      .from(VINTED_MEDIA_BUCKET)
       .remove(paths)
       .catch(() => undefined);
   }

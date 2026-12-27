@@ -27,7 +27,6 @@ export interface VintedMediaAsset {
   readonly width: number | null;
   readonly height: number | null;
   readonly createdAt: string;
-  readonly previewUrl: string;
 }
 
 export interface VintedMediaUsage {
@@ -134,4 +133,11 @@ export function filterFolderMediaItems(
     if (item.folderId !== folderId) return false;
     return !needle || item.label.toLowerCase().includes(needle);
   });
+}
+
+export const VINTED_MEDIA_BUCKET = 'vinted-media-library';
+
+/** Quelle der verkleinerten Kachel; Bearbeitungen verwenden immer die Originaldatei. */
+export function vintedMediaPreview({ storagePath }: VintedMediaAsset) {
+  return { bucket: VINTED_MEDIA_BUCKET, path: storagePath, size: 'tile' } as const;
 }

@@ -19,16 +19,15 @@ import { CardComponent } from '../../../../shared/components/card/card.component
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import type { MarketplaceOverviewListing } from '../../models/marketplace-overview.models';
-import {
-  normalizeVintedPublication,
-  overviewListingKey,
-} from '../../models/marketplace-overview-normalization';
+import { overviewListingKey } from '../../models/marketplace-overview-normalization';
 import { vintedAccountLabels } from '../../models/vinted-account-labels';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { MarketplaceApiError, MarketplaceApiService } from '../../services/marketplace-api.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cache.service';
+import { vintedProviderDraftsContext } from '../../models/vinted-draft-list-context';
+import { readVintedProviderDraftPage } from '../../services/vinted-provider-draft-page';
 import { withVintedCoverUrls } from '../../services/vinted-listing-original-photo.service';
 
 @Component({
@@ -79,16 +78,13 @@ export class VintedProviderDraftsComponent {
       workspace &&
       !workspace.archived_at &&
       (showAllAccounts || connectionId)
-      ? JSON.stringify([
-          user.id,
-          workspace.id,
-          connectionId,
-          this.query(),
-          this.store
-            .connections()
-            .filter((account) => showAllAccounts || account.connectionId === connectionId)
-            .map((account) => [account.connectionId, account.externalAccountId]),
-        ])
+      ? vintedProviderDraftsContext({
+          userId: user.id,
+          workspaceId: workspace.id,
+          connectionId: connectionId ?? undefined,
+          query: this.query(),
+          connections: this.store.connections(),
+        })
       : null;
   });
   private readonly loaded = signal<string | null>(null);
@@ -140,23 +136,13 @@ export class VintedProviderDraftsComponent {
       );
       let pages = more ? this.pages : 0;
       do {
-        const paging = cursor ? { cursor } : {};
-        const page = connectionId
-          ? await this.api.readOverviewPublications(
-              { workspaceId: workspace.id, connectionId },
-              { state: 'draft', search: this.query(), limit: 25, ...paging },
-            )
-          : await this.api
-              .readVintedList({
-                workspaceId: workspace.id,
-                kind: 'provider_draft',
-                query: this.query(),
-                ...paging,
-              })
-              .then(({ items, nextCursor }) => ({
-                items: items.map(normalizeVintedPublication),
-                nextCursor,
-              }));
+        const page = await readVintedProviderDraftPage(
+          this.api,
+          workspace.id,
+          connectionId,
+          this.query(),
+          cursor,
+        );
         if (!this.current(generation, context)) return;
         for (const row of page.items) rows.set(this.listingKey(row.reference), row);
         cursor = page.nextCursor;

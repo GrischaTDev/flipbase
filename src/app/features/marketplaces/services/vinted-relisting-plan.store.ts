@@ -42,6 +42,13 @@ export class VintedRelistingPlanStore {
   });
   readonly combinedPublicationRevision = signal(0);
   readonly plans = signal<readonly VintedRelistingPlan[]>([]);
+  /** Titelbild des geplanten Entwurfs; bis es geladen ist, bleibt das Bild der Ausgangskarte. */
+  readonly displayedPlans = computed(() =>
+    this.plans().map((plan) => ({
+      ...plan,
+      imageUrl: this.images.coverPreviews([plan.draft]).get(plan.draft.id) ?? plan.imageUrl,
+    })),
+  );
   readonly error = signal<string | null>(null);
   private readonly binding = computed(() => {
     const userId = this.auth.currentUser()?.id;
@@ -67,10 +74,15 @@ export class VintedRelistingPlanStore {
   private generation = 0;
   private destroyed = false;
   private refreshing = false;
-  private thumbnailsLoadedAt = 0;
   private readonly cache = new Map<string, VintedRelistingPlan>();
   private readonly releasedJobIds = new Set<string>();
   constructor() {
+    effect(() =>
+      this.images.requestCoverPreviews(
+        this.plans().flatMap(({ draft }) => draft.images[0]?.storagePath ?? []),
+        'card',
+      ),
+    );
     effect((onCleanup) => {
       const binding = this.binding();
       untracked(() => {
@@ -277,10 +289,6 @@ export class VintedRelistingPlanStore {
     const generation = this.generation;
     this.refreshing = true;
     try {
-      const reloadThumbnails = Date.now() - this.thumbnailsLoadedAt > 45 * 60_000;
-      if (reloadThumbnails) {
-        this.thumbnailsLoadedAt = Date.now();
-      }
       const received = allAccounts
         ? (await this.jobs.listWorkspaceRelistingPlans(account.workspaceId)).filter(({ job }) =>
             accounts.some(
@@ -313,12 +321,8 @@ export class VintedRelistingPlanStore {
       const plans: VintedRelistingPlan[] = [];
       for (const { job, draft } of records) {
         const previous = this.cache.get(job.id);
-        const imageUrl =
-          !reloadThumbnails && previous?.draft.revision === draft.revision
-            ? previous.imageUrl
-            : ((await this.images.thumbnailUrls([draft])).get(draft.id) ?? null);
-        if (generation !== this.generation || this.destroyed) return;
-        const latest = this.cache.get(job.id)?.job;
+        const imageUrl = previous?.imageUrl ?? null;
+        const latest = previous?.job;
         const currentJob = latest && latest.version > job.version ? latest : job;
         const label = this.label(currentJob);
         const plan = { job: currentJob, draft, imageUrl, label };

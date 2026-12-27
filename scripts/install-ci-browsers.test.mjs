@@ -110,8 +110,9 @@ test('CI installs browsers only through this helper and starts Supabase without 
   const source = await readFile('.github/workflows/ci.yml', 'utf8');
   assert.doesNotMatch(source, /playwright install --with-deps/u);
   assert.match(source, /install-ci-browsers\.mjs --only-shell chromium/u);
-  const starts = source.match(/npx supabase start[^\n]*/gu) ?? [];
-  assert.ok(starts.length > 0);
-  for (const start of starts)
-    assert.equal(start, 'npx supabase start -x imgproxy,logflare,vector,supavisor');
+  // Nur die Browsertests zeigen Bilder und brauchen deshalb die Bildverkleinerung.
+  assert.deepEqual(source.match(/npx supabase start[^\n]*/gu), [
+    'npx supabase start -x imgproxy,logflare,vector,supavisor',
+    'npx supabase start -x logflare,vector,supavisor',
+  ]);
 });

@@ -506,7 +506,8 @@ jobs:
 
       - name: Start local Supabase
         if: ${{ matrix.database != false }}
-        run: npx supabase start -x imgproxy,logflare,vector,supavisor
+        # Listen laden verkleinerte Bilder. Ohne imgproxy antwortet der Speicher darauf mit 404.
+        run: npx supabase start -x logflare,vector,supavisor
 
       - name: Run browser smoke tests
         id: browser-tests

@@ -6,6 +6,7 @@ import { PageLayoutService, pageContentMaxWidth } from '../../core/services/page
 import { HeaderComponent } from '../header/header.component';
 import { SidebarComponent } from '../sidebar/sidebar.component';
 import { BottomNavComponent } from '../bottom-nav/bottom-nav.component';
+import { PagePreloadService } from '../page-preload.service';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 
 @Component({
@@ -59,6 +60,10 @@ export class ShellComponent {
   });
 
   readonly isSidebarOpen = signal<boolean>(false);
+
+  constructor() {
+    inject(PagePreloadService);
+  }
 
   toggleSidebar(): void {
     this.isSidebarOpen.update((v) => !v);

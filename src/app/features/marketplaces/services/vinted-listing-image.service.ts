@@ -13,6 +13,11 @@ import {
   parseVintedListingDraft,
   type VintedListingDraft,
 } from '../models/vinted-listing-draft';
+import {
+  type StoredImagePreviewSize,
+  StoredImagePreviewService,
+} from '../../../core/services/stored-image-preview.service';
+import { VINTED_LISTING_MEDIA_BUCKET } from './vinted-listing-original-photo.service';
 import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
 import { VintedPhotoBackgroundMaskService } from './vinted-photo-background-mask.service';
 
@@ -29,8 +34,9 @@ export function vintedDraftImageError(file: File): string | null {
 export class VintedListingImageService {
   private readonly client = inject(SupabaseService).client;
   private readonly signedUrlCache = inject(MarketplaceSignedUrlCacheService);
+  private readonly storedPreviews = inject(StoredImagePreviewService);
   private readonly masks = inject(VintedPhotoBackgroundMaskService);
-  private readonly bucket = 'marketplace-listing-media';
+  private readonly bucket = VINTED_LISTING_MEDIA_BUCKET;
   private readonly backgroundBucket = 'marketplace-listing-backgrounds';
 
   async readBackgroundReplacement(workspaceId: string, id: string): Promise<Blob> {
@@ -48,35 +54,20 @@ export class VintedListingImageService {
     return data;
   }
 
-  cachedThumbnails(drafts: readonly VintedListingDraft[]): ReadonlyMap<string, string> {
-    const urls = new Map<string, string>();
-    for (const draft of drafts) {
-      const cover = draft.images[0];
-      const url = cover && this.signedUrlCache.cachedUrl(this.bucket, cover.storagePath);
-      if (url) urls.set(draft.id, url);
-    }
-    return urls;
-  }
-  async thumbnailUrls(drafts: readonly VintedListingDraft[]): Promise<ReadonlyMap<string, string>> {
-    const covers = drafts.flatMap((draft) =>
-      draft.images[0] ? [{ id: draft.id, path: draft.images[0].storagePath }] : [],
-    );
-    if (!covers.length) return new Map();
-    const urls = await this.signedUrlCache.signPaths(
-      this.bucket,
-      covers.map((cover) => cover.path),
-      { errorMessage: 'Die Vorschaubilder konnten nicht geladen werden.' },
-    );
+  /** Verkleinerte erste Fotos je Entwurf; noch fehlende Fotos bleiben ohne Eintrag. */
+  coverPreviews(drafts: readonly VintedListingDraft[]): ReadonlyMap<string, string> {
     return new Map(
-      covers.flatMap((cover) => {
-        const url = urls.get(cover.path);
-        return url ? [[cover.id, url] as const] : [];
+      drafts.flatMap(({ id, images }) => {
+        const url = images[0] && this.coverPreview(images[0].storagePath, 'card');
+        return url ? [[id, url] as const] : [];
       }),
     );
   }
-  /** Signiert erste Entwurfsfotos für Vorschaubilder; fehlende Fotos bleiben ohne Eintrag. */
-  async coverUrls(paths: readonly string[]): Promise<ReadonlyMap<string, string>> {
-    return this.signedUrlCache.signPaths(this.bucket, paths, { ignoreErrors: true });
+  coverPreview(path: string, size: StoredImagePreviewSize): string | null {
+    return this.storedPreviews.url(this.bucket, path, size);
+  }
+  requestCoverPreviews(paths: readonly string[], size: StoredImagePreviewSize): void {
+    this.storedPreviews.request(this.bucket, paths, size);
   }
   /** Lädt die Originaldatei über ihren Storage-Pfad frisch herunter, auch nach Ablauf signierter Vorschau-Links. */
   async downloadOriginal(storagePath: string): Promise<Blob> {

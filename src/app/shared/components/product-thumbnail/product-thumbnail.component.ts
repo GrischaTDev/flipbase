@@ -54,6 +54,8 @@ export class ProductThumbnailComponent {
     | 'viewer'
   >('sm');
   readonly priority = input(false);
+  /** Ein bereits geladenes Bild erscheint zusammen mit der Seite statt einen Moment später. */
+  protected readonly onDevice = computed(() => !!this.src()?.startsWith('blob:'));
   readonly flush = input(false);
   readonly fit = input<'contain' | 'cover' | null>(null);
   readonly cover = computed(() =>

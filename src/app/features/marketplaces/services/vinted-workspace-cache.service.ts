@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import type { MarketplaceSyncSchedule } from '../models/marketplace-sync-schedule';
 import type { MarketplaceConnection } from '../models/marketplace.models';
 import type {
   MarketplaceAccountPreview,
@@ -88,6 +89,15 @@ function getLru<K, V>(map: Map<K, V>, key: K): V | null {
  * damit Seiten- und Kontowechsel sofort den letzten bekannten Stand ohne leere
  * Ladezustände zeigen. Leert sich vollständig bei Abmeldung oder Nutzerwechsel.
  */
+function syncScheduleKey(account: MarketplaceConnection): string {
+  return JSON.stringify([
+    account.workspaceId,
+    account.connectionId,
+    account.externalAccountId,
+    account.status,
+  ]);
+}
+
 @Injectable({ providedIn: 'root' })
 export class VintedWorkspaceCacheService {
   private readonly pending = new Map<string, Promise<unknown>>();
@@ -95,6 +105,7 @@ export class VintedWorkspaceCacheService {
   private readonly revision = signal(0);
   readonly connectionRevision = this.revision.asReadonly();
   readonly discountSettings = new Map<string, CachedDiscountSettings>();
+  private readonly syncSchedules = new Map<string, MarketplaceSyncSchedule>();
   stagedMedia: readonly VintedMediaAsset[] = [];
   private readonly client = inject(SupabaseService, { optional: true })?.client;
   private readonly connections = new Map<string, CachedVintedConnections>();
@@ -131,6 +142,7 @@ export class VintedWorkspaceCacheService {
     this.revision.update((value) => value + 1);
     this.pending.clear();
     this.discountSettings.clear();
+    this.syncSchedules.clear();
     this.connections.clear();
     this.snapshots.clear();
     this.conversationPages.clear();
@@ -150,6 +162,7 @@ export class VintedWorkspaceCacheService {
     this.revision.update((value) => value + 1);
     this.pending.clear();
     this.discountSettings.clear();
+    this.syncSchedules.clear();
     this.mediaLibraries.clear();
     this.listingDrafts.clear();
     this.providerDrafts.clear();
@@ -162,6 +175,16 @@ export class VintedWorkspaceCacheService {
       if (key.startsWith(prefix)) this.conversationPages.delete(key);
     }
     this.cloudSetupAvailability.delete(contextKey);
+  }
+
+  /** Zuletzt bestätigter Zeitplan; ein anderer Verbindungszustand kann ihn geändert haben. */
+  getSyncSchedule(account: MarketplaceConnection): MarketplaceSyncSchedule | null {
+    return this.syncSchedules.get(syncScheduleKey(account)) ?? null;
+  }
+
+  setSyncSchedule(account: MarketplaceConnection, schedule: MarketplaceSyncSchedule | null): void {
+    if (schedule) this.syncSchedules.set(syncScheduleKey(account), schedule);
+    else this.syncSchedules.delete(syncScheduleKey(account));
   }
 
   getConnections(contextKey: string): CachedVintedConnections | null {

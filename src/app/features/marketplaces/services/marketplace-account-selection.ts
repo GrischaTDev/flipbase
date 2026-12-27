@@ -4,6 +4,11 @@ import { WorkspaceService } from '../../../core/services/workspace.service';
 import type { AccountScope, MarketplaceConnection } from '../models/marketplace.models';
 import type { MarketplaceEntryKind, MarketplaceSnapshot } from '../models/marketplace-read.models';
 
+/** Zuletzt gewähltes Konto je Nutzer und Arbeitsbereich. */
+export function savedVintedConnectionKey(context: string): string {
+  return `flipbase:vinted:last-account:${context}`;
+}
+
 /** Aktive Kontoauswahl und Gültigkeit laufender Anfragen einer geöffneten Seite. */
 export class MarketplaceAccountSelection {
   private readonly workspace = inject(WorkspaceService);
@@ -66,7 +71,7 @@ export class MarketplaceAccountSelection {
   readonly error = computed(() => (this.current() ? this.loadError() : null));
   readSavedConnection(context: string): string | null {
     try {
-      return localStorage.getItem(`flipbase:vinted:last-account:${context}`);
+      return localStorage.getItem(savedVintedConnectionKey(context));
     } catch {
       return null;
     }
@@ -75,7 +80,7 @@ export class MarketplaceAccountSelection {
   saveConnection(context: string, connectionId: string): void {
     try {
       // Ausschließlich die Konto-ID speichern; keine Profildaten oder Zugangsdaten.
-      localStorage.setItem(`flipbase:vinted:last-account:${context}`, connectionId);
+      localStorage.setItem(savedVintedConnectionKey(context), connectionId);
     } catch {
       // Kontowechsel bleiben auch bei gesperrtem Browserspeicher möglich.
     }

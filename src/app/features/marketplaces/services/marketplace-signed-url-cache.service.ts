@@ -55,11 +55,6 @@ export class MarketplaceSignedUrlCacheService {
     this.storeEntry(this.entryKey(bucket, path), url, Date.now() + SIGNED_URL_CACHE_MS);
   }
 
-  cachedUrl(bucket: string, path: string): string | undefined {
-    const entry = this.signedUrls.get(this.entryKey(bucket, path));
-    return entry && entry.expiresAt > Date.now() ? entry.url : undefined;
-  }
-
   invalidate(bucket: string, paths: readonly string[]): void {
     for (const path of paths) {
       const key = this.entryKey(bucket, path);

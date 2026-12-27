@@ -46,7 +46,8 @@ export class VintedAccountActionApiService {
   authenticate(token: string): void {
     void this.client.realtime.setAuth(token).catch(() => undefined);
   }
-  listen(scope: AccountScope, changed: () => void): () => void {
+  /** `connected` meldet nur die bestehende Verbindung; davor kann eine Änderung verpasst worden sein. */
+  listen(scope: AccountScope, changed: () => void, connected: () => void): () => void {
     let active = true;
     const channel = this.client
       .channel(`workspace:${scope.workspaceId}:marketplace_account:${scope.connectionId}`, {
@@ -68,7 +69,7 @@ export class VintedAccountActionApiService {
           changed();
       })
       .subscribe((status) => {
-        if (active && status === 'SUBSCRIBED') changed();
+        if (active && status === 'SUBSCRIBED') connected();
       });
     return () => {
       active = false;

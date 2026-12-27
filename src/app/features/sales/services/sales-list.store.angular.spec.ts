@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { signal } from '@angular/core';
+import { Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SalesService } from '../../../core/services/sales.service';
@@ -115,6 +115,61 @@ describe('SalesListStore', () => {
     TestBed.tick();
     await vi.waitFor(() => expect(store.page()?.page).toBe(43));
     expect(lastRequest()?.['p_sale_id']).toBeUndefined();
+  });
+
+  /** Eine erneut geöffnete Ansicht hat einen eigenen Store; die Seiten teilt sie sich. */
+  function reopen(): SalesListStore {
+    const store = Injector.create({
+      providers: [SalesListStore],
+      parent: TestBed.inject(Injector),
+    }).get(SalesListStore);
+    store.connect(requested);
+    TestBed.tick();
+    return store;
+  }
+
+  it('zeigt beim erneuten Öffnen sofort den letzten Stand und liest den neuen im Hintergrund', async () => {
+    const first = open();
+    await vi.waitFor(() => expect(first.page()?.total).toBe(3000));
+    let finish!: (response: PageResponse) => void;
+    respond = () => new Promise((resolve) => (finish = resolve));
+
+    const second = reopen();
+    expect(second.page()?.total).toBe(3000);
+    expect(second.isLoading()).toBe(true);
+    await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
+    finish({ data: page(1, 3001), error: null });
+    await vi.waitFor(() => expect(second.page()?.total).toBe(3001));
+  });
+
+  it('nutzt die vorgeladene erste Seite unabhängig von der Reihenfolge der Auswahl', async () => {
+    const reversed = Object.fromEntries(
+      Object.entries(criteria).reverse(),
+    ) as unknown as SalesListCriteria;
+    await TestBed.inject(SalesListStore).preload(reversed);
+    respond = () => new Promise(() => undefined);
+    expect(reopen().page()?.total).toBe(3000);
+  });
+
+  it('übernimmt nach einem Kontowechsel keine Seite des vorherigen Kontos', async () => {
+    const first = open();
+    await vi.waitFor(() => expect(first.page()?.total).toBe(3000));
+    let finish: ((response: PageResponse) => void) | undefined;
+    respond = () => new Promise((resolve) => (finish ??= resolve));
+    const preloading = TestBed.inject(SalesListStore).preload({ ...criteria, returnedOnly: true });
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    workspace.set({ id: 'ws-b' });
+    TestBed.tick();
+    finish?.({ data: page(1, 7), error: null });
+    await preloading;
+
+    respond = () => new Promise(() => undefined);
+    expect(reopen().page()).toBeNull();
+    workspace.set({ id: 'ws-a' });
+    TestBed.tick();
+    expect(reopen().page()).toBeNull();
+    requested.set({ ...criteria, returnedOnly: true });
+    expect(reopen().page()).toBeNull();
   });
 
   it('liest nach einer Buchung dieselbe Seite neu', async () => {

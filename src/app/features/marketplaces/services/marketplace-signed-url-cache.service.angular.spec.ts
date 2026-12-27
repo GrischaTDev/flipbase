@@ -106,12 +106,13 @@ describe('MarketplaceSignedUrlCacheService', () => {
     const first = f.service.signPaths('library', ['a', 'b']);
     f.service.invalidate('library', ['a']);
     expect((await first).has('a')).toBe(false);
-    expect(f.service.cachedUrl('library', 'a')).toBeUndefined();
-    expect(f.service.cachedUrl('library', 'b')).toBeTruthy();
+    await f.service.signPaths('library', ['a', 'b']);
+    expect(f.createSignedUrls).toHaveBeenLastCalledWith(['a'], 3600);
     const second = f.service.signPaths('library', ['b', 'c']);
     f.notifyAuth('SIGNED_OUT', null);
     expect((await second).size).toBe(0);
-    expect(f.service.cachedUrl('library', 'c')).toBeUndefined();
+    await f.service.signPaths('library', ['c']);
+    expect(f.createSignedUrls).toHaveBeenLastCalledWith(['c'], 3600);
   });
 
   it('unterstützt remember und invalidate für hochgeladene und gelöschte Dateien', async () => {

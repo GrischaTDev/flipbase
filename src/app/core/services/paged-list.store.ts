@@ -2,6 +2,7 @@ import { computed, inject, linkedSignal, resource, signal, type Signal } from '@
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { debounceTime } from 'rxjs';
 import { latestResourceValue } from '../utils/latest-resource-value';
+import { PagedListCacheService } from './paged-list-cache.service';
 import { readContext } from './pending-read';
 import { SupabaseService } from './supabase.service';
 import { SyncStatusService } from './sync-status.service';
@@ -38,6 +39,7 @@ export abstract class PagedListStore<
   protected readonly supabase = inject(SupabaseService);
   private readonly workspace = inject(WorkspaceService);
   private readonly syncStatus = inject(SyncStatusService);
+  private readonly cache = inject(PagedListCacheService);
 
   /** Steigt mit jeder gebuchten Änderung; danach wird dieselbe Seite neu gelesen. */
   protected abstract readonly changeCount: Signal<number>;
@@ -85,11 +87,20 @@ export abstract class PagedListStore<
       };
     },
     loader: ({ params, abortSignal }) =>
-      this.readPage(params.request, params.position, abortSignal),
+      this.readPage(params.request, params.position, params.context, abortSignal),
   });
 
-  /** Beim Nachladen bleibt die bisherige Seite sichtbar, nach einem Kontowechsel nicht. */
-  readonly page = latestResourceValue(this.result, () => readContext(this.workspace));
+  private readonly latestPage = latestResourceValue(this.result, () => readContext(this.workspace));
+  /**
+   * Beim Nachladen bleibt die bisherige Seite sichtbar, nach einem Kontowechsel nicht. Kennt die
+   * Sitzung die gewählte Seite bereits, erscheint sie sofort.
+   */
+  readonly page = computed<Page | null>(() => {
+    const latest = this.latestPage();
+    const request = this.request();
+    if (!request || !this.isLoading()) return latest;
+    return (this.cache.read(this.cacheKey(request, this.position())) as Page | undefined) ?? latest;
+  });
   readonly isLoading = this.result.isLoading;
   readonly loadError = computed(() => this.result.error() ?? null);
   /** Die Seite eines verlinkten Eintrags kennt erst die Antwort; bis dahin gilt die sichtbare. */
@@ -100,6 +111,22 @@ export abstract class PagedListStore<
 
   connect(criteria: Signal<Criteria>): void {
     this.criteriaSource.set(criteria);
+  }
+
+  /** Liest die erste Seite im Voraus, damit die Ansicht beim Öffnen sofort gefüllt ist. */
+  async preload(criteria: Criteria): Promise<Page | null> {
+    const workspaceId = this.workspace.currentWorkspace()?.id;
+    if (!workspaceId) return null;
+    const request = { ...criteria, search: criteria.search.trim(), workspaceId };
+    const position = { page: 1, linkedEntryId: null };
+    const context = readContext(this.workspace);
+    const { data, error } = await this.queryPage(request, position).abortSignal(
+      new AbortController().signal,
+    );
+    // Beim Öffnen liest die Ansicht ohnehin neu und meldet einen bleibenden Fehler selbst.
+    if (error || !data) return null;
+    this.cache.store(this.cacheKey(request, position), data, context);
+    return data as Page;
   }
 
   goToPage(page: number): void {
@@ -113,6 +140,7 @@ export abstract class PagedListStore<
   private async readPage(
     request: PagedListRequest<Criteria>,
     position: PagedListPosition,
+    context: unknown,
     abortSignal: AbortSignal,
   ): Promise<Page> {
     const { data, error } = await this.queryPage(request, position).abortSignal(abortSignal);
@@ -123,6 +151,20 @@ export abstract class PagedListStore<
         this.operation,
         error ?? new Error('Die Liste ist leer angekommen.'),
       );
-    return data as Page;
+    const page = data as Page;
+    this.cache.store(
+      this.cacheKey(request, { page: page.page, linkedEntryId: null }),
+      page,
+      context,
+    );
+    return page;
+  }
+
+  private cacheKey(request: PagedListRequest<Criteria>, position: PagedListPosition): string {
+    // Die Reihenfolge der Felder hängt davon ab, wer die Auswahl zusammengestellt hat.
+    const fields = Object.entries({ ...request, linkedEntryId: position.linkedEntryId }).sort(
+      ([first], [second]) => first.localeCompare(second),
+    );
+    return JSON.stringify([this.operation, position.page, fields]);
   }
 }

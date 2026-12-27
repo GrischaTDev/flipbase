@@ -7,6 +7,14 @@ import { WorkspaceService } from './workspace.service';
 import { MutationResult } from '../models/mutation-result.model';
 import { AuthService } from './auth.service';
 import { prepareProductImage } from './product-image-preparation';
+import { StoredImagePreviewService } from './stored-image-preview.service';
+
+const BUCKET = 'item-media';
+
+/** Lokal gespeicherte und fremde Bilder tragen bereits eine abrufbare Adresse. */
+function isAddress(path: string): boolean {
+  return /^(?:https?|data|blob):/.test(path);
+}
 
 @Injectable({
   providedIn: 'root',
@@ -17,11 +25,11 @@ export class MediaService {
   private readonly workspace = inject(WorkspaceService, { optional: true });
   private readonly auth = inject(AuthService, { optional: true });
   private readonly environmentInjector = inject(EnvironmentInjector, { optional: true });
+  private readonly previews = inject(StoredImagePreviewService);
   private readonly destroyRef = inject(DestroyRef);
   private contextKey = '';
   private generation = 0;
   private readonly expirations = new Map<string, number>();
-  private readonly thumbnailExpirations = new Map<string, number>();
   private readonly failedThumbnailPaths = new Set<string>();
   private readonly retryAfter = new Map<string, number>();
   private readonly retriedPaths = new Set<string>();
@@ -53,18 +61,14 @@ export class MediaService {
       queueMicrotask(() => {
         if (generation === this.generation) {
           this.signedUrls.set({});
-          this.signedThumbnailUrls.set({});
         }
       });
     } else {
       this.signedUrls.set({});
-      this.signedThumbnailUrls.set({});
     }
     this.pendingSignatures.clear();
-    this.pendingThumbnailSignatures.clear();
     this.queuedPaths.clear();
     this.expirations.clear();
-    this.thumbnailExpirations.clear();
     this.failedThumbnailPaths.clear();
     this.retryAfter.clear();
     this.retriedPaths.clear();
@@ -81,28 +85,13 @@ export class MediaService {
       delete next[storagePath];
       return next;
     });
-    this.invalidateProductThumbnailUrl(storagePath);
-  }
-
-  private invalidateProductThumbnailUrl(storagePath: string): void {
-    this.thumbnailExpirations.delete(storagePath);
-    this.signedThumbnailUrls.update((urls) => {
-      const next = { ...urls };
-      delete next[storagePath];
-      return next;
-    });
+    this.previews.forget(BUCKET, [storagePath]);
   }
 
   reportMediaFailure(storagePath: string): void {
     this.scheduleRetry(storagePath);
     this.expirations.delete(storagePath);
-    this.thumbnailExpirations.delete(storagePath);
     this.signedUrls.update((urls) => {
-      const next = { ...urls };
-      delete next[storagePath];
-      return next;
-    });
-    this.signedThumbnailUrls.update((urls) => {
       const next = { ...urls };
       delete next[storagePath];
       return next;
@@ -110,15 +99,11 @@ export class MediaService {
   }
 
   reportProductThumbnailFailure(storagePath: string): void {
-    if (
-      !storagePath.startsWith('catalog-products/') ||
-      this.failedThumbnailPaths.has(storagePath)
-    ) {
+    if (this.failedThumbnailPaths.has(storagePath)) {
       this.reportMediaFailure(storagePath);
       return;
     }
     this.failedThumbnailPaths.add(storagePath);
-    this.invalidateProductThumbnailUrl(storagePath);
   }
 
   private scheduleRetry(storagePath: string): void {
@@ -150,8 +135,6 @@ export class MediaService {
 
   /** Pfade, deren Signierung gerade laeuft - verhindert Mehrfachanfragen. */
   private readonly pendingSignatures = new Set<string>();
-  private readonly pendingThumbnailSignatures = new Set<string>();
-  private readonly signedThumbnailUrls = signal<Record<string, string>>({});
 
   /** Gueltigkeit einer signierten URL in Sekunden. */
   private static readonly SIGNED_URL_TTL = 3600;
@@ -196,51 +179,27 @@ export class MediaService {
   /** Kleine Vorschau für Artikellisten; die Originaldatei bleibt für Detailansichten erhalten. */
   getProductThumbnailUrl(storagePath: string): string {
     this.synchronizeContext(true);
-    if (!storagePath.startsWith('catalog-products/') || this.failedThumbnailPaths.has(storagePath))
+    if (!storagePath || isAddress(storagePath) || this.failedThumbnailPaths.has(storagePath))
       return this.getMediaUrl(storagePath);
-    if (this.workspace && storagePath.split('/')[1] !== this.workspace.currentWorkspace()?.id)
+    if (
+      storagePath.startsWith('catalog-products/') &&
+      this.workspace &&
+      storagePath.split('/')[1] !== this.workspace.currentWorkspace()?.id
+    )
       return '';
 
-    const cached = this.signedThumbnailUrls()[storagePath];
-    if (cached && (this.thumbnailExpirations.get(storagePath) ?? 0) > Date.now()) return cached;
-    if ((this.retryAfter.get(storagePath) ?? 0) > Date.now()) return '';
-    this.requestProductThumbnailUrl(storagePath);
-    return '';
+    const url = this.previews.url(BUCKET, storagePath, 'row');
+    if (!url) this.previews.request(BUCKET, [storagePath], 'row');
+    return url ?? '';
   }
 
-  private requestProductThumbnailUrl(storagePath: string): void {
-    if (this.pendingThumbnailSignatures.has(storagePath)) return;
-    this.pendingThumbnailSignatures.add(storagePath);
-    const generation = this.generation;
-    void (async () => {
-      try {
-        const { data, error } = await this.supabase.client.storage
-          .from('item-media')
-          .createSignedUrl(storagePath, MediaService.SIGNED_URL_TTL, {
-            transform: { width: 96, height: 96, resize: 'contain', quality: 75 },
-          });
-        if (generation !== this.synchronizeContext()) return;
-        if (error || !data?.signedUrl) throw error ?? new Error('Keine Bildadresse erhalten.');
-        const lifetime = (MediaService.SIGNED_URL_TTL - 120) * 1000;
-        this.thumbnailExpirations.set(storagePath, Date.now() + lifetime);
-        const timerKey = `thumbnail:${storagePath}`;
-        const previous = this.refreshTimers.get(timerKey);
-        if (previous) clearTimeout(previous);
-        this.refreshTimers.set(
-          timerKey,
-          setTimeout(() => this.invalidateProductThumbnailUrl(storagePath), lifetime),
-        );
-        this.signedThumbnailUrls.update((urls) => ({ ...urls, [storagePath]: data.signedUrl }));
-      } catch (error: unknown) {
-        if (generation !== this.synchronizeContext()) return;
-        this.failedThumbnailPaths.add(storagePath);
-        this.invalidateProductThumbnailUrl(storagePath);
-        this.melde('Laden der Bildvorschau', error);
-      } finally {
-        if (generation === this.synchronizeContext())
-          this.pendingThumbnailSignatures.delete(storagePath);
-      }
-    })();
+  /** Lädt Tabellenbilder im Voraus, ohne Bildern einer geöffneten Ansicht zuvorzukommen. */
+  preloadProductThumbnails(storagePaths: readonly string[]): Promise<void> {
+    return this.previews.preload(
+      BUCKET,
+      storagePaths.filter((path) => path && !isAddress(path)),
+      'row',
+    );
   }
 
   /**
@@ -269,7 +228,7 @@ export class MediaService {
 
     try {
       const { data, error } = await this.supabase.client.storage
-        .from('item-media')
+        .from(BUCKET)
         .createSignedUrls(pathsToSign, MediaService.SIGNED_URL_TTL);
       if (error) throw error;
       for (const entry of data ?? []) {
@@ -301,7 +260,7 @@ export class MediaService {
     if (!paths.length) return;
     try {
       const { data, error } = await this.supabase.client.storage
-        .from('item-media')
+        .from(BUCKET)
         .createSignedUrls(paths, MediaService.SIGNED_URL_TTL);
       if (generation !== this.synchronizeContext()) return;
       if (error) throw error;
@@ -398,7 +357,7 @@ export class MediaService {
       if (generation !== this.synchronizeContext())
         throw new Error('Konto oder Sitzung wurde gewechselt.');
       const { error: uploadError } = await this.supabase.client.storage
-        .from('item-media')
+        .from(BUCKET)
         .upload(path, preparedFile, { contentType: preparedFile.type, upsert: false });
       if (uploadError) throw uploadError;
       uploadedPath = path;
@@ -417,7 +376,7 @@ export class MediaService {
       if (uploadedPath && generation === this.synchronizeContext()) {
         try {
           const { error: rollbackError } = await this.supabase.client.storage
-            .from('item-media')
+            .from(BUCKET)
             .remove([uploadedPath]);
           if (rollbackError) throw rollbackError;
         } catch (rollbackError: unknown) {
@@ -508,7 +467,7 @@ export class MediaService {
         if (removed.length) {
           try {
             const cleanup = await this.supabase.client.storage
-              .from('item-media')
+              .from(BUCKET)
               .remove(removed.map((entry) => entry.storage_path));
             if (cleanup.error) throw cleanup.error;
             if (generation === this.synchronizeContext())
@@ -586,9 +545,7 @@ export class MediaService {
     const storagePath = `${itemId}/${Date.now()}_${cleanFileName}`;
     const removeFailedUpload = async (failure: Error): Promise<Error> => {
       try {
-        const { error } = await this.supabase.client.storage
-          .from('item-media')
-          .remove([storagePath]);
+        const { error } = await this.supabase.client.storage.from(BUCKET).remove([storagePath]);
         if (error) throw error;
         return failure;
       } catch (error: unknown) {
@@ -616,7 +573,7 @@ export class MediaService {
         let uploaded = false;
         try {
           const { error: uploadError } = await this.supabase.client.storage
-            .from('item-media')
+            .from(BUCKET)
             .upload(storagePath, preparedFile, {
               contentType: preparedFile.type,
               upsert: false,
@@ -720,7 +677,7 @@ export class MediaService {
       const storagePath = medium.storage_path;
       if (!storagePath.startsWith('data:')) {
         const { error: storageFehler } = await this.supabase.client.storage
-          .from('item-media')
+          .from(BUCKET)
           .remove([storagePath]);
         if (storageFehler) {
           return { error: this.melde('Löschen der Bilddatei', storageFehler) };

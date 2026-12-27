@@ -73,13 +73,10 @@
         <div class="grid h-full w-full grid-cols-2 grid-rows-2 gap-1">
           @for (slot of previewSlots(); track $index) {
             <div class="relative overflow-hidden rounded bg-fb-well">
-              @if (slot && slot.previewUrl) {
+              @if (slot) {
                 <img
-                  [src]="slot.previewUrl"
+                  [appStoredImagePreview]="preview(slot)"
                   alt=""
-                  [attr.loading]="priority() ? 'eager' : 'lazy'"
-                  [attr.fetchpriority]="priority() ? 'high' : null"
-                  decoding="async"
                   class="h-full w-full object-cover"
                 />
               }

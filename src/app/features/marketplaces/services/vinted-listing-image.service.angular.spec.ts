@@ -3,8 +3,10 @@ import {
   VintedListingOriginalPhotoService,
   withVintedCoverUrls,
 } from './vinted-listing-original-photo.service';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StoredImagePreviewService } from '../../../core/services/stored-image-preview.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { VintedListingImageService } from './vinted-listing-image.service';
 import { VintedPhotoBackgroundMaskService } from './vinted-photo-background-mask.service';
@@ -45,7 +47,12 @@ describe('Private Vinted-Fotos', () => {
     const remove = vi.fn().mockResolvedValue({ error: null });
     const from = vi.fn(() => ({ upload, remove }));
     TestBed.configureTestingModule({
-      providers: [{ provide: SupabaseService, useValue: { client: { rpc, storage: { from } } } }],
+      providers: [
+        {
+          provide: SupabaseService,
+          useValue: { storedUserId: () => null, client: { rpc, storage: { from } } },
+        },
+      ],
     });
     return { service: TestBed.inject(VintedListingImageService), rpc, from, upload, remove };
   }
@@ -179,58 +186,31 @@ describe('Private Vinted-Fotos', () => {
     expect(f.upload).not.toHaveBeenCalled();
   });
 
-  it('loads only each draft main image in one request and keeps partial failures as placeholders', async () => {
-    const firstImage = {
+  it('zeigt je Entwurf nur das verkleinerte Hauptbild und lässt fehlende Bilder aus', () => {
+    const f = editService();
+    const image = {
       id: '7',
       storagePath: 'workspace-a/5/7.jpg',
       fileName: 'main.jpg',
       mimeType: 'image/jpeg' as const,
       byteSize: 8,
     };
-    const first = {
-      ...draft,
-      images: [firstImage, { ...firstImage, id: '8', storagePath: 'workspace-a/5/8.jpg' }],
-    };
-    const second = {
-      ...draft,
-      id: '6',
-      images: [{ ...firstImage, id: '9', storagePath: 'workspace-a/6/9.jpg' }],
-    };
-    const createSignedUrls = vi.fn().mockResolvedValue({
-      data: [
-        { path: firstImage.storagePath, signedUrl: 'https://example.test/main', error: null },
-        { path: second.images[0].storagePath, signedUrl: '', error: 'Image unavailable' },
-      ],
-      error: null,
-    });
-    TestBed.configureTestingModule({
-      providers: [
-        {
-          provide: SupabaseService,
-          useValue: { client: { storage: { from: () => ({ createSignedUrls }) } } },
-        },
-      ],
-    });
-    const urls = await TestBed.inject(VintedListingImageService).thumbnailUrls([
-      first,
-      second,
+    const url = vi
+      .spyOn(TestBed.inject(StoredImagePreviewService), 'url')
+      .mockImplementation((_bucket, path) => (path === image.storagePath ? 'blob:klein' : null));
+    const covers = f.service.coverPreviews([
+      {
+        ...draft,
+        images: [image, { ...image, id: '8', storagePath: 'workspace-a/5/8.jpg' }],
+      },
+      { ...draft, id: '6', images: [{ ...image, id: '9', storagePath: 'workspace-a/6/9.jpg' }] },
       { ...draft, id: '10' },
     ]);
-    expect(createSignedUrls).toHaveBeenCalledExactlyOnceWith(
-      ['workspace-a/5/7.jpg', 'workspace-a/6/9.jpg'],
-      3600,
-    );
-    expect([...urls]).toEqual([['5', 'https://example.test/main']]);
-  });
-  it('does not request storage access for drafts without photos', async () => {
-    const from = vi.fn();
-    TestBed.configureTestingModule({
-      providers: [{ provide: SupabaseService, useValue: { client: { storage: { from } } } }],
-    });
-    expect(await TestBed.inject(VintedListingImageService).thumbnailUrls([draft])).toEqual(
-      new Map(),
-    );
-    expect(from).not.toHaveBeenCalled();
+    expect([...covers]).toEqual([['5', 'blob:klein']]);
+    expect(url.mock.calls).toEqual([
+      ['marketplace-listing-media', 'workspace-a/5/7.jpg', 'card'],
+      ['marketplace-listing-media', 'workspace-a/6/9.jpg', 'card'],
+    ]);
   });
   it('liest beim Umbenennen nur das eigene gespeicherte Foto und erhält seine Bytes', async () => {
     const download = vi
@@ -240,7 +220,10 @@ describe('Private Vinted-Fotos', () => {
       providers: [
         {
           provide: SupabaseService,
-          useValue: { client: { storage: { from: () => ({ download }) } } },
+          useValue: {
+            storedUserId: () => null,
+            client: { storage: { from: () => ({ download }) } },
+          },
         },
       ],
     });
@@ -273,7 +256,9 @@ describe('Private Vinted-Fotos', () => {
     vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('Invalid image')));
     const rpc = vi.fn();
     TestBed.configureTestingModule({
-      providers: [{ provide: SupabaseService, useValue: { client: { rpc } } }],
+      providers: [
+        { provide: SupabaseService, useValue: { storedUserId: () => null, client: { rpc } } },
+      ],
     });
     await expect(
       TestBed.inject(VintedListingImageService).upload(
@@ -295,7 +280,10 @@ describe('Private Vinted-Fotos', () => {
       providers: [
         {
           provide: SupabaseService,
-          useValue: { client: { rpc, storage: { from: () => ({ upload, remove }) } } },
+          useValue: {
+            storedUserId: () => null,
+            client: { rpc, storage: { from: () => ({ upload, remove }) } },
+          },
         },
       ],
     });
@@ -318,6 +306,7 @@ describe('Private Vinted-Fotos', () => {
         {
           provide: SupabaseService,
           useValue: {
+            storedUserId: () => null,
             client: {
               rpc,
               storage: {
@@ -376,6 +365,7 @@ describe('Gesicherte Inseratoriginale', () => {
         {
           provide: SupabaseService,
           useValue: {
+            storedUserId: () => null,
             client: {
               rpc,
               storage: { from: () => ({ createSignedUrls }) },
@@ -638,6 +628,31 @@ describe('Gesicherte Inseratoriginale', () => {
     expect(entries[0].listingContent).toEqual(listingContent);
     expect(entries[0].imageUrl).toBe('https://private.example.test/original');
   });
+  it('zeigt das Titelbild verkleinert und lässt Karten ohne gesichertes Foto unverändert', () => {
+    originalService();
+    const loaded = signal<string | null>(null);
+    const previews = TestBed.inject(StoredImagePreviewService);
+    vi.spyOn(previews, 'url').mockImplementation(() => loaded());
+    const request = vi.spyOn(previews, 'request').mockReturnValue();
+    const rows = [
+      {
+        imageUrl: 'https://private.example.test/original',
+        originalCoverPath: 'workspace-a/5/a.jpg',
+      },
+      { imageUrl: 'https://vinted.example/anbieterbild.jpg' },
+    ];
+    const covers = TestBed.runInInjectionContext(() => withVintedCoverUrls(() => rows));
+    TestBed.tick();
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      'marketplace-listing-media',
+      ['workspace-a/5/a.jpg'],
+      'card',
+    );
+    expect(covers()[0].imageUrl).toBeNull();
+    loaded.set('blob:klein');
+    expect(covers()[0].imageUrl).toBe('blob:klein');
+    expect(covers()[1]).toBe(rows[1]);
+  });
   it('behält signierte Originalfoto-URLs über wiederholte und parallele Abrufe stabil und erneuert sie nach Ablauf oder Nutzerwechsel', async () => {
     vi.useFakeTimers();
     try {
@@ -719,14 +734,8 @@ describe('Gesicherte Inseratoriginale', () => {
       expect(sameUserEntries[0].imageUrl).toBe('https://private.example.test/original?token=first');
       expect(f.createSignedUrls).toHaveBeenCalledTimes(1);
 
-      // Nach Ablauf erneuert die zurückgekehrte Ansicht nur den gespeicherten Titelpfad.
+      // Nach Ablauf wird die Adresse einmal erneuert.
       vi.advanceTimersByTime(36 * 60_000);
-      const covers = TestBed.runInInjectionContext(() => withVintedCoverUrls(() => firstEntries));
-      expect(covers()[0].imageUrl).toBeNull();
-      TestBed.tick();
-      for (let i = 0; i < 12; i++) await Promise.resolve();
-      expect(covers()[0].imageUrl).toBe('https://private.example.test/original?token=1');
-      expect(f.createSignedUrls).toHaveBeenLastCalledWith([f.image.storagePath], 3600);
       const refreshedEntries = await f.service.entries(scope, page.items);
       expect(refreshedEntries[0].imageUrl).toBe('https://private.example.test/original?token=1');
       expect(f.createSignedUrls).toHaveBeenCalledTimes(2);

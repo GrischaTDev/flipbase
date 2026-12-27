@@ -91,7 +91,6 @@ export class VintedActionOverviewMenuComponent {
   readonly opened = signal(false);
   readonly tab = signal<ActionTab>('running');
   /** Signierte erste Entwurfsfotos je Speicherpfad. */
-  readonly coverUrls = signal<ReadonlyMap<string, string>>(new Map());
 
   readonly visible = computed(
     () =>
@@ -158,28 +157,22 @@ export class VintedActionOverviewMenuComponent {
       this.store.context();
       untracked(() => this.close(false));
     });
-    // Private Ausgaben erst beim Öffnen signieren. Ein Anbieterfoto kann noch veraltet sein.
+    // Private Ausgaben erst beim Öffnen laden. Ein Anbieterfoto kann noch veraltet sein.
     effect(() => {
       if (!this.opened()) return;
-      const known = untracked(this.coverUrls);
       const covers = [
         ...this.store.listings().map(({ job }) => job),
         ...this.accountActions.entries().map(({ action }) => action),
       ];
-      const paths = [
-        ...new Set(
-          covers.flatMap(({ coverStoragePath: path }) => (path && !known.has(path) ? [path] : [])),
-        ),
-      ];
-      if (!paths.length) return;
-      void this.images.coverUrls(paths).then((urls) => {
-        if (urls.size) this.coverUrls.update((current) => new Map([...current, ...urls]));
-      });
+      this.images.requestCoverPreviews(
+        covers.flatMap(({ coverStoragePath }) => coverStoragePath ?? []),
+        'row',
+      );
     });
   }
 
   coverUrl(path: string | null | undefined): string | null {
-    return path ? (this.coverUrls().get(path) ?? null) : null;
+    return path ? this.images.coverPreview(path, 'row') : null;
   }
 
   toggle(): void {

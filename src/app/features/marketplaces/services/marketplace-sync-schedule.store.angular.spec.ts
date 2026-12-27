@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/services/auth.service';
@@ -105,6 +105,31 @@ describe('Kontogebundene automatische Aktualisierung', () => {
     expect(store.schedule()?.authorizationVersion).toBe(2);
     expect(store.schedule()?.enabled).toBe(false);
     expect(api.set).not.toHaveBeenCalled();
+  });
+  it('zeigt beim erneuten Öffnen sofort den letzten Stand und liest ihn im Hintergrund neu', async () => {
+    await settle();
+    const read = deferred<MarketplaceSyncSchedule>();
+    api.read.mockReturnValue(read.promise);
+    const reopen = (account: MarketplaceConnection) => {
+      const reopened = Injector.create({
+        providers: [MarketplaceSyncScheduleStore],
+        parent: TestBed.inject(Injector),
+      }).get(MarketplaceSyncScheduleStore);
+      reopened.account.set(account);
+      reopened.manageAllowed.set(true);
+      return reopened;
+    };
+    const reopened = reopen(accountA);
+    const reconnected = reopen({ ...accountA, status: 'paused' });
+    await settle();
+    expect(reopened.schedule()).toEqual(initial);
+    expect(reopened.loading()).toBe(false);
+    // Ein geänderter Verbindungszustand kann den Zeitplan verändert haben.
+    expect(reconnected.schedule()).toBeNull();
+
+    read.resolve({ ...initial, authorizationVersion: 2 });
+    await settle();
+    expect(reopened.schedule()?.authorizationVersion).toBe(2);
   });
   it('behält beim regelmäßigen Statusabruf Werte und bedienbare Einstellungen ohne Ladewechsel', async () => {
     api.read.mockResolvedValue({ ...initial, enabled: true });

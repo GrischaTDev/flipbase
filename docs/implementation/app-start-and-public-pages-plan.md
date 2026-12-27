@@ -131,9 +131,9 @@ Bei den zwei vorgerenderten Formularen wurde die Überschrift früher sichtbar (
 
 ### 6 · Seiten ohne sichtbares Nachladen
 
-**Auftrag vom 26. Dezember 2026, noch nicht umgesetzt.** Kleiderschrank, Entwürfe, Mediathek, Einkäufe und Verkäufe sollen beim Durchklicken keine sichtbaren Ladezustände mehr zeigen.
+**Umgesetzt am 26. Dezember 2026, Nachmessung in der veröffentlichten App steht aus.** Kleiderschrank, Entwürfe, Mediathek, Einkäufe und Verkäufe zeigen beim Durchklicken keine sichtbaren Ladezustände mehr.
 
-Gemessen am selben Tag in der veröffentlichten App (schneller Anschluss, ein Konto, je ein Durchlauf, ohne Service Worker):
+Vor der Umsetzung gemessen in der veröffentlichten App (schneller Anschluss, ein Konto, je ein Durchlauf, ohne Service Worker):
 
 | Seite                | Ladehinweis, erster Besuch | Letztes sichtbares Bild, erster Besuch | Ladehinweis, zweiter Besuch | Letztes sichtbares Bild, zweiter Besuch |
 | -------------------- | -------------------------: | -------------------------------------: | --------------------------: | --------------------------------------: |
@@ -145,22 +145,32 @@ Gemessen am selben Tag in der veröffentlichten App (schneller Anschluss, ein Ko
 
 Nach einem Neuladen der Mediathek war das letzte von 66 Bildern erst nach 9,7 s da.
 
-Ursachen:
+Ursachen vor der Umsetzung:
 
-- Kleiderschrank, Entwürfe und Mediathek laden Originalbilder. Im Kleiderschrank waren es bis zu 3,2 MB für eine 287 Pixel breite Karte.
-- Bildadressen gelten nur für die laufende Sitzung. Nach einem Neuladen entstehen neue Adressen, und der Browser lädt dieselben Bilder erneut.
-- Einkäufe und Verkäufe merken sich ihre Liste nicht und fragen bei jedem Besuch neu ab.
-- Beim Öffnen fragt `VintedAccountActionStore` dieselben Kontoaktionen bis zu sechsmal nacheinander ab, weil jeder Live-Kanal beim Verbinden alle Konten neu lädt. Ein Seitenaufruf kommt so auf 76 bis 101 Anfragen in den ersten Sekunden.
+- Kleiderschrank, Entwürfe und Mediathek luden Originalbilder. Im Kleiderschrank waren es bis zu 3,2 MB für eine 287 Pixel breite Karte.
+- Bildadressen galten nur für die laufende Sitzung. Nach einem Neuladen entstanden neue Adressen, und der Browser lud dieselben Bilder erneut.
+- Einkäufe und Verkäufe merkten sich ihre Liste nicht und fragten bei jedem Besuch neu ab.
+- Beim Öffnen fragte `VintedAccountActionStore` dieselben Kontoaktionen bis zu sechsmal nacheinander ab, weil jeder Live-Kanal beim Verbinden alle Konten neu lud. Ein Seitenaufruf kam so auf 76 bis 101 Anfragen in den ersten Sekunden.
 
-Reihenfolge:
+Umsetzung:
 
-1. Kleine Vorschaubilder für Karten und Listen. Der Server liefert sie für Artikellisten schon (96 Pixel, 2 bis 20 KB, 24 Stück in 0,45 s). Größere Vorschauen für Karten und deren Serverlast vorher messen. Originale bleiben unverändert.
-2. Vorschaubilder auf dem Gerät behalten, zugeordnet zum Speicherpfad statt zur befristeten Adresse, und beim Abmelden löschen.
-3. Einkäufe und Verkäufe sofort mit dem letzten Stand zeigen und im Hintergrund aktualisieren.
-4. Doppelte Startabfragen zusammenfassen.
-5. Diese Seiten nach dem App-Start im Hintergrund vorladen, damit auch der erste Klick ohne Ladezustand auskommt.
+1. Karten und Listen zeigen verkleinerte Bilder: 96 Pixel in Tabellen, 320 in der Mediathek, 600 (Breite) im Kleiderschrank und bei Entwürfen. Originale bleiben unverändert. Kann der Server ein Bild nicht verkleinern, erscheint wie bisher das Original.
+2. Verkleinerte Bilder bleiben bis zu 30 Tage auf dem Gerät, höchstens 1200 Stück. Der Schlüssel enthält Person und Speicherpfad. Abmelden löscht alle.
+3. Einkäufe und Verkäufe zeigen beim erneuten Öffnen sofort die zuletzt gelesene Seite und lesen den neuen Stand im Hintergrund. Die Listen liegen nur im Arbeitsspeicher.
+4. Verbinden sich mehrere Live-Kanäle, folgt eine gemeinsame Abfrage statt einer je Konto.
+5. Rund eine Sekunde nach dem Start lädt die App diese fünf Seiten im Hintergrund vor, nur mit passender Berechtigung. Bilder der geöffneten Seite haben Vorrang. Bei eingeschaltetem Datensparmodus werden keine Bilder vorgeladen.
 
-Fertig, wenn dieselbe Messung beim ersten Klick nach dem Vorladen und bei jedem weiteren Besuch weder Ladehinweis noch fehlende sichtbare Bilder zeigt. Auf einem neuen Gerät bleibt der allererste Abruf nötig.
+Vergleich in der isolierten Umgebung (48 Inserate, 12 Entwürfe, 60 Mediathekbilder mit je 1,5 MB, 200 Verkäufe, 120 Einkäufe; 50 Mbit/s, 40 ms Laufzeit; Übersicht acht Sekunden geöffnet, danach erster Klick auf jede Seite, je ein Durchlauf):
+
+| Seite          | Ladehinweis vorher | Letztes sichtbares Bild vorher | Ladehinweis jetzt | Letztes sichtbares Bild jetzt |
+| -------------- | -----------------: | -----------------------------: | ----------------: | ----------------------------: |
+| Kleiderschrank |              0,8 s |                          2,5 s |            keiner |                 mit der Seite |
+| Entwürfe       |              0,1 s |                          3,3 s |            keiner |                 mit der Seite |
+| Mediathek      |              0,2 s |                          3,3 s |            keiner |                 mit der Seite |
+| Einkäufe       |              0,3 s |                   keine Bilder |            keiner |                  keine Bilder |
+| Verkäufe       |              0,5 s |                          1,2 s |            keiner |                         0,3 s |
+
+Die Datenmenge für diesen Rundgang sank von 78,8 auf 1,3 MB, nach einem Neustart der App auf 0,3 MB. Das Startpaket wuchs um 1,2 kB. Auf einem neuen Gerät bleibt der allererste Abruf nötig; wer in der ersten Sekunde klickt, kann ihn noch sehen.
 
 ## Korrekturen am vorherigen Entwurf
 

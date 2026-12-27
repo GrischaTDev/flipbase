@@ -51,7 +51,16 @@ function setup() {
   const existingPublicationCandidate = vi.fn().mockResolvedValue(null);
   const confirmExistingPublication = vi.fn().mockResolvedValue(undefined);
   const frage = vi.fn().mockResolvedValue(true);
-  const thumbnailUrls = vi.fn().mockResolvedValue(new Map());
+  /** Bereits geladene Vorschauen nach Speicherpfad. */
+  const covers = signal<ReadonlyMap<string, string>>(new Map());
+  const requestCoverPreviews = vi.fn();
+  const coverPreviews = (drafts: readonly VintedListingDraft[]) =>
+    new Map(
+      drafts.flatMap(({ id, images }) => {
+        const url = covers().get(images[0]?.storagePath ?? '');
+        return url ? [[id, url] as const] : [];
+      }),
+    );
   TestBed.configureTestingModule({
     providers: [
       { provide: AuthService, useValue: { currentUser: signal({ id: 'user-a' }) } },
@@ -78,7 +87,7 @@ function setup() {
       },
       {
         provide: VintedListingImageService,
-        useValue: { thumbnailUrls, cachedThumbnails: () => new Map() },
+        useValue: { coverPreviews, requestCoverPreviews },
       },
       { provide: ConfirmDialogService, useValue: { frage } },
       VintedUncertainPublicationService,
@@ -96,7 +105,8 @@ function setup() {
     existingPublicationCandidate,
     confirmExistingPublication,
     frage,
-    thumbnailUrls,
+    covers,
+    requestCoverPreviews,
     account,
     showAllAccounts,
   };
@@ -240,42 +250,35 @@ describe('Vinted-Entwurfsübersicht', () => {
     expect(component.drafts()).toEqual([row, edited]);
   });
 
-  it('übernimmt bei gleicher Entwurfs-ID kein verspätetes Vorschaubild des alten Fotos', async () => {
-    const { component, list, thumbnailUrls } = setup();
+  it('zeigt bei gleicher Entwurfs-ID nur das Vorschaubild des aktuellen Fotos', async () => {
+    const { component, list, covers, requestCoverPreviews } = setup();
     const photo = (path: string) => ({ ...row, images: [{ storagePath: path }] });
     list.mockResolvedValueOnce({ items: [photo('a')], nextCursor: null });
-    let finish!: (value: Map<string, string>) => void;
-    thumbnailUrls
-      .mockResolvedValueOnce(new Map([[row.id, 'a']]))
-      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
-      .mockResolvedValueOnce(new Map([[row.id, 'b']]));
     await settle();
+    expect(requestCoverPreviews).toHaveBeenLastCalledWith(['a'], 'card');
+    expect(component.thumbnails().size).toBe(0);
+    covers.set(new Map([['a', 'blob:a']]));
+    expect(component.thumbnails().get(row.id)).toBe('blob:a');
+
     list.mockResolvedValueOnce({ items: [photo('b')], nextCursor: null });
     await component.reload();
     await settle();
-    finish(new Map([[row.id, 'alt']]));
-    await settle();
-    expect(component.thumbnails().get(row.id)).toBe('b');
+    expect(requestCoverPreviews).toHaveBeenLastCalledWith(['b'], 'card');
+    expect(component.thumbnails().size).toBe(0);
+    covers.update((loaded) => new Map([...loaded, ['b', 'blob:b']]));
+    expect(component.thumbnails().get(row.id)).toBe('blob:b');
   });
 
-  it('keeps drafts usable when preview images cannot be loaded', async () => {
-    const { component, thumbnailUrls } = setup();
-    thumbnailUrls.mockRejectedValueOnce(new Error('Storage unavailable'));
-    await settle();
-    expect(component.drafts()).toEqual([row]);
-    expect(component.error()).toBeNull();
-    expect(component.thumbnails().size).toBe(0);
-  });
-  it('discards preview images arriving after a workspace change', async () => {
-    const { component, workspace, thumbnailUrls, list } = setup();
-    let complete!: (value: Map<string, string>) => void;
-    thumbnailUrls.mockImplementationOnce(() => new Promise((resolve) => (complete = resolve)));
+  it('zeigt nach einem Workspacewechsel keine Vorschaubilder des vorherigen', async () => {
+    const { component, workspace, covers, list } = setup();
+    const photo = { ...row, images: [{ storagePath: 'a' }] };
+    list.mockResolvedValueOnce({ items: [photo], nextCursor: null });
     await settle();
     list.mockResolvedValueOnce({ items: [], nextCursor: null });
     workspace.set({ id: 'workspace-b', archived_at: null });
     await settle();
-    complete(new Map([[row.id, 'https://example.test/private-image']]));
-    await settle();
+    covers.set(new Map([['a', 'blob:a']]));
+    expect(component.drafts()).toEqual([]);
     expect(component.thumbnails().size).toBe(0);
   });
   it('ordnet einen ungeklärten Entwurf direkt auf der bestehenden Entwurfsseite zu', async () => {
@@ -412,12 +415,14 @@ describe('Vinted-Entwurfsübersicht', () => {
     expect(component.deletingId()).toBeNull();
   });
   it('removes only the confirmed draft and its preview', async () => {
-    const { component, list, remove, thumbnailUrls } = setup();
-    list.mockResolvedValueOnce({ items: [row, olderRow], nextCursor: null });
-    thumbnailUrls.mockResolvedValueOnce(new Map([[row.id, 'https://example.test/image']]));
+    const { component, list, remove, covers } = setup();
+    const photo = { ...row, images: [{ storagePath: 'a' }] } as unknown as VintedListingDraft;
+    list.mockResolvedValueOnce({ items: [photo, olderRow], nextCursor: null });
+    covers.set(new Map([['a', 'blob:a']]));
     await settle();
-    await component.deleteDraft(row);
-    expect(remove).toHaveBeenCalledExactlyOnceWith(row);
+    expect(component.thumbnails().has(row.id)).toBe(true);
+    await component.deleteDraft(photo);
+    expect(remove).toHaveBeenCalledExactlyOnceWith(photo);
     expect(component.drafts()).toEqual([olderRow]);
     expect(component.thumbnails().has(row.id)).toBe(false);
     expect(component.announcement()).toBe('Entwurf gelöscht.');
@@ -517,26 +522,20 @@ describe('Vinted-Entwurfsübersicht', () => {
       expect(remove).toHaveBeenCalledExactlyOnceWith(row);
     });
   }
-  it('does not reintroduce a deleted draft from an in-flight page or image response', async () => {
-    const { component, list, thumbnailUrls } = setup();
+  it('does not reintroduce a deleted draft from an in-flight page', async () => {
+    const { component, list } = setup();
     let completePage!: (value: unknown) => void;
-    let completeImages!: (value: Map<string, string>) => void;
     list.mockResolvedValueOnce({
       items: [row],
       nextCursor: { id: row.id, createdAt: row.createdAt },
     });
-    thumbnailUrls.mockImplementationOnce(
-      () => new Promise((resolve) => (completeImages = resolve)),
-    );
     await settle();
     list.mockImplementationOnce(() => new Promise((resolve) => (completePage = resolve)));
     const more = component.loadMore();
     await component.deleteDraft(row);
-    completeImages(new Map([[row.id, 'https://example.test/old-image']]));
     completePage({ items: [row, olderRow], nextCursor: null });
     await more;
     await settle();
     expect(component.drafts()).toEqual([olderRow]);
-    expect(component.thumbnails().has(row.id)).toBe(false);
   });
 });

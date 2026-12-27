@@ -59,7 +59,7 @@ import {
   VintedMediaFolderCardComponent,
   readDraggedMediaAssetIds,
 } from './vinted-media-folder-card.component';
-import { VintedMediaPreviewComponent, watchMediaPreviews } from './vinted-media-preview.component';
+import { VintedMediaPreviewComponent } from './vinted-media-preview.component';
 
 const MAX_LISTING_PHOTOS = 20;
 
@@ -212,10 +212,6 @@ export class VintedMediaLibraryComponent {
   private loadGeneration = 0;
 
   constructor() {
-    watchMediaPreviews(this.items, () => [
-      ...this.visibleFolders().flatMap((folder) => this.itemsForFolder(folder.id).slice(0, 4)),
-      ...this.visibleItems(),
-    ]);
     effect(() => {
       const workspaceId = this.workspaceId();
       this.userId();
@@ -254,7 +250,7 @@ export class VintedMediaLibraryComponent {
     const cached = this.workspaceCache.getMediaLibrary(userId, workspaceId);
     if (cached) {
       this.folders.set(cached.folders ?? []);
-      this.items.set(this.api.cachedItems(cached.items));
+      this.items.set(cached.items);
       this.usage.set(cached.usage);
       this.loading.set(false);
     } else {
