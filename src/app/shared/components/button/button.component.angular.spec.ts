@@ -105,6 +105,20 @@ describe('ButtonComponent', () => {
     expect(button.classList.contains('px-2')).toBe(true);
     expect(button.classList.contains('rounded-md')).toBe(true);
   });
+  it('rendert ai-action als eigenständigen KI-Button mit passender Icon-Farbe', () => {
+    fixture.componentRef.setInput('variant', 'ai-action');
+    fixture.componentRef.setInput('size', 'comfortable');
+    fixture.componentRef.setInput('icon', LucideHeart);
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    expect(button.classList).toContain('fb-button-ai-action');
+    expect(button.classList).toContain('rounded-lg');
+    expect(button.classList).toContain('h-10');
+    expect(button.querySelector('svg')?.classList).toContain(
+      'text-[color:var(--fb-ai-button-icon)]',
+    );
+  });
+
   it('übermittelt den umschaltbaren Zustand an den nativen Button', () => {
     fixture.componentRef.setInput('ariaPressed', true);
     fixture.detectChanges();

@@ -23,7 +23,9 @@
     >
   </div>
 
-  <div class="grid min-w-0 items-start gap-4 min-[56rem]:grid-cols-[minmax(0,1fr)_24.5rem]">
+  <div
+    class="grid min-w-0 items-start gap-4 min-[56rem]:grid-cols-[minmax(0,1fr)_minmax(28rem,33rem)]"
+  >
     <app-card variant="section" class="relative min-w-0">
       @if (cropEditorOpen()) {
         <div class="grid min-w-0 gap-3 min-[56rem]:grid-cols-[5.75rem_minmax(0,1fr)]">
@@ -169,7 +171,7 @@
             >
           </div>
 
-          <div class="grid gap-3 sm:grid-cols-3 tablet:grid-cols-2">
+          <div class="grid gap-3 sm:grid-cols-3">
             <app-custom-select
               label="Filter"
               ariaLabel="Filter"
@@ -187,7 +189,6 @@
               [disabled]="busy() || !hasPhotosWithoutBackgroundReplacement()"
             />
             <app-custom-select
-              class="sm:col-span-1 tablet:col-span-2"
               label="Auflösung"
               ariaLabel="Auflösung"
               [options]="photoSizeOptions"

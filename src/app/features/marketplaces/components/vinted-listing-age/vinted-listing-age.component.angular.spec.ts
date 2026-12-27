@@ -199,3 +199,23 @@ it('zeigt ein belegtes Veröffentlichungsdatum nur taggenau und wechselt am Berl
   fixture.detectChanges();
   expect(fixture.nativeElement.textContent).toContain('Inseratsalter unbekannt');
 });
+
+it('rendert das Alter als ruhigen Overlay-Chip mit Statuspunkt ohne Badge-Umbruch', () => {
+  const fixture = TestBed.createComponent(VintedListingAgeComponent);
+  const clock = TestBed.inject(VintedListingClockService);
+  fixture.componentRef.setInput('publicationState', 'active');
+  fixture.componentRef.setInput('compact', true);
+  fixture.componentRef.setInput('appearance', 'overlay');
+  fixture.componentRef.setInput('publishedAt', '2026-10-22T10:00:00Z');
+  clock.now.set(Date.parse('2026-10-22T14:00:00Z'));
+  fixture.detectChanges();
+  expect(fixture.nativeElement.querySelector('app-badge')).toBeNull();
+  expect(fixture.nativeElement.textContent.trim()).toBe('4 Std.');
+  expect(fixture.nativeElement.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(
+    '4 Stunden online',
+  );
+  expect(fixture.nativeElement.querySelector('[title]')?.getAttribute('title')).toContain(
+    'Veröffentlicht:',
+  );
+  expect(fixture.nativeElement.querySelector('span.bg-fb-success-strong')).not.toBeNull();
+});

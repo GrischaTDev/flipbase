@@ -1,7 +1,8 @@
 import { vintedListingDraftsContext } from '../../models/vinted-draft-list-context';
 import { VintedProviderDraftsComponent } from '../vinted-provider-drafts/vinted-provider-drafts.component';
 import { VintedPhotoStatusComponent } from '../vinted-photo-status/vinted-photo-status.component';
-import { vintedAccountLabels } from '../../models/vinted-account-labels';
+import { VintedCardPhotoOverlaysComponent } from '../vinted-card-photo-overlays/vinted-card-photo-overlays.component';
+import { vintedAccountColorIndex, vintedAccountLabels } from '../../models/vinted-account-labels';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import {
@@ -70,6 +71,7 @@ import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cac
   imports: [
     VintedProviderDraftsComponent,
     VintedPhotoStatusComponent,
+    VintedCardPhotoOverlaysComponent,
     CurrencyPipe,
     DatePipe,
     RouterLink,
@@ -121,7 +123,16 @@ export class VintedListingDraftsComponent {
   private readonly draftConnectionId = computed(() =>
     this.accountView.showAllAccounts() ? undefined : this.store.selectedConnection()?.connectionId,
   );
+  readonly showAllAccounts = this.accountView.showAllAccounts;
   private readonly accountLabels = computed(() => vintedAccountLabels(this.store.connections()));
+  accountColorIndex(connectionId: string | null): number {
+    return vintedAccountColorIndex(connectionId, this.store.connections());
+  }
+  cardMeta(draft: VintedListingDraftOverview): string {
+    return [draft.content.brandLabel, draft.content.sizeLabel, draft.content.conditionLabel]
+      .filter(Boolean)
+      .join(' · ');
+  }
   isAccountBanned(connectionId: string | null): boolean {
     if (!connectionId) return false;
     const account = this.store

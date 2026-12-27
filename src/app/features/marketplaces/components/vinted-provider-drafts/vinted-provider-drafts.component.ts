@@ -20,7 +20,8 @@ import { NoticeBannerComponent } from '../../../../shared/components/notice-bann
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import type { MarketplaceOverviewListing } from '../../models/marketplace-overview.models';
 import { overviewListingKey } from '../../models/marketplace-overview-normalization';
-import { vintedAccountLabels } from '../../models/vinted-account-labels';
+import { vintedAccountColorIndex, vintedAccountLabels } from '../../models/vinted-account-labels';
+import { VintedCardPhotoOverlaysComponent } from '../vinted-card-photo-overlays/vinted-card-photo-overlays.component';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { MarketplaceApiError, MarketplaceApiService } from '../../services/marketplace-api.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
@@ -40,6 +41,7 @@ import { withVintedCoverUrls } from '../../services/vinted-listing-original-phot
     CardComponent,
     NoticeBannerComponent,
     ProductThumbnailComponent,
+    VintedCardPhotoOverlaysComponent,
   ],
   templateUrl: './vinted-provider-drafts.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,6 +65,12 @@ export class VintedProviderDraftsComponent {
       .connections()
       .find((candidate) => candidate.connectionId === connectionId);
     return account?.accountBanned === true && account.status !== 'disconnected';
+  }
+  accountColorIndex(connectionId: string): number {
+    return vintedAccountColorIndex(connectionId, this.store.connections());
+  }
+  cardMeta(draft: MarketplaceOverviewListing): string {
+    return [draft.brand, draft.size].filter(Boolean).join(' · ');
   }
   readonly listingKey = overviewListingKey;
   private readonly connectionId = computed(() =>

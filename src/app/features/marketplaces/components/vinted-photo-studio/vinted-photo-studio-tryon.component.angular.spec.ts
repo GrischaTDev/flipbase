@@ -167,7 +167,7 @@ describe('VintedPhotoStudioTryonComponent', () => {
 
     const root = fixture.nativeElement as HTMLElement;
     const templateModeBtn = [...root.querySelectorAll<HTMLButtonElement>('button')].find((btn) =>
-      btn.textContent?.includes('Vorlage nutzen'),
+      btn.textContent?.includes('Vorlagen'),
     );
     expect(templateModeBtn).toBeDefined();
     templateModeBtn?.click();

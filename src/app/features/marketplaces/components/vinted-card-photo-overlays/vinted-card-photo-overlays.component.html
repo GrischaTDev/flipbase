@@ -1,0 +1,33 @@
+@if (accountLabel(); as label) {
+  <div class="col-span-2 row-start-1 flex min-w-0 sm:col-span-1">
+    <span
+      data-card-account
+      class="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full border border-fb-border-subtle bg-fb-surface/88 px-2 text-caption font-medium text-fb-text-primary shadow-xs backdrop-blur-md"
+      [attr.title]="label"
+    >
+      @if (accountBanned()) {
+        <svg lucideBan class="size-3 shrink-0 text-fb-critical" aria-hidden="true"></svg>
+      } @else {
+        <span
+          aria-hidden="true"
+          class="size-2 shrink-0 rounded-full"
+          [class]="accountDotClass()"
+        ></span>
+      }
+      <span class="truncate">{{ label }}</span>
+    </span>
+  </div>
+}
+<div
+  data-card-primary-overlay
+  class="col-start-2 row-start-3 flex shrink-0 self-end justify-self-end sm:row-start-1 sm:self-start"
+  [class.invisible]="hidePrimaryOverlay()"
+>
+  <ng-content select="[card-primary-overlay]" />
+</div>
+<div
+  data-card-secondary-overlay
+  class="col-start-1 row-start-3 flex min-w-0 flex-wrap items-center gap-1 self-end"
+>
+  <ng-content select="[card-secondary-overlay]" />
+</div>

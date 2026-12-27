@@ -8,7 +8,10 @@ import type { VintedListingMetricChange } from '../../models/vinted-listing-metr
   imports: [LucideEye, LucideHeart],
   templateUrl: './vinted-listing-metrics.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex flex-wrap gap-2' },
+  host: {
+    '[class]':
+      "layout() === 'spread' ? 'flex w-full items-center justify-between gap-2 whitespace-nowrap' : layout() === 'card' ? 'flex w-full items-center justify-between gap-2 whitespace-nowrap sm:w-auto sm:justify-end' : 'flex flex-wrap gap-2'",
+  },
 })
 export class VintedListingMetricsComponent {
   readonly metric = input<'all' | 'views' | 'favorites'>('all');
@@ -16,4 +19,5 @@ export class VintedListingMetricsComponent {
   readonly change = input<VintedListingMetricChange | null>(null);
   readonly highlighted = input(false);
   readonly periodLabel = input('Letzter Abruf');
+  readonly layout = input<'inline' | 'card' | 'spread'>('inline');
 }

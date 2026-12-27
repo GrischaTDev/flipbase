@@ -198,9 +198,16 @@ Umsetzung:
 5. Regelmäßige Abfragen im Hintergrund ändern Knöpfe und Hinweise nicht mehr. Vorher wechselte „Offene Entwürfe“ unter Verkäufe ohne Entwürfe alle 30 Sekunden kurz auf „…“.
 6. Inserate, Versand und DATEV lesen große Datenmengen. Ihre Daten lädt die App deshalb erst beim Klick und nicht schon nach dem Start.
 
-Geprüft in der isolierten Umgebung mit nachgebildeten Antworten und künstlich 250 ms je Abfrage, 15 Seiten, je ein Durchlauf: Aus dem Hintergrund vorbereitete und neu geladene Seiten änderten sich nach dem Erscheinen nicht mehr. Ausgenommen sind Meldungen aus unvollständigen Beispieldaten und ein Vinted-Logo, das unter Verkäufe einmal 25 ms später kam. Wer in der ersten Sekunde nach dem Start auf eine Vinted-Seite klickt, kann bei so langsamer Verbindung noch einen Ladezustand oder ein späteres Bild sehen.
+7. Das gilt für alle Seiten der App: Marktplätze, Artikel, Einkauf, Verkauf, Finanzen, Stammdaten, Shop, Einstellungen, Tarife, Community, Etiketten und Adminbereich, jeweils samt Formularen und Detailseiten. Eine vorbereitete Antwort wird genau einmal übergeben und verfällt nach zehn Sekunden oder sobald sich Konto, Rolle oder Betreiberrecht ändern.
+8. Das eBay-Logo erschien nach einem Klick einen Moment später, weil die Seitenleiste dieselbe Datei als Maske lud. Die Maske hat jetzt eine eigene Datei.
 
-Noch nicht bearbeitet, mit kleinen späten Änderungen in der Messung: eBay-Seiten, Marktplatz-Übersicht, Etiketten, Favoriten-Nachrichten, Vinted-Einstellungen, Firmenlogo und die Seite „Abonnement“ in den Einstellungen.
+Geprüft in der isolierten Umgebung mit nachgebildeten Antworten, 87 Seiten, je ein Durchlauf für Klick, Neuladen und erneutes Öffnen, mit künstlich 90 oder 250 ms je Abfrage. Übrig blieben Meldungen aus unvollständigen Beispieldaten, vor allem im Adminbereich; dort belegen Komponententests die Übergabe. Bei 250 ms je Abfrage überschreiten einige Vinted-Seiten die Frist von 0,7 s, wenn direkt nach dem Start geklickt wird, und zeigen dann noch einen Ladezustand oder ein späteres Bild.
+
+Bewusst weiterhin mit sichtbarem Laden:
+
+- einzelne Community-Beiträge, Chat-Meldungen und Datenschutzfälle, weil der Server sie mit dem Abruf als gelesen vermerkt oder den Zugriff protokolliert,
+- die Einrichtung über die Browsererweiterung, weil deren Antwort nicht vorab feststeht,
+- ein geplanter Relist, weil das Öffnen dort einen Entwurf anlegt.
 
 ## Korrekturen am vorherigen Entwurf
 

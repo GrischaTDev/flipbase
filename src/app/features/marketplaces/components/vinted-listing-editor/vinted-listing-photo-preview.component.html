@@ -28,7 +28,7 @@
           aria-label="Vorschaumodus"
           [class]="
             studioLayout()
-              ? 'inline-grid grid-cols-3 gap-0.5 rounded-lg border border-fb-border bg-fb-well p-1'
+              ? 'grid w-full grid-cols-3 gap-0.5 rounded-lg border border-fb-border bg-fb-well p-1 sm:inline-grid sm:w-auto'
               : 'flex flex-wrap items-center gap-1.5'
           "
         >
@@ -96,7 +96,7 @@
         compact()
           ? 'flex items-center justify-center overflow-hidden rounded-lg border border-fb-border-subtle bg-fb-subtle p-3'
           : studioLayout()
-            ? 'relative flex h-[min(46dvh,24rem)] min-h-52 w-full items-center justify-center overflow-hidden rounded-lg bg-fb-subtle p-3 min-[56rem]:col-start-2 min-[56rem]:row-start-2 min-[56rem]:h-[min(60dvh,36rem)]'
+            ? 'relative flex h-[min(46dvh,24rem)] min-h-52 w-full items-center justify-center overflow-hidden rounded-lg bg-fb-subtle p-3 min-[56rem]:col-start-2 min-[56rem]:row-start-2 min-[56rem]:h-[min(54dvh,31rem)]'
             : zoom100()
               ? 'relative flex h-[300px] sm:h-[400px] lg:h-[min(64dvh,640px)] w-full items-start justify-center overflow-auto rounded-xl border border-fb-border-subtle bg-fb-subtle p-4'
               : 'relative flex h-[300px] sm:h-[400px] lg:h-[min(64dvh,640px)] w-full items-center justify-center overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-subtle p-4'
@@ -125,7 +125,7 @@
               class="relative block max-w-full object-contain"
               [class]="
                 studioLayout()
-                  ? 'max-h-[calc(min(46dvh,24rem)-1.5rem)] min-[56rem]:max-h-[calc(min(60dvh,36rem)-1.5rem)]'
+                  ? 'max-h-[calc(min(46dvh,24rem)-1.5rem)] min-[56rem]:max-h-[calc(min(54dvh,31rem)-1.5rem)]'
                   : 'max-h-[268px] sm:max-h-[368px] lg:max-h-[calc(min(64dvh,640px)-2rem)]'
               "
               [style.clip-path]="'inset(0 ' + (100 - compareSplit()) + '% 0 0)'"
