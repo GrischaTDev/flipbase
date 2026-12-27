@@ -145,9 +145,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
   readonly gridTemplateColumns = computed(() => {
     const count = this.shownFeeds().length;
     if (this.effectiveViewMode() === 'focus' || count <= 1) return 'minmax(0, 1fr)';
-    return count >= 4
-      ? 'repeat(auto-fit, minmax(20rem, 1fr))'
-      : 'repeat(auto-fit, minmax(22rem, 1fr))';
+    return `repeat(${count}, minmax(18.5rem, 1fr))`;
   });
   readonly mobileFeedOptions = computed(() =>
     this.feeds().map((feed) => ({

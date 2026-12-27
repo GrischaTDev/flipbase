@@ -390,7 +390,7 @@ for (const width of [390, 1440]) {
       mock.addFeed('Weitere Sneaker');
       await page.goto('/vinted-bot');
 
-      const heading = page.getByRole('heading', { name: 'Vinted Sniper', exact: true });
+      const heading = page.getByRole('heading', { level: 1, name: 'Vinted Sniper', exact: true });
       await expect(heading).toBeVisible();
 
       const lists = page.getByRole('region', { name: 'Artikel im Vinted Sniper' });
@@ -483,7 +483,9 @@ test('zeigt bei Standard den Tarifhinweis und erhält den gespeicherten Feed fü
   mock.setFeedAccess('plan_required');
   await page.goto('/vinted-bot');
 
-  await expect(page.getByRole('heading', { name: 'Vinted Sniper', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Vinted Sniper', exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByText(
       'Vinted-Feeds sind im aktuellen Tarif dieses Kontos nicht verfügbar. Sie sind in Beta, Pro und Ultra enthalten.',
@@ -510,7 +512,7 @@ test('zeigt bei Standard den Tarifhinweis und erhält den gespeicherten Feed fü
   mock.setFeedAccess('allowed');
   await page.reload();
   await expect(page.getByRole('article', { name: 'Nike Sneaker 1', exact: true })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Nike live', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nike live', exact: true })).toBeVisible();
   expect(mock.calls.filter(({ name }) => name === 'delete_sniper_watchlist')).toHaveLength(0);
 });
 
@@ -724,7 +726,9 @@ test('Account-Favoriten bleiben auf Tablet und Desktop nach Feed-Bereinigung erh
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/vinted-bot');
   await page.locator('app-page-header').waitFor({ state: 'visible', timeout: 30_000 });
-  await expect(page.getByRole('heading', { name: 'Vinted Sniper', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Vinted Sniper', exact: true }),
+  ).toBeVisible();
   const card = page.getByRole('article', { name: 'Nike Sneaker 2', exact: true });
   await expect(card).toBeVisible();
   const favorite = card.getByRole('button', { name: 'Zu Favoriten hinzufügen', exact: true });

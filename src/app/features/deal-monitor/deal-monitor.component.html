@@ -186,7 +186,7 @@
 
       <div
         data-feed-grid
-        class="grid min-h-0 min-w-0 flex-1 gap-3"
+        class="grid min-h-0 min-w-0 flex-1 grid-flow-col gap-3 overflow-x-auto pb-0.5"
         [style.grid-template-columns]="gridTemplateColumns()"
       >
         @for (columnFeed of shownFeeds(); track columnFeed.id) {
