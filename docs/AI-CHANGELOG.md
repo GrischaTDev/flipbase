@@ -4,6 +4,14 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-27 - Juna - Mitarbeiterzugriff auf Vinted-Entwürfe repariert
+
+- Mitarbeiter mit Vinted-Freigabe bekamen bei Entwurfsliste, Relist-Plänen, Aktionsübersicht und Inseratzuordnung „Kein Zugriff“. Nachrichten, die sie über die Cloud verschickten, blieben in der Warteschlange.
+- Ursache: Migrationen vom 19. bis 26. Dezember haben sechs Funktionen mit einem Text von vor der Teamfreigabe neu angelegt. Schemadateien und echte Datenbank unterschieden sich dadurch unbemerkt.
+- `20261227224500_restore_team_vinted_access.sql` stellt in jeder dieser Funktionen nur die Teamprüfung wieder her. Rechte, Tabellen und Daten bleiben gleich.
+- `team_vinted_access.test.sql` und `team_shared_account_work.test.sql` decken die Fälle jetzt ab, auch die Sperre ohne Freigabe und für fremde Teams. Die neuen Fälle scheiterten vor der Migration und bestehen danach.
+- Geprüft: Vergleich aller Funktionen zwischen Schemadateien und Migrationen, danach bleiben nur abweichende Kommentare. Alle 205 Datenbanktestdateien bestehen in einer eigenen Testdatenbank. Die Abnahme mit einem echten Mitarbeiterkonto steht aus.
+
 ## 2026-12-27 - Juna - Marktplatz-Ordner aufgeteilt, Bezeichner auf Englisch
 
 - Phase 2 der Aufräumaktion, ohne Funktionsänderung. 626 Dateien unter `features/marketplaces/` liegen jetzt nach Plattform (`vinted`, `ebay`, `kleinanzeigen`, `overview`, `shared`), Vinted zusätzlich nach Thema. Adressen in der App bleiben gleich. Regel dazu in `AGENTS.md`.
