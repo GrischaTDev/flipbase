@@ -14,7 +14,10 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
 import { LucideExternalLink, LucideHeart } from '@lucide/angular';
 import { isImagePreloaded } from '../../../../core/utils/preload-image';
 import { CardComponent } from '../../../../shared/components/card/card.component';
-import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
+import {
+  BadgeComponent,
+  type BadgeTone,
+} from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import {
   FRESH_ARTICLE_MS,
@@ -25,6 +28,7 @@ import {
 import { DealFavoritesService } from '../../services/deal-favorites.service';
 import { FeedClockService } from '../../services/feed-clock.service';
 import { discoveryAge } from '../../utils/discovery-date';
+import type { FeedCardStyle } from '../../utils/feed-view';
 
 @Component({
   selector: 'app-deal-card',
@@ -35,6 +39,7 @@ import { discoveryAge } from '../../utils/discovery-date';
 })
 export class DealCardComponent {
   readonly item = input.required<FeedItem>();
+  readonly cardStyle = input<FeedCardStyle>('photo');
   readonly inspect = output<FeedItem>();
   protected readonly isPreloaded = isImagePreloaded;
 
@@ -68,15 +73,27 @@ export class DealCardComponent {
   });
   readonly sizeLabel = computed(() => {
     const raw = this.item().size?.trim();
-    if (!raw) return null;
+    if (!raw || /^[-–—]+$/.test(raw)) return null;
+    const normalized = raw.replace(/,/g, '').replace(/\s+/g, ' ').toLowerCase();
+    if (
+      normalized === 'neu mit etikett' ||
+      normalized === 'neu ohne etikett' ||
+      normalized === 'sehr gut' ||
+      normalized === 'gut' ||
+      normalized === 'zufriedenstellend'
+    ) {
+      return null;
+    }
     if (/^one\s*size$/i.test(raw) || /^einheitsgr/i.test(raw) || /^gr\./i.test(raw)) return raw;
     return `Gr. ${raw}`;
   });
-  readonly conditionDotClass = computed(() => {
+  readonly conditionTone = computed<BadgeTone>(() => {
     const cond = (this.item().condition ?? '').trim().toLowerCase();
-    if (cond.startsWith('neu')) return 'bg-fb-success-strong';
-    if (cond.startsWith('sehr gut')) return 'bg-fb-vinted-strong';
-    return 'bg-fb-brand-strong';
+    if (cond.startsWith('neu')) return 'success';
+    if (cond.startsWith('sehr gut')) return 'info';
+    if (cond.startsWith('gut')) return 'caution';
+    if (cond.startsWith('zufriedenstellend')) return 'critical';
+    return 'neutral';
   });
   readonly link = computed(() => safeVintedLink(this.item().url));
 

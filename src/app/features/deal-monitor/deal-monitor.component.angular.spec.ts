@@ -265,9 +265,9 @@ describe('Persönliche Vinted-Feeds', () => {
     expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'c', 'd']);
 
     // Die letzte Spalte bleibt immer stehen.
-    page.hideFeed(rows[0]);
-    page.hideFeed(rows[2]);
-    page.hideFeed(rows[3]);
+    page.selectFeed(rows[0]);
+    page.selectFeed(rows[2]);
+    page.selectFeed(rows[3]);
     expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d']);
   });
 
@@ -344,6 +344,17 @@ describe('Persönliche Vinted-Feeds', () => {
     expect(page.feedBadges(valid)).toContain('Damen');
     expect(setViewportLocked).toHaveBeenCalledWith(true);
     expect(setForceFullWidth).toHaveBeenCalledWith(true);
+  });
+
+  it('merkt sich den gewählten Kartenstil (Foto-Karten oder kompakte Liste) je Konto', async () => {
+    api.personalFeeds.mockResolvedValueOnce([pausedFeed]);
+    TestBed.tick();
+    await Promise.resolve();
+    expect(page.cardStyle()).toBe('photo');
+
+    page.setCardStyle('list');
+    expect(page.cardStyle()).toBe('list');
+    expect(localStorage.getItem('flipbase:vinted-feed:card-style:workspace-1')).toBe('list');
   });
 });
 
