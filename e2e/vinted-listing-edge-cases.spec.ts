@@ -2304,7 +2304,7 @@ for (const width of [1440, 390]) {
       await expect(studio.getByRole('tab', { name: 'KI-Tragebild', exact: true })).toBeVisible();
       await expect(
         studio.getByRole('button', { name: 'In Mediathek speichern', exact: true }),
-      ).toBeDisabled();
+      ).toHaveCount(0);
       await studio.getByRole('button', { name: 'Fertig & zurück', exact: true }).click();
       await expect(photoAi).toBeFocused();
       await expect(detail.getByRole('textbox', { name: 'Titel' })).toHaveValue('Meine Schuhe');
@@ -3842,7 +3842,7 @@ for (const [width, theme] of [
         await expect(backgroundEditor.getByRole('alert')).toHaveText(
           'Der Artikel konnte auf diesem Foto nicht sicher zugeordnet werden.',
         );
-        await expect(apply).toBeDisabled();
+        await expect(apply).toHaveCount(0);
         expect(uploadCount).toBe(0);
       }
       await editor
