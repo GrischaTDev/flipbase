@@ -4334,7 +4334,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await expect(apply).toBeEnabled();
   expect(saved.size).toBe(0);
   await apply.tap();
-  await expect(apply).toBeDisabled();
+  await expect(apply).toHaveCount(0);
   await expect(backgroundEditor.getByRole('status')).toHaveText(
     'KI-Hintergrund für 2 von 3 Fotos übernommen.',
   );
