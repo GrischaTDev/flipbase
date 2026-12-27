@@ -1,7 +1,6 @@
 -- Globales Marken- und Labellexikon: Rechte, Historie und Referenzverwaltung.
 -- Änderungen werden über erzeugte Migrationen integriert.
 
-
 create table public.label_brands (
     id integer generated always as identity primary key,
     name text not null check (char_length(name) between 1 and 160 and name !~ '^[[:space:]]*$'),

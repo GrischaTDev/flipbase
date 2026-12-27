@@ -12,12 +12,13 @@ const files = [
   '371_brand_label_operations.sql',
   'content-and-operations.sql',
   '373_brand_label_read.sql',
+  // Der Leserzugang prüft auch veröffentlichte Größentabellen.
+  '440_size_references.sql',
   'reader-access.sql',
   '374_brand_label_admin.sql',
   'admin-access.sql',
   'storage-fixture.sql',
   '435_label_media.sql',
-  '440_size_references.sql',
   'media-and-sizes.sql',
 ];
 const schemas = {
@@ -98,6 +99,9 @@ try {
       [
         'exec',
         '--interactive',
+        // Wie in database.sql: Funktionen dürfen auf spätere Schemadateien verweisen.
+        '--env',
+        'PGOPTIONS=-c check_function_bodies=off',
         name,
         'psql',
         '-X',

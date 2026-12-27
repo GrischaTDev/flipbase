@@ -1,12 +1,21 @@
 -- Chat-Entwurf zu einem einzelnen Vinted-Favoriten: lesen und den ersten Versand aus Flipbase anstoßen.
 -- Der Versand nutzt die vorhandenen Favoritenaufträge (Gespräch anlegen, Text, optional Angebot) mit eigener Herkunft.
 
-create or replace function public.marketplace_read_favorite_chat_draft(p_workspace_id uuid,p_notification_id uuid)
-returns jsonb language plpgsql volatile security definer set search_path='' as $$
+CREATE OR REPLACE FUNCTION public.marketplace_read_favorite_chat_draft (
+  p_workspace_id    uuid,
+  p_notification_id uuid
+)
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
 declare v_native public.marketplace_native_favorite_notifications; v_connection public.marketplace_connections; v_publication public.marketplace_account_entries;
   v_event public.marketplace_favorite_message_events; v_conversation_id uuid; v_can_send boolean; v_available boolean; v_state text; v_offer_state text;
+  v_actor_name text; v_actor_avatar_url text; v_actor_last_active_at timestamptz;
+  v_fallback_name text; v_fallback_avatar_url text; v_fallback_last_active_at timestamptz;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if not public.team_can_sell(p_workspace_id) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   select * into v_native from public.marketplace_native_favorite_notifications
     where workspace_id=p_workspace_id and id=p_notification_id and not cleared and not evidence_conflict;
   if not found then raise exception 'Favorit nicht verfügbar' using errcode='P0002'; end if;
@@ -26,17 +35,39 @@ begin
     select id into v_conversation_id from public.marketplace_account_entries
       where workspace_id=p_workspace_id and connection_id=v_native.connection_id and kind='conversation' and external_id=v_event.external_conversation_id;
   end if;
+  v_actor_name := v_native.actor_name;
+  v_actor_avatar_url := v_native.actor_avatar_url;
+  v_actor_last_active_at := v_native.actor_last_active_at;
+  if v_actor_name is null or v_actor_avatar_url is null or v_actor_last_active_at is null then
+    select
+      nullif(nullif(btrim(chat.body->>'title'), ''), 'Gespräch'),
+      nullif(chat.body->>'imageUrl', ''),
+      case when chat.body->>'lastActiveAt' ~ '^\d{4}-\d{2}-\d{2}T' then (chat.body->>'lastActiveAt')::timestamptz end
+    into v_fallback_name, v_fallback_avatar_url, v_fallback_last_active_at
+    from public.marketplace_account_entries chat
+    where chat.workspace_id=p_workspace_id and chat.connection_id=v_native.connection_id
+      and chat.kind='conversation' and chat.body->>'partnerId'=v_native.actor_id
+    order by chat.sort_at desc, chat.id desc
+    limit 1;
+    if found then
+      v_actor_name := coalesce(v_actor_name, v_fallback_name);
+      v_actor_avatar_url := coalesce(v_actor_avatar_url, v_fallback_avatar_url);
+      v_actor_last_active_at := coalesce(v_actor_last_active_at, v_fallback_last_active_at);
+    end if;
+  end if;
   v_available:=v_publication.body->'isClosed'='false'::jsonb and v_publication.body->'isReserved' is distinct from 'true'::jsonb;
   v_can_send:=v_connection.status='connected' and not v_connection.account_banned and case v_connection.execution_mode
     when 'local' then exists(select 1 from public.marketplace_local_extension_grants grant_row where grant_row.workspace_id=p_workspace_id and grant_row.connection_id=v_connection.id
-      and grant_row.approved_by=(select auth.uid()) and grant_row.messages_send and grant_row.revoked_at is null and grant_row.expires_at>clock_timestamp()
+      and grant_row.approved_by=(select auth.uid()) and grant_row.revoked_at is null and grant_row.expires_at>clock_timestamp()
       and grant_row.external_account_id=v_connection.external_account_id)
-    when 'cloud' then public.marketplace_cloud_message_permission_valid(p_workspace_id,v_connection.id,(select auth.uid()))
+    when 'cloud' then public.team_message_permission_valid(p_workspace_id,v_connection.id,(select auth.uid()))
     else false end;
   v_state:=case when v_event.state='sending' and v_event.lease_expires_at<=clock_timestamp() then 'outcome_unknown' else v_event.state end;
   v_offer_state:=case when v_event.offer_state='sending' and v_event.lease_expires_at<=clock_timestamp() then 'outcome_unknown' else v_event.offer_state end;
   return jsonb_build_object('workspaceId',p_workspace_id,'connectionId',v_connection.id,'notificationId',v_native.id,'accountName',v_connection.display_name,
-    'itemId',v_native.item_id,'actorId',v_native.actor_id,'favoritedAt',v_native.event_at,'entryId',v_publication.id,
+    'itemId',v_native.item_id,'actorId',v_native.actor_id,'actorName',v_actor_name,'actorAvatarUrl',v_actor_avatar_url,
+    'actorLastActiveAt',v_actor_last_active_at,'actorFeedbackCount',v_native.actor_feedback_count,'actorFeedbackReputation',v_native.actor_feedback_reputation,
+    'favoritedAt',v_native.event_at,'entryId',v_publication.id,
     'title',coalesce(nullif(v_publication.body->>'title',''),v_native.title),'imageUrl',nullif(v_publication.body->>'imageUrl',''),
     'price',case when jsonb_typeof(v_publication.body->'price')='number' then v_publication.body->'price' end,
     'currency',case when v_publication.body->>'currency' ~ '^[A-Z]{3}$' then v_publication.body->>'currency' end,
@@ -49,19 +80,29 @@ begin
         then public.marketplace_favorite_offer_price(v_event.offer_config,v_event.message_offer_base_price_cents) end),
       'originalPriceCents',v_event.message_offer_base_price_cents,'errorCode',v_event.error_code,'offerErrorCode',v_event.offer_error_code,'updatedAt',v_event.updated_at) end);
 end;
-$$;
+$function$;
 revoke all on function public.marketplace_read_favorite_chat_draft(uuid,uuid) from public,anon;
 grant execute on function public.marketplace_read_favorite_chat_draft(uuid,uuid) to authenticated;
 
-create or replace function public.marketplace_start_favorite_chat(p_workspace_id uuid,p_notification_id uuid,p_request_id uuid,p_text text,p_offer_price_cents bigint default null)
-returns jsonb language plpgsql volatile security definer set search_path='' as $$
+CREATE OR REPLACE FUNCTION public.marketplace_start_favorite_chat (
+  p_workspace_id      uuid,
+  p_notification_id   uuid,
+  p_request_id        uuid,
+  p_text              text,
+  p_offer_price_cents bigint DEFAULT NULL::bigint
+)
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
 declare v_user uuid:=(select auth.uid()); v_native public.marketplace_native_favorite_notifications; v_connection public.marketplace_connections;
   v_grant public.marketplace_local_extension_grants; v_permission public.marketplace_cloud_message_permissions; v_publication public.marketplace_account_entries;
   v_event public.marketplace_favorite_message_events; v_price numeric; v_price_cents bigint; v_offer jsonb; v_setting_version bigint; v_title text;
 begin
   perform pg_advisory_xact_lock(91731,1);
-  if not public.marketplace_can_manage(p_workspace_id) or not exists(select 1 from auth.users where id=v_user and not is_anonymous)
-    or not public.marketplace_workspace_authorization_valid(p_workspace_id,v_user) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if not public.team_can_sell(p_workspace_id) or not exists(select 1 from auth.users where id=v_user and not is_anonymous)
+    or not (public.marketplace_workspace_authorization_valid(p_workspace_id,v_user) or public.team_seller_valid(p_workspace_id,v_user)) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   select * into v_native from public.marketplace_native_favorite_notifications
     where workspace_id=p_workspace_id and id=p_notification_id and not cleared and not evidence_conflict;
   if not found then raise exception 'Favorit nicht verfügbar' using errcode='P0002'; end if;
@@ -71,10 +112,10 @@ begin
   if v_connection.status<>'connected' or v_connection.account_banned then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   if v_connection.execution_mode='local' then
     select * into v_grant from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=v_connection.id for update;
-    if not found or v_grant.approved_by<>v_user or not v_grant.messages_send or v_grant.revoked_at is not null or v_grant.expires_at<=clock_timestamp()
+    if not found or v_grant.approved_by<>v_user or v_grant.revoked_at is not null or v_grant.expires_at<=clock_timestamp()
       or v_grant.external_account_id is distinct from v_connection.external_account_id then raise exception 'Nachrichtenfreigabe ungültig' using errcode='42501'; end if;
   elsif v_connection.execution_mode='cloud' then
-    if not public.marketplace_cloud_message_permission_valid(p_workspace_id,v_connection.id,v_user) then raise exception 'Nachrichtenfreigabe ungültig' using errcode='42501'; end if;
+    if not public.team_message_permission_valid(p_workspace_id,v_connection.id,v_user) then raise exception 'Nachrichtenfreigabe ungültig' using errcode='42501'; end if;
     select * into v_permission from public.marketplace_cloud_message_permissions where workspace_id=p_workspace_id and connection_id=v_connection.id for update;
   else raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   -- Dieselben Textgrenzen wie beim Versand im Browser.
@@ -127,6 +168,6 @@ begin
   end if;
   return public.marketplace_read_favorite_chat_draft(p_workspace_id,p_notification_id);
 end;
-$$;
+$function$;
 revoke all on function public.marketplace_start_favorite_chat(uuid,uuid,uuid,text,bigint) from public,anon;
 grant execute on function public.marketplace_start_favorite_chat(uuid,uuid,uuid,text,bigint) to authenticated;

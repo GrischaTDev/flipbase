@@ -183,36 +183,70 @@ create index if not exists idx_sniper_listings_discovered_by_query_id
 -- Die Aufbewahrung beginnt beim ersten Fund; Auftraege bleiben bestehen.
 -- Kleine Pakete begrenzen Sperren und erlauben unterbrechbares Nachholen.
 create or replace function public.sniper_purge_expired_listings(p_batch_size integer default 1000)
-returns integer
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+returns integer language plpgsql security invoker set search_path = '' as $$
 declare
     v_deleted integer;
+    v_protected uuid[];
 begin
     if p_batch_size is null or p_batch_size not between 1 and 5000 then
         raise exception 'Die Paketgroesse muss zwischen 1 und 5000 liegen.' using errcode = '22023';
     end if;
-
+    -- Zeitlich befristete Zugänge können auch ohne Änderung an einem Feed auslaufen.
+    -- Die Feed-Sperre wird nur geholt, wenn tatsächlich ein Zugang abgelaufen ist.
+    if exists (
+        select 1 from (select distinct workspace_id from public.sniper_watchlists where is_active) as active
+        where not public.workspace_access_is_valid(active.workspace_id)
+    ) and pg_catalog.pg_try_advisory_xact_lock(403, 1) then
+        update public.sniper_watchlists as feed
+        set is_active = false, started_at = null
+        from (
+            select workspace_id from (
+                select distinct workspace_id from public.sniper_watchlists where is_active
+            ) as active_workspaces
+            where not public.workspace_access_is_valid(workspace_id)
+        ) as expired_workspaces
+        where feed.workspace_id = expired_workspaces.workspace_id and feed.is_active;
+    end if;
+    -- Ruhende Quellen ohne Bedarf verschwinden nach einem Tag samt Zuordnungen.
+    delete from public.sniper_queries
+    where id in (
+        select id from public.sniper_queries
+        where query_key like 'vinted-source|%'
+          and not is_active
+          and updated_at < now() - interval '1 day'
+        limit 100
+    );
+    select coalesce(array_agg(distinct listing_id), '{}') into v_protected
+    from public.sniper_protected_feed_listing_ids();
     with expired as (
         select id from public.sniper_listings
         where first_seen_at < now() - interval '3 days'
+           or (first_seen_at < now() - interval '15 minutes' and not (id = any(v_protected)))
         order by first_seen_at, id
         limit p_batch_size
         for update skip locked
     ), deleted as (
-        delete from public.sniper_listings as listing
-        using expired
+        delete from public.sniper_listings as listing using expired
         where listing.id = expired.id
-        returning listing.id
+        returning listing.marketplace, listing.external_id, listing.first_seen_at
+    ), remembered as (
+        insert into public.sniper_recent_listing_keys(marketplace, external_id, first_seen_at)
+        select marketplace, external_id, first_seen_at from deleted
+        where first_seen_at >= now() - interval '3 days'
+        on conflict (marketplace, external_id) do nothing
     )
     select count(*)::integer into v_deleted from deleted;
+    delete from public.sniper_recent_listing_keys as retained
+    using (
+        select marketplace, external_id from public.sniper_recent_listing_keys
+        where first_seen_at < now() - interval '3 days'
+        order by first_seen_at limit p_batch_size for update skip locked
+    ) as expired_keys
+    where retained.marketplace = expired_keys.marketplace and retained.external_id = expired_keys.external_id;
     return v_deleted;
 end;
 $$;
-
 comment on function public.sniper_purge_expired_listings(integer) is
-    'Loescht paketweise Angebote nach Ablauf der Aufbewahrungsfrist seit Erstfund. Nur der Dienst darf die Bereinigung ausloesen.';
+    'Entfernt nicht geschützte Feed-Karten nach 15 Minuten (und alle Karten nach 3 Tagen), behält pro aktivem Feed bis zu 100 Treffer sowie kompakte Kennungen drei Tage.';
 revoke all on function public.sniper_purge_expired_listings(integer) from public, anon, authenticated;
 grant execute on function public.sniper_purge_expired_listings(integer) to service_role;

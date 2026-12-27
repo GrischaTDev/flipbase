@@ -485,20 +485,28 @@ Statische Dateien: `public/images/` (bevorzugt `.svg`/`.webp`), `public/icons/`,
 ## Schemadateien aufteilen
 
 - Schema deklarativ in **mehreren** Dateien unter `supabase/schemas/` pflegen,
-  nicht in einer großen. Sie werden in **lexikographischer Reihenfolge**
-  ausgeführt.
+  nicht in einer großen. Sie werden in der Reihenfolge von `schema_paths` in
+  `supabase/config.toml` ausgeführt.
 - **Zahlenpräfixe** benutzen, damit die Reihenfolge ausdrücklich ist, nicht
   zufällig: `10_core.sql`, `20_purchases.sql`, `30_inventory.sql`,
   `40_sales.sql`, `50_sniper.sql`. Was auf anderes verweist, bekommt die höhere
   Zahl; Zehnerschritte lassen Platz zum Einschieben.
 - **Ein Themenbereich, eine Datei.** Das hält Unterschiede lesbar und verhindert,
   dass zwei Assistenten dieselbe Datei umbauen.
+- **Jede Funktion steht genau einmal**, in der Datei ihres Themas, mit ihren Rechten
+  direkt darunter. Änderungen an dieser Stelle vornehmen, nicht in einer späteren Datei
+  neu definieren. Sie darf Tabellen und Funktionen späterer Dateien nutzen. Kein
+  `do`-Block darf Funktionstexte per `pg_get_functiondef` umschreiben: Der Text in der
+  Datei muss der gültige sein.
+- **Migrationen übernehmen den vollständigen Funktionstext aus der Schemadatei**, nicht
+  aus einer älteren Migration. Sonst gehen spätere Rechteprüfungen verloren.
 - **Alle Tabellen bleiben im Postgres-Schema `public`.** Getrennte
   Postgres-Schemas (Namensräume) nicht anlegen — PostgREST, die generierten Typen
   und der Client gehen von `public` aus.
 - Migrations werden erzeugt, nicht von Hand in `supabase/migrations/` geändert:
-  `supabase stop`, dann `supabase db diff -f <name>`. **Die erzeugte Datei danach
-  ansehen** — der Abgleich erfasst nicht jede Änderung.
+  `supabase db diff --use-migra -f <name>`. Ohne `--use-migra` liest das installierte
+  Werkzeug die Schemadateien nicht. **Die erzeugte Datei danach ansehen** — der Abgleich
+  erfasst nicht jede Änderung und zeigt auch ältere Abweichungen.
 
 ## Migrationsdateien
 

@@ -22,15 +22,12 @@ alter table public.purchases
 comment on column public.purchases.arrived_at is
   'Fachlicher Zeitpunkt, zu dem der Einkauf als angekommen bestätigt wurde.';
 
-create or replace function public.update_purchase_workflow(
-  p_purchase_id uuid,
-  p_status text
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.update_purchase_workflow(p_purchase_id uuid, p_status text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_before public.purchases%rowtype;
@@ -51,8 +48,15 @@ begin
   where purchase.id = p_purchase_id
   for update;
 
-  if not found or not public.is_workspace_member(v_before.workspace_id) then
+  if not found or not public.can_access_workspace(v_before.workspace_id) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Einkauf.';
+  end if;
+
+  if p_status = 'arrived'
+    and public.purchase_has_open_prices(v_before.workspace_id, v_before.id) then
+    raise exception using
+      errcode = '22023',
+      message = 'Offene Einkaufspreise müssen vor der Ankunft ergänzt werden.';
   end if;
 
   if p_status = 'ordered' then
@@ -114,7 +118,9 @@ begin
 
   return pg_catalog.jsonb_build_object('purchase', to_jsonb(v_after), 'eventId', v_event_id);
 end;
-$$;
+$function$
+;
+alter function public.update_purchase_workflow(uuid, text) owner to postgres;
 
 alter function public.update_purchase_workflow(uuid, text) owner to postgres;
 revoke all on function public.update_purchase_workflow(uuid, text)
@@ -124,17 +130,12 @@ grant execute on function public.update_purchase_workflow(uuid, text) to authent
 comment on function public.update_purchase_workflow(uuid, text) is
   'Ändert Bestellt oder Angekommen samt unveränderlichem Fachereignis atomar.';
 
-create or replace function public.update_purchase_tracking(
-  p_purchase_id uuid,
-  p_tracking_number text,
-  p_tracking_carrier text,
-  p_tracking_status text
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function public.update_purchase_tracking(p_purchase_id uuid, p_tracking_number text, p_tracking_carrier text, p_tracking_status text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_before public.purchases%rowtype;
@@ -161,7 +162,7 @@ begin
   where purchase.id = p_purchase_id
   for update;
 
-  if not found or not public.is_workspace_member(v_before.workspace_id) then
+  if not found or not public.can_access_workspace(v_before.workspace_id) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Einkauf.';
   end if;
 
@@ -221,7 +222,8 @@ begin
 
   return pg_catalog.jsonb_build_object('purchase', to_jsonb(v_after), 'eventId', v_event_id);
 end;
-$$;
+$function$
+;
 
 alter function public.update_purchase_tracking(uuid, text, text, text) owner to postgres;
 revoke all on function public.update_purchase_tracking(uuid, text, text, text)

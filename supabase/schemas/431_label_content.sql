@@ -1,7 +1,6 @@
 -- Globales Marken- und Labellexikon: Rechte, Historie und Referenzverwaltung.
 -- Änderungen werden über erzeugte Migrationen integriert.
 
-
 create function public.label_assert(p_ok boolean, p_code text, p_path text)
 returns void language plpgsql immutable security invoker set search_path = '' as $$
 begin

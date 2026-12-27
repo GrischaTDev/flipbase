@@ -6,7 +6,7 @@ create or replace function public.marketplace_create_relisting_draft(
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare v_draft public.marketplace_listing_drafts; v_result jsonb;
 begin
-  perform public.marketplace_lock_listing_workspace(p_workspace_id);
+  perform public.team_lock_listing_workspace(p_workspace_id);
   if p_external_id is null or p_external_id !~ '^[1-9][0-9]{0,31}$' then
     raise exception 'Ungültige Relist-Quelle.' using errcode='22023';
   end if;

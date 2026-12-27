@@ -294,7 +294,11 @@ create or replace function public.marketplace_account_action_authorized(p_action
 returns boolean language plpgsql volatile security invoker set search_path='' as $$
 declare v_connection public.marketplace_connections;
 begin
-  if not public.marketplace_account_action_user_authorized(p_action.workspace_id,p_action.requested_by) then return false; end if;
+  if not public.ai_connection_price_valid(p_action) then return false; end if;
+  if p_action.ai_connection_id is not null and (p_action.kind<>'price_save' or not public.ai_connection_execution_valid(
+    p_action.ai_connection_id,p_action.requested_by,p_action.workspace_id,p_action.connection_id)) then return false; end if;
+  if not (public.marketplace_account_action_user_authorized(p_action.workspace_id,p_action.requested_by)
+           or public.team_action_allowed(p_action.workspace_id,p_action.requested_by,p_action.kind)) then return false; end if;
   select * into v_connection from public.marketplace_connections where workspace_id=p_action.workspace_id and id=p_action.connection_id and marketplace='vinted' for share;
   if not found then return false; end if;
   if p_action.kind='cloud_session_open' then
@@ -309,6 +313,9 @@ begin
       and setup.state in ('login','verified') and setup.expires_at>clock_timestamp() and setup.provider_profile_id=p_action.provider_profile_id
       and setup.browser_dialog_id=(p_action.payload->>'dialogId')::uuid and setup.browser_presence_expires_at>clock_timestamp());
   end if;
+  if v_connection.account_banned and p_action.kind not in ('conversations_read','outcome_reconcile') then
+    return false;
+  end if;
   if v_connection.execution_mode<>'cloud' or v_connection.status not in ('connected','needs_login','paused') or v_connection.external_account_id is distinct from p_action.external_account_id
     or not public.marketplace_cloud_network_valid(p_action.workspace_id,p_action.connection_id)
     or not exists(select 1 from public.marketplace_browser_profiles where workspace_id=p_action.workspace_id and connection_id=p_action.connection_id and provider_profile_id=p_action.provider_profile_id) then return false; end if;
@@ -320,10 +327,11 @@ begin
       and body->'itemIds' ? (p_action.payload->>'saleItemId') and coalesce(body->>'saleState','')<>'relisted'
       and (not body ? 'sellerId' or body->>'sellerId'=p_action.external_account_id)
   ) then return false; end if;
-  -- Ein eigener wartender direkter Auftrag bleibt gültig; die gemeinsame Ressourcenauswahl ordnet Relist und Änderungen.
   return true;
 end;
 $$;
+revoke all on function public.marketplace_account_action_authorized(public.marketplace_account_actions) from public, anon, authenticated, service_role;
+grant execute on function public.marketplace_account_action_authorized(public.marketplace_account_actions) to service_role;
 
 create or replace function public.marketplace_account_action_public(p_action public.marketplace_account_actions)
 returns jsonb language plpgsql stable security invoker set search_path='' as $$
@@ -388,7 +396,7 @@ returns jsonb language plpgsql volatile security definer set search_path='' as $
 declare v_action public.marketplace_account_actions; v_connection public.marketplace_connections; v_entry public.marketplace_account_entries;
   v_setup public.marketplace_cloud_setups; v_parent public.marketplace_account_actions; v_profile text; v_hash text; v_entry_kind text; v_entry_id uuid; v_write boolean; v_resource text; v_allowed text[];
 begin
-  if not public.marketplace_can_manage_cloud(p_workspace_id) or not public.workspace_access_is_valid(p_workspace_id)
+  if not (public.marketplace_can_manage_cloud(p_workspace_id) or public.team_action_allowed(p_workspace_id,(select auth.uid()),p_kind)) or not public.workspace_access_is_valid(p_workspace_id)
     or not exists(select 1 from auth.users where id=(select auth.uid()) and not is_anonymous) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   if p_request_id is null or p_kind is null or p_kind not in ('profile_details_read','profile_details_save','profile_cities_read','profile_edit_read','profile_edit_save','listing_category_read','listing_content_read','listing_content_save','listing_edit_read','listing_edit_save','listing_edit_intent','listing_delete','price_save','conversations_read','shipping_label_request','outcome_reconcile','cloud_setup_open','cloud_session_open')
     or p_payload is null or jsonb_typeof(p_payload)<>'object' or octet_length(p_payload::text)>1048576
@@ -437,6 +445,9 @@ begin
     select provider_profile_id into v_profile from public.marketplace_browser_profiles where workspace_id=p_workspace_id and connection_id=p_connection_id;
   else
     if v_connection.execution_mode<>'cloud' or v_connection.status<>'connected' or v_connection.external_account_id is null then raise exception 'Konto ist nicht verbunden' using errcode='22023'; end if;
+    if v_connection.account_banned and p_kind not in ('conversations_read','outcome_reconcile') then
+      raise exception 'Dieses Vinted-Konto ist bei Vinted gesperrt.' using errcode='42501';
+    end if;
     select provider_profile_id into v_profile from public.marketplace_browser_profiles where workspace_id=p_workspace_id and connection_id=p_connection_id;
     if p_kind like 'listing_%' and p_kind<>'listing_category_read' or p_kind='price_save' then
       v_entry_kind:=case when p_kind='listing_content_read' and p_payload ? 'saleItemId' then 'sale' else 'publication' end; v_entry_id:=(p_payload->>'entryId')::uuid;
@@ -446,7 +457,6 @@ begin
     elsif p_kind='outcome_reconcile' then
       select * into v_parent from public.marketplace_account_actions where public_id=(p_payload->>'actionId')::uuid and workspace_id=p_workspace_id and connection_id=p_connection_id;
       if not found or v_parent.state<>'outcome_unknown' or v_parent.external_account_id is distinct from v_connection.external_account_id then raise exception 'Kein passendes ungeklärtes Ergebnis' using errcode='22023'; end if;
-      -- Eine manuell angeforderte Prüfung läuft sofort; die noch geplante automatische entfällt.
       update public.marketplace_account_actions set state='cancelled',error_code='superseded',finished_at=clock_timestamp(),updated_at=clock_timestamp()
         where reconciliation_action_id=v_parent.public_id and state='queued' and not_before>clock_timestamp();
     end if;
@@ -483,35 +493,39 @@ create or replace function public.marketplace_account_action_read(p_workspace_id
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare v_action public.marketplace_account_actions;
 begin
-  if not public.marketplace_can_manage_cloud(p_workspace_id) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if not (public.marketplace_can_manage_cloud(p_workspace_id) or public.team_cloud_seller(p_workspace_id,(select auth.uid()))) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   select * into v_action from public.marketplace_account_actions where workspace_id=p_workspace_id and connection_id=p_connection_id and public_id=p_action_id;
-  if not found then raise exception 'Auftrag nicht gefunden' using errcode='22023'; end if;
+  if not found or not (public.marketplace_can_manage_cloud(p_workspace_id) or public.team_action_allowed(p_workspace_id,(select auth.uid()),v_action.kind)) then raise exception 'Auftrag nicht gefunden' using errcode='22023'; end if;
   return jsonb_build_object('action',public.marketplace_account_action_public(v_action));
 end;
 $$;
+alter function public.marketplace_account_action_read(uuid,uuid,uuid) volatile;
 
 create or replace function public.marketplace_account_action_find(p_workspace_id uuid,p_connection_id uuid,p_request_id uuid)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare v_action public.marketplace_account_actions;
 begin
-  if not public.marketplace_can_manage_cloud(p_workspace_id) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if not (public.marketplace_can_manage_cloud(p_workspace_id) or public.team_cloud_seller(p_workspace_id,(select auth.uid()))) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   select * into v_action from public.marketplace_account_actions where workspace_id=p_workspace_id and connection_id=p_connection_id and request_id=p_request_id and requested_by=(select auth.uid());
   return jsonb_build_object('action',case when found then public.marketplace_account_action_public(v_action) else null end);
 end;
 $$;
+alter function public.marketplace_account_action_find(uuid,uuid,uuid) volatile;
 
 create or replace function public.marketplace_account_actions_read(p_workspace_id uuid,p_connection_id uuid)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare v_actions jsonb;
 begin
-  if not public.marketplace_can_manage_cloud(p_workspace_id) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if not (public.marketplace_can_manage_cloud(p_workspace_id) or public.team_cloud_seller(p_workspace_id,(select auth.uid()))) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   with selected as (
     select action from public.marketplace_account_actions action
       where action.workspace_id=p_workspace_id and action.connection_id=p_connection_id and action.history_purged_at is null
+        and (public.marketplace_can_manage_cloud(p_workspace_id) or public.team_action_allowed(p_workspace_id,(select auth.uid()),action.kind))
         and action.state in ('queued','running','outcome_unknown')
     union all
     (select action from public.marketplace_account_actions action
       where action.workspace_id=p_workspace_id and action.connection_id=p_connection_id and action.history_purged_at is null
+        and (public.marketplace_can_manage_cloud(p_workspace_id) or public.team_action_allowed(p_workspace_id,(select auth.uid()),action.kind))
         and action.state in ('succeeded','failed','cancelled')
       order by action.updated_at desc,action.id desc limit 10)
   )
@@ -523,6 +537,7 @@ begin
   return jsonb_build_object('actions',v_actions);
 end;
 $$;
+alter function public.marketplace_account_actions_read(uuid,uuid) volatile;
 
 create or replace function public.marketplace_account_action_cancel(p_workspace_id uuid,p_connection_id uuid,p_action_id uuid)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
@@ -543,17 +558,6 @@ returns jsonb language plpgsql volatile security definer set search_path='' as $
 begin
   return public.marketplace_account_action_enqueue(p_workspace_id,p_connection_id,p_request_id,'outcome_reconcile',jsonb_build_object('actionId',p_action_id));
 end;
-$$;
-
-create or replace function public.marketplace_cloud_setup_public(p_setup public.marketplace_cloud_setups)
-returns jsonb language sql stable security invoker set search_path='' as $$
-  select jsonb_build_object('workspaceId',p_setup.workspace_id,'connectionId',p_setup.connection_id,'setupId',p_setup.public_id,'state',p_setup.state,
-    'sessionId',session.public_id,'startState',case when action.state='running' then 'starting' when session.state in ('active','stopping') then 'running' when action.state='queued' then 'queued' else 'idle' end,
-    'waitReason',case when action.state='queued' then public.marketplace_browser_slot_status(p_setup.workspace_id,p_setup.connection_id) end,'version',coalesce(action.version,1),'startActionId',action.public_id)
-  from (select 1) singleton
-  left join lateral(select * from public.marketplace_account_actions where workspace_id=p_setup.workspace_id and connection_id=p_setup.connection_id
-    and kind='cloud_setup_open' and payload->>'setupId'=p_setup.public_id::text order by queue_order desc limit 1) action on true
-  left join lateral(select * from public.marketplace_browser_sessions where cloud_setup_id=p_setup.public_id and state in ('active','stopping') order by created_at desc limit 1) session on true;
 $$;
 
 create or replace function public.marketplace_account_action_check(p_action_id uuid,p_claim_token uuid,p_worker_id uuid,p_worker_epoch bigint,p_runner_id uuid,p_renew boolean default false)
@@ -877,7 +881,7 @@ begin
       and public.marketplace_sync_authorization_valid(o.workspace_id,o.requested_by) and public.marketplace_cloud_network_valid(o.workspace_id,o.connection_id)
       and (o.authorization_kind='manual_read' or (o.authorization_kind='scheduled_read' and s.enabled and s.authorization_version=o.schedule_authorization_version and s.activated_by=o.requested_by)));
   when 'message' then return exists(select 1 from public.marketplace_local_message_outbox m where id=p_job_id::uuid and execution_mode='cloud' and state='queued'
-    and public.marketplace_cloud_write_available(workspace_id,connection_id) and public.marketplace_cloud_message_permission_valid(workspace_id,connection_id,requested_by,cloud_authorization_version));
+    and public.marketplace_cloud_write_available(workspace_id,connection_id) and public.team_message_permission_valid(workspace_id,connection_id,requested_by,cloud_authorization_version));
   when 'negotiation' then return exists(select 1 from public.marketplace_negotiation_jobs j where id=p_job_id::uuid and execution_mode='cloud' and state='queued' and due_at<=clock_timestamp()
     and public.marketplace_cloud_write_available(workspace_id,connection_id) and public.marketplace_negotiation_job_valid(j));
   when 'listing' then return exists(select 1 from public.marketplace_listing_jobs j where id=p_job_id::bigint and execution_mode='cloud' and state='queued' and public.marketplace_listing_job_valid(j)
@@ -961,6 +965,8 @@ begin
 end;
 $$;
 
+-- Dauerhaft gesperrte Konten (Sperre ohne Ende) erhalten keine automatischen Abrufe mehr.
+-- Der Zeitplan bleibt bestehen; ein manueller Abruf, der die Sperre löst, startet ihn wieder.
 create or replace function public.marketplace_sync_prepare_scheduled()
 returns void language plpgsql volatile security invoker set search_path='' as $$
 declare v_schedule public.marketplace_sync_schedules; v_connection public.marketplace_connections;
@@ -975,6 +981,10 @@ begin
       update public.marketplace_sync_schedules set enabled=false,authorization_version=authorization_version+1,paused_reason='access_revoked',next_due_at=null,updated_at=clock_timestamp() where id=v_schedule.id;
       continue;
     end if;
+    if v_connection.account_banned and v_connection.account_ban_until is null then
+      update public.marketplace_sync_schedules set next_due_at=public.marketplace_next_sync_due_at(v_schedule.workspace_id,v_schedule.connection_id,v_schedule.interval_minutes),updated_at=clock_timestamp() where id=v_schedule.id;
+      continue;
+    end if;
     insert into public.marketplace_operations(workspace_id,connection_id,requested_by,authorization_kind,authorization_version,schedule_id,schedule_authorization_version)
       values(v_schedule.workspace_id,v_schedule.connection_id,v_schedule.activated_by,'scheduled_read',1,v_schedule.id,v_schedule.authorization_version)
       on conflict(workspace_id,connection_id) where state in ('queued','running') do nothing;
@@ -982,6 +992,8 @@ begin
   end loop;
 end;
 $$;
+revoke all on function public.marketplace_sync_prepare_scheduled() from public, anon, authenticated, service_role;
+grant execute on function public.marketplace_sync_prepare_scheduled() to service_role;
 
 -- Eine automatische Favoritennachricht, die einen Tag nach ihrem Termin nicht heraus ist, kommt zu spät:
 -- Sie bleibt weder dauerhaft auf „Wartet“ noch geht sie nach einer langen Pause plötzlich an Interessenten.
@@ -1013,7 +1025,7 @@ begin
   update public.marketplace_local_message_outbox m set state='queued',claim_token=null,lease_expires_at=null,cloud_browser_session_id=null,cloud_worker_id=null,cloud_worker_epoch=null,cloud_runner_id=null,updated_at=clock_timestamp()
     where execution_mode='cloud' and state='claimed' and exists(select 1 from public.marketplace_browser_sessions where public_id=m.cloud_browser_session_id and state='closed');
   update public.marketplace_local_message_outbox m set state='cancelled',error_code='authorization_expired',updated_at=clock_timestamp()
-    where execution_mode='cloud' and state in ('queued','claimed') and not public.marketplace_cloud_message_permission_valid(workspace_id,connection_id,requested_by,cloud_authorization_version);
+    where execution_mode='cloud' and state in ('queued','claimed') and not public.team_message_permission_valid(workspace_id,connection_id,requested_by,cloud_authorization_version);
   update public.marketplace_negotiation_jobs j set state='outcome_unknown',error_code='timeout',updated_at=clock_timestamp()
     where execution_mode='cloud' and state='sending' and (lease_expires_at<=clock_timestamp() or exists(select 1 from public.marketplace_browser_sessions where public_id=j.cloud_browser_session_id and state='closed'));
   update public.marketplace_negotiation_jobs j set state='queued',claim_token=null,lease_expires_at=null,cloud_browser_session_id=null,cloud_worker_id=null,cloud_worker_epoch=null,cloud_runner_id=null,updated_at=clock_timestamp()
@@ -1159,8 +1171,7 @@ begin
 end;
 $$;
 grant execute on function public.marketplace_set_browser_pool_size(integer),public.marketplace_cloud_setup_presence(uuid,uuid,uuid,boolean),
-  public.marketplace_browser_dialog_presence(uuid,uuid,uuid,boolean),
-  public.marketplace_account_action_enqueue(uuid,uuid,uuid,text,jsonb),public.marketplace_account_action_read(uuid,uuid,uuid),
+  public.marketplace_browser_dialog_presence(uuid,uuid,uuid,boolean),public.marketplace_account_action_read(uuid,uuid,uuid),
   public.marketplace_account_action_find(uuid,uuid,uuid),public.marketplace_account_actions_read(uuid,uuid),public.marketplace_account_action_cancel(uuid,uuid,uuid),
   public.marketplace_account_action_reconcile(uuid,uuid,uuid,uuid) to authenticated;
 
@@ -1178,3 +1189,7 @@ $$;
 revoke all on function public.marketplace_supersede_conversation_reads() from public,anon,authenticated,service_role;
 create trigger marketplace_supersede_conversation_reads after insert on public.marketplace_account_actions
   for each row when (new.kind='conversations_read') execute function public.marketplace_supersede_conversation_reads();
+
+-- Nach den Sammelrechten dieser Datei: Diese Funktionen haben eigene Grenzen.
+revoke all on function public.marketplace_account_action_enqueue(uuid, uuid, uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.marketplace_account_action_enqueue(uuid, uuid, uuid, text, jsonb) to authenticated;

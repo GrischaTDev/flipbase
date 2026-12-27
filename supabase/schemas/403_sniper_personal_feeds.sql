@@ -40,14 +40,12 @@ grant select on public.sniper_feed_settings to service_role;
 create policy "Administration liest Feed-Einstellungen" on public.sniper_feed_settings
     for select to authenticated using ((select public.is_platform_operator()));
 
-create function public.sniper_can_access_workspace(p_workspace_id uuid)
+create or replace function public.sniper_can_access_workspace(p_workspace_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
-    select public.can_access_workspace(p_workspace_id) and exists (
-        select 1 from public.workspaces where id = p_workspace_id and archived_at is null
-    );
+  select public.sniper_user_workspace_access_status(p_workspace_id,(select auth.uid())) = 'allowed';
 $$;
-revoke all on function public.sniper_can_access_workspace(uuid) from public, anon, authenticated;
-grant execute on function public.sniper_can_access_workspace(uuid) to authenticated;
+revoke all on function public.sniper_can_access_workspace(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.sniper_can_access_workspace(uuid) to authenticated, service_role;
 
 drop policy "Mitglieder lesen Merkzettel" on public.sniper_watchlists;
 create policy "Nutzer lesen eigene Feeds" on public.sniper_watchlists for select to authenticated
@@ -56,8 +54,7 @@ create policy "Nutzer lesen eigene Feeds" on public.sniper_watchlists for select
 -- Nur der berechtigte Feed-Leseweg darf Karten bereitstellen.
 drop policy "Angemeldete duerfen Angebote lesen" on public.sniper_listings;
 revoke select on public.sniper_listings from authenticated;
-revoke execute on function public.sniper_feed_bots(uuid), public.sniper_feed_categories(uuid),
-    public.sniper_supported_brands(uuid), public.sniper_search_feed_brands(uuid,text)
+revoke execute on function public.sniper_feed_bots(uuid), public.sniper_feed_categories(uuid), public.sniper_search_feed_brands(uuid,text)
     from authenticated;
 
 -- Damen/Herren werden aus dem zentralen Baum gelesen, nicht aus festen IDs.
@@ -291,17 +288,6 @@ create trigger stop_removed_member_sniper_feeds after delete on public.workspace
 create trigger stop_archived_workspace_sniper_feeds after update of archived_at on public.workspaces
     for each row when (new.archived_at is not null and old.archived_at is null)
     execute function public.stop_inaccessible_sniper_feeds();
-
-create or replace function public.enforce_sniper_watchlist_limit()
-returns trigger language plpgsql security definer set search_path = '' as $$
-begin
-    if tg_op = 'INSERT' and (select count(*) from public.sniper_watchlists
-        where workspace_id = new.workspace_id and user_id = new.user_id) >= 100 then
-        raise exception 'Du kannst höchstens 100 Feeds speichern.' using errcode = '54000';
-    end if;
-    return new;
-end;
-$$;
 
 -- Legt fehlende Quellen an oder nimmt ruhende wieder auf. Neue Quellen sind sofort
 -- fällig, reihen sich aber hinter bereits überfällige Quellen ein.
@@ -554,223 +540,6 @@ revoke all on function public.save_sniper_watchlist(uuid,uuid,text,integer,text,
 grant execute on function public.save_sniper_watchlist(uuid,uuid,text,integer,text,text,numeric,numeric,text,text,text[],integer)
     to authenticated;
 
--- Während der Auslieferung gelten dieselben persönlichen Grenzen auch für ältere Clients.
-create or replace function public.save_sniper_watchlist(
-    p_workspace_id uuid, p_id uuid, p_title text, p_catalog_id integer, p_brand text,
-    p_search_text text, p_price_from numeric, p_price_to numeric, p_condition text,
-    p_audience text, p_sizes text[]
-)
-returns uuid language sql security invoker set search_path = '' as $$
-    select public.save_sniper_watchlist(p_workspace_id, p_id, p_title, p_catalog_id, p_brand,
-        p_search_text, p_price_from, p_price_to, p_condition, p_audience, p_sizes, null);
-$$;
-
-create or replace function public.save_sniper_watchlist(
-    p_workspace_id uuid, p_id uuid, p_title text, p_catalog_id integer,
-    p_brand text, p_search_text text, p_price_from numeric, p_price_to numeric, p_condition text
-)
-returns uuid language sql security invoker set search_path = '' as $$
-    select public.save_sniper_watchlist(p_workspace_id, p_id, p_title, p_catalog_id, p_brand,
-        p_search_text, p_price_from, p_price_to, p_condition, null, '{}', null);
-$$;
-
-create or replace function public.delete_sniper_watchlist(p_workspace_id uuid, p_id uuid)
-returns void language plpgsql security definer set search_path = '' as $$
-declare v_user uuid := (select auth.uid());
-begin
-    if v_user is null or not public.sniper_can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
-    end if;
-    perform public.lock_sniper_feed_changes();
-    delete from public.sniper_watchlists where id = p_id and workspace_id = p_workspace_id and user_id = v_user;
-    if not found then raise exception 'Feed nicht gefunden.' using errcode = '42501'; end if;
-end;
-$$;
-
-create or replace function public.sniper_feed_import_brand(p_workspace_id uuid, p_brand_id integer)
-returns text language plpgsql stable security definer set search_path = '' as $$
-begin
-    if not public.sniper_can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
-    end if;
-    return (
-        select min(name) from (
-            select p.name from public.sniper_queries query
-            cross join lateral unnest(query.brand_ids, query.brand_names) as p(id, name)
-            where query.marketplace = 'vinted' and p.id = p_brand_id
-            union
-            select brand from public.sniper_watchlists
-            where brand_id = p_brand_id and user_id = (select auth.uid()) and workspace_id = p_workspace_id
-        ) as names
-        where nullif(btrim(name), '') is not null
-        having count(distinct lower(btrim(name))) = 1
-    );
-end;
-$$;
-
--- Eine Seite darf nur auf dem persönlichen laufenden Feed aufsetzen. Gelesen wird aus
--- den Treffern aller Quellen des Feeds; alle Feed-Filter wirken in der Datenbank.
-create or replace function public.sniper_feed_search(
-    p_workspace_id uuid, p_watchlist_id uuid, p_brand text, p_size text, p_min_price numeric,
-    p_max_price numeric, p_before_time timestamptz, p_before_id uuid, p_limit integer,
-    p_title_query text, p_catalog_id integer, p_audience text, p_sizes text[],
-    p_query_id uuid, p_after_time timestamptz
-)
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare
-    v_user uuid := (select auth.uid());
-    v_feed public.sniper_watchlists;
-    v_source_ids uuid[];
-    v_source_count integer;
-    v_covered boolean;
-    v_title_query tsquery;
-    v_feed_query tsquery;
-    v_audience integer[];
-    v_saved_audience integer[];
-    v_window_start timestamptz;
-    v_last_checked_at timestamptz;
-    v_rows jsonb := '[]';
-    v_reported_at timestamptz;
-begin
-    if v_user is null or not public.sniper_can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
-    end if;
-    if p_query_id is not null then
-        raise exception 'Wähle Deinen persönlichen Feed.' using errcode = '22023';
-    end if;
-    if p_limit is null or p_limit not between 1 and 100
-        or (p_before_time is null) <> (p_before_id is null)
-        or (p_before_time is not null and p_after_time is not null)
-        or length(p_title_query) > 200 or length(p_brand) > 100
-        or p_audience not in ('women','men','both')
-        or p_size not in ('xs','s','m','l','xl','xxl','3xl')
-        or p_sizes is null or cardinality(p_sizes) > 7
-        or not p_sizes <@ array['xs','s','m','l','xl','xxl','3xl']
-        or (p_min_price is not null and p_min_price not between 0 and 9999999999.99)
-        or (p_max_price is not null and p_max_price not between 0 and 9999999999.99)
-        or p_min_price > p_max_price then
-        raise exception 'Ungültige Suchanfrage.' using errcode = '22023';
-    end if;
-    if p_watchlist_id is null then
-        return jsonb_build_object('items', v_rows, 'covered', false, 'reported_at', null, 'last_checked_at', null);
-    end if;
-    select * into v_feed from public.sniper_watchlists
-    where id = p_watchlist_id and workspace_id = p_workspace_id and user_id = v_user;
-    if not found then raise exception 'Feed nicht gefunden.' using errcode = '42501'; end if;
-    if not v_feed.is_active then
-        return jsonb_build_object('items', v_rows, 'covered', false, 'reported_at', null, 'last_checked_at', null);
-    end if;
-
-    -- Abgedeckt ist ein Feed nur, wenn jede Quelle läuft, aufholt und kürzlich erfolgreich war.
-    select array_agg(query.id), count(*), max(query.last_success_at),
-        coalesce(bool_and(query.is_active and query.deleted_at is null and query.run_state <> 'invalid'
-            and query.coverage_status <> 'limited'
-            and query.last_success_at >= now() - make_interval(secs => greatest(60, query.poll_interval_ms * 2 / 1000) + 30)
-        ), false)
-    into v_source_ids, v_source_count, v_last_checked_at, v_covered
-    from public.sniper_queries as query
-    where query.query_key = any(public.sniper_watchlist_source_keys(v_feed.catalog_id, v_feed.audience, v_feed.brand_id));
-    if v_source_count = 0 then
-        return jsonb_build_object('items', v_rows, 'covered', false, 'reported_at', null, 'last_checked_at', null);
-    end if;
-
-    if nullif(btrim(p_title_query), '') is not null then
-        select string_agg(quote_literal(lexeme) || ':*', ' & ')::tsquery
-        into v_title_query
-        from unnest(tsvector_to_array(to_tsvector('simple', p_title_query))) as lexeme;
-    end if;
-    if nullif(btrim(v_feed.search_text), '') is not null then
-        select string_agg(quote_literal(lexeme) || ':*', ' & ')::tsquery
-        into v_feed_query
-        from unnest(tsvector_to_array(to_tsvector('simple', v_feed.search_text))) as lexeme;
-    end if;
-    v_audience := case when p_audience is not null then public.sniper_vinted_audience_root_ids(p_audience) end;
-    v_saved_audience := case when v_feed.audience is not null then public.sniper_vinted_audience_root_ids(v_feed.audience) end;
-    -- Die 100-Artikel-Grenze gilt pro Feed; keine pauschale 10-Minuten-Löschung für ruhige Nischen-Feeds.
-    v_window_start := now() - interval '3 days';
-
-    with recursive category_tree(root_id, id) as (
-        select root, root from unnest(array_remove(
-            array[p_catalog_id, v_feed.catalog_id] || v_audience || v_saved_audience, null)) as root
-        union
-        select tree.root_id, child.id from category_tree as tree
-        join public.vinted_listing_categories as child on child.parent_id = tree.id
-    ), matched as (
-        select matched.listing_id, min(source.catalog_id) as source_catalog_id
-        from public.sniper_query_matches as matched
-        join public.sniper_queries as source on source.id = matched.query_id
-        where matched.query_id = any(v_source_ids)
-          and matched.first_matched_at >= v_window_start
-          and not matched.is_seed
-        group by matched.listing_id
-    ), page as (
-        select listing.id, listing.title, listing.url, listing.image_urls, listing.item_price,
-            listing.total_price, listing.currency, listing.brand, listing.size, listing.condition,
-            listing.is_hidden, listing.first_seen_at, listing.catalog_id, listing.country_code,
-            coalesce(
-                case
-                    when category.id is null then null
-                    when category.path = '' then category.title
-                    else category.path || ' > ' || category.title
-                end,
-                mapped_category.search_category_path
-            ) as category_path
-        from matched
-        join public.sniper_listings as listing on listing.id = matched.listing_id
-        left join public.vinted_listing_categories as category on category.id = listing.catalog_id
-        left join lateral (
-            select m.search_category_path
-            from public.sniper_vinted_search_category_mappings as m
-            where m.search_catalog_id = coalesce(listing.catalog_id, matched.source_catalog_id)
-            limit 1
-        ) as mapped_category on true
-        where listing.first_seen_at >= v_window_start
-          and not listing.is_initial_stock
-          and (p_after_time is null or listing.first_seen_at >= p_after_time)
-          and (p_before_time is null or (listing.first_seen_at, listing.id) < (p_before_time, p_before_id))
-          and (v_feed.brand is null or lower(btrim(listing.brand)) = lower(btrim(v_feed.brand)))
-          and (v_feed_query is null or to_tsvector('simple', listing.title) @@ v_feed_query)
-          and (v_feed.condition is null or lower(replace(v_feed.condition, ',', '')) = lower(replace(listing.condition, ',', '')))
-          and (cardinality(v_feed.sizes) = 0 or exists (
-              select 1 from unnest(v_feed.sizes) as size where public.sniper_feed_matches_size(listing.size, size)
-          ))
-          and (v_feed.price_from is null or listing.item_price >= v_feed.price_from)
-          and (v_feed.price_to is null or listing.item_price <= v_feed.price_to)
-          and ((v_feed.price_from is null and v_feed.price_to is null) or listing.currency = 'EUR')
-          and (
-              (v_feed.catalog_id is not null and v_feed.catalog_id <> all(public.sniper_vinted_audience_root_ids('both')))
-              or (v_feed.catalog_id is null and v_saved_audience is null)
-              or coalesce(listing.catalog_id, matched.source_catalog_id) is null
-              or exists (
-                  select 1 from category_tree
-                  where root_id = any(coalesce(v_saved_audience, array[v_feed.catalog_id]))
-                    and id = coalesce(listing.catalog_id, matched.source_catalog_id)
-              )
-          )
-          and (v_title_query is null or to_tsvector('simple', listing.title || ' ' || coalesce(listing.brand, '')) @@ v_title_query)
-          and (p_brand is null or lower(btrim(listing.brand)) = lower(btrim(p_brand)))
-          and (p_size is null or public.sniper_feed_matches_size(listing.size, p_size))
-          and (cardinality(p_sizes) = 0 or exists (
-              select 1 from unnest(p_sizes) as requested_size where public.sniper_feed_matches_size(listing.size, requested_size)
-          ))
-          and (p_min_price is null or listing.item_price >= p_min_price)
-          and (p_max_price is null or listing.item_price <= p_max_price)
-          and ((p_min_price is null and p_max_price is null) or listing.currency = 'EUR')
-          and (p_catalog_id is null or exists (
-              select 1 from category_tree where root_id = p_catalog_id and id = coalesce(listing.catalog_id, matched.source_catalog_id)
-          ))
-          and (v_audience is null or exists (
-              select 1 from category_tree where root_id = any(v_audience) and id = coalesce(listing.catalog_id, matched.source_catalog_id)
-          ))
-        order by listing.first_seen_at desc, listing.id desc
-        limit p_limit
-    )
-    select coalesce(jsonb_agg(to_jsonb(page) order by first_seen_at desc, id desc), '[]'::jsonb) into v_rows from page;
-    select reported_at into v_reported_at from public.sniper_runtime_status where id = 1;
-    return jsonb_build_object('items', v_rows, 'covered', v_covered, 'reported_at', v_reported_at, 'last_checked_at', v_last_checked_at);
-end;
-$$;
-
 -- Nach Ablauf bleiben nur Kennungen zur Wiedererkennung im Katalog.
 create table public.sniper_recent_listing_keys (
     marketplace text not null,
@@ -884,97 +653,25 @@ $$;
 revoke all on function public.sniper_protected_feed_listing_ids() from public, anon, authenticated;
 grant execute on function public.sniper_protected_feed_listing_ids() to service_role;
 
-create or replace function public.sniper_purge_expired_listings(p_batch_size integer default 1000)
-returns integer language plpgsql security invoker set search_path = '' as $$
-declare
-    v_deleted integer;
-    v_protected uuid[];
-begin
-    if p_batch_size is null or p_batch_size not between 1 and 5000 then
-        raise exception 'Die Paketgroesse muss zwischen 1 und 5000 liegen.' using errcode = '22023';
-    end if;
-    -- Zeitlich befristete Zugänge können auch ohne Änderung an einem Feed auslaufen.
-    -- Die Feed-Sperre wird nur geholt, wenn tatsächlich ein Zugang abgelaufen ist.
-    if exists (
-        select 1 from (select distinct workspace_id from public.sniper_watchlists where is_active) as active
-        where not public.workspace_access_is_valid(active.workspace_id)
-    ) and pg_catalog.pg_try_advisory_xact_lock(403, 1) then
-        update public.sniper_watchlists as feed
-        set is_active = false, started_at = null
-        from (
-            select workspace_id from (
-                select distinct workspace_id from public.sniper_watchlists where is_active
-            ) as active_workspaces
-            where not public.workspace_access_is_valid(workspace_id)
-        ) as expired_workspaces
-        where feed.workspace_id = expired_workspaces.workspace_id and feed.is_active;
-    end if;
-    -- Ruhende Quellen ohne Bedarf verschwinden nach einem Tag samt Zuordnungen.
-    delete from public.sniper_queries
-    where id in (
-        select id from public.sniper_queries
-        where query_key like 'vinted-source|%'
-          and not is_active
-          and updated_at < now() - interval '1 day'
-        limit 100
-    );
-    select coalesce(array_agg(distinct listing_id), '{}') into v_protected
-    from public.sniper_protected_feed_listing_ids();
-    with expired as (
-        select id from public.sniper_listings
-        where first_seen_at < now() - interval '3 days'
-           or (first_seen_at < now() - interval '15 minutes' and not (id = any(v_protected)))
-        order by first_seen_at, id
-        limit p_batch_size
-        for update skip locked
-    ), deleted as (
-        delete from public.sniper_listings as listing using expired
-        where listing.id = expired.id
-        returning listing.marketplace, listing.external_id, listing.first_seen_at
-    ), remembered as (
-        insert into public.sniper_recent_listing_keys(marketplace, external_id, first_seen_at)
-        select marketplace, external_id, first_seen_at from deleted
-        where first_seen_at >= now() - interval '3 days'
-        on conflict (marketplace, external_id) do nothing
-    )
-    select count(*)::integer into v_deleted from deleted;
-    delete from public.sniper_recent_listing_keys as retained
-    using (
-        select marketplace, external_id from public.sniper_recent_listing_keys
-        where first_seen_at < now() - interval '3 days'
-        order by first_seen_at limit p_batch_size for update skip locked
-    ) as expired_keys
-    where retained.marketplace = expired_keys.marketplace and retained.external_id = expired_keys.external_id;
-    return v_deleted;
-end;
-$$;
-comment on function public.sniper_purge_expired_listings(integer) is
-    'Entfernt nicht geschützte Feed-Karten nach 15 Minuten (und alle Karten nach 3 Tagen), behält pro aktivem Feed bis zu 100 Treffer sowie kompakte Kennungen drei Tage.';
-
--- Nur Arbeitsbereiche, deren aktive Feeds an der Quelle mit neuen Treffern hängen,
--- bekommen den Hinweis. Die frühere Fassung ohne Quelle benachrichtigte alle.
-drop function public.sniper_notify_feed_updates();
-create function public.sniper_notify_feed_updates(p_query_id uuid)
+-- Nur Arbeitsbereiche, deren aktive Feeds an der Quelle mit neuen Treffern hängen, bekommen den Hinweis.
+create or replace function public.sniper_notify_feed_updates(p_query_id uuid)
 returns void language plpgsql volatile security invoker set search_path = '' as $$
-declare
-    v_key text;
-    v_workspace_id uuid;
+declare v_key text; v_workspace_id uuid;
 begin
-    select query_key into v_key from public.sniper_queries where id = p_query_id;
-    if v_key is null then return; end if;
-    for v_workspace_id in
-        select distinct feed.workspace_id from public.sniper_watchlists feed
-        join public.workspaces workspace on workspace.id = feed.workspace_id
-        where feed.is_active and workspace.archived_at is null
-            and v_key = any(public.sniper_watchlist_source_keys(feed.catalog_id, feed.audience, feed.brand_id))
-            and public.workspace_access_is_valid(workspace.id)
-    loop
-        perform realtime.send(jsonb_build_object('refresh', true), 'feed_updated',
-            'workspace:' || v_workspace_id::text || ':sniper_feed', true);
-    end loop;
+  select query_key into v_key from public.sniper_queries where id = p_query_id;
+  if v_key is null then return; end if;
+  for v_workspace_id in
+    select distinct feed.workspace_id from public.sniper_watchlists feed
+    where feed.is_active
+      and v_key = any(public.sniper_watchlist_source_keys(feed.catalog_id,feed.audience,feed.brand_id))
+      and public.sniper_user_workspace_access_status(feed.workspace_id,feed.user_id) = 'allowed'
+  loop
+    perform realtime.send(jsonb_build_object('refresh',true),'feed_updated',
+      'workspace:' || v_workspace_id::text || ':sniper_feed',true);
+  end loop;
 end;
 $$;
-revoke all on function public.sniper_notify_feed_updates(uuid) from public, anon, authenticated;
+revoke all on function public.sniper_notify_feed_updates(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.sniper_notify_feed_updates(uuid) to service_role;
 
 -- Eine gespeicherte Kennung existiert schon vor der späteren Kartenbereinigung.
@@ -1123,8 +820,7 @@ revoke execute on function
     public.save_sniper_search_filter(uuid,text,integer,jsonb,text[],text,integer,text,integer,text,numeric,numeric,text[]),
     public.set_sniper_query_active(uuid,boolean),
     public.reset_sniper_search_filter_results(uuid,integer),
-    public.delete_sniper_query(uuid),
-    public.sniper_query_listing_counts()
+    public.delete_sniper_query(uuid)
     from authenticated;
 
 -- Quellen, die der Sammeldienst abrufen soll.

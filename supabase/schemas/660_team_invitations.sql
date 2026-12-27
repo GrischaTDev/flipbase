@@ -87,22 +87,22 @@ returns integer language sql stable security definer set search_path = '' as $$
         and accepted_at is null and revoked_at is null and expires_at > now())::integer;
 $$;
 
-
 -- Dieselben Personen und offenen Plätze für die Tarifauswahl und deren Bestätigung.
 -- Nur der Abrechnungsdienst darf diese Übersicht für einen geprüften Inhaber lesen.
-create function public.account_subscription_team(p_actor uuid)
+create or replace function public.account_subscription_team(p_actor uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   with owned as (
     select w.id from public.workspaces w join public.workspace_members m on m.workspace_id=w.id
     where m.user_id=p_actor and m.role='owner' and w.archived_at is null
+      and public.workspace_team_member_limit(w.id) is not null
   ), team as (
     select 'member:'||m.id as id,coalesce(nullif(btrim(p.full_name),''),p.email,'') as name,
       coalesce(p.email,'') as email,m.role,false as invitation
     from owned o join public.workspace_members m on m.workspace_id=o.id
       join public.profiles p on p.id=m.user_id
     union all
-    select 'invitation:'||i.id,i.email,i.email,i.role,true
-    from owned o join public.team_invitations i on i.workspace_id=o.id
+    select 'invitation:'||i.id,coalesce(i.email,p.full_name,'Flipbase-Nutzer'),coalesce(i.email,''),i.role,true
+    from owned o join public.team_invitations i on i.workspace_id=o.id left join public.profiles p on p.id=i.invited_user_id
     where i.accepted_at is null and i.revoked_at is null and i.expires_at>now()
   )
   select jsonb_build_object('members',coalesce(jsonb_agg(team order by (role='owner') desc,invitation,name,id),'[]'))
@@ -233,11 +233,13 @@ grant execute on function public.account_subscription_team(uuid),public.validate
   to service_role;
 
 -- Ein Konto hat genau einen Inhaber. Rollenwechsel zu weiteren Personen beachten die Grenze.
+-- Mitgliedschaftskennungen sind zugleich Schlüssel der persönlichen Glocke und der Abrechnung.
 create function public.protect_workspace_member_changes()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if tg_op = 'UPDATE' then
-    if new.workspace_id <> old.workspace_id or new.user_id <> old.user_id then
+    if new.id is distinct from old.id or new.created_at is distinct from old.created_at
+      or new.workspace_id <> old.workspace_id or new.user_id <> old.user_id then
       raise exception 'Mitgliedschaften können nicht verschoben werden' using errcode = '42501';
     end if;
     if new.role is distinct from old.role then
@@ -353,7 +355,7 @@ end;
 $$;
 
 -- Verknüpft das bestätigte Auth-Konto mit dem Team; die Grenze wird erneut geprüft.
-create function public.accept_team_invitation(p_token_hash text, p_user_id uuid)
+create or replace function public.accept_team_invitation(p_token_hash text, p_user_id uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_invitation public.team_invitations; v_workspace_id uuid;
 begin
@@ -374,15 +376,17 @@ begin
     or exists(select 1 from public.platform_operators where user_id = p_user_id) then
     raise exception 'team_invitation_invalid' using errcode = '22023';
   end if;
+  if not exists(select from public.workspace_members m where m.workspace_id=v_workspace_id
+      and m.user_id=v_invitation.invited_by and (m.role='owner' or (m.role='admin' and v_invitation.role<>'admin')) for share)
+  then raise exception 'team_invitation_invalid' using errcode='22023'; end if;
   perform public.check_team_invitation_capacity(v_invitation);
-  insert into public.workspace_members(workspace_id, user_id, role)
-    values (v_workspace_id, p_user_id, v_invitation.role);
+  insert into public.workspace_members(workspace_id, user_id, role, team_role_id)
+    values (v_workspace_id, p_user_id, v_invitation.role, v_invitation.team_role_id);
   update public.team_invitations set accepted_at = now(), accepted_user_id = p_user_id
     where id = v_invitation.id;
   return jsonb_build_object('workspace_id', v_workspace_id);
 end;
 $$;
-
 
 -- Der Auth-Dienst schreibt den Nachweis nur in die serverseitigen App-Metadaten.
 -- Die abschließende Prüfung läuft nach Anlage des Profils und der Anmeldedaten,
@@ -405,21 +409,26 @@ create constraint trigger finish_team_registration
   when (new.raw_app_meta_data ? 'team_invitation_hash')
   execute function public.finish_team_registration();
 
-create function public.get_team_overview(p_workspace_id uuid)
+create or replace function public.get_team_overview(p_workspace_id uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not public.can_access_workspace(p_workspace_id) then
-    raise exception 'team_forbidden' using errcode = '42501';
+  if not public.can_administer_workspace(p_workspace_id) then
+    if not public.can_access_workspace(p_workspace_id) then raise exception 'team_forbidden' using errcode='42501'; end if;
+    return jsonb_build_object('invitations','[]'::jsonb,'members',(select jsonb_agg(m) from public.workspace_members m where m.workspace_id=p_workspace_id and m.user_id=(select auth.uid())));
   end if;
-  return jsonb_build_object(
-    'limit', public.workspace_team_member_limit(p_workspace_id),
-    'used', public.workspace_team_member_count(p_workspace_id),
-    'invitations', case when public.can_administer_workspace(p_workspace_id) then coalesce((
-      select jsonb_agg(jsonb_build_object('id', id, 'email', email, 'role', role,
-          'created_at', created_at, 'expires_at', expires_at) order by created_at desc)
-      from public.team_invitations
-      where workspace_id = p_workspace_id and accepted_at is null and revoked_at is null
-        and expires_at > now()), '[]'::jsonb) else '[]'::jsonb end);
+  return jsonb_build_object('limit',public.workspace_team_member_limit(p_workspace_id),
+    'used',public.workspace_team_member_count(p_workspace_id),
+    'members',coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'user_id',m.user_id,'role',m.role,
+      'workspace_id',m.workspace_id,'created_at',m.created_at,'joined_at',m.created_at,'full_name',p.full_name,
+      'team_role_id',m.team_role_id,'email',p.email) order by m.created_at)
+      from public.workspace_members m join public.profiles p on p.id=m.user_id
+      where m.workspace_id=p_workspace_id),'[]'::jsonb),
+    'commissions',coalesce((select jsonb_agg(s) from public.team_commission_summary(p_workspace_id) s),'[]'::jsonb),
+    'roles',coalesce((select jsonb_agg(r order by r.name) from public.team_roles r where r.workspace_id=p_workspace_id),'[]'::jsonb),
+    'invitations',coalesce((select jsonb_agg(jsonb_build_object('id',i.id,'email',coalesce(i.email,p.full_name,'Flipbase-Nutzer'),
+      'role',i.role,'team_role_id',i.team_role_id,'created_at',i.created_at,'expires_at',i.expires_at) order by i.created_at desc)
+      from public.team_invitations i left join public.profiles p on p.id=i.invited_user_id
+      where i.workspace_id=p_workspace_id and i.accepted_at is null and i.revoked_at is null and i.expires_at>now()),'[]'::jsonb));
 end;
 $$;
 

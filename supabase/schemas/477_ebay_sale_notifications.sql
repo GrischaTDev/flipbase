@@ -92,24 +92,3 @@ end;
 $$;
 revoke all on function public.ebay_sale_notification_update(uuid,uuid,bigint,text) from public,anon;
 grant execute on function public.ebay_sale_notification_update(uuid,uuid,bigint,text) to authenticated;
-
--- Bestätigte Anbieter-Löschung entfernt private Inhalte. Die interne Menge bleibt
--- mit ihrem Besitzer bestehen und darf nur bewusst über den Bestandsweg geklärt werden.
-create or replace function public.ebay_delete_account(p_environment text,p_external_account_id text)
-returns void language plpgsql security invoker set search_path='' as $$
-begin
-  perform 1 from public.ebay_connections where environment=p_environment and external_account_id=p_external_account_id order by id for update;
-  delete from public.ebay_sale_notifications where environment=p_environment and external_account_id=p_external_account_id;
-  delete from public.ebay_cached_orders where environment=p_environment and external_account_id=p_external_account_id;
-  delete from public.ebay_cached_listings where environment=p_environment and external_account_id=p_external_account_id;
-  delete from public.ebay_cache_scans where environment=p_environment and external_account_id=p_external_account_id;
-  delete from public.ebay_order_observations where environment=p_environment and external_account_id=p_external_account_id;
-  update public.ebay_sale_drafts set external_account_id='deleted:'||id::text,order_id='',source='{}'::jsonb,
-    costs='{"platformFeeCents":null,"shippingCostCents":null,"shippingMode":null,"additionalCosts":[]}'::jsonb,
-    state=case when state in ('booked','linked_existing','dismissed') then state else 'blocked' end,
-    resolution_reason='Anbieterkonto gelöscht; interne Reservierung bewusst klären',updated_at=clock_timestamp()
-    where environment=p_environment and external_account_id=p_external_account_id;
-  delete from public.ebay_article_mappings where environment=p_environment and external_account_id=p_external_account_id;
-  delete from public.ebay_connections where environment=p_environment and external_account_id=p_external_account_id;
-end;
-$$;

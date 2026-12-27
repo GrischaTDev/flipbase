@@ -227,9 +227,14 @@ grant usage, select on sequence public.marketplace_listing_drafts_id_seq to serv
 
 create or replace function public.marketplace_listing_draft_document(p_draft public.marketplace_listing_drafts)
 returns jsonb language sql stable security invoker set search_path = '' as $$
-  select jsonb_build_object('id', p_draft.id::text, 'workspaceId', p_draft.workspace_id,
-    'connectionId', p_draft.connection_id, 'content', p_draft.content, 'revision', p_draft.revision,
-    'inventoryItemId', p_draft.inventory_item_id, 'createdAt', p_draft.created_at, 'updatedAt', p_draft.updated_at);
+  select jsonb_build_object('id',p_draft.id::text,'workspaceId',p_draft.workspace_id,'connectionId',p_draft.connection_id,
+    'photoOptions',p_draft.photo_options,'content',p_draft.content,'revision',p_draft.revision,'inventoryItemId',p_draft.inventory_item_id,'relistExternalId',p_draft.relist_external_id,
+    'createdAt',p_draft.created_at,'updatedAt',p_draft.updated_at,'images',coalesce((
+      select jsonb_agg(jsonb_build_object('id',i.id::text,'storagePath',i.storage_path,'fileName',i.file_name,
+        'mimeType',i.mime_type,'byteSize',i.byte_size) order by selected.position)
+      from unnest(p_draft.image_ids) with ordinality selected(id,position)
+      join public.marketplace_listing_images i on i.id=selected.id::bigint and i.draft_id=p_draft.id and i.state='ready'
+    ),'[]'::jsonb));
 $$;
 revoke all on function public.marketplace_listing_draft_document(public.marketplace_listing_drafts) from public, anon, authenticated;
 
@@ -252,7 +257,7 @@ declare v_draft public.marketplace_listing_drafts;
 begin
   select * into v_draft from public.marketplace_listing_drafts where id=p_id::bigint and deleted_at is null;
   if not found then raise exception 'Kein Zugriff auf diesen Entwurf.' using errcode='42501'; end if;
-  perform public.marketplace_lock_listing_workspace(v_draft.workspace_id);
+  perform public.team_lock_listing_workspace(v_draft.workspace_id);
   select * into v_draft from public.marketplace_listing_drafts where id=p_id::bigint and deleted_at is null for update;
   if not found then raise exception 'Kein Zugriff auf diesen Entwurf.' using errcode='42501'; end if;
   return v_draft;
@@ -264,7 +269,7 @@ create or replace function public.marketplace_create_listing_draft(p_workspace_i
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare v_draft public.marketplace_listing_drafts;
 begin
-  perform public.marketplace_lock_listing_workspace(p_workspace_id);
+  perform public.team_lock_listing_workspace(p_workspace_id);
   if not public.marketplace_listing_content_valid(p_content) then raise exception 'Ungültige Inseratangaben.' using errcode = '22023'; end if;
   if p_request_id is null then raise exception 'Die Anfragekennung fehlt.' using errcode='22023'; end if;
   perform pg_advisory_xact_lock(hashtextextended(p_workspace_id::text||':'||(select auth.uid())::text||':'||p_request_id::text,460));
@@ -286,7 +291,7 @@ returns jsonb language plpgsql stable security definer set search_path = '' as $
 declare v_draft public.marketplace_listing_drafts;
 begin
   select * into v_draft from public.marketplace_listing_drafts where id=p_id::bigint and deleted_at is null;
-  if not found or not public.marketplace_can_manage(v_draft.workspace_id) then raise exception 'Kein Zugriff auf diesen Entwurf.' using errcode='42501'; end if;
+  if not found or not public.team_can_sell(v_draft.workspace_id) then raise exception 'Kein Zugriff auf diesen Entwurf.' using errcode='42501'; end if;
   return public.marketplace_listing_draft_document(v_draft);
 end;
 $$;
@@ -295,7 +300,7 @@ create or replace function public.marketplace_list_listing_drafts_scoped(p_works
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare v_rows jsonb; v_last jsonb; v_cursor_id bigint; v_cursor_at timestamptz; v_more boolean;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501'; end if;
+  if not public.team_can_sell(p_workspace_id) then raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501'; end if;
   if p_connection_id is not null and not exists(select 1 from public.marketplace_connections
     where workspace_id=p_workspace_id and id=p_connection_id) then
     raise exception 'Kein Zugriff auf dieses Marktplatzkonto.' using errcode='42501';

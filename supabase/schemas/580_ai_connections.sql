@@ -87,7 +87,7 @@ returns uuid language plpgsql security definer set search_path = '' as $$
 declare v_client_id uuid; v_id uuid; g public.ai_connections; staged boolean;
 begin
   if auth.role() <> 'authenticated' or auth.jwt() ? 'client_id' or auth.uid() is null
-    or not public.can_access_workspace(p_workspace_id) or p_access_mode not in ('read','edit')
+    or not public.team_can_read_settings(p_workspace_id) or p_access_mode not in ('read','edit')
     or cardinality(p_connection_ids) > 50 then
     raise exception 'Diese KI-Verbindung kann nicht freigegeben werden.' using errcode='42501';
   end if;
@@ -141,7 +141,7 @@ returns void language plpgsql security definer set search_path='' as $$
 declare g public.ai_connections; current_accounts uuid[]; expected_accounts uuid[];
 begin
   if auth.role()<>'authenticated' or auth.jwt() ? 'client_id' or auth.uid() is null
-    or not public.can_access_workspace(p_workspace_id) then raise insufficient_privilege; end if;
+    or not public.team_can_read_settings(p_workspace_id) then raise insufficient_privilege; end if;
   if p_access_mode is null or p_access_mode not in ('read','edit') or p_connection_ids is null
     or cardinality(p_connection_ids)>50 or p_expected_access_mode is null or p_expected_connection_ids is null then
     raise exception 'Die KI-Freigabe ist unvollständig.' using errcode='22023';
@@ -214,7 +214,7 @@ language sql stable set search_path='' as $$
 $$;
 revoke all on function public.ai_connection_scope(public.ai_connections) from public,anon,authenticated,service_role;
 
-create function public.ai_connection_context()
+create or replace function public.ai_connection_context()
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare g public.ai_connections; v_role text;
 begin
@@ -226,16 +226,16 @@ begin
     raise exception 'Die KI-Freigabe ist nicht mehr gültig.' using errcode='42501';
   end if;
   select role::text into v_role from public.workspace_members where workspace_id=g.workspace_id and user_id=g.user_id;
-  if v_role is null then raise insufficient_privilege; end if;
+  if v_role is null or v_role='member' then raise insufficient_privilege; end if;
   return jsonb_build_object('id',g.id,'user_id',g.user_id,'session_id',auth.jwt()->>'session_id','workspace_id',g.workspace_id,
     'workspace_name',(select name from public.workspaces where id=g.workspace_id),'role',v_role,
     'permissions',case when v_role in ('owner','admin') then g.permissions else g.permissions-'accounts'-'vinted' end,
     'access_mode',case when v_role in ('owner','admin','member') then g.access_mode else 'read' end,
     'connection_ids',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(connection_id) from public.ai_connection_scope(g) where ai_connection_id=g.id),'[]'::jsonb) else '[]'::jsonb end,
-    'accounts',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'display_name',c.display_name,'status',c.status,'execution_mode',c.execution_mode))
+    'accounts',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'display_name',c.display_name,'status',c.status,'execution_mode',c.execution_mode,'account_banned',c.account_banned))
       from public.ai_connection_scope(g) a join public.marketplace_connections c on c.id=a.connection_id where a.ai_connection_id=g.id and c.workspace_id=g.workspace_id and c.marketplace='vinted'),'[]'::jsonb) else '[]'::jsonb end);
 end $$;
-revoke all on function public.ai_connection_context() from public,authenticated,service_role;
+revoke all on function public.ai_connection_context() from public, anon, authenticated, service_role;
 grant execute on function public.ai_connection_context() to anon;
 
 -- Nur ein tatsächlich beantworteter MCP-Aufruf markiert die Einrichtung als verbunden.
@@ -273,7 +273,7 @@ grant execute on function public.ai_connection_token_grant(uuid,text) to service
 create function public.ai_connection_settings(p_workspace_id uuid)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
-  if auth.role()<>'authenticated' or auth.jwt() ? 'client_id' or not public.can_access_workspace(p_workspace_id) then raise insufficient_privilege; end if;
+  if auth.role()<>'authenticated' or auth.jwt() ? 'client_id' or not public.team_can_read_settings(p_workspace_id) then raise insufficient_privilege; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id',g.id,'client_id',g.client_id,'client_name',coalesce(c.client_name,'KI-Client'),
     'permissions',g.permissions,'last_used_at',coalesce(g.last_used_at,g.connected_at),'was_connected',g.connected_at is not null,
     'access_mode',g.access_mode,'created_at',g.created_at,'revoked_at',g.revoked_at,'connected',g.connected_at is not null and exists(select 1 from auth.sessions s where s.user_id=g.user_id and s.oauth_client_id=g.client_id and s.created_at>=g.created_at and (s.not_after is null or s.not_after>now())),
@@ -863,26 +863,6 @@ $$;
 revoke all on function public.ai_connection_listing_job_valid(public.marketplace_listing_jobs) from public,anon,authenticated;
 grant execute on function public.ai_connection_listing_job_valid(public.marketplace_listing_jobs) to service_role;
 
--- Dieselbe Prüfung gilt beim Claim und erneut unmittelbar vor einer externen Aktion.
-create or replace function public.marketplace_listing_job_valid(p_job public.marketplace_listing_jobs)
-returns boolean language plpgsql volatile security invoker set search_path='' as $$
-declare v_image jsonb; v_inventory_id uuid;
-begin
-  if not public.ai_connection_listing_job_valid(p_job) then return false; end if;
-  if p_job.connection_id is null or not public.marketplace_listing_permission_valid(p_job.permission_id,p_job.requested_by,p_job.authorization_version) then return false; end if;
-  if jsonb_typeof(p_job.snapshot->'images')<>'array' or jsonb_array_length(p_job.snapshot->'images') not between 1 and 20 then return false; end if;
-  for v_image in select value from jsonb_array_elements(p_job.snapshot->'images') loop
-    if not exists(select 1 from public.marketplace_listing_images image join storage.objects object on object.bucket_id='marketplace-listing-media' and object.name=image.storage_path
-      where image.id=(v_image->>'id')::bigint and image.workspace_id=p_job.workspace_id and image.draft_id=p_job.draft_id and image.state='ready'
-        and image.storage_path=v_image->>'storagePath' and image.mime_type=v_image->>'mimeType' and image.byte_size=(v_image->>'byteSize')::bigint
-        and object.metadata->>'size'=image.byte_size::text and object.metadata->>'mimetype'=image.mime_type) then return false; end if;
-  end loop;
-  v_inventory_id:=(p_job.snapshot->>'inventoryItemId')::uuid;
-  if v_inventory_id is not null and not exists(select 1 from public.inventory_items item join public.inventory_item_sale_states sale on sale.inventory_item_id=item.id and sale.workspace_id=item.workspace_id
-    where item.workspace_id=p_job.workspace_id and item.id=v_inventory_id and item.archived_at is null and item.status in ('ready','listed') and sale.sale_state='no_active_sale') then return false; end if;
-  return true;
-end $$;
-
 create function public.ai_connection_price_valid(p_action public.marketplace_account_actions)
 returns boolean language sql stable security definer set search_path='' as $$
   select p_action.ai_connection_id is null or exists(select from public.ai_connections g where g.id=p_action.ai_connection_id
@@ -891,41 +871,3 @@ returns boolean language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function public.ai_connection_price_valid(public.marketplace_account_actions) from public,anon,authenticated;
 grant execute on function public.ai_connection_price_valid(public.marketplace_account_actions) to service_role;
-
-create or replace function public.marketplace_account_action_authorized(p_action public.marketplace_account_actions)
-returns boolean language plpgsql volatile security invoker set search_path='' as $$
-declare v_connection public.marketplace_connections;
-begin
-  if not public.ai_connection_price_valid(p_action) then return false; end if;
-  if p_action.ai_connection_id is not null and (p_action.kind<>'price_save' or not public.ai_connection_execution_valid(
-    p_action.ai_connection_id,p_action.requested_by,p_action.workspace_id,p_action.connection_id)) then return false; end if;
-  if not public.marketplace_account_action_user_authorized(p_action.workspace_id,p_action.requested_by) then return false; end if;
-  select * into v_connection from public.marketplace_connections where workspace_id=p_action.workspace_id and id=p_action.connection_id and marketplace='vinted' for share;
-  if not found then return false; end if;
-  if p_action.kind='cloud_session_open' then
-    return v_connection.execution_mode='cloud' and v_connection.status not in ('paused','blocked')
-      and v_connection.browser_dialog_id=(p_action.payload->>'dialogId')::uuid and v_connection.browser_dialog_user_id=p_action.requested_by
-      and v_connection.browser_presence_expires_at>clock_timestamp() and exists(select 1 from public.marketplace_browser_profiles
-        where workspace_id=p_action.workspace_id and connection_id=p_action.connection_id and provider_profile_id=p_action.provider_profile_id);
-  end if;
-  if p_action.kind='cloud_setup_open' then
-    return exists(select 1 from public.marketplace_cloud_setups setup where setup.public_id=(p_action.payload->>'setupId')::uuid
-      and setup.workspace_id=p_action.workspace_id and setup.connection_id=p_action.connection_id and setup.requested_by=p_action.requested_by
-      and setup.state in ('login','verified') and setup.expires_at>clock_timestamp() and setup.provider_profile_id=p_action.provider_profile_id
-      and setup.browser_dialog_id=(p_action.payload->>'dialogId')::uuid and setup.browser_presence_expires_at>clock_timestamp());
-  end if;
-  if v_connection.execution_mode<>'cloud' or v_connection.status not in ('connected','needs_login','paused') or v_connection.external_account_id is distinct from p_action.external_account_id
-    or not public.marketplace_cloud_network_valid(p_action.workspace_id,p_action.connection_id)
-    or not exists(select 1 from public.marketplace_browser_profiles where workspace_id=p_action.workspace_id and connection_id=p_action.connection_id and provider_profile_id=p_action.provider_profile_id) then return false; end if;
-  if p_action.entry_id is not null and not exists(select 1 from public.marketplace_account_entries where workspace_id=p_action.workspace_id and connection_id=p_action.connection_id
-      and id=p_action.entry_id and kind=p_action.entry_kind and external_id=p_action.external_id) then return false; end if;
-  if p_action.kind='listing_content_read' and p_action.payload ? 'saleItemId' and not exists(
-    select 1 from public.marketplace_account_entries where workspace_id=p_action.workspace_id and connection_id=p_action.connection_id
-      and id=p_action.entry_id and kind='sale' and external_id=p_action.external_id
-      and body->'itemIds' ? (p_action.payload->>'saleItemId') and coalesce(body->>'saleState','')<>'relisted'
-      and (not body ? 'sellerId' or body->>'sellerId'=p_action.external_account_id)
-  ) then return false; end if;
-  -- Ein eigener wartender direkter Auftrag bleibt gültig; die gemeinsame Ressourcenauswahl ordnet Relist und Änderungen.
-  return true;
-end;
-$$;

@@ -1,16 +1,12 @@
 -- Ein gemeinsamer MVCC-Snapshot für alle fachlichen Archivdateien.
 -- SECURITY DEFINER ist nötig, weil business_events absichtlich nicht direkt
 -- lesbar ist. Vor jeder Abfrage wird die privilegierte Mitgliedschaft geprüft.
-create or replace function public.export_audit_snapshot(
-  p_workspace_id uuid,
-  p_filter jsonb default '{}'::jsonb
-)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+CREATE OR REPLACE FUNCTION public.export_audit_snapshot(p_workspace_id uuid, p_filter jsonb DEFAULT '{}'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_table text;
@@ -22,6 +18,7 @@ declare
     'snapshot', pg_current_snapshot()::text
   );
 begin
+  if exists(select 1 from public.workspace_licenses as access_license where access_license.workspace_id=p_workspace_id) and not public.workspace_access_is_valid(p_workspace_id) then raise exception 'Beta-Zugang ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   if v_actor_id is null or not exists (
     select 1 from public.workspace_members as member
     where member.workspace_id = p_workspace_id
@@ -117,7 +114,8 @@ begin
   end loop;
   return v_result;
 end;
-$$;
+$function$
+;
 
 alter function public.export_audit_snapshot(uuid, jsonb) owner to postgres;
 comment on function public.export_audit_snapshot(uuid, jsonb) is

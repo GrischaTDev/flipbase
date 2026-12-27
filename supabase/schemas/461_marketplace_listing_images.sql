@@ -67,18 +67,6 @@ create policy "Abgebrochene Inseratfotos bereinigen" on storage.objects for dele
   where i.storage_path=name and i.state='abandoned' and i.created_by=(select auth.uid()) and public.marketplace_can_manage(i.workspace_id))
 );
 
-create or replace function public.marketplace_listing_draft_document(p_draft public.marketplace_listing_drafts)
-returns jsonb language sql stable security invoker set search_path = '' as $$
-  select jsonb_build_object('id',p_draft.id::text,'workspaceId',p_draft.workspace_id,'connectionId',p_draft.connection_id,
-    'photoOptions',p_draft.photo_options,'content',p_draft.content,'revision',p_draft.revision,'inventoryItemId',p_draft.inventory_item_id,'relistExternalId',p_draft.relist_external_id,
-    'createdAt',p_draft.created_at,'updatedAt',p_draft.updated_at,'images',coalesce((
-      select jsonb_agg(jsonb_build_object('id',i.id::text,'storagePath',i.storage_path,'fileName',i.file_name,
-        'mimeType',i.mime_type,'byteSize',i.byte_size) order by selected.position)
-      from unnest(p_draft.image_ids) with ordinality selected(id,position)
-      join public.marketplace_listing_images i on i.id=selected.id::bigint and i.draft_id=p_draft.id and i.state='ready'
-    ),'[]'::jsonb));
-$$;
-
 -- SECURITY DEFINER ist für die kontrollierte Reservierung ohne direkte Tabellenschreibrechte nötig.
 create or replace function public.marketplace_reserve_listing_image(p_draft_id text,p_file_name text,p_mime_type text,p_byte_size bigint)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
@@ -134,13 +122,21 @@ begin
   return public.marketplace_listing_draft_document(v_draft);
 end;
 $$;
-create or replace function public.marketplace_discard_listing_image(p_image_id text)
-returns text language plpgsql volatile security definer set search_path = '' as $$
+
+-- Zugriff prüft team_lock_listing_workspace für den Arbeitsbereich des Fotos.
+create or replace function public.marketplace_discard_listing_image (
+  p_image_id text
+)
+  RETURNS text
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
 declare v_image public.marketplace_listing_images;
 begin
   select * into v_image from public.marketplace_listing_images where id=p_image_id::bigint;
-  if not found or v_image.created_by<>(select auth.uid()) then raise exception 'Kein Zugriff auf diesen Upload.' using errcode='42501'; end if;
-  perform public.marketplace_lock_listing_workspace(v_image.workspace_id);
+  if not found then raise exception 'Kein Zugriff auf diesen Upload.' using errcode='42501'; end if;
+  perform public.team_lock_listing_workspace(v_image.workspace_id);
   -- Gleiche Sperrreihenfolge wie Commit: erst Entwurf, dann Bild.
   perform 1 from public.marketplace_listing_drafts where id=v_image.draft_id for update;
   select * into v_image from public.marketplace_listing_images where id=p_image_id::bigint for update;
@@ -148,7 +144,7 @@ begin
   update public.marketplace_listing_images set state='abandoned' where id=p_image_id::bigint;
   return v_image.storage_path;
 end;
-$$;
+$function$;
 revoke all on function public.marketplace_reserve_listing_image(text,text,text,bigint),public.marketplace_commit_listing_image(text,bigint,text,text,boolean),public.marketplace_set_listing_image_order(text,bigint,text[]),public.marketplace_discard_listing_image(text) from public,anon;
 grant execute on function public.marketplace_reserve_listing_image(text,text,text,bigint),public.marketplace_commit_listing_image(text,bigint,text,text,boolean),public.marketplace_set_listing_image_order(text,bigint,text[]),public.marketplace_discard_listing_image(text) to authenticated;
 

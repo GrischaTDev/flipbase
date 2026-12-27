@@ -55,10 +55,12 @@ $$;
 revoke all on function public.marketplace_relisting_import_allowed(uuid,uuid,text,boolean) from public,anon,authenticated;
 grant execute on function public.marketplace_relisting_import_allowed(uuid,uuid,text,boolean) to service_role;
 
-create or replace function public.marketplace_apply_vinted_import(
-  p_workspace_id uuid, p_connection_id uuid, p_session_id uuid, p_user_id uuid, p_snapshot jsonb
-)
-returns jsonb language plpgsql volatile security invoker set search_path = '' as $$
+-- Einen einzelnen Chat darf auch ein Mitarbeiter laden; die Rollenprüfung steckt bereits in den beiden Rechteprüfungen.
+create or replace function public.marketplace_apply_vinted_import(p_workspace_id uuid, p_connection_id uuid, p_session_id uuid, p_user_id uuid, p_snapshot jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
 declare
   v_connection public.marketplace_connections;
   v_session public.marketplace_browser_sessions;
@@ -126,10 +128,10 @@ begin
         and s.authorization_version=o.schedule_authorization_version and s.activated_by=o.requested_by))
   ) then raise exception 'Auftragsfreigabe widerrufen' using errcode='42501'; end if;
   -- Lesesperren verhindern Rechteentzug zwischen Prüfung und abschließendem Schreiben.
-  perform 1 from public.platform_operators where user_id = p_user_id for share;
-  if not found then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
-  perform 1 from public.workspace_members where workspace_id = p_workspace_id and user_id = p_user_id and role in ('owner', 'admin') for share;
-  if not found then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
+  if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id)
+    and not (v_session.account_action_id is not null and public.team_action_allowed(p_workspace_id,p_user_id,'conversations_read')) then
+    raise exception 'Kontozugriff verweigert' using errcode = '42501';
+  end if;
   perform 1 from public.workspaces where id = p_workspace_id and archived_at is null for share;
   if not found then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
 
@@ -259,12 +261,17 @@ begin
         last_success_at = coalesce(excluded.last_success_at,public.marketplace_account_sync_sources.last_success_at),
         last_complete_at = coalesce(excluded.last_complete_at,public.marketplace_account_sync_sources.last_complete_at);
   end loop;
+  -- Sperrstatus vor den nachgelagerten Automatisierungen übernehmen, damit ein gesperrtes Konto keine Events auslöst.
+  perform public.marketplace_account_ban_apply(p_connection_id, p_snapshot->'accountBan', v_observed_at);
   if not exists (select 1 from jsonb_each(p_snapshot->'areas') a where a.value->>'status' = 'failed') then
     update public.marketplace_connections set last_synced_at = v_observed_at where id = p_connection_id and (last_synced_at is null or last_synced_at < v_observed_at);
   end if;
   if v_session.expires_at <= clock_timestamp() then raise exception 'Sitzung während des Imports abgelaufen' using errcode = '42501'; end if;
   perform public.marketplace_finalize_favorite_import(p_workspace_id,p_connection_id,v_observed_at,p_snapshot->'areas'->'publications'->>'status' <> 'failed');
-  if p_snapshot ? 'favoriteEvents' and public.marketplace_cloud_favorite_settings_valid(p_workspace_id,p_connection_id) then
+  if v_session.account_action_id is null and (p_snapshot ? 'nativeFavoriteEvents' or p_snapshot ? 'favoriteEvents') then
+    perform public.marketplace_record_native_favorite_notifications(p_workspace_id,p_connection_id,v_connection.external_account_id,coalesce(p_snapshot->'nativeFavoriteEvents',p_snapshot->'favoriteEvents'));
+  end if;
+  if v_session.account_action_id is null and p_snapshot ? 'favoriteEvents' and public.marketplace_cloud_favorite_settings_valid(p_workspace_id,p_connection_id) then
     perform public.marketplace_record_favorite_events(p_workspace_id,p_connection_id,v_connection.external_account_id,'cloud',p_snapshot->'favoriteEvents');
   end if;
   if p_snapshot ? 'inboxEvents' then
@@ -273,9 +280,9 @@ begin
   end if;
   return v_counts;
 end;
-$$;
-revoke all on function public.marketplace_apply_vinted_import(uuid,uuid,uuid,uuid,jsonb) from public, anon, authenticated;
-grant execute on function public.marketplace_apply_vinted_import(uuid,uuid,uuid,uuid,jsonb) to service_role;
+$function$;
+revoke all on function public.marketplace_apply_vinted_import(uuid, uuid, uuid, uuid, jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.marketplace_apply_vinted_import(uuid, uuid, uuid, uuid, jsonb) to service_role;
 
 -- Beide Importwege schreiben dieselbe Lesekopie. Nur erneut belegte Systemereignisse
 -- dürfen ihre alten Hash-Kopien ersetzen; fehlende Nachrichten aus Teilabrufen bleiben.

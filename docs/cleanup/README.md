@@ -10,7 +10,7 @@ Freigabe, bevor die nächste beginnt.
 | ----- | ----------------------------------------------------------------------------------------------------- | --------- |
 | 1     | Projektordner und Doku: erledigte Dokumente, ungenutzte Technik und widersprüchliche Regeln entfernen | umgesetzt |
 | 2     | Ordnerstruktur der App: `marketplaces` aufteilen, deutsche Bezeichner umbenennen                      | umgesetzt |
-| 3     | Datenbankdateien: jede SQL-Funktion steht nur einmal in `supabase/schemas/`                           | offen     |
+| 3     | Datenbankdateien: jede SQL-Funktion steht nur einmal in `supabase/schemas/`                           | umgesetzt |
 | 4     | Große Abläufe aufteilen: Vinted-Inserieren, Relist, Kontoabgleich                                     | offen     |
 | 5     | Rückfall verhindern: Prüfungen für Dateigröße und doppelte Funktionsdefinitionen                      | offen     |
 
@@ -19,6 +19,11 @@ Freigabe, bevor die nächste beginnt.
 - **Phase 2** hat 626 Dateien nach Plattform und Thema geordnet, siehe Ordnerstruktur in `AGENTS.md`, und
   rund 560 deutsche Bezeichner auf Englisch umgestellt. Deutsch bleiben Namen, die Daten sind: Farb- und
   Merkmalswerte, Datenbankschlüssel, URL-Parameter wie `bereich` und gespeicherte Browserschlüssel.
+- **Phase 3** hat 148 mehrfach definierte SQL-Funktionen zusammengeführt und sechs Blöcke entfernt, die
+  Funktionstexte erst beim Aufbau umschrieben. Der Aufbau aus den Dateien ergibt dieselbe Datenbank wie vorher.
+  Die Regel steht in `AGENTS.md`. Rechteregeln (`alter policy`) stehen teils noch in späteren Dateien.
+- **In Phase 5** auch prüfen, ob Schemadateien und Migrationen dieselben Funktionen ergeben. Heute vergleicht
+  das niemand automatisch.
 - Noch offen ist der Zweig `juna/super-admin-expenses`. Er stammt aus der Zeit vor dem Umzug.
 - **In Phase 4** entscheiden, welche Vinted-Dokumente unter `docs/implementation/` noch gebraucht werden.
 - Verschieben und Umbenennen kommt in eigene Commits ohne Logikänderung.

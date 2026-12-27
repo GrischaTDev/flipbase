@@ -1,7 +1,6 @@
 -- Globales Marken- und Labellexikon: Rechte, Historie und Referenzverwaltung.
 -- Änderungen werden über erzeugte Migrationen integriert.
 
-
 create function public.list_label_admin_brands()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare result jsonb;

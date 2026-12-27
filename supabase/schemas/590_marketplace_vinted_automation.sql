@@ -21,6 +21,7 @@ create policy "Worker reads Vinted automation settings" on public.marketplace_vi
   for select to service_role using (true);
 revoke all on sequence public.marketplace_vinted_automation_settings_id_seq from public, anon, authenticated, service_role;
 
+-- Ausnahmen steuern nur automatische Favoritenantworten, nicht den manuellen Versand.
 create or replace function public.marketplace_apply_vinted_automation(
   p_workspace_id uuid, p_connection_id uuid, p_automation text default null
 )
@@ -40,14 +41,14 @@ begin
     where workspace_id = p_workspace_id and id = p_connection_id and marketplace = 'vinted';
   if not found then return; end if;
 
-  if v_connection.status = 'connected' and v_connection.execution_mode = 'local' then
+  if v_connection.status = 'connected' and not v_connection.account_banned and v_connection.execution_mode = 'local' then
     select * into v_grant from public.marketplace_local_extension_grants
       where workspace_id = p_workspace_id and connection_id = p_connection_id
         and external_account_id = v_connection.external_account_id
-        and messages_read and messages_send and revoked_at is null and expires_at > clock_timestamp();
+        and messages_read and revoked_at is null and expires_at > clock_timestamp();
     v_approver := v_grant.approved_by;
     v_generation := v_grant.grant_generation;
-  elsif v_connection.status = 'connected' and v_connection.execution_mode = 'cloud' then
+  elsif v_connection.status = 'connected' and not v_connection.account_banned and v_connection.execution_mode = 'cloud' then
     select * into v_permission from public.marketplace_cloud_message_permissions
       where workspace_id = p_workspace_id and connection_id = p_connection_id
         and external_account_id = v_connection.external_account_id and revoked_at is null;
@@ -64,11 +65,15 @@ begin
   loop
     v_enabled := v_rule.enabled and v_approver is not null;
     if v_rule.automation = 'favorite_messages' then
+      v_enabled := v_enabled and not coalesce(
+        (v_rule.config->'excludedConnectionIds') ? p_connection_id::text, false
+      );
+      v_config := v_rule.config - 'excludedConnectionIds';
       insert into public.marketplace_favorite_message_settings as current (
         workspace_id, connection_id, enabled, config, activated_at, external_account_id,
         execution_mode, approved_by, grant_generation, cloud_authorization_version
       ) values (
-        p_workspace_id, p_connection_id, v_enabled, v_rule.config, case when v_enabled then clock_timestamp() end,
+        p_workspace_id, p_connection_id, v_enabled, v_config, case when v_enabled then clock_timestamp() end,
         v_connection.external_account_id, v_connection.execution_mode, v_approver, v_generation, v_authorization_version
       )
       on conflict (workspace_id, connection_id) do update set
@@ -84,14 +89,17 @@ begin
       if found then
         update public.marketplace_favorite_message_events set state = 'cancelled',
           error_code = 'settings_changed', updated_at = clock_timestamp()
-          where workspace_id = p_workspace_id and connection_id = p_connection_id and state in ('queued', 'claimed');
+          where workspace_id = p_workspace_id and connection_id = p_connection_id and origin = 'automation' and state in ('queued', 'claimed');
         update public.marketplace_favorite_message_events set offer_state = 'skipped',
           offer_error_code = 'configuration_changed', lease_expires_at = null, updated_at = clock_timestamp()
-          where workspace_id = p_workspace_id and connection_id = p_connection_id and offer_state in ('pending', 'claimed');
+          where workspace_id = p_workspace_id and connection_id = p_connection_id and origin = 'automation' and offer_state in ('pending', 'claimed');
       end if;
     else
-      if v_approver is null then
-        -- Ohne Freigabe bleiben die gemeinsamen Regeln gespeichert. Bestehende Versandaufträge werden stillgelegt.
+      -- Verhandlungs- und Kaufautomatik behalten ihre eigene Freigabe.
+      if v_approver is null
+        or (v_connection.execution_mode = 'local' and not v_grant.messages_send)
+        or (v_connection.execution_mode = 'cloud'
+          and not coalesce((to_jsonb(v_permission)->>'legacy_negotiation_approval')::boolean, true)) then
         update public.marketplace_negotiation_settings
           set enabled = false, config = jsonb_set(config, '{purchaseEnabled}', 'false'),
             version = version + 1, updated_at = clock_timestamp()
@@ -160,10 +168,16 @@ create trigger marketplace_refresh_vinted_automation_cloud
     or delete on public.marketplace_cloud_message_permissions
   for each row execute function public.marketplace_refresh_vinted_automation();
 
-create or replace function public.marketplace_read_vinted_automation(
-  p_workspace_id uuid, p_automation text, p_include_history boolean default true
+CREATE OR REPLACE FUNCTION public.marketplace_read_vinted_automation (
+  p_workspace_id    uuid,
+  p_automation      text,
+  p_include_history boolean DEFAULT true
 )
-returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
 declare
   v_rule public.marketplace_vinted_automation_settings;
   v_enabled boolean;
@@ -173,8 +187,9 @@ declare
   v_events jsonb := '[]'::jsonb;
   v_last_checked_at timestamptz;
 begin
-  if not public.marketplace_can_manage(p_workspace_id)
-    or not public.marketplace_workspace_authorization_valid(p_workspace_id, (select auth.uid()))
+  if not public.team_can_sell(p_workspace_id)
+    or not (public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid()))
+        or public.team_seller_valid(p_workspace_id,(select auth.uid())))
     or not public.marketplace_local_extension_user_valid((select auth.uid())) then
     raise exception 'Kein Zugriff auf die Vinted-Automatisierungen' using errcode = '42501';
   end if;
@@ -202,7 +217,7 @@ begin
           where (grant_row.workspace_id, grant_row.connection_id, grant_row.external_account_id, grant_row.grant_generation)
             = (settings.workspace_id, settings.connection_id, settings.external_account_id, settings.grant_generation)
             and connection.external_account_id = grant_row.external_account_id and connection.status = 'connected'
-            and connection.execution_mode = 'local' and grant_row.messages_read and grant_row.messages_send
+            and connection.execution_mode = 'local' and grant_row.messages_read
             and grant_row.revoked_at is null and grant_row.expires_at > clock_timestamp()
         )))), false) into v_last_checked_at, v_active
         from public.marketplace_favorite_message_settings settings where settings.workspace_id = p_workspace_id;
@@ -226,7 +241,7 @@ begin
     if p_include_history then
       select exists(select 1 from public.marketplace_negotiation_settings settings
         where settings.workspace_id = p_workspace_id and (settings.enabled or (settings.config->>'purchaseEnabled')::boolean)
-        and public.marketplace_negotiation_authorized(settings.workspace_id, settings.connection_id, settings.approved_by,
+        and public.marketplace_automated_negotiation_authorized(settings.workspace_id, settings.connection_id, settings.approved_by,
           settings.execution_mode, settings.external_account_id, settings.grant_generation, settings.cloud_authorization_version)) into v_active;
       select coalesce(jsonb_agg(jsonb_build_object(
         'id', job.id, 'action', job.action, 'accountName', connection.display_name, 'createdAt', job.created_at, 'errorCode', job.error_code,
@@ -246,27 +261,39 @@ begin
     'lastCheckedAt', v_last_checked_at, 'events', v_events
   );
 end;
-$$;
+$function$;
 revoke all on function public.marketplace_read_vinted_automation(uuid, text, boolean) from public, anon, authenticated;
 grant execute on function public.marketplace_read_vinted_automation(uuid, text, boolean) to authenticated;
 
-create or replace function public.marketplace_save_vinted_automation(
-  p_workspace_id uuid, p_automation text, p_enabled boolean, p_config jsonb, p_expected_version bigint
+CREATE OR REPLACE FUNCTION public.marketplace_save_vinted_automation (
+  p_workspace_id     uuid,
+  p_automation       text,
+  p_enabled          boolean,
+  p_config           jsonb,
+  p_expected_version bigint
 )
-returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
 declare
   v_rule public.marketplace_vinted_automation_settings;
   v_connection_id uuid;
+  v_exclusions jsonb;
 begin
   perform pg_advisory_xact_lock(91731, 1);
-  if not public.marketplace_can_manage(p_workspace_id)
-    or not public.marketplace_workspace_authorization_valid(p_workspace_id, (select auth.uid()))
+  if not (public.marketplace_can_manage(p_workspace_id) or (public.team_can_sell(p_workspace_id)
+          and p_automation in ('favorite_messages','negotiation')
+          and not coalesce((p_config->>'purchaseEnabled')::boolean,false)))
+    or not (public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid()))
+        or public.team_seller_valid(p_workspace_id,(select auth.uid())))
     or not public.marketplace_local_extension_user_valid((select auth.uid())) then
     raise exception 'Kein Zugriff auf die Vinted-Automatisierungen' using errcode = '42501';
   end if;
   if p_enabled is null or p_expected_version is null or p_expected_version < 0
     or not coalesce(case p_automation
-      when 'favorite_messages' then public.marketplace_favorite_message_config_valid(p_config)
+      when 'favorite_messages' then public.marketplace_favorite_message_config_valid(p_config - 'excludedConnectionIds')
       when 'negotiation' then public.marketplace_negotiation_config_valid(p_config)
     end, false) then
     raise exception 'Ungültige Vinted-Automatisierung' using errcode = '22023';
@@ -275,6 +302,35 @@ begin
     where workspace_id = p_workspace_id and automation = p_automation;
   if coalesce(v_rule.version, 0) <> p_expected_version then
     raise exception 'Einstellung inzwischen geändert' using errcode = '40001';
+  end if;
+  if p_automation = 'favorite_messages' then
+    -- Alte Clients sehen die Ausnahmen nicht und dürfen sie beim Speichern nicht zurücksetzen.
+    v_exclusions := coalesce(p_config->'excludedConnectionIds', v_rule.config->'excludedConnectionIds');
+    if v_exclusions is not null then
+      if jsonb_typeof(v_exclusions) is distinct from 'array' then
+        raise exception 'Ungültige Kontenauswahl' using errcode = '22023';
+      end if;
+      if jsonb_array_length(v_exclusions) > 100 or exists (
+        select 1 from jsonb_array_elements(v_exclusions) e(value)
+        where jsonb_typeof(e.value) <> 'string'
+          or (e.value #>> '{}') !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+      ) or (select count(distinct value) from jsonb_array_elements(v_exclusions)) <> jsonb_array_length(v_exclusions) then
+        raise exception 'Ungültige Kontenauswahl' using errcode = '22023';
+      end if;
+      if p_config ? 'excludedConnectionIds' and exists (
+        select 1 from jsonb_array_elements_text(v_exclusions) e(id)
+        where not exists (select 1 from public.marketplace_connections c
+          where c.id::text = e.id and c.workspace_id = p_workspace_id and c.marketplace = 'vinted')
+          and not coalesce((v_rule.config->'excludedConnectionIds') ? e.id, false)
+      ) then
+        raise exception 'Ungültige Kontenauswahl' using errcode = '22023';
+      end if;
+      if jsonb_array_length(v_exclusions) > 0 then
+        p_config := jsonb_set(p_config, '{excludedConnectionIds}', v_exclusions);
+      else
+        p_config := p_config - 'excludedConnectionIds';
+      end if;
+    end if;
   end if;
   if (v_rule.enabled, v_rule.config) is distinct from (p_enabled, p_config) then
     insert into public.marketplace_vinted_automation_settings as settings (workspace_id, automation, enabled, config)
@@ -289,7 +345,7 @@ begin
   end if;
   return public.marketplace_read_vinted_automation(p_workspace_id, p_automation);
 end;
-$$;
+$function$;
 revoke all on function public.marketplace_save_vinted_automation(uuid, text, boolean, jsonb, bigint) from public, anon, authenticated;
 grant execute on function public.marketplace_save_vinted_automation(uuid, text, boolean, jsonb, bigint) to authenticated;
 

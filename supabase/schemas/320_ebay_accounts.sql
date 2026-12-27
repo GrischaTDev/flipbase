@@ -48,10 +48,8 @@ revoke all on public.ebay_authorization_states from public, anon, authenticated;
 grant all on public.ebay_authorization_states to service_role;
 
 create or replace function public.ebay_can_connect(p_workspace_id uuid)
-returns boolean language sql stable security invoker set search_path = '' as $$
-  select (select auth.uid()) is not null
-    and public.is_workspace_member(p_workspace_id)
-    and exists (select 1 from public.workspaces w where w.id = p_workspace_id and w.archived_at is null);
+returns boolean language sql stable set search_path = '' as $$
+  select coalesce(public.team_role(p_workspace_id) in ('owner','admin'),false);
 $$;
 revoke all on function public.ebay_can_connect(uuid) from public, anon;
 grant execute on function public.ebay_can_connect(uuid) to authenticated;
@@ -65,7 +63,7 @@ returns jsonb language plpgsql security invoker set search_path = '' as $$
 declare v_connection public.ebay_connections;
 begin
   if not exists (select 1 from public.workspace_members m join public.workspaces w on w.id = m.workspace_id
-    where m.workspace_id = p_workspace_id and m.user_id = p_user_id and w.archived_at is null)
+    where m.workspace_id = p_workspace_id and m.user_id = p_user_id and m.role in ('owner','admin') and w.archived_at is null)
   then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
   if p_environment not in ('production','sandbox') or p_state_hash !~ '^[0-9a-f]{64}$' or p_state_hash is null
   then raise exception 'Ungültige Anmeldung' using errcode = '22023'; end if;
@@ -96,7 +94,7 @@ begin
   select * into v_connection from public.ebay_connections where id = v_state.connection_id
     and authorization_version = v_state.authorization_version for update;
   if not found or not exists (select 1 from public.workspace_members m join public.workspaces w on w.id = m.workspace_id
-    where m.workspace_id = v_connection.workspace_id and m.user_id = v_connection.user_id and w.archived_at is null)
+    where m.workspace_id = v_connection.workspace_id and m.user_id = v_connection.user_id and m.role in ('owner','admin') and w.archived_at is null)
   then return null; end if;
   delete from public.ebay_authorization_states where id = v_state.id returning * into v_state;
   if not found then return null; end if;
@@ -113,7 +111,7 @@ begin
   select * into v_connection from public.ebay_connections where id = p_connection_id
     and authorization_version = p_version and status = 'needs_login' for update;
   if not found or not exists (select 1 from public.workspace_members m join public.workspaces w on w.id = m.workspace_id
-    where m.workspace_id = v_connection.workspace_id and m.user_id = v_connection.user_id and w.archived_at is null)
+    where m.workspace_id = v_connection.workspace_id and m.user_id = v_connection.user_id and m.role in ('owner','admin') and w.archived_at is null)
   then return false; end if;
   if p_external_account_id is null or char_length(p_external_account_id) not between 1 and 256
     or p_encrypted_tokens is null or p_encrypted_tokens = '' then raise exception 'Ungültige Kontoverbindung' using errcode = '22023'; end if;
@@ -188,9 +186,26 @@ $$;
 revoke all on function public.ebay_disconnect(uuid,uuid) from public, anon;
 grant execute on function public.ebay_disconnect(uuid,uuid) to authenticated;
 
-create or replace function public.ebay_delete_account(p_environment text, p_external_account_id text)
-returns void language sql security invoker set search_path = '' as $$
-  delete from public.ebay_connections where environment = p_environment and external_account_id = p_external_account_id;
+-- Bestätigte Anbieter-Löschung entfernt private Inhalte. Die interne Menge bleibt
+-- mit ihrem Besitzer bestehen und darf nur bewusst über den Bestandsweg geklärt werden.
+-- Das gilt auch nach Workspace-Archivierung; dauerhafte Quellenbelege haben keinen OAuth-FK.
+create or replace function public.ebay_delete_account(p_environment text,p_external_account_id text)
+returns void language plpgsql security invoker set search_path='' as $$
+begin
+  perform 1 from public.ebay_connections where environment=p_environment and external_account_id=p_external_account_id order by id for update;
+  delete from public.ebay_sale_notifications where environment=p_environment and external_account_id=p_external_account_id;
+  delete from public.ebay_cached_orders where environment=p_environment and external_account_id=p_external_account_id;
+  delete from public.ebay_cached_listings where environment=p_environment and external_account_id=p_external_account_id;
+  delete from public.ebay_cache_scans where environment=p_environment and external_account_id=p_external_account_id;
+  delete from public.ebay_order_observations where environment=p_environment and external_account_id=p_external_account_id;
+  update public.ebay_sale_drafts set external_account_id='deleted:'||id::text,order_id='',source='{}'::jsonb,
+    costs='{"platformFeeCents":null,"shippingCostCents":null,"shippingMode":null,"additionalCosts":[]}'::jsonb,
+    state=case when state in ('booked','linked_existing','dismissed') then state else 'blocked' end,
+    resolution_reason='Anbieterkonto gelöscht; interne Reservierung bewusst klären',updated_at=clock_timestamp()
+    where environment=p_environment and external_account_id=p_external_account_id;
+  delete from public.ebay_article_mappings where environment=p_environment and external_account_id=p_external_account_id;
+  delete from public.ebay_connections where environment=p_environment and external_account_id=p_external_account_id;
+end;
 $$;
-revoke all on function public.ebay_delete_account(text,text) from public, anon, authenticated;
-grant execute on function public.ebay_delete_account(text,text) to service_role;
+revoke all on function public.ebay_delete_account(text, text) from public, anon, authenticated, service_role;
+grant execute on function public.ebay_delete_account(text, text) to service_role;

@@ -46,26 +46,3 @@ end;
 $$;
 revoke all on function public.marketplace_reorder_connections(uuid, uuid[]) from public, anon;
 grant execute on function public.marketplace_reorder_connections(uuid, uuid[]) to authenticated;
-
-create or replace function public.marketplace_list_connections(p_workspace_id uuid)
-returns jsonb language plpgsql stable security invoker set search_path = '' as $$
-begin
-  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
-  return jsonb_build_object('canManage', true, 'connections', coalesce((
-    select jsonb_agg(jsonb_build_object(
-      'workspaceId', c.workspace_id, 'connectionId', c.id, 'marketplace', c.marketplace,
-      'displayName', c.display_name, 'externalAccountId', c.external_account_id,
-      'status', c.status, 'executionMode', c.execution_mode, 'capabilities', c.capabilities,
-      'allowedActions', case when c.execution_mode = 'local' then
-        jsonb_build_array('profile.read', 'listings.read') || case when c.capabilities->>'conversations.read' = 'verified' then jsonb_build_array('conversations.read') else '[]'::jsonb end
-        || case when c.capabilities->>'messages.sendText' = 'verified' then jsonb_build_array('messages.sendText') else '[]'::jsonb end
-        else jsonb_build_array('profile.read', 'listings.read', 'metrics.read', 'conversations.read', 'messages.sendText', 'listings.update', 'listings.publish', 'sales.read') end,
-      'lastSyncedAt', c.last_synced_at
-    ) order by c.sort_order, c.created_at, c.id) from public.marketplace_connections c
-    where c.workspace_id = p_workspace_id and c.marketplace = 'vinted'
-  ), '[]'::jsonb));
-end;
-$$;
-revoke all on function public.marketplace_list_connections(uuid) from public, anon;
-grant execute on function public.marketplace_list_connections(uuid) to authenticated;
-

@@ -39,13 +39,21 @@ alter table public.web_push_deliveries enable row level security;
 revoke all on public.web_push_events,public.web_push_deliveries from public,anon,authenticated;
 grant all on public.web_push_events,public.web_push_deliveries to service_role;
 
--- Aufgabe472 ersetzt diese bewusst geschlossene Fachpruefung durch explizite Kontorechte.
-create function public.web_push_can_deliver(p_user_id uuid,p_workspace_id uuid,p_category text,p_connection_id uuid,p_session_id uuid)
+-- Fachereignisse werden in derselben Transaktion wie ihre belegte Quelle aufgenommen.
+create or replace function public.web_push_can_deliver(p_user_id uuid,p_workspace_id uuid,p_category text,p_connection_id uuid,p_session_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
- select p_category='test' and p_connection_id is null
- and exists(select 1 from auth.sessions where id=p_session_id and user_id=p_user_id and (not_after is null or not_after>now()))
+ select exists(select 1 from auth.sessions where id=p_session_id and user_id=p_user_id and (not_after is null or not_after>now()))
  and public.user_can_access_workspace(p_workspace_id,p_user_id)
- and exists(select 1 from public.workspaces where id=p_workspace_id and archived_at is null);
+ and exists(select 1 from public.workspaces where id=p_workspace_id and archived_at is null)
+ and case
+ when p_category='test' then p_connection_id is null
+ when p_category='order' and p_connection_id is null then true
+ when p_category in ('message','favorite','connection') and exists(select 1 from public.marketplace_connections where id=p_connection_id and workspace_id=p_workspace_id and marketplace='vinted') then
+   exists(select 1 from public.platform_operators where user_id=p_user_id)
+   and exists(select 1 from public.workspace_members where workspace_id=p_workspace_id and user_id=p_user_id and role in ('owner','admin'))
+ when p_category in ('order','connection') then
+   exists(select 1 from public.ebay_connections where id=p_connection_id and workspace_id=p_workspace_id and user_id=p_user_id and external_account_id is not null and status<>'disconnected')
+ else false end;
 $$;
 
 create function public.web_push_enqueue_event(p_source_key text,p_workspace_id uuid,p_category text,p_connection_id uuid,p_target jsonb,p_device_id uuid default null)

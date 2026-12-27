@@ -1,7 +1,6 @@
 -- Globales Marken- und Labellexikon: Rechte, Historie und Referenzverwaltung.
 -- Änderungen werden über erzeugte Migrationen integriert.
 
-
 create function public.label_empty_content()
 returns jsonb language sql immutable security invoker set search_path = '' as $$
  select '{"title":"","aliases":[],"brandLineId":null,"brandName":"","brandLineName":null,"kinds":[],"timeSummary":"","evidenceLevel":"undated","intervals":[],"features":[],"checkHints":[],"limitations":[],"relatedReferenceIds":[],"sources":[],"reviewedAt":null}'::jsonb;

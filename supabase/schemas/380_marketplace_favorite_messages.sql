@@ -112,7 +112,7 @@ declare
   v_config jsonb;
   v_discount_percent numeric;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) then
+  if not public.team_can_sell(p_workspace_id) then
     raise exception 'Kontozugriff verweigert' using errcode = '42501';
   end if;
   if p_item_id is not null and p_item_id !~ '^[1-9][0-9]{0,31}$' then
@@ -139,7 +139,8 @@ declare
   v_external_account_id text;
 begin
   perform pg_advisory_xact_lock(91731, 1);
-  if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_workspace_authorization_valid(p_workspace_id, (select auth.uid())) then
+  if not public.team_can_sell(p_workspace_id) or not (public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid()))
+        or public.team_seller_valid(p_workspace_id,(select auth.uid()))) then
     raise exception 'Kontozugriff verweigert' using errcode = '42501';
   end if;
   if p_item_id is null or p_item_id !~ '^[1-9][0-9]{0,31}$'
@@ -235,7 +236,7 @@ create or replace function public.marketplace_local_favorite_event_authorized(p_
 returns boolean language sql stable security invoker set search_path='' as $$
   select case p_event.origin
     when 'manual' then coalesce(p_event.requested_by=p_grant.approved_by and p_event.grant_generation=p_grant.grant_generation and p_event.external_account_id=p_grant.external_account_id
-      and p_grant.messages_send and p_grant.revoked_at is null and p_grant.expires_at>clock_timestamp(),false)
+      and p_grant.revoked_at is null and p_grant.expires_at>clock_timestamp(),false)
     else coalesce(p_settings.execution_mode='local' and p_settings.enabled and p_settings.version=p_event.setting_version
       and p_settings.grant_generation=p_grant.grant_generation and p_settings.external_account_id=p_grant.external_account_id,false) end;
 $$;
@@ -253,23 +254,30 @@ $$;
 revoke all on function public.marketplace_cloud_favorite_settings_valid(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.marketplace_cloud_favorite_settings_valid(uuid,uuid) to service_role;
 
-create or replace function public.marketplace_read_favorite_messages(p_workspace_id uuid,p_connection_id uuid)
-returns jsonb language plpgsql volatile security definer set search_path='' as $$
+CREATE OR REPLACE FUNCTION public.marketplace_read_favorite_messages (
+  p_workspace_id  uuid,
+  p_connection_id uuid
+)
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path TO ''
+  AS $function$
 declare v_settings public.marketplace_favorite_message_settings; v_events jsonb;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) or not exists(select 1 from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted') then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if not public.team_can_sell(p_workspace_id) or not exists(select 1 from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted') then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id;
   select coalesce(jsonb_agg(jsonb_build_object('id',e.id,'title',e.title,'eventAt',e.event_at,'state',case when e.state='sending' and e.lease_expires_at<=now() then 'outcome_unknown' else e.state end,'text',e.message_text,'errorCode',e.error_code,
     'offerState',case when e.offer_state='sending' and e.lease_expires_at<=now() then 'outcome_unknown' else e.offer_state end,'offerPriceCents',e.offer_price_cents,'offerErrorCode',e.offer_error_code) order by e.event_at desc,e.id desc),'[]'::jsonb) into v_events
-    from (select * from public.marketplace_favorite_message_events where workspace_id=p_workspace_id and connection_id=p_connection_id order by event_at desc,id desc limit 30) e;
+    from (select * from public.marketplace_favorite_message_events where workspace_id=p_workspace_id and connection_id=p_connection_id and origin='automation' order by event_at desc,id desc limit 30) e;
   return jsonb_build_object('workspaceId',p_workspace_id,'connectionId',p_connection_id,'enabled',coalesce(v_settings.enabled,false),
     'active',public.marketplace_cloud_favorite_settings_valid(p_workspace_id,p_connection_id) or (coalesce(v_settings.enabled,false) and v_settings.execution_mode='local' and exists(select 1 from public.marketplace_local_extension_grants g join public.marketplace_connections c on c.workspace_id=g.workspace_id and c.id=g.connection_id
-      where g.workspace_id=p_workspace_id and g.connection_id=p_connection_id and g.revoked_at is null and g.expires_at>now() and g.messages_read and g.messages_send and g.grant_generation=v_settings.grant_generation and g.external_account_id=v_settings.external_account_id and c.external_account_id=g.external_account_id and c.execution_mode='local' and c.status='connected')),
+      where g.workspace_id=p_workspace_id and g.connection_id=p_connection_id and g.revoked_at is null and g.expires_at>now() and g.messages_read and g.grant_generation=v_settings.grant_generation and g.external_account_id=v_settings.external_account_id and c.external_account_id=g.external_account_id and c.execution_mode='local' and c.status='connected' and not c.account_banned)),
     'config',v_settings.config,'version',coalesce(v_settings.version,0),'lastCheckedAt',v_settings.last_checked_at,'events',v_events);
 end;
-$$;
-revoke all on function public.marketplace_read_favorite_messages(uuid,uuid) from public,anon;
-grant execute on function public.marketplace_read_favorite_messages(uuid,uuid) to authenticated;
+$function$;
+revoke all on function public.marketplace_read_favorite_messages(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.marketplace_read_favorite_messages(uuid, uuid) to authenticated;
 
 create or replace function public.marketplace_save_favorite_messages(p_workspace_id uuid,p_connection_id uuid,p_enabled boolean,p_config jsonb,p_expected_version bigint)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
@@ -289,7 +297,7 @@ begin
   if coalesce(v_settings.version,0)<>p_expected_version then raise exception 'Einstellung inzwischen geändert' using errcode='40001'; end if;
   select * into v_grant from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id for update;
   if p_enabled and v_connection.execution_mode='local' and (v_connection.status<>'connected' or v_grant.id is null or v_grant.approved_by<>(select auth.uid())
-    or not v_grant.messages_read or not v_grant.messages_send or v_grant.revoked_at is not null or v_grant.expires_at<=clock_timestamp()
+    or not v_grant.messages_read or v_grant.revoked_at is not null or v_grant.expires_at<=clock_timestamp()
     or v_connection.external_account_id is distinct from v_grant.external_account_id) then raise exception 'Nachrichtenfreigabe ungültig' using errcode='42501'; end if;
   if p_enabled and v_connection.execution_mode='cloud' and not public.marketplace_cloud_message_permission_valid(p_workspace_id,p_connection_id,(select auth.uid())) then raise exception 'Nachrichtenfreigabe ungültig' using errcode='42501'; end if;
   select * into v_permission from public.marketplace_cloud_message_permissions where workspace_id=p_workspace_id and connection_id=p_connection_id;
@@ -320,8 +328,8 @@ begin
   return jsonb_build_object('ok',true,'externalAccountId',v_grant.external_account_id,'expiresAt',v_grant.expires_at,
     'notificationReadEnabled',public.marketplace_native_favorites_read_enabled(p_workspace_id,p_connection_id),
     -- Wartende Aufträge aus dem Chat-Entwurf wecken den vorhandenen Versandlauf auch bei ausgeschalteter Automatik.
-    'enabled',(coalesce(v_settings.enabled,false) and v_settings.execution_mode='local' and v_grant.messages_send and v_settings.external_account_id=v_grant.external_account_id and v_settings.grant_generation=v_grant.grant_generation)
-      or (v_grant.messages_send and exists(select 1 from public.marketplace_favorite_message_events e where e.workspace_id=p_workspace_id and e.connection_id=p_connection_id
+    'enabled',(coalesce(v_settings.enabled,false) and v_settings.execution_mode='local' and v_settings.external_account_id=v_grant.external_account_id and v_settings.grant_generation=v_grant.grant_generation)
+      or (exists(select 1 from public.marketplace_favorite_message_events e where e.workspace_id=p_workspace_id and e.connection_id=p_connection_id
         and e.origin='manual' and e.execution_mode='local' and e.external_account_id=v_grant.external_account_id and e.grant_generation=v_grant.grant_generation
         and (e.state in ('queued','claimed') or (e.state='sent' and e.offer_state in ('pending','claimed'))))));
 end;

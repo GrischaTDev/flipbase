@@ -134,10 +134,19 @@ create trigger protect_purchase_package_lot before insert or update on public.st
   for each row execute function public.guard_purchase_package_lot();
 revoke all on function public.guard_purchase_package_lot() from public, anon, authenticated, service_role;
 
-create function public.guard_package_sale_cost()
+create or replace function public.guard_package_sale_cost()
 returns trigger language plpgsql security invoker set search_path = '' as $$
 declare v_package boolean;
 begin
+  if tg_op = 'UPDATE' and new.position_kind is distinct from old.position_kind then
+    raise exception using errcode = '22023', message = 'Die Erfassungsart einer Verkaufsposition ist unveränderlich.';
+  end if;
+  if new.position_kind = 'free' then
+    if new.cost_of_goods_sold is not null or new.tax_purchase_cost is not null or new.tax_cost_allocations is not null then
+      raise exception using errcode = '22023', message = 'Freie Verkäufe haben noch keinen zugeordneten Wareneinsatz.';
+    end if;
+    return new;
+  end if;
   select source_package_line_id is not null into v_package from public.inventory_items
     where workspace_id = new.workspace_id and id = new.inventory_item_id;
   if coalesce(v_package, false) then
@@ -154,10 +163,12 @@ create trigger protect_package_sale_cost before insert or update on public.sale_
   for each row execute function public.guard_package_sale_cost();
 revoke all on function public.guard_package_sale_cost() from public, anon, authenticated, service_role;
 
-create function public.capture_purchase_package_contents(
-  p_workspace_id uuid, p_purchase_line_id uuid, p_items jsonb, p_request_id uuid
-)
-returns jsonb language plpgsql security definer set search_path = '' as $$
+create or replace function public.capture_purchase_package_contents(p_workspace_id uuid, p_purchase_line_id uuid, p_items jsonb, p_request_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_actor_id uuid := (select auth.uid());
   v_purchase public.purchases;
@@ -170,7 +181,8 @@ declare
   v_purchase_id uuid;
   v_archived_at timestamptz;
 begin
-  if v_actor_id is null or p_workspace_id is null or not public.is_workspace_member(p_workspace_id) then
+  perform public.lock_workspace_shop(p_workspace_id);
+  if v_actor_id is null or p_workspace_id is null or not public.can_access_workspace(p_workspace_id) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if p_purchase_line_id is null or p_request_id is null
@@ -210,6 +222,11 @@ begin
   if v_purchase.shipment_status <> 'arrived' or v_purchase.arrived_at is null
     or v_purchase.receiving_status = 'archived' then
     raise exception using errcode = '22023', message = 'Vor der Paketerfassung muss die Ankunft bestätigt sein.';
+  end if;
+  if public.purchase_has_open_prices(p_workspace_id, v_purchase.id) then
+    raise exception using
+      errcode = '22023',
+      message = 'Offene Einkaufspreise müssen vor der Bestandsübernahme ergänzt werden.';
   end if;
   for v_item in select value from pg_catalog.jsonb_array_elements(p_items) loop
     if pg_catalog.jsonb_typeof(v_item) is distinct from 'object'
@@ -255,7 +272,9 @@ begin
     values (p_workspace_id,v_line.id,p_request_id,p_items,v_response);
   return v_response;
 end;
-$$;
+$function$
+;
+alter function public.capture_purchase_package_contents(uuid, uuid, jsonb, uuid) owner to postgres;
 alter function public.capture_purchase_package_contents(uuid,uuid,jsonb,uuid) owner to postgres;
 revoke all on function public.capture_purchase_package_contents(uuid,uuid,jsonb,uuid) from public, anon, authenticated, service_role;
 grant execute on function public.capture_purchase_package_contents(uuid,uuid,jsonb,uuid) to authenticated;

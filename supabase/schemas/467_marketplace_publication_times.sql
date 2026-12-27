@@ -104,7 +104,6 @@ comment on function public.marketplace_publication_time_valid(text,timestamptz) 
 revoke all on function public.marketplace_publication_time_valid(text,timestamptz) from public,anon,authenticated;
 grant execute on function public.marketplace_publication_time_valid(text,timestamptz) to service_role;
 
-
 -- Nur gerundete Quellen mit eigenem Abrufanker können die ungefähre Reihenfolge belegen.
 create or replace function public.marketplace_publication_age_sort_at(p_age jsonb,p_observed_at timestamptz)
 returns timestamptz language plpgsql stable security invoker set search_path='' as $$

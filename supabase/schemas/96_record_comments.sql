@@ -52,24 +52,15 @@ for each row execute function public.protect_archived_workspace_data();
 -- Leserechte besitzt und Profile anderer Mitglieder nicht allgemein lesbar sind.
 -- Der Endpunkt prüft zuerst Mitgliedschaft UND exakten Datensatz. Der Join gibt
 -- ausschließlich Anzeigenamen beteiligter Autoren aus, niemals E-Mail/Metadaten.
-create or replace function public.list_record_timeline(
-  p_workspace_id uuid,
-  p_entity_type text,
-  p_entity_id uuid,
-  p_cursor_created_at timestamptz default null,
-  p_cursor_kind text default null,
-  p_cursor_id uuid default null,
-  p_page_size integer default 20
-)
-returns table (
-  id uuid, kind text, created_at timestamptz, actor_name text, body text,
-  event_type text, actor_id uuid, reason text, changes jsonb, correlation_id uuid
-)
-language plpgsql stable security definer set search_path = ''
-as $$
+create or replace function public.list_record_timeline(p_workspace_id uuid, p_entity_type text, p_entity_id uuid, p_cursor_created_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_cursor_kind text DEFAULT NULL::text, p_cursor_id uuid DEFAULT NULL::uuid, p_page_size integer DEFAULT 20)
+ RETURNS TABLE(id uuid, kind text, created_at timestamp with time zone, actor_name text, body text, event_type text, actor_id uuid, reason text, changes jsonb, correlation_id uuid)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 begin
   if (select auth.uid()) is null or p_workspace_id is null or p_entity_type is null or p_entity_id is null
-    or not (select public.is_workspace_member(p_workspace_id))
+    or not (select (public.team_can_read_settings(p_workspace_id) or public.team_has_permission(p_workspace_id,'inventory')))
     or not (
       (p_entity_type = 'purchase' and exists(select 1 from public.purchases p where p.workspace_id=p_workspace_id and p.id=p_entity_id))
       or (p_entity_type = 'sale' and exists(select 1 from public.sales s where s.workspace_id=p_workspace_id and s.id=p_entity_id))
@@ -103,7 +94,8 @@ begin
   where p_cursor_created_at is null or (e.created_at,e.kind collate "C",e.id) < (p_cursor_created_at,p_cursor_kind collate "C",p_cursor_id)
   order by e.created_at desc,e.kind collate "C" desc,e.id desc limit p_page_size;
 end;
-$$;
+$function$
+;
 comment on function public.list_record_timeline(uuid,text,uuid,timestamptz,text,uuid,integer) is
   'Datensatzbezogene Chronik nach Mitgliedschafts- und Existenzprüfung mit stabiler gemeinsamer Paginierung.';
 revoke execute on function public.list_record_timeline(uuid,text,uuid,timestamptz,text,uuid,integer) from public, anon, authenticated, service_role;

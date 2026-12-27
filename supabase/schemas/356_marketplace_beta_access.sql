@@ -12,4 +12,3 @@ end;
 $$;
 revoke all on function public.marketplace_workspace_authorization_valid(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.marketplace_workspace_authorization_valid(uuid, uuid) to service_role;
-

@@ -50,7 +50,7 @@ declare
   v_previous jsonb;
   v_result jsonb;
 begin
-  if (select auth.uid()) is null or not (select public.can_access_workspace(p_workspace_id)) then
+  if (select auth.uid()) is null or not (select (public.team_can_read_settings(p_workspace_id) or public.team_has_permission(p_workspace_id,'management'))) then
     raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if v_key is null then
@@ -76,29 +76,3 @@ end;
 $$;
 revoke all on function public.record_sale_refund(uuid, jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.record_sale_refund(uuid, jsonb) to authenticated;
-
-create or replace function public.guard_package_sale_cost()
-returns trigger language plpgsql security invoker set search_path = '' as $$
-declare v_package boolean;
-begin
-  if tg_op = 'UPDATE' and new.position_kind is distinct from old.position_kind then
-    raise exception using errcode = '22023', message = 'Die Erfassungsart einer Verkaufsposition ist unveränderlich.';
-  end if;
-  if new.position_kind = 'free' then
-    if new.cost_of_goods_sold is not null or new.tax_purchase_cost is not null or new.tax_cost_allocations is not null then
-      raise exception using errcode = '22023', message = 'Freie Verkäufe haben noch keinen zugeordneten Wareneinsatz.';
-    end if;
-    return new;
-  end if;
-  select source_package_line_id is not null into v_package from public.inventory_items
-    where workspace_id = new.workspace_id and id = new.inventory_item_id;
-  if coalesce(v_package, false) then
-    if new.cost_of_goods_sold is not null or new.tax_purchase_cost is not null or new.tax_cost_allocations is not null then
-      raise exception using errcode = '22023', message = 'Unbekannte Paketkosten dürfen im Verkauf nicht durch einen Betrag ersetzt werden.';
-    end if;
-  elsif new.cost_of_goods_sold is null then
-    raise exception using errcode = '23502', message = 'Normale Verkaufspositionen benötigen bekannte Kosten.';
-  end if;
-  return new;
-end;
-$$;

@@ -28,7 +28,7 @@ declare
   v_scope jsonb;
   v_result jsonb;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) then
+  if not public.team_can_sell(p_workspace_id) then
     raise exception 'Kontozugriff verweigert' using errcode = '42501';
   end if;
   if p_kind is null or p_kind not in ('publication', 'provider_draft', 'conversation', 'sale', 'activity')
@@ -175,7 +175,7 @@ as $$
 declare
   v_items jsonb;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) then
+  if not public.team_can_sell(p_workspace_id) then
     raise exception 'Kontozugriff verweigert' using errcode = '42501';
   end if;
   select coalesce(jsonb_agg(jsonb_build_object(
