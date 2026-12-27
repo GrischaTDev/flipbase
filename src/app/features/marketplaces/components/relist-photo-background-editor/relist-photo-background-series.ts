@@ -15,6 +15,8 @@ export class RelistPhotoBackgroundSeries {
     this.results().find((item) => item.key === this.selectedKey()),
   );
   readonly progress = signal('');
+  readonly activeKey = signal<string | null>(null);
+  readonly activeStep = signal<'loading' | 'extracting' | 'generating' | null>(null);
   readonly failures = signal<ReadonlyMap<string, { label: string; reason: string }>>(new Map());
   readonly failure = computed(() =>
     [...this.failures().values()].map((entry) => entry.label + ': ' + entry.reason).join('\n'),
@@ -30,6 +32,8 @@ export class RelistPhotoBackgroundSeries {
     this.selectedKey.set('');
     this.failures.set(new Map());
     this.progress.set('');
+    this.activeKey.set(null);
+    this.activeStep.set(null);
   }
 
   async generate(
@@ -59,6 +63,8 @@ export class RelistPhotoBackgroundSeries {
         if (this.results().some((item) => item.key === photo.key)) continue;
         if (onlyKey && photo.key !== onlyKey) continue;
         const position = `${photo.label} (${index + 1}/${photos.length})`;
+        this.activeKey.set(photo.key);
+        this.activeStep.set('loading');
         try {
           this.progress.set(`${position} · Original wird geladen …`);
           const source = await photo.loadOriginal();
@@ -69,6 +75,7 @@ export class RelistPhotoBackgroundSeries {
             this.setTitle({ key: photo.key, source, file: reference });
             continue;
           }
+          this.activeStep.set('extracting');
           this.progress.set(`${position} · Artikel wird erkannt …`);
           const file = await editor.generateAutomatically(
             workspaceId,
@@ -76,7 +83,10 @@ export class RelistPhotoBackgroundSeries {
             background,
             signal,
             () => {
-              if (!signal.aborted) this.progress.set(`${position} · Hintergrund wird erstellt …`);
+              if (!signal.aborted) {
+                this.activeStep.set('generating');
+                this.progress.set(`${position} · Hintergrund wird erstellt …`);
+              }
             },
             reference,
             runId,
@@ -100,7 +110,11 @@ export class RelistPhotoBackgroundSeries {
       }
       this.failures.set(errors);
     } finally {
-      if (!signal.aborted) this.progress.set('');
+      if (!signal.aborted) {
+        this.progress.set('');
+        this.activeKey.set(null);
+        this.activeStep.set(null);
+      }
     }
   }
 }

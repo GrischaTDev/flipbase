@@ -47,6 +47,7 @@
       studio-background-editor
       [prepare]="studio.prepareStudioBackground"
       [workspaceId]="session.workspaceId()"
+      [photos]="photos.images()"
       [photoKey]="photos.selectedPhoto()?.key ?? ''"
       [seriesPhotoKeys]="photos.backgroundSeriesPhotoKeys()"
       [excludedPhotoCount]="photos.images().length - photos.backgroundSeriesPhotos().length"
@@ -58,6 +59,7 @@
       [savedStatus]="studio.backgroundPhotoStatus()"
       (accepted)="studio.acceptStudioBackground($event)"
       (seriesAccepted)="studio.acceptBackgroundSeries($event)"
+      (photoSelected)="studio.selectRelistPhoto($event)"
       (previewDiscarded)="
         studio.backgroundPhotoError.set(null); studio.backgroundPhotoStatus.set('')
       "

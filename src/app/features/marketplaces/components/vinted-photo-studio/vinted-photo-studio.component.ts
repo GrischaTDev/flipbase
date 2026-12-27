@@ -9,11 +9,20 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import {
+  LucideCrop,
+  LucideFlipHorizontal2,
+  LucideRotateCw,
+  LucideShirt,
+  LucideSlidersHorizontal,
+  LucideSparkles,
+} from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { EntryPageLayoutComponent } from '../../../../shared/components/entry-page-layout/entry-page-layout.component';
 import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
+import { SegmentedTabsComponent } from '../../../../shared/components/segmented-tabs/segmented-tabs.component';
 import {
   isNeutralVintedListingPhotoOptions,
   type VintedListingPhotoAdjustment,
@@ -27,7 +36,6 @@ import { VintedListingPhotoPreviewComponent } from '../vinted-listing-editor/vin
 import { VintedPhotoOrderComponent, type VintedPhotoMove } from './vinted-photo-order.component';
 import { VintedPhotoStudioTryonComponent } from './vinted-photo-studio-tryon.component';
 
-import { SegmentedTabsComponent } from '../../../../shared/components/segmented-tabs/segmented-tabs.component';
 export type VintedPhotoStudioTab = 'background' | 'adjust' | 'tryon';
 
 export interface VintedPhotoAdjustmentSliderSpec {
@@ -37,6 +45,7 @@ export interface VintedPhotoAdjustmentSliderSpec {
   readonly max: number;
   readonly step: number;
   readonly unit: string;
+  readonly bipolar: boolean;
 }
 
 @Component({
@@ -108,6 +117,12 @@ export class VintedPhotoStudioComponent {
   readonly backgroundReplacementRemoved = output<void>();
   readonly photoAdded = output<File>();
 
+  protected readonly icons = {
+    rotate: LucideRotateCw,
+    flip: LucideFlipHorizontal2,
+    crop: LucideCrop,
+  };
+
   protected readonly activeTab = linkedSignal<VintedPhotoStudioTab>(() => {
     const initial = this.initialTab();
     return this.libraryOnly() && initial === 'adjust' ? 'background' : initial;
@@ -115,18 +130,24 @@ export class VintedPhotoStudioComponent {
   protected readonly backgroundEditor = contentChild(RelistPhotoBackgroundEditorComponent);
   private readonly tryonEditor = viewChild(VintedPhotoStudioTryonComponent);
   protected readonly backgroundBusy = computed(() => this.backgroundEditor()?.busy() ?? false);
+  protected readonly tryonBusy = computed(() => this.tryonEditor()?.generating() ?? false);
   protected readonly temporaryPreview = computed(() => {
     if (this.activeTab() === 'background') return this.backgroundEditor()?.previewUrl() ?? null;
     if (this.activeTab() === 'tryon') return this.tryonEditor()?.generatedPreviewUrl() ?? null;
     return null;
   });
   protected readonly workspaceLocked = computed(
-    () => this.busy() || this.backgroundBusy() || this.loadingCropPhoto() || this.cropEditorOpen(),
+    () =>
+      this.busy() ||
+      this.backgroundBusy() ||
+      this.tryonBusy() ||
+      this.loadingCropPhoto() ||
+      this.cropEditorOpen(),
   );
   private readonly allTabs = [
-    { value: 'background', label: 'Hintergrund' },
-    { value: 'tryon', label: 'Tragebild' },
-    { value: 'adjust', label: 'Optik & Zuschnitt' },
+    { value: 'background', label: 'KI-Hintergrund', icon: LucideSparkles },
+    { value: 'tryon', label: 'KI-Tragebild', icon: LucideShirt },
+    { value: 'adjust', label: 'Optik & Zuschnitt', icon: LucideSlidersHorizontal },
   ] as const;
 
   protected readonly tabs = computed(() =>
@@ -156,14 +177,33 @@ export class VintedPhotoStudioComponent {
     { value: 'large' as const, label: 'Groß' },
   ];
 
-  protected readonly photoAdjustmentSliders: readonly VintedPhotoAdjustmentSliderSpec[] = [
-    { key: 'exposure', label: 'Belichtung', min: -50, max: 50, step: 1, unit: '' },
-    { key: 'contrast', label: 'Kontrast', min: -50, max: 50, step: 1, unit: '' },
-    { key: 'warmth', label: 'Farbtemperatur', min: -50, max: 50, step: 1, unit: '' },
-    { key: 'saturation', label: 'Sättigung', min: -50, max: 50, step: 1, unit: '' },
-    { key: 'sharpness', label: 'Schärfe', min: 0, max: 100, step: 1, unit: '' },
-    { key: 'denoise', label: 'Rauschminderung', min: 0, max: 100, step: 1, unit: '' },
-    { key: 'straighten', label: 'Ausrichtung', min: -15, max: 15, step: 0.5, unit: '°' },
+  protected readonly lightColorSliders: readonly VintedPhotoAdjustmentSliderSpec[] = [
+    { key: 'exposure', label: 'Belichtung', min: -50, max: 50, step: 1, unit: '', bipolar: true },
+    { key: 'contrast', label: 'Kontrast', min: -50, max: 50, step: 1, unit: '', bipolar: true },
+    { key: 'warmth', label: 'Farbtemperatur', min: -50, max: 50, step: 1, unit: '', bipolar: true },
+    { key: 'saturation', label: 'Sättigung', min: -50, max: 50, step: 1, unit: '', bipolar: true },
+  ];
+
+  protected readonly detailSliders: readonly VintedPhotoAdjustmentSliderSpec[] = [
+    { key: 'sharpness', label: 'Schärfe', min: 0, max: 100, step: 1, unit: '', bipolar: false },
+    {
+      key: 'denoise',
+      label: 'Rauschminderung',
+      min: 0,
+      max: 100,
+      step: 1,
+      unit: '',
+      bipolar: false,
+    },
+    {
+      key: 'straighten',
+      label: 'Ausrichtung',
+      min: -15,
+      max: 15,
+      step: 0.5,
+      unit: '°',
+      bipolar: true,
+    },
   ];
 
   protected readonly hasAnyEdits = computed(
@@ -190,7 +230,7 @@ export class VintedPhotoStudioComponent {
   }
 
   protected closeStudio(): void {
-    if (!this.backgroundBusy()) this.closed.emit();
+    if (!this.backgroundBusy() && !this.tryonBusy()) this.closed.emit();
   }
 
   protected formatSliderValue(

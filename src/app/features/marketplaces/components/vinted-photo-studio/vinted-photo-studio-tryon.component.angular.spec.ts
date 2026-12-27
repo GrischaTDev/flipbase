@@ -131,6 +131,7 @@ describe('VintedPhotoStudioTryonComponent', () => {
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-tryon-save-library]')).toBeNull();
     root.querySelector<HTMLButtonElement>('[data-tryon-generate] button')!.click();
     await new Promise((resolve) => setTimeout(resolve, 10));
     fixture.detectChanges();

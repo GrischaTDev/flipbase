@@ -1,148 +1,490 @@
 <section aria-labelledby="vinted-studio-background-title" class="min-w-0 space-y-4">
-  <div class="grid min-h-8 grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
-    <h2 id="vinted-studio-background-title" class="text-sm font-semibold">KI-Hintergrund</h2>
-    <p role="status" class="line-clamp-2 text-right text-xs text-fb-text-secondary">
-      {{ status() }}
-    </p>
-  </div>
+  @if (viewState() === 'configure') {
+    <div class="fb-wizard-panel-enter space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div class="min-w-0">
+          <h2 id="vinted-studio-background-title" class="text-sm font-semibold">KI-Hintergrund</h2>
+          <p class="mt-0.5 text-xs text-fb-text-muted">
+            Ruhiger Studio-Look für deine Inseratfotos.
+          </p>
+        </div>
+        @if (status()) {
+          <p
+            role="status"
+            class="rounded-full border border-fb-success-border bg-fb-success-surface px-2.5 py-0.5 text-xs font-medium text-fb-success"
+          >
+            {{ status() }}
+          </p>
+        }
+      </div>
 
-  <div role="group" aria-labelledby="vinted-studio-background-scope" class="space-y-1.5">
-    <p id="vinted-studio-background-scope" class="text-body font-medium">Anwenden auf</p>
-    <div
-      class="grid grid-cols-3 gap-0.5 rounded-lg border border-fb-line bg-fb-line/70 p-0.5 dark:bg-fb-well"
-    >
-      <app-button
-        variant="segment"
-        size="slim"
-        [ariaPressed]="scope() === 'all'"
-        [disabled]="busy() || locked() || !seriesPhotoKeys().length"
-        [fullWidth]="true"
-        [wrapLabel]="true"
-        (clicked)="selectScope('all')"
-        >Alle Artikelfotos</app-button
-      >
-      <app-button
-        variant="segment"
-        size="slim"
-        [ariaPressed]="scope() === 'selection'"
-        ariaControls="vinted-studio-background-selection"
-        [disabled]="busy() || locked() || !seriesPhotoKeys().length"
-        [fullWidth]="true"
-        [wrapLabel]="true"
-        (clicked)="selectScope('selection')"
-        >Fotos auswählen</app-button
-      >
-      <app-button
-        variant="segment"
-        size="slim"
-        [ariaPressed]="scope() === 'single'"
-        [disabled]="busy() || locked() || !photoKey()"
-        [fullWidth]="true"
-        [wrapLabel]="true"
-        (clicked)="selectScope('single')"
-        >Dieses Foto</app-button
-      >
-    </div>
-    @if (excludedPhotoCount()) {
-      <p class="text-xs text-fb-text-secondary" [class.invisible]="!batchScope()">
-        {{
-          excludedPhotoCount() === 1 ? '1 KI-Tragebild' : excludedPhotoCount() + ' KI-Tragebilder'
-        }}
-        von der Serie ausgenommen
-      </p>
-    }
-  </div>
+      <div role="group" aria-labelledby="vinted-studio-background-scope" class="space-y-1.5">
+        <p id="vinted-studio-background-scope" class="text-body font-medium">Anwenden auf</p>
+        <div class="grid grid-cols-3 gap-0.5 rounded-lg border border-fb-line bg-fb-well p-0.5">
+          <app-button
+            variant="segment"
+            size="slim"
+            [ariaPressed]="scope() === 'all'"
+            [disabled]="busy() || locked() || !seriesPhotoKeys().length"
+            [fullWidth]="true"
+            [wrapLabel]="true"
+            (clicked)="selectScope('all')"
+            >Alle Artikelfotos</app-button
+          >
+          <app-button
+            variant="segment"
+            size="slim"
+            [ariaPressed]="scope() === 'selection'"
+            ariaControls="vinted-studio-background-selection"
+            [disabled]="busy() || locked() || !seriesPhotoKeys().length"
+            [fullWidth]="true"
+            [wrapLabel]="true"
+            (clicked)="selectScope('selection')"
+            >Fotos auswählen</app-button
+          >
+          <app-button
+            variant="segment"
+            size="slim"
+            [ariaPressed]="scope() === 'single'"
+            [disabled]="busy() || locked() || !photoKey()"
+            [fullWidth]="true"
+            [wrapLabel]="true"
+            (clicked)="selectScope('single')"
+            >Dieses Foto</app-button
+          >
+        </div>
+        @if (excludedPhotoCount()) {
+          <p class="text-xs text-fb-text-secondary" [class.invisible]="!batchScope()">
+            {{
+              excludedPhotoCount() === 1
+                ? '1 KI-Tragebild'
+                : excludedPhotoCount() + ' KI-Tragebilder'
+            }}
+            von der Serie ausgenommen
+          </p>
+        }
+      </div>
 
-  <app-vinted-background-templates
-    [workspaceId]="workspaceId()"
-    [settings]="templateSettings()"
-    [locked]="busy() || locked()"
-    (templateSelected)="applyTemplate($event)"
-  />
+      <app-vinted-background-templates
+        [workspaceId]="workspaceId()"
+        [settings]="templateSettings()"
+        [locked]="busy() || locked()"
+        (templateSelected)="applyTemplate($event)"
+      />
 
-  <div class="grid gap-3 sm:grid-cols-2">
-    <app-custom-select
-      label="Hintergrundstil"
-      ariaLabel="Hintergrundstil"
-      [options]="styles()"
-      [value]="style()"
-      [disabled]="busy() || locked()"
-      (valueChange)="selectStyle($event)"
-    />
-    <app-custom-select
-      label="Muster"
-      ariaLabel="Muster"
-      [options]="patterns()"
-      [value]="pattern()"
-      [disabled]="busy() || locked() || patterns().length === 1"
-      (valueChange)="selectPattern($event)"
-    />
-  </div>
-  <app-text-field
-    label="Beschreibung"
-    [maxLength]="240"
-    [multiline]="3"
-    [value]="description()"
-    [disabled]="busy() || locked() || style() === 'title'"
-    (valueChange)="setDescription($event)"
-  />
+      <div class="grid gap-3 sm:grid-cols-2">
+        <app-custom-select
+          label="Hintergrundstil"
+          ariaLabel="Hintergrundstil"
+          [options]="styles()"
+          [value]="style()"
+          [disabled]="busy() || locked()"
+          (valueChange)="selectStyle($event)"
+        />
+        <app-custom-select
+          label="Muster"
+          ariaLabel="Muster"
+          [options]="patterns()"
+          [value]="pattern()"
+          [disabled]="busy() || locked() || patterns().length === 1"
+          (valueChange)="selectPattern($event)"
+        />
+      </div>
 
-  <div
-    class="@container space-y-2"
-    role="group"
-    aria-label="Hintergrundaktionen"
-    aria-describedby="vinted-studio-background-credit-estimate"
-  >
-    <p
-      id="vinted-studio-background-credit-estimate"
-      [attr.aria-live]="scope() === 'selection' ? 'polite' : null"
-      aria-atomic="true"
-      class="min-h-4 text-xs text-fb-text-secondary"
-    >
-      {{ creditEstimate() }}
-    </p>
-    <div class="grid gap-2 @min-[24rem]:grid-cols-2">
-      <app-button
-        size="slim"
-        variant="secondary"
-        [fullWidth]="true"
-        [wrapLabel]="true"
-        [icon]="icons.generate"
-        [loading]="phase() !== null"
-        [disabled]="!canGenerate()"
-        (clicked)="generate()"
-        >Hintergrund erstellen</app-button
+      <app-text-field
+        label="Beschreibung"
+        [maxLength]="240"
+        [multiline]="3"
+        [value]="description()"
+        [disabled]="busy() || locked() || style() === 'title'"
+        (valueChange)="setDescription($event)"
+      />
+
+      <div
+        role="group"
+        aria-label="Hintergrundaktionen"
+        aria-describedby="vinted-studio-background-credit-estimate"
+        class="space-y-2 border-t border-fb-line pt-3"
       >
-      <app-button
-        size="slim"
-        variant="primary"
-        [fullWidth]="true"
-        [wrapLabel]="true"
-        [icon]="icons.accept"
-        [disabled]="(!readyToAccept() && !partialCount()) || busy() || locked()"
-        [loading]="accepting()"
-        (clicked)="accept()"
-        >{{ acceptLabel() }}</app-button
-      >
-    </div>
-  </div>
-  @if (displayError(); as message) {
-    <div
-      class="space-y-2 rounded-lg border border-fb-critical-border bg-fb-critical-surface p-2 text-sm text-fb-critical"
-    >
-      <p role="alert" class="whitespace-pre-line">{{ message }}</p>
-      @if (failures().length) {
-        <div class="flex flex-wrap gap-2">
-          @for (failure of failures(); track failure.key) {
-            <app-button
-              size="slim"
-              [disabled]="busy() || locked()"
-              (clicked)="generate(failure.key)"
-              >{{ failure.label }} wiederholen</app-button
-            >
-          }
+        <app-ai-feature-band>
+          <app-button
+            data-background-generate
+            size="md"
+            variant="ai-feature"
+            [fullWidth]="true"
+            [wrapLabel]="true"
+            [icon]="icons.generate"
+            [disabled]="!canGenerate()"
+            (clicked)="generate()"
+            >KI-Hintergrund erstellen</app-button
+          >
+        </app-ai-feature-band>
+        <p
+          id="vinted-studio-background-credit-estimate"
+          [attr.aria-live]="scope() === 'selection' ? 'polite' : null"
+          aria-atomic="true"
+          class="min-h-4 text-center text-xs text-fb-text-secondary"
+        >
+          {{ creditEstimate() }}
+        </p>
+      </div>
+
+      @if (displayError(); as message) {
+        <div
+          class="rounded-lg border border-fb-critical-border bg-fb-critical-surface p-2.5 text-sm text-fb-critical"
+        >
+          <p role="alert" class="whitespace-pre-line">{{ message }}</p>
         </div>
       }
+    </div>
+  } @else if (viewState() === 'processing') {
+    <div class="fb-wizard-panel-enter space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            class="flex size-9 shrink-0 items-center justify-center rounded-xl border border-fb-border-subtle bg-fb-subtle text-fb-text-primary"
+            style="color: var(--fb-ai-stroke); border-color: var(--fb-ai-edge)"
+          >
+            <svg [lucideIcon]="icons.generate" class="size-4"></svg>
+          </span>
+          <div class="min-w-0">
+            <h2 id="vinted-studio-background-title" class="text-sm font-semibold">
+              {{
+                targetTotalCount() === 1
+                  ? 'KI-Hintergrund wird erstellt'
+                  : 'KI-Hintergründe werden erstellt'
+              }}
+            </h2>
+            <p role="status" class="truncate text-xs text-fb-text-secondary">
+              {{ status() || 'Vorbereitung läuft …' }}
+            </p>
+          </div>
+        </div>
+        <span
+          class="shrink-0 rounded-full border border-fb-border-subtle bg-fb-subtle px-2 py-0.5 text-xs font-medium tabular-nums text-fb-text-secondary"
+        >
+          {{ progressPercent() }} %
+        </span>
+      </div>
+
+      <div class="h-1.5 w-full overflow-hidden rounded-full bg-fb-well" aria-hidden="true">
+        <div
+          class="h-full rounded-full transition-all duration-500"
+          [style.width.%]="progressPercent()"
+          style="background: linear-gradient(90deg, var(--fb-ai-stroke), var(--fb-primary))"
+        ></div>
+      </div>
+
+      <ol class="grid grid-cols-3 gap-1.5 text-xs" aria-label="Fortschritt">
+        @for (step of processingSteps; track step; let index = $index) {
+          <li
+            class="flex items-center gap-1.5 rounded-lg border px-2 py-1.5"
+            [class]="
+              index === activeStepIndex()
+                ? 'border-fb-border bg-fb-subtle text-fb-text-primary'
+                : index < activeStepIndex()
+                  ? 'border-fb-success-border bg-fb-success-surface text-fb-success'
+                  : 'border-fb-border-subtle bg-fb-bg text-fb-text-muted'
+            "
+          >
+            <span
+              class="flex size-4 shrink-0 items-center justify-center rounded-full text-micro font-bold"
+              [class]="
+                index < activeStepIndex()
+                  ? 'bg-fb-success-strong text-fb-text-primary'
+                  : index === activeStepIndex()
+                    ? 'bg-fb-primary text-fb-on-accent'
+                    : 'bg-fb-border text-fb-text-muted'
+              "
+            >
+              @if (index < activeStepIndex()) {
+                ✓
+              } @else {
+                {{ index + 1 }}
+              }
+            </span>
+            <span class="truncate font-medium">{{ step }}</span>
+          </li>
+        }
+      </ol>
+
+      <div
+        class="grid gap-2.5"
+        [class]="stageTiles().length === 1 ? 'mx-auto max-w-52 grid-cols-1' : 'grid-cols-2'"
+      >
+        @for (tile of stageTiles(); track tile.key) {
+          @if (tile.status === 'done' && tile.resultPreviewUrl; as resultUrl) {
+            <div
+              class="fb-studio-tile-reveal relative aspect-square overflow-hidden rounded-xl border-2"
+              style="border-color: var(--fb-ai-stroke)"
+            >
+              <img
+                [src]="resultUrl"
+                [alt]="tile.label + ' fertig'"
+                class="size-full object-cover"
+              />
+              <span
+                class="absolute top-2 left-2 rounded-full bg-fb-success-surface px-2 py-0.5 text-xs font-semibold text-fb-success shadow-sm"
+              >
+                {{ tile.label }}
+              </span>
+            </div>
+          } @else if (tile.status === 'failed') {
+            <div
+              class="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-fb-critical-border bg-fb-critical-surface p-2 text-center text-xs text-fb-critical"
+            >
+              <svg [lucideIcon]="icons.alert" class="size-4 shrink-0" aria-hidden="true"></svg>
+              <span class="font-semibold">{{ tile.label }}</span>
+              <span>Fehlgeschlagen</span>
+            </div>
+          } @else {
+            <div
+              class="relative aspect-square overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-subtle"
+              [style.borderColor]="tile.status === 'processing' ? 'var(--fb-ai-stroke)' : null"
+            >
+              @if (tile.originalPreviewUrl; as origUrl) {
+                <img
+                  [src]="origUrl"
+                  alt=""
+                  aria-hidden="true"
+                  class="absolute inset-0 size-full object-cover opacity-20"
+                />
+              }
+              <div class="fb-studio-shimmer absolute inset-0 opacity-85" aria-hidden="true"></div>
+              @if (tile.status === 'processing') {
+                <div
+                  class="fb-studio-scan pointer-events-none absolute inset-x-0 h-1/2"
+                  aria-hidden="true"
+                ></div>
+              }
+              <div
+                class="absolute inset-0 flex flex-col items-center justify-center gap-1.5 p-2 text-center"
+              >
+                <svg
+                  [lucideIcon]="icons.generate"
+                  class="size-4"
+                  [class.opacity-50]="tile.status !== 'processing'"
+                  style="color: var(--fb-ai-stroke)"
+                  aria-hidden="true"
+                ></svg>
+                <span
+                  class="rounded-full bg-fb-surface/90 px-2 py-0.5 text-xs font-medium text-fb-text-primary shadow-sm"
+                >
+                  {{ tile.status === 'processing' ? tile.label + ' …' : tile.label }}
+                </span>
+              </div>
+            </div>
+          }
+        }
+      </div>
+
+      <div class="flex items-center justify-between gap-2 border-t border-fb-line pt-3">
+        <span class="truncate text-xs text-fb-text-muted">Stil: {{ selectedStyleLabel() }}</span>
+        <app-button size="slim" variant="ghost" [icon]="icons.close" (clicked)="abortGeneration()"
+          >Abbrechen</app-button
+        >
+      </div>
+    </div>
+  } @else {
+    <div class="fb-wizard-panel-enter space-y-4">
+      <h2 id="vinted-studio-background-title" class="sr-only">KI-Hintergrund – Ergebnisse</h2>
+
+      @if (failures().length) {
+        <div
+          class="space-y-2 rounded-xl border border-fb-critical-border bg-fb-critical-surface p-3 text-xs text-fb-critical"
+        >
+          <div class="flex items-start gap-2">
+            <svg [lucideIcon]="icons.alert" class="mt-0.5 size-4 shrink-0" aria-hidden="true"></svg>
+            <div class="min-w-0 space-y-1">
+              <p class="font-semibold">
+                {{ completedCount() }} von {{ targetTotalCount() }} Bildern erstellt
+              </p>
+              <p role="alert" class="whitespace-pre-line">{{ displayError() }}</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            @for (failure of failures(); track failure.key) {
+              <app-button
+                size="slim"
+                variant="secondary"
+                [disabled]="busy() || locked()"
+                (clicked)="generate(failure.key)"
+                >{{ failure.label }} wiederholen</app-button
+              >
+            }
+          </div>
+        </div>
+      } @else {
+        <div
+          class="flex items-start gap-2.5 rounded-xl border border-fb-success-border bg-fb-success-surface p-3"
+        >
+          <span
+            aria-hidden="true"
+            class="animate-checkmark-pop flex size-8 shrink-0 items-center justify-center rounded-full bg-fb-success-strong text-fb-text-primary"
+          >
+            <svg viewBox="0 0 24 24" fill="none" class="size-4">
+              <path
+                d="M20 6 9 17l-5-5"
+                stroke="currentColor"
+                stroke-width="2.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="animate-checkmark-stroke"
+              />
+            </svg>
+          </span>
+          <div class="min-w-0">
+            <p role="status" class="text-sm font-semibold text-fb-success">
+              {{
+                targetTotalCount() === 1
+                  ? 'KI-Hintergrund erfolgreich erstellt'
+                  : status() || completedCount() + ' Bilder erfolgreich erstellt'
+              }}
+            </p>
+            <p class="mt-0.5 text-xs text-fb-success">
+              Prüfe die Vorschau links und übernimm die fertigen Bilder ins Inserat.
+            </p>
+          </div>
+        </div>
+      }
+
+      <div
+        class="grid gap-2.5"
+        [class]="stageTiles().length === 1 ? 'mx-auto max-w-52 grid-cols-1' : 'grid-cols-2'"
+      >
+        @for (tile of stageTiles(); track tile.key) {
+          @if (tile.status === 'done' && tile.resultPreviewUrl; as resultUrl) {
+            <div
+              class="fb-studio-tile-reveal relative aspect-square overflow-hidden rounded-xl border-2 transition-opacity"
+              [style.borderColor]="tile.included ? 'var(--fb-ai-stroke)' : 'var(--fb-border)'"
+              [class.opacity-50]="!tile.included && tile.canToggle"
+            >
+              <button
+                data-shared-ui-exception="media-thumbnail"
+                type="button"
+                class="block size-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-focus"
+                [attr.aria-label]="tile.label + ' in der Vorschau prüfen'"
+                (click)="inspectTile(tile)"
+              >
+                <img
+                  [src]="resultUrl"
+                  [alt]="tile.label + ' mit neuem KI-Hintergrund'"
+                  class="size-full object-cover"
+                />
+              </button>
+              <span
+                class="pointer-events-none absolute top-2 left-2 rounded-full bg-fb-success-surface px-2 py-0.5 text-xs font-semibold text-fb-success shadow-sm"
+              >
+                {{ tile.label }}
+              </span>
+              @if (tile.canToggle) {
+                <button
+                  data-shared-ui-exception="filter-chip"
+                  type="button"
+                  class="absolute top-2 right-2 flex size-6 cursor-pointer items-center justify-center rounded-full border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
+                  [class]="
+                    tile.included
+                      ? 'border-transparent bg-fb-primary text-fb-on-accent'
+                      : 'border-fb-border bg-fb-surface text-fb-text-secondary'
+                  "
+                  [attr.aria-pressed]="tile.included"
+                  [attr.aria-label]="
+                    tile.included
+                      ? tile.label + ' von der Übernahme ausschließen'
+                      : tile.label + ' wieder übernehmen'
+                  "
+                  (click)="toggleResultIncluded(tile.key)"
+                >
+                  @if (tile.included) {
+                    <svg [lucideIcon]="icons.accept" class="size-3.5" aria-hidden="true"></svg>
+                  } @else {
+                    <svg [lucideIcon]="icons.close" class="size-3.5" aria-hidden="true"></svg>
+                  }
+                </button>
+              }
+            </div>
+          } @else if (tile.status === 'failed') {
+            <div
+              class="flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-fb-critical-border bg-fb-critical-surface p-2 text-center text-xs text-fb-critical"
+            >
+              <svg [lucideIcon]="icons.alert" class="size-4 shrink-0" aria-hidden="true"></svg>
+              <span class="font-semibold">{{ tile.label }}</span>
+              <app-button
+                size="slim"
+                variant="secondary"
+                [disabled]="busy() || locked()"
+                (clicked)="generate(tile.key)"
+                >Erneut</app-button
+              >
+            </div>
+          }
+        }
+      </div>
+
+      @if (acceptError(); as message) {
+        <p
+          role="alert"
+          class="rounded-lg border border-fb-critical-border bg-fb-critical-surface p-2.5 text-sm text-fb-critical"
+        >
+          {{ message }}
+        </p>
+      }
+
+      <div
+        role="group"
+        aria-label="Hintergrundaktionen"
+        aria-describedby="vinted-studio-background-credit-estimate"
+        class="space-y-2 border-t border-fb-line pt-3"
+      >
+        <p
+          id="vinted-studio-background-credit-estimate"
+          class="min-h-4 text-center text-xs text-fb-text-secondary empty:hidden"
+        >
+          {{ creditEstimate() }}
+        </p>
+        <app-button
+          size="md"
+          variant="primary"
+          [fullWidth]="true"
+          [wrapLabel]="true"
+          [icon]="icons.accept"
+          [disabled]="selectedReplacementCount() === 0 || busy() || locked()"
+          [loading]="accepting()"
+          (clicked)="accept()"
+          >{{ resolvedAcceptLabel() }}</app-button
+        >
+        <div class="grid grid-cols-2 gap-2">
+          <app-button
+            size="slim"
+            variant="secondary"
+            [fullWidth]="true"
+            [icon]="icons.refresh"
+            [disabled]="busy() || locked()"
+            (clicked)="regenerateFromReview()"
+            >Neu erstellen</app-button
+          >
+          <app-button
+            size="slim"
+            variant="ghost"
+            [fullWidth]="true"
+            [icon]="icons.discard"
+            [disabled]="busy() || locked()"
+            (clicked)="discard()"
+            >Verwerfen</app-button
+          >
+        </div>
+        @if (canApplySingleToSeries()) {
+          <app-button
+            size="slim"
+            variant="ghost"
+            [fullWidth]="true"
+            [disabled]="busy() || locked()"
+            (clicked)="applySingleToSeries()"
+            >Titelbild auf weitere Fotos anwenden</app-button
+          >
+        }
+      </div>
     </div>
   }
 </section>

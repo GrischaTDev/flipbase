@@ -12,15 +12,18 @@ import {
 } from '@angular/core';
 import {
   LucideBookmarkPlus,
+  LucideDynamicIcon,
   LucidePlus,
+  LucideRefreshCw,
   LucideSparkles,
   LucideTrash2,
   LucideUpload,
+  LucideX,
 } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
-import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
+import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import {
   TRYON_FRAMING_OPTIONS,
   TRYON_GARMENT_SLOT_OPTIONS,
@@ -39,10 +42,19 @@ import {
 } from '../../services/vinted-listing-photo-source.service';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.service';
+import { AiFeatureBandComponent } from '../ai-feature-band/ai-feature-band.component';
+
+type TryonViewState = 'configure' | 'processing' | 'review';
 
 @Component({
   selector: 'app-vinted-photo-studio-tryon',
-  imports: [ButtonComponent, CustomSelectComponent, TextFieldComponent],
+  imports: [
+    AiFeatureBandComponent,
+    ButtonComponent,
+    CustomSelectComponent,
+    LucideDynamicIcon,
+    TextFieldComponent,
+  ],
   templateUrl: './vinted-photo-studio-tryon.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0 space-y-4' },
@@ -70,7 +82,14 @@ export class VintedPhotoStudioTryonComponent {
     saveTemplate: LucideBookmarkPlus,
     upload: LucideUpload,
     delete: LucideTrash2,
+    refresh: LucideRefreshCw,
+    close: LucideX,
   };
+  protected readonly processingSteps = [
+    'Artikel analysieren',
+    'Passform & Faltenwurf',
+    'Szene belichten',
+  ] as const;
 
   protected readonly garmentSlotOptions = TRYON_GARMENT_SLOT_OPTIONS;
   protected readonly framingOptions = TRYON_FRAMING_OPTIONS;
@@ -95,7 +114,8 @@ export class VintedPhotoStudioTryonComponent {
   protected readonly uploadSlot = signal<VintedTryonGarmentSlot>('scarf');
   protected readonly uploadOpen = signal(false);
 
-  protected readonly generating = signal(false);
+  readonly generating = signal(false);
+  protected readonly processingStep = signal(0);
   protected readonly generateError = signal<string | null>(null);
   protected readonly statusMessage = signal('');
   protected readonly generatedBlob = signal<Blob | null>(null);
@@ -106,6 +126,14 @@ export class VintedPhotoStudioTryonComponent {
   protected readonly resultSaved = signal(false);
   protected readonly saveResultOpen = signal(false);
   protected readonly saveResultName = signal('');
+
+  protected readonly viewState = computed<TryonViewState>(() => {
+    if (this.generating()) return 'processing';
+    if (this.generatedPreviewUrl()) return 'review';
+    return 'configure';
+  });
+
+  protected readonly progressPercent = computed(() => [28, 62, 88][this.processingStep()] ?? 28);
 
   protected readonly selectedTemplate = computed(() => {
     const id = this.selectedTemplateId();
@@ -128,9 +156,15 @@ export class VintedPhotoStudioTryonComponent {
   });
 
   private loadedWorkspaceId: string | null = null;
+  private generationRunId = 0;
+  private stepTimers: ReturnType<typeof setTimeout>[] = [];
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.revokeGeneratedPreview());
+    this.destroyRef.onDestroy(() => {
+      this.generationRunId++;
+      this.clearStepTimers();
+      this.revokeGeneratedPreview();
+    });
     effect(() => {
       const workspaceId = this.workspaceId();
       if (!workspaceId || workspaceId === this.loadedWorkspaceId) return;
@@ -226,10 +260,13 @@ export class VintedPhotoStudioTryonComponent {
     const photo = this.selectedPhoto();
     if (!workspaceId || !photo || !this.canGenerate()) return;
     const template = this.mode() === 'template' ? this.selectedTemplate() : null;
+    const runId = ++this.generationRunId;
 
     this.generating.set(true);
+    this.processingStep.set(0);
     this.generateError.set(null);
     this.statusMessage.set('KI-Tragebild wird erstellt …');
+    this.scheduleProcessingSteps(runId);
     try {
       const readOriginal = this.readOriginalPhoto();
       const productBlob = await (readOriginal
@@ -241,9 +278,11 @@ export class VintedPhotoStudioTryonComponent {
               photo.previewUrl,
             this.photoScope(),
           ));
+      if (runId !== this.generationRunId) return;
       const templateBlob = template
         ? await this.tryonApi.downloadTemplate(template.storagePath)
         : null;
+      if (runId !== this.generationRunId) return;
       const result = await this.tryonApi.generateTryon({
         workspaceId,
         productBlob,
@@ -262,7 +301,7 @@ export class VintedPhotoStudioTryonComponent {
           ...(folderId ? { folderId } : {}),
         });
       }
-      if (this.destroyRef.destroyed) return;
+      if (this.destroyRef.destroyed || runId !== this.generationRunId) return;
       this.setGeneratedResult(result);
       this.statusMessage.set(
         this.libraryOnly()
@@ -270,6 +309,7 @@ export class VintedPhotoStudioTryonComponent {
           : 'KI-Tragebild erstellt. Prüfe die Vorschau vor der Übernahme.',
       );
     } catch (error) {
+      if (runId !== this.generationRunId) return;
       this.generateError.set(
         error instanceof Error
           ? error.message
@@ -277,8 +317,22 @@ export class VintedPhotoStudioTryonComponent {
       );
       this.statusMessage.set('');
     } finally {
-      this.generating.set(false);
+      if (runId === this.generationRunId) {
+        this.clearStepTimers();
+        this.generating.set(false);
+      }
     }
+  }
+
+  protected cancelGeneration(): void {
+    this.generationRunId++;
+    this.clearStepTimers();
+    this.generating.set(false);
+    this.statusMessage.set('Erstellung abgebrochen.');
+  }
+
+  protected regenerate(): void {
+    this.discardGeneratedResult();
   }
 
   protected acceptGeneratedPhoto(): void {
@@ -357,6 +411,23 @@ export class VintedPhotoStudioTryonComponent {
     this.resultSaved.set(false);
     this.saveResultOpen.set(false);
     this.saveResultName.set('');
+  }
+
+  private scheduleProcessingSteps(runId: number): void {
+    this.clearStepTimers();
+    this.stepTimers.push(
+      setTimeout(() => {
+        if (runId === this.generationRunId && this.generating()) this.processingStep.set(1);
+      }, 1200),
+      setTimeout(() => {
+        if (runId === this.generationRunId && this.generating()) this.processingStep.set(2);
+      }, 3200),
+    );
+  }
+
+  private clearStepTimers(): void {
+    for (const timer of this.stepTimers) clearTimeout(timer);
+    this.stepTimers = [];
   }
 
   private setGeneratedResult(blob: Blob): void {
