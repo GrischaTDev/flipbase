@@ -13,7 +13,7 @@ import { MarketplaceSettingsService } from '../../core/services/marketplace-sett
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 import { PwaService } from '../../core/services/pwa.service';
-import { VintedInboxUnreadCountStore } from '../../features/marketplaces/services/vinted-inbox-unread-count.store';
+import { VintedInboxUnreadCountStore } from '../../features/marketplaces/vinted/messages/services/vinted-inbox-unread-count.store';
 import { SidebarComponent } from './sidebar.component';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import type { WorkspaceRole } from '../../core/models/flipbase.models';

@@ -32,7 +32,7 @@ Anzahlen aus dem vollständigen lokalen Abgleich der tatsächlichen Auswahlquell
 - Interne Suche und Ebenenabfragen setzen den Filter vor dem Suchlimit auf die bestehende Datenbankabfrage. Ein großes entferntes Sortiment verdrängt dadurch keine erlaubten Treffer.
 - Keine Migration und keine Änderung an Veröffentlichungs-, Gebühren- oder Kontingentregeln. Die Auswahl macht noch nicht unterstützte Veröffentlichungswege nicht automatisch verfügbar.
 
-Regeln: `core/models/flipbase-category-scope.ts`, `features/platform-admin/models/vinted-category-selection.ts`, `features/marketplaces/models/kleinanzeigen-category-selection.ts`. Bekannte ausgeschlossene Äste vererben die Entscheidung auf Unterkategorien; bei neuen unabhängigen Anbieterbereichen muss die Einordnung anhand der Kennungen nachgeprüft werden.
+Regeln: `core/models/flipbase-category-scope.ts`, `features/platform-admin/models/vinted-category-selection.ts`, `features/marketplaces/kleinanzeigen/models/kleinanzeigen-category-selection.ts`. Bekannte ausgeschlossene Äste vererben die Entscheidung auf Unterkategorien; bei neuen unabhängigen Anbieterbereichen muss die Einordnung anhand der Kennungen nachgeprüft werden.
 
 ## eBay als nächste Anbieterquelle
 

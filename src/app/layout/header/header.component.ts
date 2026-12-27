@@ -75,10 +75,10 @@ import { ToastService } from '../../shared/components/toast/toast.service';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { AccountCreditUsageService } from '../../features/subscriptions/account-credit-usage.service';
-import { MarketplaceFeedbackNotificationStore } from '../../features/marketplaces/services/marketplace-feedback-notification.store';
-import { MarketplaceFavoriteNotificationStore } from '../../features/marketplaces/services/marketplace-favorite-notification.store';
-import { MarketplaceMessageNotificationStore } from '../../features/marketplaces/services/marketplace-message-notification.store';
-import { VintedActionOverviewMenuComponent } from '../../features/marketplaces/components/vinted-action-overview-menu/vinted-action-overview-menu.component';
+import { MarketplaceFeedbackNotificationStore } from '../../features/marketplaces/vinted/accounts/services/marketplace-feedback-notification.store';
+import { MarketplaceFavoriteNotificationStore } from '../../features/marketplaces/vinted/messages/services/marketplace-favorite-notification.store';
+import { MarketplaceMessageNotificationStore } from '../../features/marketplaces/vinted/messages/services/marketplace-message-notification.store';
+import { VintedActionOverviewMenuComponent } from '../../features/marketplaces/vinted/actions/components/vinted-action-overview-menu/vinted-action-overview-menu.component';
 
 import {
   SegmentedChoiceComponent,

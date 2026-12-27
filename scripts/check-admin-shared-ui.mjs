@@ -58,7 +58,7 @@ const approvedButtonExceptions = new Set([
 const approvedTableExceptions = new Map([
   // Tageswerte als Textalternative zum Diagramm.
   [
-    'src/app/features/marketplaces/components/ebay-traffic-overview/ebay-traffic-overview.component.html',
+    'src/app/features/marketplaces/ebay/components/ebay-traffic-overview/ebay-traffic-overview.component.html',
     new Set(['static-table']),
   ],
   // Positionseditor im Verkaufsformular, keine verwaltete Datensatzliste.
@@ -85,7 +85,7 @@ const approvedTableExceptions = new Map([
   ['src/app/features/catalog/catalog.component.html', new Set(['static-table'])],
   [
     // Textalternative des Diagramms: feste Wertetabelle ohne Suche, Sortierung oder Spaltenwahl.
-    'src/app/features/marketplaces/components/vinted-statistics/vinted-reach-chart.component.html',
+    'src/app/features/marketplaces/vinted/statistics/components/vinted-statistics/vinted-reach-chart.component.html',
     new Set(['static-table']),
   ],
   // Positionstabelle des Rechnungsbelegs (DIN-A4-Papieransicht).

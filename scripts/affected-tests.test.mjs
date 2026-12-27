@@ -52,8 +52,8 @@ const files = {
   'src/app/shared/components/product-gallery/product-gallery.component.ts': `@Component({templateUrl: './product-gallery.component.html'}) export class Gallery {}`,
   'src/app/shared/components/product-gallery/product-gallery.component.html':
     '<button>Foto</button>',
-  'src/app/features/marketplaces/components/vinted-listing-detail/detail.ts': `import { Gallery } from '../../../../shared/components/product-gallery/product-gallery.component';`,
-  'src/app/features/marketplaces/components/vinted-listing-detail/detail.angular.spec.ts': `import './detail';`,
+  'src/app/features/marketplaces/vinted/listings/components/vinted-listing-detail/detail.ts': `import { Gallery } from '../../../../../../shared/components/product-gallery/product-gallery.component';`,
+  'src/app/features/marketplaces/vinted/listings/components/vinted-listing-detail/detail.angular.spec.ts': `import './detail';`,
   'src/app/features/purchases/purchases.ts': 'export const purchase = 1;',
   'src/app/features/purchases/purchases.spec.ts': `import './purchases';`,
   'e2e/vinted-listing-edge-cases.spec.ts': '',
@@ -61,7 +61,8 @@ const files = {
 };
 
 test('Verkaufsartikel kopieren wählt Verkaufs- und Editorfälle ohne fachfremde Kontenbrowser', () => {
-  const service = 'src/app/features/marketplaces/services/vinted-sold-item-copy.service';
+  const service =
+    'src/app/features/marketplaces/vinted/listings/services/vinted-sold-item-copy.service';
   const browserFiles = ['vinted-sales', 'vinted-listing-drafts', 'vinted-listing-edge-cases'].map(
     (name) => `e2e/${name}.spec.ts`,
   );
@@ -132,7 +133,7 @@ function selectedFeatureBrowserFiles(plan) {
 
 test('Profiländerung wählt die Profilbearbeitung ohne Artikel- oder Verkaufsabläufe', () => {
   const profilePath =
-    'src/app/features/marketplaces/components/vinted-profile-editor/vinted-profile-editor.component.ts';
+    'src/app/features/marketplaces/vinted/accounts/components/vinted-profile-editor/vinted-profile-editor.component.ts';
   const plan = selectAffectedTests([profilePath], {
     ...files,
     [profilePath]: 'export class Editor {}',
@@ -149,7 +150,7 @@ test('Galerievorlage wählt abhängige Artikeltests statt Einkauf und PWA', () =
   );
   assert.equal(plan.full, false);
   assert.deepEqual(plan.units.angular, [
-    'src/app/features/marketplaces/components/vinted-listing-detail/detail.angular.spec.ts',
+    'src/app/features/marketplaces/vinted/listings/components/vinted-listing-detail/detail.angular.spec.ts',
   ]);
   assert.deepEqual(plan.units.node, []);
   assert.deepEqual(selectedFeatureBrowserFiles(plan), ['e2e/vinted-listing-edge-cases.spec.ts']);
@@ -205,7 +206,7 @@ test('nichtvisuelle Provider über Appconfig behalten umfassende Anwendungstests
   assert.equal(plan.pwa, true);
   assert.deepEqual(plan.units.node, ['src/app/features/purchases/purchases.spec.ts']);
   assert.deepEqual(plan.units.angular, [
-    'src/app/features/marketplaces/components/vinted-listing-detail/detail.angular.spec.ts',
+    'src/app/features/marketplaces/vinted/listings/components/vinted-listing-detail/detail.angular.spec.ts',
   ]);
   assert.deepEqual(plan.coreBrowserFiles, Object.keys(coreFixtures).sort());
   assert.deepEqual(plan.layoutBrowserFiles, []);
@@ -227,7 +228,7 @@ test('SQL-Schemaänderungen wählen keine pauschale Frontend- oder PWA-Regressio
 const marketplaceRoot = 'src/app/features/marketplaces/';
 
 test('ausgelagerte Kontofunktionen wählen ihre Fachfälle bis zur Grenze des Kontospeichers', () => {
-  const service = marketplaceRoot + 'services/marketplace-account';
+  const service = marketplaceRoot + 'vinted/accounts/services/marketplace-account';
   const storeTest = service + '.store.angular.spec.ts';
   const cases = [
     ['profile', ['vinted-profile']],
@@ -241,8 +242,8 @@ test('ausgelagerte Kontofunktionen wählen ihre Fachfälle bis zur Grenze des Ko
       [path]: 'export class AccountPart {}',
       [service + '.store.ts']: `import './marketplace-account-${part}';`,
       [storeTest]: "import './marketplace-account.store';",
-      [marketplaceRoot + 'components/vinted-messages/vinted-messages.component.ts']:
-        "import '../../services/marketplace-account.store';",
+      [marketplaceRoot + 'vinted/messages/components/vinted-messages/vinted-messages.component.ts']:
+        "import '../../../accounts/services/marketplace-account.store';",
       'e2e/marketplace-accounts.spec.ts': '',
       'e2e/vinted-account-grid.spec.ts': '',
       'e2e/vinted-inbox-experience.spec.ts': '',
@@ -260,14 +261,14 @@ test('ausgelagerte Kontofunktionen wählen ihre Fachfälle bis zur Grenze des Ko
 });
 
 test('Registrierungsformular und Browsersitzung erreichen Kontoanmeldung und Kontokacheln', () => {
-  const component = marketplaceRoot + 'components/vinted-cloud-browser/';
-  const session = marketplaceRoot + 'services/marketplace-browser-session.ts';
+  const component = marketplaceRoot + 'vinted/accounts/components/vinted-cloud-browser/';
+  const session = marketplaceRoot + 'vinted/accounts/services/marketplace-browser-session.ts';
   const form = component + 'marketplace-registration-form.component';
   const browser = component + 'vinted-cloud-browser.component';
   const sources = {
     ...coreFixtures,
     [session]: 'export class Session {}',
-    [marketplaceRoot + 'services/vinted-cloud-browser.store.ts']:
+    [marketplaceRoot + 'vinted/accounts/services/vinted-cloud-browser.store.ts']:
       "import './marketplace-browser-session';",
     [form + '.html']: '<form></form>',
     [form + '.ts']:
@@ -275,9 +276,11 @@ test('Registrierungsformular und Browsersitzung erreichen Kontoanmeldung und Kon
     [browser + '.ts']:
       "import './marketplace-registration-form.component'; import '../../services/vinted-cloud-browser.store';",
     [browser + '.angular.spec.ts']: "import './vinted-cloud-browser.component';",
-    [marketplaceRoot + 'components/marketplace-accounts/marketplace-accounts.component.ts']:
+    [marketplaceRoot +
+    'vinted/accounts/components/marketplace-accounts/marketplace-accounts.component.ts']:
       "import '../vinted-cloud-browser/vinted-cloud-browser.component';",
-    [marketplaceRoot + 'components/vinted-account-grid/vinted-account-grid.component.ts']:
+    [marketplaceRoot +
+    'vinted/accounts/components/vinted-account-grid/vinted-account-grid.component.ts']:
       "import '../marketplace-accounts/marketplace-accounts.component';",
     'e2e/marketplace-accounts.spec.ts': '',
     'e2e/vinted-account-grid.spec.ts': '',
@@ -296,22 +299,27 @@ test('Registrierungsformular und Browsersitzung erreichen Kontoanmeldung und Kon
 });
 
 test('Kleinanzeigen-Kategoriedaten erreichen über den Snapshot Kategorietest und Übertragungsdialog', () => {
-  const snapshot = marketplaceRoot + 'data/kleinanzeigen-category-snapshot.ts';
-  const categories = marketplaceRoot + 'models/kleinanzeigen-categories.ts';
-  const categoryTest = marketplaceRoot + 'models/kleinanzeigen-category-source.spec.ts';
+  const snapshot = marketplaceRoot + 'kleinanzeigen/data/kleinanzeigen-category-snapshot.ts';
+  const categories = marketplaceRoot + 'kleinanzeigen/models/kleinanzeigen-categories.ts';
+  const categoryTest =
+    marketplaceRoot + 'kleinanzeigen/models/kleinanzeigen-category-source.spec.ts';
   const dialog =
-    marketplaceRoot + 'components/listing-transfer-dialog/listing-transfer-dialog.component';
+    marketplaceRoot +
+    'kleinanzeigen/components/listing-transfer-dialog/listing-transfer-dialog.component';
   const modules = [snapshot, categories, categoryTest, dialog + '.ts', dialog + '.angular.spec.ts'];
   // Die Änderung liefert den JSON-Pfad. Der Importgraph benötigt nur den Quelltext der Verbraucher.
-  const plan = selectAffectedTests([marketplaceRoot + 'data/kleinanzeigen-category-data.json'], {
-    ...coreFixtures,
-    ...Object.fromEntries(
-      modules.map((file) => [file, readFileSync(new URL('../' + file, import.meta.url), 'utf8')]),
-    ),
-    'e2e/kleinanzeigen-accounts.spec.ts': '',
-    'e2e/marketplace-overview.spec.ts': '',
-    'e2e/vinted-profile.spec.ts': '',
-  });
+  const plan = selectAffectedTests(
+    [marketplaceRoot + 'kleinanzeigen/data/kleinanzeigen-category-data.json'],
+    {
+      ...coreFixtures,
+      ...Object.fromEntries(
+        modules.map((file) => [file, readFileSync(new URL('../' + file, import.meta.url), 'utf8')]),
+      ),
+      'e2e/kleinanzeigen-accounts.spec.ts': '',
+      'e2e/marketplace-overview.spec.ts': '',
+      'e2e/vinted-profile.spec.ts': '',
+    },
+  );
   assert.deepEqual(plan.units.node, [categoryTest]);
   assert.deepEqual(plan.units.angular, [dialog + '.angular.spec.ts']);
   assert.deepEqual(plan.coreBrowserFiles, []);
@@ -323,22 +331,26 @@ test('Kleinanzeigen-Kategoriedaten erreichen über den Snapshot Kategorietest un
 });
 
 const pr547Paths = {
-  model: marketplaceRoot + 'models/marketplace-read.models.ts',
-  source: marketplaceRoot + 'models/vinted-listing-source.ts',
-  originals: marketplaceRoot + 'services/vinted-listing-original-photo.service.ts',
-  operations: marketplaceRoot + 'services/vinted-listing-operation.store.ts',
-  api: marketplaceRoot + 'services/marketplace-api.service.ts',
-  store: marketplaceRoot + 'services/marketplace-account.store.ts',
-  editor: marketplaceRoot + 'components/vinted-listing-editor/vinted-listing-editor.component.ts',
+  model: marketplaceRoot + 'shared/models/marketplace-read.models.ts',
+  source: marketplaceRoot + 'vinted/listings/models/vinted-listing-source.ts',
+  originals: marketplaceRoot + 'vinted/photos/services/vinted-listing-original-photo.service.ts',
+  operations: marketplaceRoot + 'vinted/listings/services/vinted-listing-operation.store.ts',
+  api: marketplaceRoot + 'shared/services/marketplace-api.service.ts',
+  store: marketplaceRoot + 'vinted/accounts/services/marketplace-account.store.ts',
+  editor:
+    marketplaceRoot +
+    'vinted/listings/components/vinted-listing-editor/vinted-listing-editor.component.ts',
   editorTest:
     marketplaceRoot +
-    'components/vinted-listing-editor/vinted-listing-editor.component.angular.spec.ts',
+    'vinted/listings/components/vinted-listing-editor/vinted-listing-editor.component.angular.spec.ts',
   preview:
-    marketplaceRoot + 'components/vinted-listing-editor/vinted-listing-photo-preview.component.ts',
-  listings: marketplaceRoot + 'components/vinted-listings/vinted-listings.component.ts',
+    marketplaceRoot +
+    'vinted/listings/components/vinted-listing-editor/vinted-listing-photo-preview.component.ts',
+  listings:
+    marketplaceRoot + 'vinted/listings/components/vinted-listings/vinted-listings.component.ts',
   menu:
     marketplaceRoot +
-    'components/vinted-action-overview-menu/vinted-action-overview-menu.component.ts',
+    'vinted/actions/components/vinted-action-overview-menu/vinted-action-overview-menu.component.ts',
 };
 
 function relistingSelectionSources() {
@@ -346,35 +358,39 @@ function relistingSelectionSources() {
     ...coreFixtures,
     [pr547Paths.model]: 'export interface MarketplaceEntry { readonly listingContent?: string; }',
     [pr547Paths.source]:
-      "import type { MarketplaceEntry } from './marketplace-read.models'; export const content = (entry: MarketplaceEntry) => entry.listingContent;",
+      "import type { MarketplaceEntry } from '../../../shared/models/marketplace-read.models'; export const content = (entry: MarketplaceEntry) => entry.listingContent;",
     [pr547Paths.originals]:
-      "import type { MarketplaceEntry } from '../models/marketplace-read.models'; export class OriginalPhotos {}",
+      "import type { MarketplaceEntry } from '../../../shared/models/marketplace-read.models'; export class OriginalPhotos {}",
     [pr547Paths.operations]:
-      "import type { MarketplaceEntry } from '../models/marketplace-read.models'; export class Operations {}",
+      "import type { MarketplaceEntry } from '../../../shared/models/marketplace-read.models'; export class Operations {}",
     [pr547Paths.api]:
-      "import './vinted-listing-original-photo.service'; import type { MarketplaceEntry } from '../models/marketplace-read.models'; export class Api {}",
-    [pr547Paths.store]: "import './marketplace-api.service'; export class AccountStore {}",
+      "import '../../vinted/photos/services/vinted-listing-original-photo.service'; import type { MarketplaceEntry } from '../models/marketplace-read.models'; export class Api {}",
+    [pr547Paths.store]:
+      "import '../../../shared/services/marketplace-api.service'; export class AccountStore {}",
     [pr547Paths.editor]:
-      "import '../../models/vinted-listing-source'; import '../../services/vinted-listing-original-photo.service'; import '../../services/vinted-listing-operation.store'; import './vinted-listing-photo-preview.component'; export class Editor {}",
+      "import '../../models/vinted-listing-source'; import '../../../photos/services/vinted-listing-original-photo.service'; import '../../services/vinted-listing-operation.store'; import './vinted-listing-photo-preview.component'; export class Editor {}",
     [pr547Paths.editorTest]: "import './vinted-listing-editor.component';",
     [pr547Paths.preview]: 'export class Preview {}',
     [pr547Paths.listings]:
       "import '../vinted-listing-editor/vinted-listing-editor.component'; @Component({templateUrl:'./vinted-listings.component.html'}) export class Listings {}",
     [pr547Paths.listings.replace(/\.ts$/u, '.html')]: '<button>Relisten</button>',
     [pr547Paths.menu]:
-      "import '../../services/vinted-listing-operation.store'; @Component({templateUrl:'./vinted-action-overview-menu.component.html'}) export class Menu {}",
+      "import '../../../listings/services/vinted-listing-operation.store'; @Component({templateUrl:'./vinted-action-overview-menu.component.html'}) export class Menu {}",
     [pr547Paths.menu.replace(/\.ts$/u, '.html')]: '<button>Aktionen</button>',
-    [marketplaceRoot + 'components/vinted-account-content/vinted-account-content.component.ts']:
-      "import '../vinted-listings/vinted-listings.component'; export class AccountContent {}",
-    [marketplaceRoot + 'vinted-workspace.component.ts']:
-      "import './components/vinted-account-content/vinted-account-content.component'; export class Workspace {}",
-    [marketplaceRoot + 'components/vinted-profile/vinted-profile.component.ts']:
+    [marketplaceRoot +
+    'vinted/accounts/components/vinted-account-content/vinted-account-content.component.ts']:
+      "import '../../../listings/components/vinted-listings/vinted-listings.component'; export class AccountContent {}",
+    [marketplaceRoot + 'vinted/vinted-workspace.component.ts']:
+      "import './accounts/components/vinted-account-content/vinted-account-content.component'; export class Workspace {}",
+    [marketplaceRoot + 'vinted/accounts/components/vinted-profile/vinted-profile.component.ts']:
       "import '../../services/marketplace-account.store'; export class Profile {}",
-    [marketplaceRoot + 'components/vinted-profile/vinted-profile.component.angular.spec.ts']:
+    [marketplaceRoot +
+    'vinted/accounts/components/vinted-profile/vinted-profile.component.angular.spec.ts']:
       "import './vinted-profile.component';",
-    [marketplaceRoot + 'components/vinted-messages/vinted-messages.component.ts']:
-      "import '../../services/marketplace-account.store'; export class Messages {}",
-    [marketplaceRoot + 'components/vinted-messages/vinted-messages.component.angular.spec.ts']:
+    [marketplaceRoot + 'vinted/messages/components/vinted-messages/vinted-messages.component.ts']:
+      "import '../../../accounts/services/marketplace-account.store'; export class Messages {}",
+    [marketplaceRoot +
+    'vinted/messages/components/vinted-messages/vinted-messages.component.angular.spec.ts']:
       "import './vinted-messages.component';",
     'e2e/vinted-listing-edge-cases.spec.ts': 'test()',
     'e2e/vinted-listing-drafts.spec.ts': 'test()',
@@ -413,7 +429,8 @@ test('PR 547 behält Relist-, Entwurfs- und Aktionsfälle ohne fachfremde Marktp
   assert.ok(plan.units.angular.includes(pr547Paths.editorTest));
   assert.ok(
     plan.units.angular.includes(
-      marketplaceRoot + 'components/vinted-profile/vinted-profile.component.angular.spec.ts',
+      marketplaceRoot +
+        'vinted/accounts/components/vinted-profile/vinted-profile.component.angular.spec.ts',
     ),
   );
   assert.equal(plan.pwa, false);
@@ -425,7 +442,8 @@ test('reine Lesetypen behalten abhängige Anwendungstests ohne neue Browserlaufz
   assert.ok(plan.units.angular.includes(pr547Paths.editorTest));
   assert.ok(
     plan.units.angular.includes(
-      marketplaceRoot + 'components/vinted-profile/vinted-profile.component.angular.spec.ts',
+      marketplaceRoot +
+        'vinted/accounts/components/vinted-profile/vinted-profile.component.angular.spec.ts',
     ),
   );
   assert.deepEqual(buildBrowserMatrix(plan), []);
@@ -443,14 +461,15 @@ test('reine Lesetypen behalten abhängige Anwendungstests ohne neue Browserlaufz
 });
 
 test('explizite Typimporte und Typexporte erweitern nur den Unitgraph, gemischte Laufzeitimporte bleiben erhalten', () => {
-  const source = marketplaceRoot + 'models/vinted-listing-source';
-  const profile = marketplaceRoot + 'components/vinted-profile/vinted-profile.component';
+  const source = marketplaceRoot + 'vinted/listings/models/vinted-listing-source';
+  const profile =
+    marketplaceRoot + 'vinted/accounts/components/vinted-profile/vinted-profile.component';
   for (const reference of [
-    "import type { Entry } from '../../models/vinted-listing-source';",
-    "import { type Entry } from '../../models/vinted-listing-source';",
-    "export type { Entry } from '../../models/vinted-listing-source';",
-    "export { type Entry } from '../../models/vinted-listing-source';",
-    "type Entry = import('../../models/vinted-listing-source').Entry;",
+    "import type { Entry } from '../../../listings/models/vinted-listing-source';",
+    "import { type Entry } from '../../../listings/models/vinted-listing-source';",
+    "export type { Entry } from '../../../listings/models/vinted-listing-source';",
+    "export { type Entry } from '../../../listings/models/vinted-listing-source';",
+    "type Entry = import('../../../listings/models/vinted-listing-source').Entry;",
   ]) {
     const plan = selectAffectedTests([source + '.ts'], {
       ...coreFixtures,
@@ -470,7 +489,7 @@ test('explizite Typimporte und Typexporte erweitern nur den Unitgraph, gemischte
   const runtime = selectAffectedTests([source + '.ts'], {
     [source + '.ts']: 'export interface Entry {} export const value = 1;',
     [profile + '.ts']:
-      "import { type Entry, value } from '../../models/vinted-listing-source'; export class Profile {}",
+      "import { type Entry, value } from '../../../listings/models/vinted-listing-source'; export class Profile {}",
     'e2e/vinted-listing-edge-cases.spec.ts': '',
     'e2e/vinted-profile.spec.ts': '',
   });
@@ -489,7 +508,7 @@ test('indirekte API-Sammler verbreitern Originalfotofehler nicht; direkte Sammle
   for (const path of [
     pr547Paths.api,
     pr547Paths.store,
-    marketplaceRoot + 'services/new-runtime.service.ts',
+    marketplaceRoot + 'vinted/accounts/services/new-runtime.service.ts',
   ]) {
     const plan = selectAffectedTests([path], { ...sources, [path]: 'export const runtime = 1;' });
     assert.deepEqual(plan.coreBrowserFiles, Object.keys(coreFixtures).sort(), path);
@@ -502,7 +521,7 @@ test('indirekte API-Sammler verbreitern Originalfotofehler nicht; direkte Sammle
 
 test('gemischte Fachdateien behalten vollständige UI-Auswahl ohne Datenbank und ohne Duplikate', () => {
   const profile =
-    'src/app/features/marketplaces/components/vinted-profile-editor/vinted-profile-editor.component.ts';
+    'src/app/features/marketplaces/vinted/accounts/components/vinted-profile-editor/vinted-profile-editor.component.ts';
   const changedUi = 'e2e/marketplace-overview.spec.ts';
   const plan = selectAffectedTests(
     [profile, 'src/app/features/purchases/purchases.component.html', changedUi],
@@ -566,7 +585,7 @@ test('gemeinsame Abhängigkeiten wählen auch fachübergreifende Nutzer aus', ()
     ...files,
     'src/app/core/models/value.ts': 'export const value = 1;',
     'src/app/features/purchases/purchases.ts': `import '../../core/models/value';`,
-    'src/app/features/marketplaces/components/vinted-listing-detail/detail.ts': `import '../../../../core/models/value';`,
+    'src/app/features/marketplaces/vinted/listings/components/vinted-listing-detail/detail.ts': `import '../../../../../../core/models/value';`,
   };
   const plan = selectAffectedTests(['src/app/core/models/value.ts'], sources);
   assert.equal(plan.full, false);
@@ -844,10 +863,10 @@ test('fehlender Plan, leere Auswahl und fehlende Testdatei werden nie als Erfolg
 
 test('Marktplatzübersicht und ihre Auswahl wählen die eigenen Browserfälle', () => {
   const paths = [
-    'src/app/features/marketplaces/components/marketplace-overview/marketplace-overview.component.html',
-    'src/app/features/marketplaces/components/marketplace-listing-section/marketplace-listing-section.component.html',
-    'src/app/features/marketplaces/services/marketplace-overview.store.ts',
-    'src/app/features/marketplaces/models/marketplace-listing-selection.ts',
+    'src/app/features/marketplaces/overview/components/marketplace-overview/marketplace-overview.component.html',
+    'src/app/features/marketplaces/overview/components/marketplace-listing-section/marketplace-listing-section.component.html',
+    'src/app/features/marketplaces/overview/services/marketplace-overview.store.ts',
+    'src/app/features/marketplaces/overview/models/marketplace-listing-selection.ts',
   ];
   for (const path of paths) {
     const plan = selectAffectedTests([path], {
@@ -867,7 +886,8 @@ test('Marktplatzübersicht und ihre Auswahl wählen die eigenen Browserfälle', 
 });
 
 test('Kleinanzeigen-Konten wählen eigene Konten- und Übersichtsabläufe', () => {
-  const path = 'src/app/features/marketplaces/services/kleinanzeigen-account.service.ts';
+  const path =
+    'src/app/features/marketplaces/kleinanzeigen/services/kleinanzeigen-account.service.ts';
   const plan = selectAffectedTests([path], {
     ...files,
     [path]: '',
@@ -1258,7 +1278,8 @@ test('eine nicht gewählte Browsermatrixgruppe kann nie erfolgreich sein', () =>
 });
 
 test('Vinted-Verkaufsansicht wählt nur die zugehörigen Browserfälle', () => {
-  const path = 'src/app/features/marketplaces/components/vinted-sales/vinted-sales.component.html';
+  const path =
+    'src/app/features/marketplaces/vinted/sales/components/vinted-sales/vinted-sales.component.html';
   const plan = selectAffectedTests([path], {
     [path]: '<section>Verkäufe</section>',
     'e2e/vinted-sales.spec.ts': 'test()',
@@ -1270,8 +1291,8 @@ test('Vinted-Verkaufsansicht wählt nur die zugehörigen Browserfälle', () => {
 
 test('eBay-Inserate und Nachrichten wählen ihre eigene Browserabnahme statt Vinted', () => {
   for (const path of [
-    'src/app/features/marketplaces/components/ebay-listing-create/ebay-listing-create.component.html',
-    'src/app/features/marketplaces/services/ebay-inbox.store.ts',
+    'src/app/features/marketplaces/ebay/components/ebay-listing-create/ebay-listing-create.component.html',
+    'src/app/features/marketplaces/ebay/services/ebay-inbox.store.ts',
   ]) {
     const plan = selectAffectedTests([path], {
       [path]: 'export const fixture = true;',
@@ -1290,8 +1311,8 @@ test('eBay-Inserate und Nachrichten wählen ihre eigene Browserabnahme statt Vin
 
 test('Vinted-Anbieterentwuerfe und Datenuebernahme waehlen ihre bestehenden Browserdateien', () => {
   for (const path of [
-    'src/app/features/marketplaces/components/vinted-provider-drafts/vinted-provider-drafts.component.ts',
-    'src/app/features/marketplaces/components/vinted-listing-copy-dialog/vinted-listing-copy-dialog.component.ts',
+    'src/app/features/marketplaces/vinted/listings/components/vinted-provider-drafts/vinted-provider-drafts.component.ts',
+    'src/app/features/marketplaces/vinted/listings/components/vinted-listing-copy-dialog/vinted-listing-copy-dialog.component.ts',
   ]) {
     const plan = selectAffectedTests([path], {
       [path]: 'export class Component {}',
@@ -1311,7 +1332,7 @@ test('Vinted-Anbieterentwuerfe und Datenuebernahme waehlen ihre bestehenden Brow
 
 test('Aktionsübersicht wählt ihre Browsermatrix für Anzeige und persönliche Einstellung', () => {
   const overview =
-    'src/app/features/marketplaces/components/vinted-action-overview/vinted-action-overview.component.ts';
+    'src/app/features/marketplaces/vinted/actions/components/vinted-action-overview/vinted-action-overview.component.ts';
   const preference = 'src/app/core/services/app-display-preferences.service.ts';
   const settings = 'src/app/features/settings/pages/app-settings/app-settings.component.ts';
   const browser = 'e2e/vinted-action-overview.spec.ts';
@@ -1341,7 +1362,7 @@ test('unbekannte gemeinsame Dateien und gelöschte Browserdateien bleiben konser
     assert.equal(plan.coreBrowserFiles.length, 8, path);
     assert.deepEqual(plan.units.node, ['src/app/features/purchases/purchases.spec.ts']);
     assert.deepEqual(plan.units.angular, [
-      'src/app/features/marketplaces/components/vinted-listing-detail/detail.angular.spec.ts',
+      'src/app/features/marketplaces/vinted/listings/components/vinted-listing-detail/detail.angular.spec.ts',
     ]);
     assert.deepEqual(plan.layoutBrowserFiles, [], path);
     assert.equal(plan.pwa, false, path);

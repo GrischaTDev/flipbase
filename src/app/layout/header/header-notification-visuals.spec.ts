@@ -3,7 +3,7 @@ import type { AppNotification } from '../../core/models/webhook.models';
 import {
   messageNotificationToInbox,
   type VintedNotificationKind,
-} from '../../features/marketplaces/models/marketplace-message-notifications';
+} from '../../features/marketplaces/vinted/messages/models/marketplace-message-notifications';
 import { notificationCategory } from './header-notification-category';
 import {
   formatNotificationTime,

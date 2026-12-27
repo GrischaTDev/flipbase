@@ -8,7 +8,7 @@ import {
   accountIds,
   emptyPage,
 } from './support/marketplace-account-fixture';
-import type { VintedAccountAction } from '../src/app/features/marketplaces/models/vinted-account-action';
+import type { VintedAccountAction } from '../src/app/features/marketplaces/vinted/actions/models/vinted-account-action';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 const connectionId = accountIds[0];

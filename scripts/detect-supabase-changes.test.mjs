@@ -644,7 +644,7 @@ test('reine Worker-Änderungen sparen Anwendungstests und Web-Release, geteilte 
   }
   // Gemischte oder benachbarte Pfade bleiben im vollen Umfang.
   for (const other of [
-    'src/app/features/marketplaces/models/marketplace-presentation.ts',
+    'src/app/features/marketplaces/vinted/accounts/models/marketplace-presentation.ts',
     'tools/flipbase-extension/vinted-listing-runtime.js',
     'supabase/functions/_shared/marketplace-listing-contracts.d.ts',
     'services/marketplace-worker-other/src/config.ts',

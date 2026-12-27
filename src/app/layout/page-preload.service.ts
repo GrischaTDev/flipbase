@@ -164,12 +164,12 @@ export class PagePreloadService {
     )
       tasks.push(
         import('../features/marketplaces/marketplaces.routes'),
-        import('../features/marketplaces/vinted-workspace.component'),
-        import('../features/marketplaces/components/vinted-listings/vinted-listings.component'),
-        import('../features/marketplaces/components/vinted-listing-drafts/vinted-listing-drafts.component'),
-        import('../features/marketplaces/components/vinted-media-library/vinted-media-library.component'),
-        import('../features/marketplaces/components/vinted-account-grid/vinted-account-grid.component'),
-        import('../features/marketplaces/components/vinted-account-content/vinted-account-content.component'),
+        import('../features/marketplaces/vinted/vinted-workspace.component'),
+        import('../features/marketplaces/vinted/listings/components/vinted-listings/vinted-listings.component'),
+        import('../features/marketplaces/vinted/listings/components/vinted-listing-drafts/vinted-listing-drafts.component'),
+        import('../features/marketplaces/vinted/photos/components/vinted-media-library/vinted-media-library.component'),
+        import('../features/marketplaces/vinted/accounts/components/vinted-account-grid/vinted-account-grid.component'),
+        import('../features/marketplaces/vinted/accounts/components/vinted-account-content/vinted-account-content.component'),
         ...this.preloadVinted(context),
       );
     const results = await Promise.allSettled(tasks);
@@ -182,7 +182,8 @@ export class PagePreloadService {
   private preloadVinted(context: object): readonly Promise<unknown>[] {
     let shared: Promise<void> | undefined;
     const load = async (): Promise<PreparePage> => {
-      const { preloadVintedPages } = await import('../features/marketplaces/preload-vinted-pages');
+      const { preloadVintedPages } =
+        await import('../features/marketplaces/vinted/preload-vinted-pages');
       return (injector, preparation) => (shared ??= preloadVintedPages(injector, preparation));
     };
     return BACKGROUND_VINTED_PAGES.map((path) => this.preparation(context, { path, load }));

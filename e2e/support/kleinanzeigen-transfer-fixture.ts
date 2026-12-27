@@ -1,4 +1,4 @@
-import { parseKleinanzeigenJob } from '../../src/app/features/marketplaces/models/kleinanzeigen-listing-job';
+import { parseKleinanzeigenJob } from '../../src/app/features/marketplaces/kleinanzeigen/models/kleinanzeigen-listing-job';
 
 import type { Page } from '@playwright/test';
 import { mockMarketplaceOverview } from './marketplace-overview-fixture';

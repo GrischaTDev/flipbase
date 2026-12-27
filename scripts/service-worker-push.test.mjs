@@ -15,7 +15,7 @@ const payload = {
 test('Vinted notification catalog agrees across database, bell, and safe push titles', async () => {
   const model = readFileSync(
     new URL(
-      '../src/app/features/marketplaces/models/marketplace-message-notifications.ts',
+      '../src/app/features/marketplaces/vinted/messages/models/marketplace-message-notifications.ts',
       import.meta.url,
     ),
     'utf8',

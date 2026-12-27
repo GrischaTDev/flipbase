@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { ModalDialogDirective } from '../../../shared/directives/modal-dialog.directive';
+import { ModalDialogDirective } from '../../directives/modal-dialog.directive';
 import { LoggerService } from '../../../core/services/logger.service';
 import {
   LucideDynamicIcon,

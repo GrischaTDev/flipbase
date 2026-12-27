@@ -9,11 +9,11 @@ import type {
 import type { EbayOrderAssignment } from '../../../../../supabase/functions/_shared/ebay-order-import-contracts';
 import type { ExternalSaleEntryEditorSnapshot } from '../models/external-sale-entry.models';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import type { AccountScope } from '../../marketplaces/models/marketplace.models';
+import type { AccountScope } from '../../marketplaces/shared/models/marketplace.models';
 import {
   EbayOrderImportApiService,
   EbayOrderImportRequestError,
-} from '../../marketplaces/services/ebay-order-import-api.service';
+} from '../../marketplaces/ebay/services/ebay-order-import-api.service';
 import type {
   EbayOrderBooking,
   EbayOrderReview,

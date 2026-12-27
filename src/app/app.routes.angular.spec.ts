@@ -9,7 +9,7 @@ import { unsavedEntryGuard } from './core/guards/unsaved-entry.guard';
 import { AuthService } from './core/services/auth.service';
 import { WorkspaceService } from './core/services/workspace.service';
 import { PagePreloadService } from './layout/page-preload.service';
-import { MarketplaceApiService } from './features/marketplaces/services/marketplace-api.service';
+import { MarketplaceApiService } from './features/marketplaces/shared/services/marketplace-api.service';
 
 describe('Alte Bestandslinks', () => {
   it('konfiguriert alle Routen ohne Guards an Weiterleitungen', () => {

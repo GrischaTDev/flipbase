@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import { AccountSettingsComponent } from './account-settings/account-settings.component';
 
-import { EbayAccountComponent } from '../../marketplaces/components/ebay-account/ebay-account.component';
+import { EbayAccountComponent } from '../../marketplaces/ebay/components/ebay-account/ebay-account.component';
 import { NotificationSettingsComponent } from './notification-settings/notification-settings.component';
 import { ShippingSettingsComponent } from './shipping-settings/shipping-settings.component';
 import { StoreSettingsComponent } from './store-settings/store-settings.component';

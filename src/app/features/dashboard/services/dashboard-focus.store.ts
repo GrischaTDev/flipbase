@@ -9,12 +9,12 @@ import {
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { VintedShippingService } from '../../fulfillment/vinted-shipping.service';
 import { SaleDraftService } from '../../sales/services/sale-draft.service';
-import { EbayAccountApiService } from '../../marketplaces/services/ebay-account-api.service';
-import { MarketplaceApiService } from '../../marketplaces/services/marketplace-api.service';
-import { MarketplaceOverviewService } from '../../marketplaces/services/marketplace-overview.service';
-import { VintedListingDraftService } from '../../marketplaces/services/vinted-listing-draft.service';
-import { VintedWorkspaceCacheService } from '../../marketplaces/services/vinted-workspace-cache.service';
-import { VintedInboxUnreadCountStore } from '../../marketplaces/services/vinted-inbox-unread-count.store';
+import { EbayAccountApiService } from '../../marketplaces/ebay/services/ebay-account-api.service';
+import { MarketplaceApiService } from '../../marketplaces/shared/services/marketplace-api.service';
+import { MarketplaceOverviewService } from '../../marketplaces/overview/services/marketplace-overview.service';
+import { VintedListingDraftService } from '../../marketplaces/vinted/listings/services/vinted-listing-draft.service';
+import { VintedWorkspaceCacheService } from '../../marketplaces/vinted/services/vinted-workspace-cache.service';
+import { VintedInboxUnreadCountStore } from '../../marketplaces/vinted/messages/services/vinted-inbox-unread-count.store';
 
 const platforms = ['vinted', 'ebay', 'kleinanzeigen'] as const;
 

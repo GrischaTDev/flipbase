@@ -5,7 +5,7 @@ import { EbaySaleReviewStore } from './ebay-sale-review.store';
 import {
   EbayOrderImportApiService,
   EbayOrderImportRequestError,
-} from '../../marketplaces/services/ebay-order-import-api.service';
+} from '../../marketplaces/ebay/services/ebay-order-import-api.service';
 import { SalesService } from '../../../core/services/sales.service';
 import { InventoryService } from '../../../core/services/inventory.service';
 import { StockService } from '../../../core/services/stock.service';

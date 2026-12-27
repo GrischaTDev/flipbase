@@ -3,7 +3,7 @@ import { Router, type RedirectFunction } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { PlatformFeatureSwitchService } from '../../core/services/platform-feature-switch.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
-import { MarketplaceApiService } from './services/marketplace-api.service';
+import { MarketplaceApiService } from './shared/services/marketplace-api.service';
 
 /** Der Menüeinstieg lässt den eigenständig freigegebenen Feed erreichbar. */
 export const vintedWorkspaceEntryRedirect: RedirectFunction = async ({ queryParams, fragment }) => {

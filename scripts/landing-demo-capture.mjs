@@ -692,18 +692,22 @@ const pages = [
   [
     'marketplaces',
     '/marketplaces/overview',
-    'src/app/features/marketplaces/components/marketplace-overview/marketplace-overview.component.html',
+    'src/app/features/marketplaces/overview/components/marketplace-overview/marketplace-overview.component.html',
   ],
   [
     'vinted',
     '/marketplaces/vinted/listings',
-    'src/app/features/marketplaces/vinted-workspace.component.html',
+    'src/app/features/marketplaces/vinted/vinted-workspace.component.html',
   ],
-  ['ebay', '/marketplaces/ebay', 'src/app/features/marketplaces/ebay-workspace.component.html'],
+  [
+    'ebay',
+    '/marketplaces/ebay',
+    'src/app/features/marketplaces/ebay/ebay-workspace.component.html',
+  ],
   [
     'kleinanzeigen',
     '/marketplaces/kleinanzeigen',
-    'src/app/features/marketplaces/components/kleinanzeigen-workspace/kleinanzeigen-workspace.component.html',
+    'src/app/features/marketplaces/kleinanzeigen/components/kleinanzeigen-workspace/kleinanzeigen-workspace.component.html',
   ],
   ['expenses', '/expenses', 'src/app/features/expenses/expenses.component.html'],
   ['accounting', '/accounting', 'src/app/features/accounting/accounting.component.html'],

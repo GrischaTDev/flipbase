@@ -1,9 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { actionOverviewMessagesUrl, mockActionOverview } from './support/action-overview-fixture';
-import type { VintedAccountAction } from '../src/app/features/marketplaces/models/vinted-account-action';
+import type { VintedAccountAction } from '../src/app/features/marketplaces/vinted/actions/models/vinted-account-action';
 import { accountIds, workspaceId } from './support/marketplace-account-fixture';
-import { emptyVintedListingContent } from '../src/app/features/marketplaces/models/vinted-listing-content';
+import { emptyVintedListingContent } from '../src/app/features/marketplaces/vinted/listings/models/vinted-listing-content';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 

@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 /** Gemeinsame Beschriftung und Rückmeldung; lädt keine Daten und verändert keine Feldwerte. */
 @Component({
   selector: 'app-form-field',
-  templateUrl: '../form-field/form-field.component.html',
+  templateUrl: './form-field.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0 w-full' },
 })
