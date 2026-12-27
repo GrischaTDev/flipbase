@@ -7,13 +7,20 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
-import { LucideRotateCcw, LucideSlidersHorizontal } from '@lucide/angular';
+import {
+  LucideDynamicIcon,
+  LucideEdit2,
+  LucideLoader2,
+  LucideRadio,
+  LucideRotateCcw,
+  LucideSlidersHorizontal,
+} from '@lucide/angular';
 import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
-import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
 import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
@@ -49,11 +56,11 @@ const LIVE_QUERY_DEBOUNCE_MS = 250;
   selector: 'app-deal-feed-search',
   imports: [
     ButtonComponent,
-    CardComponent,
     CustomSearchInputComponent,
     DealCardComponent,
     DealDetailModalComponent,
     FormFieldComponent,
+    LucideDynamicIcon,
     NumberInputComponent,
   ],
   templateUrl: './deal-feed-search.component.html',
@@ -64,6 +71,7 @@ export class DealFeedSearchComponent {
   readonly workspaceId = input.required<string>();
   readonly feed = input.required<PersonalFeed>();
   readonly compact = input(false);
+  readonly editFeed = output<void>();
   private readonly feedId = computed(() => this.feed().id);
   private readonly startedAt = computed(() => this.feed().started_at);
   private readonly active = computed(() => this.feed().is_active);
@@ -78,7 +86,10 @@ export class DealFeedSearchComponent {
   );
   readonly selectedDeal = signal<FeedItem | null>(null);
   readonly icons = {
+    edit: LucideEdit2,
     filter: LucideSlidersHorizontal,
+    live: LucideRadio,
+    loading: LucideLoader2,
     reset: LucideRotateCcw,
   };
 
