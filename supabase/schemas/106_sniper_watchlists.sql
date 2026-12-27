@@ -11,7 +11,7 @@ create table public.sniper_watchlists (
     condition text,
     created_at timestamptz not null default now(),
     legacy_brand_id integer,
-    audience text check (audience in ('women', 'men', 'both')),
+    audience text check (audience in ('women', 'men', 'girls', 'boys', 'both')),
     sizes text[] not null default '{}' check (
         cardinality(sizes) <= 7
         and sizes <@ array['xs', 's', 'm', 'l', 'xl', 'xxl', '3xl']

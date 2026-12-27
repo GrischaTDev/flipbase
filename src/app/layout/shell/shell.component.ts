@@ -46,9 +46,11 @@ export class ShellComponent {
       this.currentPage() !== 'plans' && this.widescreenAvailable() && this.pageLayout.widescreen(),
   );
   readonly viewportLocked = this.pageLayout.viewportLocked;
+  readonly forceFullWidth = this.pageLayout.forceFullWidth;
   readonly fullWidth = computed(
     () =>
-      this.currentPage() !== 'plans' && (this.widescreen() || this.pageLayout.width() === 'full'),
+      this.currentPage() !== 'plans' &&
+      (this.forceFullWidth() || this.widescreen() || this.pageLayout.width() === 'full'),
   );
   readonly contentMaxWidth = computed(() => {
     if (this.fullWidth()) return pageContentMaxWidth('full');

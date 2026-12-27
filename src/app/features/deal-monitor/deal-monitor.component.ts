@@ -11,14 +11,18 @@ import {
   viewChild,
 } from '@angular/core';
 import {
-  LucideArrowLeftRight,
   LucideBot,
+  LucideCheck,
+  LucideColumns3,
   LucideDynamicIcon,
   LucideEdit2,
   LucideEyeOff,
+  LucideMaximize2,
+  LucideMoreHorizontal,
   LucidePause,
   LucidePlay,
   LucidePlus,
+  LucideSquare,
   LucideTrash2,
 } from '@lucide/angular';
 import type { VintedCategory } from '../../core/models/vinted-category.model';
@@ -29,6 +33,7 @@ import { WorkspaceService } from '../../core/services/workspace.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
+import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
 import { LockedFeatureBadgeComponent } from '../../shared/components/locked-feature-badge/locked-feature-badge.component';
 import { TableActionMenuComponent } from '../../shared/components/table-action-menu/table-action-menu.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
@@ -37,7 +42,12 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
 import { UnsavedEntryPage } from '../../core/guards/unsaved-entry.guard';
 import { DealFeedSearchComponent } from './components/deal-feed-search/deal-feed-search.component';
 import { PersonalFeedEditorComponent } from './components/personal-feed-editor/personal-feed-editor.component';
-import { PersonalFeed, PersonalFeedDraft, feedSizeLabels } from './models/deal-monitor.model';
+import {
+  PersonalFeed,
+  PersonalFeedDraft,
+  feedAudienceLabel,
+  feedSizeLabels,
+} from './models/deal-monitor.model';
 import {
   DealMonitorService,
   FEED_PLAN_REQUIRED_MESSAGE,
@@ -45,15 +55,16 @@ import {
 } from './services/deal-monitor.service';
 import { feedPreparedReadKeys, type PersonalFeedAnswer } from './services/feed-prepared-reads';
 import {
-  MAX_VISIBLE_FEEDS,
-  THREE_FEEDS_QUERY,
-  TWO_FEEDS_QUERY,
+  MULTI_VIEW_QUERY,
+  canShowSeveralFeeds,
+  feedViewModeStorageKey,
   initialVisibleFeedIds,
   liveFilterStorageKey,
-  measureFeedSlots,
   readStoredFeedId,
+  readStoredViewMode,
   selectedFeedStorageKey,
   visibleFeedsStorageKey,
+  type FeedViewMode,
 } from './utils/feed-view';
 
 @Component({
@@ -61,6 +72,7 @@ import {
   imports: [
     BadgeComponent,
     ButtonComponent,
+    CustomSelectComponent,
     DealFeedSearchComponent,
     LucideDynamicIcon,
     LockedFeatureBadgeComponent,
@@ -92,44 +104,59 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     start: LucidePlay,
     stop: LucidePause,
     delete: LucideTrash2,
-    swap: LucideArrowLeftRight,
     hide: LucideEyeOff,
+    focus: LucideMaximize2,
+    focusMode: LucideSquare,
+    multiMode: LucideColumns3,
+    more: LucideMoreHorizontal,
+    check: LucideCheck,
   };
   readonly feeds = signal<PersonalFeed[]>([]);
   readonly knownCategories = signal<ReadonlyMap<number, string> | null>(null);
   readonly selectedId = signal<string | null>(null);
-  readonly selectedFeed = computed(() => this.feeds().find(({ id }) => id === this.selectedId()));
+  readonly selectedFeed = computed(
+    () => this.feeds().find(({ id }) => id === this.selectedId()) ?? this.feeds()[0],
+  );
   readonly activeFeeds = computed(() => this.feeds().filter(({ is_active }) => is_active));
-  /** Wie viele Feeds die aktuelle Bildschirmbreite nebeneinander erlaubt (1–3). */
-  readonly slotCount = signal(measureFeedSlots(this.document.defaultView));
-  /** Vom Nutzer gewählte Feeds der Ansicht, in Spaltenreihenfolge. */
+  /** Ob die Bildschirmbreite mehrere Feeds nebeneinander zulässt (ab 768px). */
+  readonly canMultiView = signal(canShowSeveralFeeds(this.document.defaultView));
+  /** Gewählter Ansichtsmodus auf Desktop (`focus` oder `multi`). */
+  readonly viewMode = signal<FeedViewMode>('multi');
+  /** Merkt sich einen 1-Klick-Sprung aus „Nebeneinander“ in den Fokus für die schnelle Rückkehr. */
+  readonly cameFromMulti = signal(false);
+  /** Im Nebeneinander-Modus eingeblendete Feeds in Spaltenreihenfolge (ohne künstliche Obergrenze). */
   readonly visibleIds = signal<string[]>([]);
-  readonly shownFeeds = computed(() => {
+  readonly effectiveViewMode = computed<FeedViewMode>(() =>
+    this.canMultiView() && this.feeds().length > 1 ? this.viewMode() : 'focus',
+  );
+  readonly multiVisibleFeeds = computed(() => {
     const byId = new Map(this.feeds().map((feed) => [feed.id, feed]));
     const shown = this.visibleIds()
       .map((id) => byId.get(id))
-      .filter((feed): feed is PersonalFeed => feed !== undefined)
-      .slice(0, this.slotCount());
+      .filter((feed): feed is PersonalFeed => feed !== undefined);
     const first = this.feeds()[0];
     return shown.length === 0 && first ? [first] : shown;
   });
-  readonly hiddenFeeds = computed(() => {
-    const shown = new Set(this.shownFeeds().map(({ id }) => id));
-    return this.feeds().filter(({ id }) => !shown.has(id));
+  readonly shownFeeds = computed(() => {
+    if (this.effectiveViewMode() === 'focus') {
+      const focused = this.selectedFeed();
+      return focused ? [focused] : [];
+    }
+    return this.multiVisibleFeeds();
   });
   readonly showColumns = computed(() => this.shownFeeds().length > 1);
-  readonly compactFeeds = computed(() => this.showColumns() || this.slotCount() === 1);
-  readonly canSwapFeeds = computed(
-    () => this.slotCount() > 1 && (this.hiddenFeeds().length > 0 || this.showColumns()),
+  readonly compactFeeds = computed(() => this.showColumns() || !this.canMultiView());
+  readonly gridTemplateColumns = computed(() => {
+    const count = this.shownFeeds().length;
+    if (this.effectiveViewMode() === 'focus' || count <= 1) return 'minmax(0, 1fr)';
+    return `repeat(${count}, minmax(18.5rem, 1fr))`;
+  });
+  readonly mobileFeedOptions = computed(() =>
+    this.feeds().map((feed) => ({
+      value: feed.id,
+      label: feed.is_active ? feed.title : `${feed.title} (Pausiert)`,
+    })),
   );
-  readonly gridColumns = computed(
-    () =>
-      ({ 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3' })[
-        Math.min(Math.max(this.shownFeeds().length, 1), MAX_VISIBLE_FEEDS) as 1 | 2 | 3
-      ],
-  );
-  /** Feed, der angezeigt werden soll, obwohl alle Spalten belegt sind. */
-  readonly replacementCandidate = signal<PersonalFeed | null>(null);
   readonly loadingFeeds = signal(false);
   readonly planRequired = signal(false);
   readonly planRequiredMessage = FEED_PLAN_REQUIRED_MESSAGE;
@@ -145,8 +172,12 @@ export class DealMonitorComponent implements UnsavedEntryPage {
 
   constructor() {
     this.layout.setViewportLocked?.(true);
-    this.destroyRef.onDestroy(() => this.layout.setViewportLocked?.(false));
-    this.watchSlotCount();
+    this.layout.setForceFullWidth?.(true);
+    this.destroyRef.onDestroy(() => {
+      this.layout.setViewportLocked?.(false);
+      this.layout.setForceFullWidth?.(false);
+    });
+    this.watchMultiView();
     effect(() => {
       const workspaceId = this.workspaceId();
       const user = this.currentUser()?.id;
@@ -156,7 +187,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
         this.feeds.set([]);
         this.selectedId.set(null);
         this.visibleIds.set([]);
-        this.replacementCandidate.set(null);
+        this.cameFromMulti.set(false);
         this.loadingFeeds.set(false);
         this.planRequired.set(false);
         this.editorOpen.set(false);
@@ -167,11 +198,9 @@ export class DealMonitorComponent implements UnsavedEntryPage {
         this.editorError.set(null);
         this.message.set('');
         if (user && workspaceId) {
-          void this.loadFeeds(
-            workspaceId,
-            readStoredFeedId(this.document.defaultView, workspaceId),
-            true,
-          );
+          const view = this.document.defaultView;
+          this.viewMode.set(readStoredViewMode(view, workspaceId));
+          void this.loadFeeds(workspaceId, readStoredFeedId(view, workspaceId), true);
           void this.loadCategoryIndex();
         }
       });
@@ -190,36 +219,64 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     return this.shownFeeds().some(({ id }) => id === feed.id);
   }
 
-  /** Klick in der Feed-Leiste: Feed anzeigen, bei voller Ansicht nach dem Tauschpartner fragen. */
+  setViewMode(mode: FeedViewMode): void {
+    if (!this.canMultiView() && mode === 'multi') return;
+    this.cameFromMulti.set(false);
+    this.viewMode.set(mode);
+    const workspaceId = this.workspaceId();
+    if (workspaceId) this.storeViewMode(workspaceId, mode);
+  }
+
+  /** Klick auf einen Feed-Chip oben: im Fokus direkt wechseln, in Nebeneinander ein-/ausblenden. */
   selectFeed(feed: PersonalFeed): void {
-    this.replacementCandidate.set(null);
     this.focusFeed(feed.id);
-    if (this.isShown(feed)) return;
-    const shown = this.shownFeeds().map(({ id }) => id);
-    if (this.slotCount() === 1) {
-      // Auf dem Handy wechselt die Leiste den einen Feed; die Desktop-Auswahl bleibt dahinter erhalten.
-      this.setVisibleIds([feed.id, ...this.visibleIds()]);
-    } else if (shown.length < this.slotCount()) {
-      this.setVisibleIds([...shown, feed.id]);
+    if (this.effectiveViewMode() === 'focus') return;
+    const shown = this.multiVisibleFeeds().map(({ id }) => id);
+    if (shown.includes(feed.id)) {
+      if (shown.length <= 1) {
+        this.message.set('Mindestens ein Feed bleibt sichtbar.');
+        return;
+      }
+      this.setVisibleIds(shown.filter((id) => id !== feed.id));
+      this.message.set(`„${feed.title}“ ausgeblendet – der Feed läuft unverändert weiter.`);
     } else {
-      this.replacementCandidate.set(feed);
+      this.setVisibleIds([...shown, feed.id]);
+      this.message.set('');
     }
   }
 
-  /** Ersetzt `current` in der Ansicht an derselben Stelle durch `next`. */
-  replaceFeed(current: PersonalFeed, next: PersonalFeed): void {
-    this.replacementCandidate.set(null);
-    const shown = this.shownFeeds().map(({ id }) => id);
-    this.setVisibleIds(shown.map((id) => (id === current.id ? next.id : id)));
-    this.focusFeed(next.id);
+  /** Mobile Select-Box wechselt direkt auf den gewählten Feed. */
+  selectMobileFeed(feedId: string | null): void {
+    if (!feedId || !this.feeds().some(({ id }) => id === feedId)) return;
+    this.focusFeed(feedId);
   }
 
-  /** Nimmt einen Feed aus der Ansicht; er läuft unverändert weiter. */
+  /** Mit 1 Klick aus der Nebeneinander-Ansicht einen Feed einzeln groß ansehen. */
+  quickFocus(feed: PersonalFeed): void {
+    this.focusFeed(feed.id);
+    this.cameFromMulti.set(
+      this.effectiveViewMode() === 'multi' && this.multiVisibleFeeds().length > 1,
+    );
+    this.viewMode.set('focus');
+    const workspaceId = this.workspaceId();
+    if (workspaceId) this.storeViewMode(workspaceId, 'focus');
+  }
+
+  /** Kehrt nach einem 1-Klick-Fokus wieder zu den zuvor offenen Spalten zurück. */
+  returnToMulti(): void {
+    if (!this.canMultiView()) return;
+    this.cameFromMulti.set(false);
+    this.viewMode.set('multi');
+    const workspaceId = this.workspaceId();
+    if (workspaceId) this.storeViewMode(workspaceId, 'multi');
+  }
+
+  /** Nimmt einen Feed aus der Ansicht; er läuft unverändert weiter und wird nicht gelöscht. */
   hideFeed(feed: PersonalFeed): void {
-    const shown = this.shownFeeds().map(({ id }) => id);
+    const shown = this.multiVisibleFeeds().map(({ id }) => id);
     if (shown.length <= 1) return;
-    this.replacementCandidate.set(null);
     this.setVisibleIds(shown.filter((id) => id !== feed.id));
+    this.message.set(`„${feed.title}“ ausgeblendet – der Feed läuft unverändert weiter.`);
   }
 
   hasOutdatedCategory(feed: PersonalFeed): boolean {
@@ -232,6 +289,8 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     const categoryPath =
       feed.catalog_id !== null ? this.knownCategories()?.get(feed.catalog_id) : undefined;
     if (categoryPath) badges.push(categoryPath);
+    const audience = feedAudienceLabel(feed.audience);
+    if (audience) badges.push(audience);
     if (feed.brand) badges.push(feed.brand);
     if (feed.search_text) badges.push(`„${feed.search_text}“`);
     if (feed.sizes.length) badges.push(feedSizeLabels(feed.sizes));
@@ -369,7 +428,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     const generation = this.workspaceGeneration;
     const confirmed = await this.confirm.frage({
       titel: 'Feed löschen?',
-      text: `„${feed.title}“ wird gelöscht. Deine Favoriten bleiben erhalten.`,
+      text: `„${feed.title}“ wird dauerhaft gelöscht. Deine Favoriten bleiben erhalten.`,
       bestaetigenText: 'Feed löschen',
       abbrechenText: 'Abbrechen',
       gefahr: true,
@@ -418,18 +477,17 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     if (workspaceId) this.storeSelectedFeedId(workspaceId, feedId);
   }
 
-  /** Ein neu gespeicherter Feed erscheint sofort, notfalls statt des letzten Feeds der Ansicht. */
+  /** Ein neu gespeicherter Feed erscheint sofort in der aktuellen Ansicht. */
   private bringIntoView(feedId: string): void {
     if (!this.feeds().some(({ id }) => id === feedId)) return;
-    const shown = this.shownFeeds().map(({ id }) => id);
-    if (shown.includes(feedId)) return;
-    if (this.slotCount() === 1) this.setVisibleIds([feedId, ...this.visibleIds()]);
-    else if (shown.length < this.slotCount()) this.setVisibleIds([...shown, feedId]);
-    else this.setVisibleIds([...shown.slice(0, -1), feedId]);
+    this.focusFeed(feedId);
+    if (this.effectiveViewMode() === 'focus') return;
+    const shown = this.multiVisibleFeeds().map(({ id }) => id);
+    if (!shown.includes(feedId)) this.setVisibleIds([...shown, feedId]);
   }
 
   private setVisibleIds(ids: string[]): void {
-    const unique = [...new Set(ids)].slice(0, MAX_VISIBLE_FEEDS);
+    const unique = [...new Set(ids)];
     this.visibleIds.set(unique);
     const workspaceId = this.workspaceId();
     if (!workspaceId) return;
@@ -443,7 +501,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     }
   }
 
-  /** Übernimmt die gespeicherte Ansicht; ohne sie stehen die ersten Feeds nebeneinander. */
+  /** Übernimmt die gespeicherte Ansicht; ohne sie stehen zunächst bis zu drei Feeds nebeneinander. */
   private restoreVisibleIds(
     workspaceId: string,
     rows: readonly PersonalFeed[],
@@ -460,22 +518,36 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     );
   }
 
-  private watchSlotCount(): void {
-    const view = this.document.defaultView;
-    if (typeof view?.matchMedia !== 'function') return;
-    const update = () => this.slotCount.set(measureFeedSlots(view));
-    for (const query of [TWO_FEEDS_QUERY, THREE_FEEDS_QUERY]) {
-      const list = view.matchMedia(query);
-      list.addEventListener?.('change', update);
-      this.destroyRef.onDestroy(() => list.removeEventListener?.('change', update));
+  private storeViewMode(workspaceId: string, mode: FeedViewMode): void {
+    try {
+      this.document.defaultView?.localStorage.setItem(feedViewModeStorageKey(workspaceId), mode);
+    } catch {
+      // Ohne Browserspeicher gilt die Auswahl für die laufende Sitzung.
     }
+  }
+
+  private watchMultiView(): void {
+    const matchMedia = this.document.defaultView?.matchMedia;
+    if (typeof matchMedia !== 'function') return;
+    const query = matchMedia(MULTI_VIEW_QUERY);
+    const update = () => {
+      const allowed = query.matches;
+      this.canMultiView.set(allowed);
+      if (!allowed) this.cameFromMulti.set(false);
+    };
+    query.addEventListener?.('change', update);
+    this.destroyRef.onDestroy(() => query.removeEventListener?.('change', update));
+  }
+
+  private isCurrent(generation: number): boolean {
+    return !this.destroyRef.destroyed && generation === this.workspaceGeneration;
   }
 
   private storeSelectedFeedId(workspaceId: string, feedId: string): void {
     try {
       this.document.defaultView?.localStorage.setItem(selectedFeedStorageKey(workspaceId), feedId);
     } catch {
-      // Ohne Browserspeicher gilt die Auswahl nur für die laufende Sitzung.
+      // Ohne Browserspeicher gilt die Auswahl für die laufende Sitzung.
     }
   }
 
@@ -483,11 +555,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     try {
       this.document.defaultView?.localStorage.removeItem(liveFilterStorageKey(workspaceId, feedId));
     } catch {
-      // Ignorieren, falls kein Browserspeicher verfügbar ist.
+      // Ohne Browserspeicher bleibt kein lokaler Filter zurück.
     }
-  }
-
-  private isCurrent(generation: number): boolean {
-    return !this.destroyRef.destroyed && generation === this.workspaceGeneration;
   }
 }

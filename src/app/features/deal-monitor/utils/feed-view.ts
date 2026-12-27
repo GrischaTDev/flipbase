@@ -9,12 +9,14 @@ const SELECTED_FEED_STORAGE_PREFIX = 'flipbase:vinted-feed:selected:';
 const VISIBLE_FEEDS_STORAGE_PREFIX = 'flipbase:vinted-feed:visible:';
 const LIVE_FILTER_STORAGE_PREFIX = 'flipbase:vinted-feed:live-filters:';
 
-/** Höchstens so viele Feeds stehen nebeneinander; weitere werden getauscht. */
-export const MAX_VISIBLE_FEEDS = 3;
-/** Ab diesen Breiten passen zwei bzw. drei Feeds nebeneinander, darunter einer. */
-export const TWO_FEEDS_QUERY = '(min-width: 768px)';
-export const THREE_FEEDS_QUERY = '(min-width: 1200px)';
+const VIEW_MODE_STORAGE_PREFIX = 'flipbase:vinted-feed:view-mode:';
 
+/** Ohne gespeicherte Ansicht stehen zunächst so viele Feeds nebeneinander. */
+const INITIAL_COLUMNS = 3;
+/** Erst ab Tablet-/Desktop-Breite ist der Nebeneinander-Modus aktiv; auf dem Handy gilt immer Fokus. */
+export const MULTI_VIEW_QUERY = '(min-width: 768px)';
+
+export type FeedViewMode = 'focus' | 'multi';
 type BrowserView = Document['defaultView'];
 
 export function selectedFeedStorageKey(workspaceId: string): string {
@@ -29,11 +31,24 @@ export function liveFilterStorageKey(workspaceId: string, feedId: string): strin
   return `${LIVE_FILTER_STORAGE_PREFIX}${workspaceId}:${feedId}`;
 }
 
-/** Wie viele Feeds die aktuelle Bildschirmbreite nebeneinander erlaubt (1–3). */
-export function measureFeedSlots(view: BrowserView): number {
-  if (typeof view?.matchMedia !== 'function') return MAX_VISIBLE_FEEDS;
-  if (view.matchMedia(THREE_FEEDS_QUERY).matches) return 3;
-  return view.matchMedia(TWO_FEEDS_QUERY).matches ? 2 : 1;
+export function feedViewModeStorageKey(workspaceId: string): string {
+  return VIEW_MODE_STORAGE_PREFIX + workspaceId;
+}
+
+/** Ob die Bildschirmbreite mehrere Feeds nebeneinander zulässt. */
+export function canShowSeveralFeeds(view: BrowserView): boolean {
+  if (typeof view?.matchMedia !== 'function') return true;
+  return view.matchMedia(MULTI_VIEW_QUERY).matches;
+}
+
+export function readStoredViewMode(view: BrowserView, workspaceId: string): FeedViewMode {
+  try {
+    const stored = view?.localStorage.getItem(feedViewModeStorageKey(workspaceId));
+    if (stored === 'focus' || stored === 'multi') return stored;
+  } catch {
+    // Standardmodus bleibt aktiv.
+  }
+  return 'multi';
 }
 
 export function readStoredFeedId(view: BrowserView, workspaceId: string): string | null {
@@ -44,7 +59,7 @@ export function readStoredFeedId(view: BrowserView, workspaceId: string): string
   }
 }
 
-/** Die gespeicherte Ansicht; ohne sie stehen die ersten Feeds nebeneinander. */
+/** Die gespeicherte Ansicht; ohne sie stehen zunächst bis zu drei Feeds nebeneinander. */
 export function initialVisibleFeedIds(
   view: BrowserView,
   workspaceId: string,
@@ -53,9 +68,9 @@ export function initialVisibleFeedIds(
 ): string[] {
   const ids = feeds.map(({ id }) => id);
   const stored = readStoredVisibleIds(view, workspaceId).filter((id) => ids.includes(id));
-  if (stored.length) return stored.slice(0, MAX_VISIBLE_FEEDS);
+  if (stored.length) return stored;
   const ordered = preferredId ? [preferredId, ...ids.filter((id) => id !== preferredId)] : ids;
-  return ordered.slice(0, MAX_VISIBLE_FEEDS);
+  return ordered.slice(0, INITIAL_COLUMNS);
 }
 
 function readStoredVisibleIds(view: BrowserView, workspaceId: string): string[] {

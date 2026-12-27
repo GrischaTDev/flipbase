@@ -60,6 +60,22 @@ export class DealCardComponent {
       !Number.isNaN(discoveredAt) && this.clock.now().getTime() - discoveredAt < FRESH_ARTICLE_MS
     );
   });
+  readonly showTotalPrice = computed(() => {
+    const { item_price: itemPrice, total_price: totalPrice } = this.item();
+    return Number.isFinite(totalPrice) && totalPrice > itemPrice;
+  });
+  readonly sizeLabel = computed(() => {
+    const raw = this.item().size?.trim();
+    if (!raw) return null;
+    if (/^one\s*size$/i.test(raw) || /^einheitsgr/i.test(raw) || /^gr\./i.test(raw)) return raw;
+    return `Gr. ${raw}`;
+  });
+  readonly conditionDotClass = computed(() => {
+    const cond = (this.item().condition ?? '').trim().toLowerCase();
+    if (cond.startsWith('neu')) return 'bg-fb-success-strong';
+    if (cond.startsWith('sehr gut')) return 'bg-fb-vinted-strong';
+    return 'bg-fb-brand-strong';
+  });
   readonly link = computed(() => safeVintedLink(this.item().url));
 
   constructor() {

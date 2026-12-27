@@ -10,6 +10,7 @@ import {
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import {
   AbstractControl,
@@ -32,6 +33,7 @@ import { vintedCategorySource } from '../../../../core/models/vinted-category-so
 import { VintedCategory } from '../../../../core/models/vinted-category.model';
 import {
   FEED_CLOTHING_SIZES,
+  FeedAudienceOption,
   PersonalFeed,
   PersonalFeedDraft,
   feedSizeLabels,
@@ -84,11 +86,20 @@ export class PersonalFeedEditorComponent {
   readonly linkError = signal<string | null>(null);
   readonly linkImported = signal(false);
   private importGeneration = 0;
+  private audienceGeneration = 0;
+  private resettingForm = false;
   private readonly categories = signal<VintedCategory[]>([]);
+  private readonly categoryAudiences = signal<readonly FeedAudienceOption[]>([]);
   private readonly brands = new Map<string, VintedBrand>();
   readonly brandQueries = new Subject<string>();
   readonly sizeOptions = FEED_CLOTHING_SIZES.map((size) => size.label);
   readonly missingFeedSourceError = MISSING_FEED_SOURCE_ERROR;
+  readonly audienceOptions = computed(() => {
+    const items = this.categoryAudiences();
+    return items.length > 0
+      ? [{ value: '', label: 'Alle Zielgruppen' }, ...items]
+      : ([] as readonly { value: string; label: string }[]);
+  });
 
   private readonly sourceSelectionValidator = (group: AbstractControl): ValidationErrors | null => {
     const catalogId = group.get('catalog_id')?.value as string | null | undefined;
@@ -112,6 +123,7 @@ export class PersonalFeedEditorComponent {
         validators: [Validators.required, Validators.pattern(/\S/), Validators.maxLength(100)],
       }),
       catalog_id: new FormControl<string | null>(null),
+      audience: new FormControl('', { nonNullable: true }),
       sizes: new FormControl('', { nonNullable: true }),
       brand: new FormControl('', { nonNullable: true }),
       search_text: new FormControl('', {
@@ -172,30 +184,43 @@ export class PersonalFeedEditorComponent {
     this.form.controls.brand.valueChanges
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.brandImportError.set(null));
+    this.form.controls.catalog_id.valueChanges.pipe(takeUntilDestroyed()).subscribe((catalogId) => {
+      if (!this.resettingForm) void this.loadCategoryAudiences(catalogId);
+    });
     effect(() => {
       const row = this.feed();
-      this.importGeneration++;
-      this.importingLink.set(false);
-      this.linkError.set(null);
-      this.linkImported.set(false);
-      this.feedLink.reset('', { emitEvent: false });
-      this.submitAttempted.set(false);
-      const brand =
-        row?.brand_id && row.brand
-          ? this.rememberBrand({ id: row.brand_id, name: row.brand })
-          : (row?.brand ?? '');
-      this.form.reset({
-        title: row?.title ?? '',
-        catalog_id: row?.catalog_id == null ? null : String(row.catalog_id),
-        sizes: feedSizeLabels(row?.sizes ?? []),
-        brand,
-        search_text: row?.search_text ?? '',
-        condition: row?.condition ?? '',
-        price_from: row?.price_from ?? null,
-        price_to: row?.price_to ?? null,
+      untracked(() => {
+        this.importGeneration++;
+        this.importingLink.set(false);
+        this.linkError.set(null);
+        this.linkImported.set(false);
+        this.feedLink.reset('', { emitEvent: false });
+        this.submitAttempted.set(false);
+        const brand =
+          row?.brand_id && row.brand
+            ? this.rememberBrand({ id: row.brand_id, name: row.brand })
+            : (row?.brand ?? '');
+        const catalogId = row?.catalog_id == null ? null : String(row.catalog_id);
+        this.resettingForm = true;
+        try {
+          this.form.reset({
+            title: row?.title ?? '',
+            catalog_id: catalogId,
+            audience: row?.audience && row.audience !== 'both' ? row.audience : '',
+            sizes: feedSizeLabels(row?.sizes ?? []),
+            brand,
+            search_text: row?.search_text ?? '',
+            condition: row?.condition ?? '',
+            price_from: row?.price_from ?? null,
+            price_to: row?.price_to ?? null,
+          });
+        } finally {
+          this.resettingForm = false;
+        }
+        this.brandImportError.set(null);
+        this.initialFilter.set(this.filterSnapshot());
+        void this.loadCategoryAudiences(catalogId, true);
       });
-      this.brandImportError.set(null);
-      this.initialFilter.set(this.filterSnapshot());
     });
     void this.loadCategories();
     afterNextRender(() =>
@@ -213,6 +238,40 @@ export class PersonalFeedEditorComponent {
       }
     } catch {
       if (!this.destroyRef.destroyed) this.categoryError.set(true);
+    }
+  }
+
+  private async loadCategoryAudiences(
+    catalogId: string | null,
+    syncInitial = false,
+  ): Promise<void> {
+    const generation = ++this.audienceGeneration;
+    const numericId = catalogId ? Number(catalogId) : NaN;
+    if (
+      !Number.isInteger(numericId) ||
+      numericId <= 0 ||
+      typeof this.api.categoryAudienceOptions !== 'function'
+    ) {
+      this.categoryAudiences.set([]);
+      if (this.form.controls.audience.value) {
+        this.form.controls.audience.setValue('');
+        if (syncInitial) this.initialFilter.set(this.filterSnapshot());
+      }
+      return;
+    }
+    try {
+      const options = await this.api.categoryAudienceOptions(numericId);
+      if (generation !== this.audienceGeneration || this.destroyRef.destroyed) return;
+      this.categoryAudiences.set(options);
+      const current = this.form.controls.audience.value;
+      if (current && !options.some((option) => option.value === current)) {
+        this.form.controls.audience.setValue('');
+        if (syncInitial) this.initialFilter.set(this.filterSnapshot());
+      }
+    } catch {
+      if (generation === this.audienceGeneration && !this.destroyRef.destroyed) {
+        this.categoryAudiences.set([]);
+      }
     }
   }
 
@@ -283,7 +342,7 @@ export class PersonalFeedEditorComponent {
       id: this.feed()?.id ?? null,
       title: value.title.trim(),
       catalog_id: value.catalog_id === null ? null : Number(value.catalog_id),
-      audience: this.feed()?.audience ?? null,
+      audience: this.audienceOptions().length > 0 ? value.audience || null : null,
       brand: (brand ? brand.name : value.brand) || null,
       brand_id: brand?.id ?? null,
       search_text: value.search_text.trim() || null,

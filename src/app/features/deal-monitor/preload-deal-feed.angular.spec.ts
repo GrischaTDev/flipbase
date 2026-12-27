@@ -11,7 +11,12 @@ import { DealFavoritesService } from './services/deal-favorites.service';
 import { DealFeedUpdatesService } from './services/deal-feed-updates.service';
 import { DealMonitorService } from './services/deal-monitor.service';
 import { FeedClockService } from './services/feed-clock.service';
-import { liveFilterStorageKey, visibleFeedsStorageKey } from './utils/feed-view';
+import {
+  feedViewModeStorageKey,
+  liveFilterStorageKey,
+  selectedFeedStorageKey,
+  visibleFeedsStorageKey,
+} from './utils/feed-view';
 
 const openedAt = new Date('2026-12-27T10:00:00Z');
 const feed = (id: string, change: Partial<PersonalFeed> = {}): PersonalFeed => ({
@@ -81,7 +86,10 @@ describe('Vinted-Feed vorbereiten', () => {
     });
     TestBed.overrideComponent(DealFeedSearchComponent, { set: { template: '', imports: [] } });
   });
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
+  });
 
   const preparation = () => ({ withImages: true, isCurrent: () => current, params: {} });
   const prepare = () => preloadDealFeed(TestBed.inject(Injector), preparation());
@@ -112,13 +120,23 @@ describe('Vinted-Feed vorbereiten', () => {
     });
   });
 
-  it('liest Artikel nur für sichtbare laufende Feeds', async () => {
+  it('liest nebeneinander nur sichtbare laufende Feeds', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
     api.personalFeeds.mockResolvedValue([
       feed('a'),
       feed('b'),
       feed('c', { is_active: false, started_at: null }),
     ]);
     localStorage.setItem(visibleFeedsStorageKey('workspace-1'), JSON.stringify(['b', 'c']));
+    await prepare();
+    expect(api.feed.mock.calls.map(([request]) => request.watchlist)).toEqual(['b']);
+  });
+
+  it('liest im Fokus nur den ausgewählten Feed', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    api.personalFeeds.mockResolvedValue([feed('a'), feed('b')]);
+    localStorage.setItem(feedViewModeStorageKey('workspace-1'), 'focus');
+    localStorage.setItem(selectedFeedStorageKey('workspace-1'), 'b');
     await prepare();
     expect(api.feed.mock.calls.map(([request]) => request.watchlist)).toEqual(['b']);
   });

@@ -43,6 +43,7 @@ describe('Persönliche Vinted-Feeds', () => {
   const currentUser = signal({ id: 'user-1' });
   const widescreen = signal(false);
   const setViewportLocked = vi.fn();
+  const setForceFullWidth = vi.fn();
   const api = {
     personalFeeds: vi.fn(),
     save: vi.fn(),
@@ -63,15 +64,17 @@ describe('Persönliche Vinted-Feeds', () => {
         DealMonitorComponent,
         { provide: AuthService, useValue: { currentUser } },
         { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
-        { provide: PageLayoutService, useValue: { widescreen, setViewportLocked } },
+        {
+          provide: PageLayoutService,
+          useValue: { widescreen, setViewportLocked, setForceFullWidth },
+        },
         { provide: DealMonitorService, useValue: api },
         { provide: ConfirmDialogService, useValue: { frage: confirm } },
       ],
     });
     TestBed.overrideComponent(DealMonitorComponent, { set: { template: '', imports: [] } });
     page = TestBed.inject(DealMonitorComponent);
-    // Desktop-Breite: drei Feeds passen nebeneinander.
-    page.slotCount.set(3);
+    page.canMultiView.set(true);
   });
 
   afterEach(() => TestBed.resetTestingModule());
@@ -223,7 +226,7 @@ describe('Persönliche Vinted-Feeds', () => {
     expect(localStorage.getItem('flipbase:vinted-feed:selected:workspace-1')).toBe('feed-1');
   });
 
-  it('zeigt höchstens drei Feeds und tauscht weitere gezielt ein', async () => {
+  it('blendet Feeds per Klick ohne Obergrenze ein und aus und springt per Fokus schnell hinein', async () => {
     const rows = ['a', 'b', 'c', 'd'].map((id): PersonalFeed => ({
       ...pausedFeed,
       id,
@@ -232,36 +235,43 @@ describe('Persönliche Vinted-Feeds', () => {
     api.personalFeeds.mockResolvedValueOnce(rows);
     TestBed.tick();
     await Promise.resolve();
+    expect(page.effectiveViewMode()).toBe('multi');
     expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'b', 'c']);
-    expect(page.hiddenFeeds().map(({ id }) => id)).toEqual(['d']);
 
-    // Bei voller Ansicht fragt die Leiste nach dem Tauschpartner, statt still zu ersetzen.
+    // Ein weiterer Klick blendet den vierten Feed direkt mit ein, ohne Tauschdialog.
     page.selectFeed(rows[3]);
-    expect(page.replacementCandidate()?.id).toBe('d');
-    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'b', 'c']);
-    page.replaceFeed(rows[1], rows[3]);
-    expect(page.replacementCandidate()).toBeNull();
-    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'd', 'c']);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'b', 'c', 'd']);
     expect(JSON.parse(localStorage.getItem('flipbase:vinted-feed:visible:workspace-1')!)).toEqual([
       'a',
-      'd',
+      'b',
       'c',
+      'd',
     ]);
 
-    // Ein ausgeblendeter Feed gibt seine Spalte frei; der nächste Klick füllt sie.
-    page.hideFeed(rows[0]);
-    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d', 'c']);
+    // Ein Klick auf einen sichtbaren Feed blendet ihn nur aus, ohne ihn zu löschen.
     page.selectFeed(rows[1]);
-    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d', 'c', 'b']);
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'c', 'd']);
+
+    // 1-Klick-Fokus zoomt auf genau einen Feed und erlaubt die Rückkehr zu den offenen Spalten.
+    page.quickFocus(rows[2]);
+    expect(page.effectiveViewMode()).toBe('focus');
+    expect(page.cameFromMulti()).toBe(true);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['c']);
+
+    page.returnToMulti();
+    expect(page.effectiveViewMode()).toBe('multi');
+    expect(page.cameFromMulti()).toBe(false);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'c', 'd']);
 
     // Die letzte Spalte bleibt immer stehen.
-    page.hideFeed(rows[3]);
+    page.hideFeed(rows[0]);
     page.hideFeed(rows[2]);
-    page.hideFeed(rows[1]);
-    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['b']);
+    page.hideFeed(rows[3]);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d']);
   });
 
-  it('stellt die gespeicherte Ansicht wieder her und zeigt auf schmalen Bildschirmen einen Feed', async () => {
+  it('erzwingt auf Mobilgeräten den Fokus-Modus und wechselt per Select-Box', async () => {
     const rows = ['a', 'b', 'c', 'd'].map((id): PersonalFeed => ({
       ...pausedFeed,
       id,
@@ -276,20 +286,20 @@ describe('Persönliche Vinted-Feeds', () => {
     await Promise.resolve();
     expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d', 'b']);
 
-    page.slotCount.set(1);
-    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d']);
+    page.canMultiView.set(false);
+    expect(page.effectiveViewMode()).toBe('focus');
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a']);
     expect(page.compactFeeds()).toBe(true);
-    expect(page.canSwapFeeds()).toBe(false);
-    page.selectFeed(rows[2]);
-    expect(page.replacementCandidate()).toBeNull();
+    page.selectMobileFeed('c');
     expect(page.shownFeeds().map(({ id }) => id)).toEqual(['c']);
 
-    // Zurück auf dem Desktop bleibt die vorherige Auswahl hinter dem neuen Feed erhalten.
-    page.slotCount.set(3);
-    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['c', 'd', 'b']);
+    // Zurück auf dem Desktop bleibt die Nebeneinander-Auswahl erhalten.
+    page.canMultiView.set(true);
+    expect(page.effectiveViewMode()).toBe('multi');
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d', 'b']);
   });
 
-  it('zeigt einen neu gespeicherten Feed statt des letzten in voller Ansicht', async () => {
+  it('ergänzt einen neu gespeicherten Feed direkt in der Ansicht', async () => {
     const rows = ['a', 'b', 'c'].map((id): PersonalFeed => ({
       ...pausedFeed,
       id,
@@ -303,27 +313,37 @@ describe('Persönliche Vinted-Feeds', () => {
     api.personalFeeds.mockResolvedValueOnce([...rows, created]);
     const { workspace_id, is_active, started_at, ...draft } = created;
     await page.save({ ...draft, id: null });
-    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'b', 'new']);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'b', 'c', 'new']);
   });
 
-  it('markiert Feeds mit geänderter oder entfernter Vinted-Kategorie als prüfbedürftig', async () => {
+  it('markiert Feeds mit geänderter Kategorie, zeigt Zielgruppe als Badge und erzwingt volle Breite', async () => {
     const outdated: PersonalFeed = { ...pausedFeed, id: 'feed-old', catalog_id: 999999 };
-    const valid: PersonalFeed = { ...pausedFeed, id: 'feed-ok', catalog_id: 2050 };
+    const valid: PersonalFeed = {
+      ...pausedFeed,
+      id: 'feed-ok',
+      catalog_id: 5555,
+      audience: 'women',
+    };
     api.personalFeeds.mockResolvedValueOnce([outdated, valid]);
     Object.assign(api, {
-      categories: vi
-        .fn()
-        .mockResolvedValue([
-          { id: 2050, parentId: 5, title: 'Kleidung', path: 'Herren > Kleidung' },
-        ]),
+      categories: vi.fn().mockResolvedValue([
+        {
+          id: 5555,
+          parentId: 5496,
+          title: 'Tücher & Schals',
+          path: 'Modeaccessoires > Tücher & Schals',
+        },
+      ]),
     });
     TestBed.tick();
     await Promise.resolve();
     await Promise.resolve();
     expect(page.hasOutdatedCategory(outdated)).toBe(true);
     expect(page.hasOutdatedCategory(valid)).toBe(false);
-    expect(page.feedBadges(valid)).toContain('Herren > Kleidung');
+    expect(page.feedBadges(valid)).toContain('Modeaccessoires > Tücher & Schals');
+    expect(page.feedBadges(valid)).toContain('Damen');
     expect(setViewportLocked).toHaveBeenCalledWith(true);
+    expect(setForceFullWidth).toHaveBeenCalledWith(true);
   });
 });
 

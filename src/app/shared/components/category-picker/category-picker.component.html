@@ -92,7 +92,7 @@
             <button
               type="button"
               (click)="back()"
-              class="flex min-h-7 w-full pointer-coarse:min-h-11 items-center gap-2 border-b border-fb-line px-3 text-left text-body text-fb-text-secondary transition-colors hover:bg-fb-surface-alt hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-fb-focus"
+              class="flex min-h-7 w-full pointer-coarse:min-h-11 items-center gap-2 border-b border-fb-line px-3 text-left text-body text-fb-text-secondary transition-colors hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-fb-focus"
             >
               <svg [lucideIcon]="chevronLeftIcon" class="size-4" aria-hidden="true"></svg>
               {{ backLabel() }}
@@ -163,8 +163,8 @@
                 [attr.aria-selected]="value() === category.id"
                 (click)="activate(category)"
                 (mousemove)="activeIndex.set(index)"
-                class="group flex min-h-6 w-full items-center gap-2 rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body text-fb-text-primary transition-colors"
-                [class.bg-fb-surface-alt]="activeIndex() === index"
+                class="group flex min-h-6 w-full items-center gap-2 rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body text-fb-text-primary transition-colors hover:bg-fb-surface-hover"
+                [class.bg-fb-surface-hover]="activeIndex() === index"
                 [class.min-h-10]="isSearching()"
                 [class.font-semibold]="value() === category.id"
               >

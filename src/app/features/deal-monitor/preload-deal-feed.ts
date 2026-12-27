@@ -10,10 +10,11 @@ import { DealMonitorService, FeedPlanRequiredError } from './services/deal-monit
 import { feedPreparedReadKeys, readPersonalFeedAnswer } from './services/feed-prepared-reads';
 import {
   buildFeedRequest,
+  canShowSeveralFeeds,
   initialVisibleFeedIds,
-  measureFeedSlots,
   readStoredFeedId,
   readStoredLiveFilter,
+  readStoredViewMode,
 } from './utils/feed-view';
 
 const VISIBLE_ARTICLES = 12;
@@ -83,10 +84,13 @@ function shownFeeds(
 ): PersonalFeed[] {
   const storedId = readStoredFeedId(view, workspaceId);
   const preferredId = feeds.find(({ id }) => id === storedId)?.id ?? feeds[0]?.id ?? null;
-  const shownIds = initialVisibleFeedIds(view, workspaceId, feeds, preferredId).slice(
-    0,
-    measureFeedSlots(view),
-  );
+  const sideBySide =
+    feeds.length > 1 &&
+    canShowSeveralFeeds(view) &&
+    readStoredViewMode(view, workspaceId) === 'multi';
+  const shownIds = sideBySide
+    ? initialVisibleFeedIds(view, workspaceId, feeds, preferredId)
+    : [preferredId];
   return feeds.filter(
     ({ id, is_active, started_at }) => is_active && started_at && shownIds.includes(id),
   );

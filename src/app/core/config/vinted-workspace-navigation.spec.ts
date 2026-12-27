@@ -18,14 +18,14 @@ describe('Vinted-Bereichsgrenzen', () => {
       ['Inserate', 'Kleiderschrank', 'Entwürfe', 'Mediathek', 'Statistik'],
       ['Verkauf & Versand', 'Verkäufe', 'Versandscheine'],
       ['Automatisierungen', 'Verhandlung', 'Favoritennachrichten'],
-      ['Feed-Bot', 'Feed', 'Favoriten'],
+      ['Vinted Sniper', 'Live-Feeds', 'Favoriten'],
       ['Konto', 'Konten', 'Verlauf', 'Einstellungen'],
     ]);
   });
   it('führt Feed und Favoriten als eigenen Bereich mit genau einem aktiven Link', () => {
     const feed = VINTED_WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'feed');
     expect(feed?.items.map((item) => [item.label, item.path])).toEqual([
-      ['Feed', '/marketplaces/vinted/feed'],
+      ['Live-Feeds', '/marketplaces/vinted/feed'],
       ['Favoriten', '/marketplaces/vinted/feed/favorites'],
     ]);
     for (const path of ['/marketplaces/vinted/feed', '/marketplaces/vinted/feed/favorites']) {

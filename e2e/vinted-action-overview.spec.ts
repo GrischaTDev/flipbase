@@ -34,18 +34,25 @@ for (const [width, delayed] of [
     await recordDrawerMotion(page);
     await trigger.click();
     releaseActions?.();
+    const inset = width >= 640 ? 12 : 8;
     const surface = actionDrawer(page).locator('[data-modal-surface]');
-    await expect(surface).toHaveCSS('border-top-right-radius', '0px');
-    await expect(surface).toHaveCSS('border-bottom-right-radius', '0px');
-    expect(
-      parseFloat(await surface.evaluate((node) => getComputedStyle(node).borderTopLeftRadius)),
-    ).toBeGreaterThan(0);
+    const radii = await surface.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        topLeft: parseFloat(style.borderTopLeftRadius),
+        topRight: parseFloat(style.borderTopRightRadius),
+        bottomRight: parseFloat(style.borderBottomRightRadius),
+      };
+    });
+    expect(radii.topLeft).toBeGreaterThan(0);
+    expect(radii.topRight).toBe(radii.topLeft);
+    expect(radii.bottomRight).toBe(radii.topLeft);
     await expect(surface).toHaveCSS('transform', 'none');
     await expect(surface.locator('[data-action-state]')).toHaveCount(2);
     const opening = (await drawerMotion(page)).frames.filter((frame) => frame.phase === 'opening');
     expectDrawerTravel(opening, 'left');
-    expect(Math.abs(opening[0].x - width)).toBeLessThan(1);
-    expect(Math.abs(opening.at(-1)!.right - width)).toBeLessThan(1);
+    expect(opening[0].x).toBeGreaterThanOrEqual(width - 1);
+    expect(Math.abs(opening.at(-1)!.right - (width - inset))).toBeLessThan(1);
     expect(opening.some((frame) => frame.loading)).toBe(delayed);
     expect(opening.some((frame) => frame.rows === 2)).toBe(true);
 
@@ -134,9 +141,9 @@ test('Aktions-Drawer bleibt bei reduzierter Bewegung ohne Verzögerung bedienbar
   await expect(surface).toHaveCSS('animation-name', 'none');
   const opening = (await drawerMotion(page)).frames;
   expect(opening.length).toBeGreaterThan(0);
-  expect(opening.every((frame) => frame.scrollLeft === 0 && Math.abs(frame.right - 1440) < 1)).toBe(
-    true,
-  );
+  expect(
+    opening.every((frame) => frame.scrollLeft === 0 && Math.abs(frame.right - (1440 - 12)) < 1),
+  ).toBe(true);
   const closingAnimations = await surface.evaluate((node) => {
     const overlay = node.parentElement;
     if (!overlay) throw new Error('Drawer-Hintergrund fehlt bei der Bewegungsprüfung.');
@@ -667,12 +674,13 @@ for (const width of [1920, 1280, 390, 320]) {
         const overview = actionDrawer(page);
         await expect(overview).toBeVisible();
         await checkRunningActions(overview);
-        // Seitenleiste rechts über die volle Höhe; auf schmalen Bildschirmen die ganze Breite.
+        // Frei schwebende Seitenleiste rechts mit einheitlichem Randabstand; auf schmalen Bildschirmen volle nutzbare Breite.
+        const inset = width >= 640 ? 12 : 8;
         const position = await overview.locator('[data-modal-surface]').boundingBox();
         if (!position) throw new Error('Aktionsleiste fehlt');
-        expect(Math.abs(position.x + position.width - width)).toBeLessThanOrEqual(2);
-        expect(position.width).toBeLessThanOrEqual(width);
-        expect(Math.abs(position.height - 1000)).toBeLessThanOrEqual(2);
+        expect(Math.abs(position.x + position.width - (width - inset))).toBeLessThanOrEqual(2);
+        expect(position.width).toBeLessThanOrEqual(width - inset * 2);
+        expect(Math.abs(position.height - (1000 - inset * 2))).toBeLessThanOrEqual(2);
         await expect
           .poll(() =>
             overview.locator('[data-action-state="running"]').evaluate((row) => {

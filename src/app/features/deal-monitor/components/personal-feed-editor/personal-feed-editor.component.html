@@ -75,6 +75,15 @@
       }
     </div>
 
+    @if (audienceOptions().length > 0) {
+      <app-custom-select
+        label="Zielgruppe"
+        ariaLabel="Zielgruppe"
+        formControlName="audience"
+        [options]="audienceOptions()"
+      />
+    }
+
     <div class="grid gap-3.5 sm:grid-cols-2">
       <app-attribute-picker
         label="Marke"

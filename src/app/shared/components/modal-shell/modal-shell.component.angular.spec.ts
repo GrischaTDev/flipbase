@@ -224,13 +224,16 @@ describe('ModalShellComponent', () => {
     expect(content.classList.contains('overscroll-contain')).toBe(true);
   });
 
-  it('opens as a full-height side drawer when requested', () => {
+  it('opens as a floating side drawer with inset spacing when requested', () => {
     fixture.componentRef.setInput('presentation', 'drawer');
     fixture.detectChanges();
     const overlay = fixture.nativeElement.querySelector('[role="dialog"]');
     const card = overlay.querySelector('.linear-surface');
     expect(overlay.className).toContain('justify-end');
-    expect(card.className).toContain('h-dvh');
+    expect(overlay.className).toContain('p-2');
+    expect(card.className).toContain('h-full');
+    expect(card.className).toContain('rounded-2xl');
+    expect(card.className).toContain('fb-drawer-floating');
   });
 
   it('supports a bottom sheet with bounded scrolling on narrow screens', () => {
