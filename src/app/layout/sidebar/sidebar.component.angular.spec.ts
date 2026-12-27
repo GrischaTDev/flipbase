@@ -364,7 +364,7 @@ describe('SidebarComponent', () => {
       element.querySelectorAll<HTMLAnchorElement>('[data-vinted-navigation-group="feed"] a'),
     );
     expect(element.querySelector('[data-navigation-group="tools"]')).toBeNull();
-    expect(links.map((link) => link.textContent?.trim())).toEqual(['Feed', 'Favoriten']);
+    expect(links.map((link) => link.textContent?.trim())).toEqual(['Live-Feeds', 'Favoriten']);
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/marketplaces/vinted/feed',
       '/marketplaces/vinted/feed/favorites',
@@ -630,7 +630,7 @@ describe('SidebarComponent', () => {
       'Inserate',
       'Verkauf & Versand',
       'Automatisierungen',
-      'Feed-Bot',
+      'Vinted Sniper',
       'Konto',
     ]);
     expect(groups[2].querySelector('.glyph.active')).not.toBeNull();

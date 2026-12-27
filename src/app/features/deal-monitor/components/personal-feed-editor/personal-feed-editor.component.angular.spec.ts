@@ -150,4 +150,90 @@ describe('Vinted-Linkimport in einen persönlichen Feed', () => {
     editor.submit();
     expect(saved).toHaveBeenCalledWith(expect.objectContaining({ catalog_id: 1858 }));
   });
+
+  it('lädt passende Zielgruppen für Modeaccessoires und blendet sie bei anderen Kategorien aus', async () => {
+    const from = vi.fn((table: string) => {
+      if (table === 'vinted_listing_category_fields') {
+        return {
+          select: () => ({
+            eq: (_col: string, categoryId: number) => ({
+              eq: () => ({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: categoryId === 5555 ? { option_ids: [576, 575] } : null,
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'vinted_listing_options') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => ({
+                in: vi.fn().mockResolvedValue({
+                  data: [
+                    { id: 576, title: 'Damen', position: 0 },
+                    { id: 575, title: 'Herren', position: 1 },
+                  ],
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      return {
+        select: () => ({
+          in: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
+      };
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: SupabaseService, useValue: { client: { from } } },
+        { provide: VintedBrandSearchService, useValue: { resolveBrand: vi.fn() } },
+        {
+          provide: VintedCategoryService,
+          useValue: {
+            readSnapshot: vi.fn().mockResolvedValue({
+              categories: [
+                { id: 5496, parentId: null, title: 'Modeaccessoires', path: '' },
+                { id: 5555, parentId: 5496, title: 'Tücher & Schals', path: 'Modeaccessoires' },
+                { id: 1858, parentId: 5, title: 'Jacken', path: 'Herren' },
+              ],
+            }),
+          },
+        },
+      ],
+    });
+    TestBed.overrideComponent(PersonalFeedEditorComponent, { set: { template: '', imports: [] } });
+    const fixture = TestBed.createComponent(PersonalFeedEditorComponent);
+    const editor = fixture.componentInstance;
+    Object.assign(editor, { workspaceId: signal('workspace-1') });
+    fixture.detectChanges();
+    TestBed.tick();
+
+    editor.form.patchValue({ title: 'Burberry Schals', catalog_id: '5555' });
+    await vi.waitFor(() =>
+      expect(editor.audienceOptions()).toEqual([
+        { value: '', label: 'Alle Zielgruppen' },
+        { value: 'women', label: 'Damen' },
+        { value: 'men', label: 'Herren' },
+      ]),
+    );
+    const saved = vi.fn();
+    editor.saved.subscribe(saved);
+    editor.form.controls.audience.setValue('women');
+    editor.submit();
+    expect(saved).toHaveBeenCalledWith(
+      expect.objectContaining({ catalog_id: 5555, audience: 'women' }),
+    );
+
+    // Wechsel auf eine Kategorie ohne Zielgruppen blendet die Auswahl aus und setzt den Wert zurück.
+    editor.form.controls.catalog_id.setValue('1858');
+    await vi.waitFor(() => expect(editor.audienceOptions()).toEqual([]));
+    expect(editor.form.controls.audience.value).toBe('');
+  });
 });

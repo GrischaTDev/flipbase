@@ -108,6 +108,13 @@ describe('ShellComponent', () => {
     TestBed.inject(PageLayoutService).setViewportLocked(false);
     fixture.detectChanges();
     expect(root.classList.contains('overflow-clip')).toBe(false);
+
+    TestBed.inject(PageLayoutService).setForceFullWidth(true);
+    fixture.detectChanges();
+    expect(content.style.maxWidth).toBe('');
+    TestBed.inject(PageLayoutService).setForceFullWidth(false);
+    fixture.detectChanges();
+    expect(content.style.maxWidth).toBe('88rem');
   });
 
   it('rendert eindeutige Druckhaken für alle Teile des Admin-Rahmens', () => {

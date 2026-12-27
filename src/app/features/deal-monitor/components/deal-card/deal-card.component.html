@@ -1,6 +1,6 @@
 <app-card padding="none" class="h-full">
-  <article class="flex h-full flex-col" [attr.aria-label]="item().title">
-    <div class="relative aspect-[3/4] overflow-hidden bg-fb-surface-hover">
+  <article class="group flex h-full flex-col" [attr.aria-label]="item().title">
+    <div class="relative aspect-4/5 overflow-hidden bg-fb-surface-hover">
       <!-- Die Bildvorschau ist eine eigene Aktion; die Bildbuttons liegen daneben. -->
       <button
         data-shared-ui-exception="card-action"
@@ -15,20 +15,22 @@
             [alt]="'Hauptbild: ' + item().title"
             loading="lazy"
             decoding="async"
-            class="h-full w-full object-cover"
+            class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
             (error)="imageFailed(src)"
           />
         } @else {
-          <span class="flex h-full items-center justify-center text-sm text-fb-text-muted">
+          <span
+            class="flex h-full items-center justify-center px-2 text-center text-xs text-fb-text-muted"
+          >
             Kein Artikelbild
           </span>
         }
       </button>
 
       <div
-        class="pointer-events-none absolute top-3 right-3 left-3 flex flex-col items-start gap-1"
+        class="pointer-events-none absolute top-2 right-11 left-2 flex flex-col items-start gap-1 sm:top-2.5 sm:left-2.5"
       >
-        <app-badge [tone]="isFresh() ? 'success' : 'neutral'">
+        <app-badge [tone]="isFresh() ? 'success' : 'neutral'" size="sm">
           <time
             class="whitespace-nowrap tabular-nums"
             [attr.datetime]="item().first_seen_at"
@@ -37,31 +39,68 @@
           >
         </app-badge>
         @if (item().is_hidden) {
-          <app-badge tone="caution">Noch nicht kaufbar</app-badge>
+          <app-badge tone="caution" size="sm">Noch nicht kaufbar</app-badge>
         }
       </div>
 
-      <div class="pointer-events-none absolute right-2 bottom-2 left-2 flex items-center gap-2">
-        <div class="pointer-events-auto ml-auto flex shrink-0 items-center gap-2">
-          <app-button
-            variant="image-overlay"
-            density="compact"
-            size="md"
-            [icon]="icons.heart"
-            [iconOnly]="true"
-            [ariaPressed]="isFavorite()"
-            [disabled]="!favoritesService.ready() || favoritesService.busy()"
-            [ariaLabel]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
-            [title]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
-            (clicked)="toggleFavorite($event)"
-          />
-        </div>
+      <div class="pointer-events-auto absolute top-2 right-2 sm:top-2.5 sm:right-2.5">
+        <app-button
+          variant="image-overlay"
+          density="compact"
+          size="md"
+          [icon]="icons.heart"
+          [iconOnly]="true"
+          [ariaPressed]="isFavorite()"
+          [disabled]="!favoritesService.ready() || favoritesService.busy()"
+          [ariaLabel]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
+          [title]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
+          (clicked)="toggleFavorite($event)"
+        />
       </div>
     </div>
 
-    <div class="flex flex-1 flex-col gap-2.5 p-3">
-      <div class="flex items-start justify-between gap-2">
-        <h3 class="min-w-0 line-clamp-2 text-sm font-semibold text-fb-text-primary">
+    <div class="flex flex-1 flex-col gap-1.5 p-2 sm:gap-2 sm:p-3">
+      <div class="flex items-start justify-between gap-1.5">
+        <div class="min-w-0">
+          <p
+            class="text-sm leading-tight font-bold tabular-nums whitespace-nowrap text-fb-text-primary sm:text-base"
+          >
+            {{ item().item_price | currency: item().currency }}
+          </p>
+          @if (showTotalPrice()) {
+            <p
+              class="mt-0.5 truncate text-caption leading-tight tabular-nums text-fb-vinted-strong"
+              [title]="
+                'Gesamtpreis inkl. Käuferschutz: ' +
+                (item().total_price | currency: item().currency)
+              "
+            >
+              {{ item().total_price | currency: item().currency }} inkl. Schutz
+            </p>
+          }
+        </div>
+        @if (sizeLabel(); as size) {
+          <span
+            class="max-w-22 shrink-0 truncate rounded-md border border-fb-border-subtle bg-fb-subtle px-1.5 py-0.5 text-caption font-semibold whitespace-nowrap text-fb-text-primary sm:px-2 sm:text-xs"
+            [title]="'Größe: ' + item().size"
+          >
+            <span class="sr-only">Größe: </span>{{ size }}
+          </span>
+        }
+      </div>
+
+      <div class="min-w-0">
+        @if (item().brand) {
+          <p
+            class="truncate text-caption font-semibold tracking-wide text-fb-text-muted uppercase"
+            [title]="item().brand"
+          >
+            <span class="sr-only">Marke: </span>{{ item().brand }}
+          </p>
+        }
+        <h3
+          class="mt-0.5 line-clamp-2 min-w-0 text-xs leading-snug font-medium text-fb-text-primary sm:text-sm"
+        >
           @if (link(); as href) {
             <a
               [href]="href"
@@ -74,47 +113,31 @@
             {{ item().title }}
           }
         </h3>
-        <p class="shrink-0 text-xl leading-5 font-semibold whitespace-nowrap text-fb-text-primary">
-          {{ item().item_price | currency: item().currency }}
-        </p>
       </div>
 
-      <dl class="flex flex-wrap items-center gap-1.5">
-        @if (item().brand) {
-          <div class="min-w-0 max-w-full">
-            <dt class="sr-only">Marke:</dt>
-            <dd class="min-w-0">
-              <app-badge tone="brand" size="sm" class="max-w-full">
-                <span class="truncate" [title]="item().brand">{{ item().brand }}</span>
-              </app-badge>
-            </dd>
-          </div>
-        }
-        @if (item().size) {
-          <div class="min-w-0 max-w-full">
-            <dt class="sr-only">Größe:</dt>
-            <dd class="min-w-0">
-              <app-badge tone="neutral" size="sm" class="max-w-full">
-                <span class="truncate" [title]="item().size">{{ item().size }}</span>
-              </app-badge>
-            </dd>
-          </div>
-        }
+      <div
+        class="mt-auto flex items-center justify-between gap-1.5 border-t border-fb-border-subtle pt-1.5 sm:pt-2"
+      >
         @if (item().condition) {
-          <div class="min-w-0 max-w-full">
-            <dt class="sr-only">Zustand:</dt>
-            <dd class="min-w-0">
-              <app-badge tone="success" size="sm" class="max-w-full">
-                <span class="truncate" [title]="item().condition">{{ item().condition }}</span>
-              </app-badge>
-            </dd>
-          </div>
+          <span
+            class="inline-flex min-w-0 items-center gap-1.5 text-caption text-fb-text-secondary"
+            [title]="'Zustand: ' + item().condition"
+          >
+            <span
+              class="h-1.5 w-1.5 shrink-0 rounded-full"
+              [class]="conditionDotClass()"
+              aria-hidden="true"
+            ></span>
+            <span class="truncate"
+              ><span class="sr-only">Zustand: </span>{{ item().condition }}</span
+            >
+          </span>
+        } @else {
+          <span></span>
         }
-      </dl>
-
-      <div class="mt-auto flex flex-wrap items-center justify-end gap-2">
         @if (link(); as href) {
           <app-button
+            size="slim"
             variant="brand-hover"
             [href]="href"
             target="_blank"

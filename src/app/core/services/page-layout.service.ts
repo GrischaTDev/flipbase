@@ -33,16 +33,23 @@ export class PageLayoutService {
   private readonly selectedWidth = signal<PageWidth>(this.readWidth());
   private readonly widescreenEnabled = signal(this.readFlag(WIDESCREEN_STORAGE_KEY));
   private readonly viewportLockedState = signal(false);
+  private readonly forceFullWidthState = signal(false);
   readonly width = this.selectedWidth.asReadonly();
   /** Für sehr breite Bildschirme: volle Breite und mehrere Bereiche nebeneinander. */
   readonly widescreen = this.widescreenEnabled.asReadonly();
   /** Hält die äußere Seite im Browser-Viewport, wenn Bereiche intern scrollen. */
   readonly viewportLocked = this.viewportLockedState.asReadonly();
+  /** Nutzt die gesamte Bildschirmbreite als Standard, unabhängig von der globalen Breitenwahl. */
+  readonly forceFullWidth = this.forceFullWidthState.asReadonly();
   readonly sectionMenu = signal<SectionMenu | null>(null);
   readonly options = ['medium', 'full'] as const;
 
   setViewportLocked(locked: boolean): void {
     this.viewportLockedState.set(locked);
+  }
+
+  setForceFullWidth(enabled: boolean): void {
+    this.forceFullWidthState.set(enabled);
   }
 
   setWidth(width: PageWidth): void {

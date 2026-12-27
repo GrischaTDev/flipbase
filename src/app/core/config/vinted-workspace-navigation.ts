@@ -69,9 +69,9 @@ export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[
   },
   {
     id: 'feed',
-    label: 'Feed-Bot',
+    label: 'Vinted Sniper',
     items: [
-      { path: '/marketplaces/vinted/feed', label: 'Feed', icon: 'bot' },
+      { path: '/marketplaces/vinted/feed', label: 'Live-Feeds', icon: 'bot' },
       { path: '/marketplaces/vinted/feed/favorites', label: 'Favoriten', icon: 'bookOpen' },
     ],
   },

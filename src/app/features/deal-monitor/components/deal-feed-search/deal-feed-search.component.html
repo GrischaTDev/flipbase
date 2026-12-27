@@ -149,9 +149,9 @@
     [attr.aria-labelledby]="'feed-finds-' + feed().id"
     class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1"
   >
-    <h2 [id]="'feed-finds-' + feed().id" class="sr-only">Artikel im Vinted Feed</h2>
+    <h2 [id]="'feed-finds-' + feed().id" class="sr-only">Artikel im Vinted Sniper</h2>
     @if (feedItems().length) {
-      <div class="grid gap-3" [class]="gridColumns()">
+      <div class="grid" [class]="gridColumns()">
         @for (item of feedItems(); track item.id) {
           <app-deal-card
             class="motion-safe:transition motion-safe:duration-200 motion-safe:starting:-translate-x-3 motion-safe:starting:opacity-0"

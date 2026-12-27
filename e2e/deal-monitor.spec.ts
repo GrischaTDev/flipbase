@@ -219,6 +219,7 @@ async function fixture(
         { id: 13, title: 'S' },
         { id: 14, title: 'M' },
       ];
+    if (name === 'vinted_listing_category_fields') json = null;
     if (name === 'vinted_listing_options') json = { title: 'Neu, mit Etikett' };
     if (name === 'sniper_feed_search') {
       const body = route.request().postDataJSON() as Record<string, unknown>;
@@ -379,7 +380,7 @@ async function checkAxe(page: Page) {
 for (const width of [390, 1440]) {
   const mobile = width === 390;
 
-  test.describe(`Vinted Feed bei ${width}px`, () => {
+  test.describe(`Vinted Sniper bei ${width}px`, () => {
     test.use({ hasTouch: mobile, isMobile: mobile });
 
     test('scrollt nur im jeweiligen Feed', async ({ page }) => {
@@ -389,20 +390,22 @@ for (const width of [390, 1440]) {
       mock.addFeed('Weitere Sneaker');
       await page.goto('/vinted-bot');
 
-      const heading = page.getByRole('heading', { name: 'Vinted Feed', exact: true });
+      const heading = page.getByRole('heading', { name: 'Vinted Sniper', exact: true });
       await expect(heading).toBeVisible();
 
-      const lists = page.getByRole('region', { name: 'Artikel im Vinted Feed' });
+      const lists = page.getByRole('region', { name: 'Artikel im Vinted Sniper' });
       const grid = page.locator('[data-feed-grid]');
       const panels = grid.locator('> section');
       if (mobile) {
-        // Auf dem Handy steht immer genau ein Feed; die Leiste wechselt ihn.
+        // Auf dem Handy gilt immer der Fokus-Modus mit Feed-Select-Box.
         await expect(lists).toHaveCount(1);
-        const tabs = page.getByRole('tablist', { name: 'Persönliche Feeds' });
-        await tabs.getByRole('tab', { name: /Weitere Sneaker/ }).click();
+        const select = page.getByRole('combobox', { name: 'Feed auswählen' });
+        await select.click();
+        await page.getByRole('option', { name: /Weitere Sneaker/ }).click();
         await expect(panels).toHaveCount(1);
         await expect(panels.first()).toHaveAccessibleName('Feed Weitere Sneaker');
-        await tabs.getByRole('tab', { name: /Nike live/ }).click();
+        await select.click();
+        await page.getByRole('option', { name: /Nike live/ }).click();
         await expect(panels.first()).toHaveAccessibleName('Feed Nike live');
         await expect(page.getByRole('searchbox', { name: 'Im Feed suchen' })).toHaveCount(0);
       } else {
@@ -480,7 +483,7 @@ test('zeigt bei Standard den Tarifhinweis und erhält den gespeicherten Feed fü
   mock.setFeedAccess('plan_required');
   await page.goto('/vinted-bot');
 
-  await expect(page.getByRole('heading', { name: 'Vinted Feed', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Vinted Sniper', exact: true })).toBeVisible();
   await expect(
     page.getByText(
       'Vinted-Feeds sind im aktuellen Tarif dieses Kontos nicht verfügbar. Sie sind in Beta, Pro und Ultra enthalten.',
@@ -621,7 +624,7 @@ for (const [width, theme] of [
         expect(mock.calls.filter(({ name }) => name === 'sniper_feed_search')).toHaveLength(0);
 
         await page.getByRole('button', { name: 'Feed starten', exact: true }).click();
-        const items = page.getByRole('region', { name: 'Artikel im Vinted Feed', exact: true });
+        const items = page.getByRole('region', { name: 'Artikel im Vinted Sniper', exact: true });
         const card = items.getByRole('article', { name: 'Nike Sneaker 1', exact: true });
         await expect(card).toBeVisible();
         await expect(card.getByRole('img')).toHaveCount(1);
@@ -677,6 +680,7 @@ for (const [width, theme] of [
             .map(({ body }) => body['p_active']),
         ).toEqual([true, false]);
 
+        await page.getByRole('button', { name: 'Weitere Optionen', exact: true }).click();
         await page.getByRole('button', { name: 'Feed bearbeiten', exact: true }).click();
         const edit = page.getByRole('dialog', { name: 'Feed bearbeiten', exact: true });
         await expect(edit.getByRole('button', { name: 'Feed speichern' })).toBeDisabled();
@@ -688,11 +692,18 @@ for (const [width, theme] of [
         ).toBeFocused();
         await discard.getByRole('button', { name: 'Verwerfen', exact: true }).click();
         await expect(edit).toHaveCount(0);
-        await expect(page.getByRole('tab', { name: /Meine Nike-Suche/ })).toHaveAttribute(
-          'aria-selected',
-          'true',
-        );
+        if (width < 768) {
+          await expect(page.getByRole('combobox', { name: 'Feed auswählen' })).toContainText(
+            'Meine Nike-Suche',
+          );
+        } else {
+          await expect(page.getByRole('button', { name: /Meine Nike-Suche/ })).toHaveAttribute(
+            'aria-pressed',
+            'true',
+          );
+        }
 
+        await page.getByRole('button', { name: 'Weitere Optionen', exact: true }).click();
         await page.getByRole('button', { name: 'Feed löschen', exact: true }).click();
         await page
           .getByRole('dialog', { name: 'Feed löschen?' })
@@ -713,7 +724,7 @@ test('Account-Favoriten bleiben auf Tablet und Desktop nach Feed-Bereinigung erh
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/vinted-bot');
   await page.locator('app-page-header').waitFor({ state: 'visible', timeout: 30_000 });
-  await expect(page.getByRole('heading', { name: 'Vinted Feed', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Vinted Sniper', exact: true })).toBeVisible();
   const card = page.getByRole('article', { name: 'Nike Sneaker 2', exact: true });
   await expect(card).toBeVisible();
   const favorite = card.getByRole('button', { name: 'Zu Favoriten hinzufügen', exact: true });

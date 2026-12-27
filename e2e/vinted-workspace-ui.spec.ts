@@ -419,7 +419,7 @@ for (const width of [1440, 390, 320]) {
         'Versandscheine',
         'Verhandlung',
         'Favoritennachrichten',
-        'Feed',
+        'Live-Feeds',
         'Favoriten',
         'Konten',
         'Verlauf',
@@ -428,7 +428,7 @@ for (const width of [1440, 390, 320]) {
       await expect(nav.getByRole('link', { name: 'Alle Marktplätze', exact: true })).toHaveCount(0);
       await expect(nav.getByRole('link', { name: 'Tarife entdecken' })).toBeVisible();
       await expect(page.locator('app-sidebar [data-area=settings]')).toBeVisible();
-      await expect(nav.getByRole('heading', { name: 'Feed-Bot' })).toBeVisible();
+      await expect(nav.getByRole('heading', { name: 'Vinted Sniper' })).toBeVisible();
       await expect(nav.getByRole('link', { name: 'Postfach', exact: true })).toHaveAttribute(
         'aria-current',
         'page',

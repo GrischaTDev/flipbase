@@ -1,17 +1,58 @@
-<section class="mx-auto flex w-full min-h-0 min-w-0 flex-1 flex-col gap-4">
-  <app-page-header class="shrink-0" title="Vinted Feed" [icon]="icons.feed">
-    <!-- Im Titelbereich statt in der Aktionszeile, damit der Knopf auf dem Handy keine eigene Zeile belegt. -->
-    <app-button
-      header-badge
-      class="ml-auto"
-      [icon]="icons.add"
-      [disabled]="!workspaceId() || planRequired() || editorOpen() || isSaving()"
-      (clicked)="openEditor()"
-      >Neuer Feed</app-button
-    >
-    @if (planRequired()) {
-      <app-locked-feature-badge header-badge [admin]="false" />
-    }
+<section class="mx-auto flex w-full min-h-0 min-w-0 flex-1 flex-col gap-3">
+  <app-page-header class="shrink-0" title="Vinted Sniper" [icon]="icons.feed">
+    <div header-badge class="ml-auto flex flex-wrap items-center gap-2">
+      @if (!planRequired() && canMultiView() && feeds().length > 1) {
+        <div
+          role="group"
+          aria-label="Ansichtsmodus"
+          class="fb-filter-tabs inline-flex shrink-0 items-center"
+        >
+          <button
+            data-shared-ui-exception="filter-chip"
+            type="button"
+            [attr.aria-pressed]="effectiveViewMode() === 'focus'"
+            (click)="setViewMode('focus')"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
+            [class]="
+              effectiveViewMode() === 'focus'
+                ? 'bg-fb-subtle text-fb-text-primary shadow-xs'
+                : 'text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary'
+            "
+          >
+            <svg [lucideIcon]="icons.focusMode" class="size-3.5" aria-hidden="true"></svg>
+            <span>Fokus</span>
+          </button>
+          <button
+            data-shared-ui-exception="filter-chip"
+            type="button"
+            [attr.aria-pressed]="effectiveViewMode() === 'multi'"
+            (click)="setViewMode('multi')"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
+            [class]="
+              effectiveViewMode() === 'multi'
+                ? 'bg-fb-subtle text-fb-text-primary shadow-xs'
+                : 'text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary'
+            "
+          >
+            <svg [lucideIcon]="icons.multiMode" class="size-3.5" aria-hidden="true"></svg>
+            <span>Nebeneinander</span>
+            <span
+              class="rounded bg-fb-surface-hover px-1.5 py-0.5 text-caption leading-none tabular-nums text-fb-text-primary"
+              >{{ multiVisibleFeeds().length }}</span
+            >
+          </button>
+        </div>
+      }
+      <app-button
+        [icon]="icons.add"
+        [disabled]="!workspaceId() || planRequired() || editorOpen() || isSaving()"
+        (clicked)="openEditor()"
+        >Neuer Feed</app-button
+      >
+      @if (planRequired()) {
+        <app-locked-feature-badge [admin]="false" />
+      }
+    </div>
   </app-page-header>
 
   @if (planRequired()) {
@@ -41,74 +82,129 @@
 
   @if (!planRequired() && workspaceId(); as workspace) {
     @if (feeds().length > 0) {
-      <div
-        role="tablist"
-        aria-label="Persönliche Feeds"
-        [attr.aria-multiselectable]="slotCount() > 1"
-        class="fb-page-tabs -mx-1 flex shrink-0 items-center gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
-      >
-        @for (item of feeds(); track item.id) {
-          @let isSelected = isShown(item);
-          <button
-            data-shared-ui-exception="filter-chip"
-            type="button"
-            role="tab"
-            [attr.aria-selected]="isSelected"
-            (click)="selectFeed(item)"
-            class="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-            [class]="
-              isSelected
-                ? 'border-fb-primary bg-fb-surface text-fb-text-primary shadow-xs'
-                : 'border-fb-border text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary'
-            "
-          >
-            <span
-              class="h-2 w-2 shrink-0 rounded-full"
-              [class]="item.is_active ? 'bg-fb-success-strong' : 'bg-fb-text-muted/40'"
-              aria-hidden="true"
-            ></span>
-            <span>{{ item.title }}</span>
-            @if (hasOutdatedCategory(item)) {
-              <app-badge tone="caution" size="sm">Kategorie prüfen</app-badge>
-            }
-          </button>
-        }
-      </div>
-
-      @if (replacementCandidate(); as candidate) {
+      @if (!canMultiView()) {
+        <!-- Auf Mobilgeräten gilt immer der Fokus-Modus mit kompakter Feed-Select-Box. -->
+        <div class="shrink-0">
+          <app-custom-select
+            ariaLabel="Feed auswählen"
+            triggerId="mobile-vinted-feed-select"
+            [options]="mobileFeedOptions()"
+            [value]="selectedFeed()?.id ?? ''"
+            (valueChange)="selectMobileFeed($event)"
+          />
+        </div>
+      } @else {
         <div
-          role="group"
-          [attr.aria-label]="'Feed für „' + candidate.title + '“ tauschen'"
-          class="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-fb-border bg-fb-surface px-3 py-2 text-sm"
+          role="toolbar"
+          aria-label="Persönliche Feeds"
+          class="-mx-1 flex shrink-0 items-center gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]"
         >
-          <span class="text-fb-text-secondary">„{{ candidate.title }}“ anzeigen statt</span>
-          @for (slot of shownFeeds(); track slot.id) {
-            <app-button
-              size="slim"
-              variant="secondary"
-              [icon]="icons.swap"
-              (clicked)="replaceFeed(slot, candidate)"
-              >{{ slot.title }}</app-button
+          @for (item of feeds(); track item.id) {
+            @let isSelected = isShown(item);
+            <div
+              class="inline-flex shrink-0 items-center rounded-lg border transition-colors"
+              [class]="
+                isSelected
+                  ? 'border-fb-brand-strong bg-fb-surface text-fb-text-primary shadow-xs'
+                  : 'border-fb-border bg-transparent text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary'
+              "
             >
+              <button
+                data-shared-ui-exception="filter-chip"
+                type="button"
+                [attr.aria-pressed]="isSelected"
+                [title]="
+                  effectiveViewMode() === 'focus'
+                    ? 'Diesen Feed einzeln anzeigen'
+                    : isSelected
+                      ? 'Aus Ansicht ausblenden (Feed läuft weiter)'
+                      : 'Als Spalte einblenden'
+                "
+                (click)="selectFeed(item)"
+                class="inline-flex cursor-pointer items-center gap-2 rounded-l-lg py-1.5 pl-2.5 pr-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
+                [class.rounded-r-lg]="effectiveViewMode() === 'focus'"
+              >
+                @if (effectiveViewMode() === 'multi') {
+                  <span
+                    class="flex size-3.5 shrink-0 items-center justify-center rounded border text-micro"
+                    [class]="
+                      isSelected
+                        ? 'border-fb-brand-strong bg-fb-brand-strong text-fb-on-accent'
+                        : 'border-fb-border-hover bg-transparent'
+                    "
+                    aria-hidden="true"
+                  >
+                    @if (isSelected) {
+                      <svg [lucideIcon]="icons.check" class="size-2.5"></svg>
+                    }
+                  </span>
+                }
+                <span
+                  class="h-2 w-2 shrink-0 rounded-full"
+                  [class]="item.is_active ? 'bg-fb-success-strong' : 'bg-fb-text-muted/40'"
+                  aria-hidden="true"
+                ></span>
+                <span class="whitespace-nowrap">{{ item.title }}</span>
+                @if (hasOutdatedCategory(item)) {
+                  <app-badge tone="caution" size="sm">Kategorie prüfen</app-badge>
+                }
+              </button>
+              @if (effectiveViewMode() === 'multi') {
+                <button
+                  data-shared-ui-exception="filter-chip"
+                  type="button"
+                  [attr.aria-label]="item.title + ' einzeln im Fokus anzeigen'"
+                  [title]="'Nur „' + item.title + '“ in voller Breite anzeigen'"
+                  (click)="quickFocus(item)"
+                  class="inline-flex cursor-pointer items-center justify-center rounded-r-lg border-l border-fb-border-subtle px-1.5 py-1.5 text-fb-text-muted transition-colors hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
+                >
+                  <svg [lucideIcon]="icons.focus" class="size-3.5" aria-hidden="true"></svg>
+                </button>
+              }
+            </div>
           }
-          <app-button size="slim" variant="ghost" (clicked)="replacementCandidate.set(null)"
-            >Abbrechen</app-button
+        </div>
+      }
+
+      @if (effectiveViewMode() === 'focus' && cameFromMulti() && multiVisibleFeeds().length > 1) {
+        <div
+          class="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-fb-border-subtle bg-fb-surface px-3 py-1.5 text-xs"
+        >
+          <span class="text-fb-text-secondary">
+            <strong class="font-medium text-fb-text-primary">Fokus-Ansicht aktiv</strong> – deine
+            anderen Feeds laufen im Hintergrund weiter.
+          </span>
+          <app-button
+            size="slim"
+            variant="secondary"
+            [icon]="icons.multiMode"
+            (clicked)="returnToMulti()"
+            >Zurück zu {{ multiVisibleFeeds().length }} Feeds</app-button
           >
         </div>
       }
 
-      <div data-feed-grid class="grid min-h-0 min-w-0 flex-1 gap-4" [class]="gridColumns()">
+      <div
+        data-feed-grid
+        class="grid min-h-0 min-w-0 flex-1 gap-3"
+        [style.grid-template-columns]="gridTemplateColumns()"
+      >
         @for (columnFeed of shownFeeds(); track columnFeed.id) {
           <section
-            class="flex min-h-0 min-w-0 flex-col gap-2.5 overflow-hidden md:gap-3 md:rounded-xl md:border md:border-fb-border md:bg-fb-surface/40 md:p-3.5"
+            class="flex min-h-0 min-w-0 flex-col gap-2.5 overflow-hidden md:gap-3 md:rounded-2xl md:border md:border-fb-border-subtle md:bg-fb-surface md:p-3.5"
             [attr.aria-label]="'Feed ' + columnFeed.title"
           >
             <div
-              class="flex shrink-0 items-center justify-between gap-2 border-b border-fb-border pb-2 md:items-start"
+              class="flex shrink-0 items-center justify-between gap-2 border-b border-fb-border-subtle pb-2 md:items-start"
             >
               <div class="min-w-0 flex-1">
-                <!-- Auf dem Handy steht der Name schon in der Feed-Leiste darüber. -->
+                <!-- Auf dem Handy steht der Name bereits in der Select-Box darüber. -->
                 <div class="flex min-w-0 items-center gap-2">
+                  <span
+                    class="hidden h-2 w-2 shrink-0 rounded-full md:inline-block"
+                    [class]="columnFeed.is_active ? 'bg-fb-success-strong' : 'bg-fb-text-muted/40'"
+                    aria-hidden="true"
+                  ></span>
                   <h2 class="truncate text-sm font-semibold text-fb-text-primary max-md:sr-only">
                     {{ columnFeed.title }}
                   </h2>
@@ -118,7 +214,7 @@
                 </div>
                 @let badges = feedBadges(columnFeed);
                 @if (badges.length || hasOutdatedCategory(columnFeed)) {
-                  <div class="flex gap-1 overflow-x-auto [scrollbar-width:none] md:mt-1">
+                  <div class="flex gap-1 overflow-x-auto [scrollbar-width:none] md:mt-1.5">
                     @if (hasOutdatedCategory(columnFeed)) {
                       <app-badge class="shrink-0" tone="caution" size="sm"
                         >Kategorie prüfen</app-badge
@@ -133,6 +229,17 @@
                 }
               </div>
               <div class="flex shrink-0 items-center gap-1">
+                @if (effectiveViewMode() === 'multi' && showColumns()) {
+                  <app-button
+                    size="slim"
+                    variant="ghost"
+                    [icon]="icons.focus"
+                    [iconOnly]="true"
+                    ariaLabel="Feed einzeln im Fokus anzeigen"
+                    title="Einzeln in voller Breite anzeigen"
+                    (clicked)="quickFocus(columnFeed)"
+                  />
+                }
                 <app-button
                   size="slim"
                   [variant]="columnFeed.is_active ? 'secondary' : 'primary'"
@@ -144,52 +251,50 @@
                   [disabled]="isSaving()"
                   (clicked)="toggle(columnFeed)"
                 />
-                @if (canSwapFeeds()) {
-                  <app-table-action-menu label="Feed tauschen" [triggerIcon]="icons.swap">
-                    @for (other of hiddenFeeds(); track other.id) {
-                      <app-button
-                        variant="list-row"
-                        density="compact"
-                        [fullWidth]="true"
-                        contentAlign="start"
-                        [icon]="icons.swap"
-                        (clicked)="replaceFeed(columnFeed, other)"
-                        >{{ other.title }}</app-button
-                      >
-                    }
-                    @if (showColumns()) {
-                      <app-button
-                        variant="list-row"
-                        density="compact"
-                        [fullWidth]="true"
-                        contentAlign="start"
-                        [icon]="icons.hide"
-                        (clicked)="hideFeed(columnFeed)"
-                        >Aus Ansicht nehmen</app-button
-                      >
-                    }
-                  </app-table-action-menu>
+                @if (effectiveViewMode() === 'multi' && showColumns()) {
+                  <app-button
+                    size="slim"
+                    variant="ghost"
+                    [icon]="icons.hide"
+                    [iconOnly]="true"
+                    ariaLabel="Aus Ansicht ausblenden"
+                    title="Aus Ansicht ausblenden (Feed läuft weiter)"
+                    (clicked)="hideFeed(columnFeed)"
+                  />
                 }
-                <app-button
-                  size="slim"
-                  variant="secondary"
-                  [icon]="icons.edit"
-                  [iconOnly]="true"
-                  ariaLabel="Feed bearbeiten"
-                  title="Feed bearbeiten"
-                  [disabled]="isSaving()"
-                  (clicked)="openEditor(columnFeed)"
-                />
-                <app-button
-                  size="slim"
-                  variant="destructive"
-                  [icon]="icons.delete"
-                  [iconOnly]="true"
-                  ariaLabel="Feed löschen"
-                  title="Feed löschen"
-                  [disabled]="isSaving()"
-                  (clicked)="remove(columnFeed)"
-                />
+                <app-table-action-menu label="Weitere Optionen" [triggerIcon]="icons.more">
+                  <app-button
+                    variant="list-row"
+                    density="compact"
+                    [fullWidth]="true"
+                    contentAlign="start"
+                    [icon]="icons.edit"
+                    [disabled]="isSaving()"
+                    (clicked)="openEditor(columnFeed)"
+                    >Feed bearbeiten</app-button
+                  >
+                  @if (effectiveViewMode() === 'multi' && showColumns()) {
+                    <app-button
+                      variant="list-row"
+                      density="compact"
+                      [fullWidth]="true"
+                      contentAlign="start"
+                      [icon]="icons.hide"
+                      (clicked)="hideFeed(columnFeed)"
+                      >Aus Ansicht ausblenden</app-button
+                    >
+                  }
+                  <app-button
+                    variant="list-row"
+                    density="compact"
+                    [fullWidth]="true"
+                    contentAlign="start"
+                    [icon]="icons.delete"
+                    [disabled]="isSaving()"
+                    (clicked)="remove(columnFeed)"
+                    >Feed löschen</app-button
+                  >
+                </app-table-action-menu>
               </div>
             </div>
 
@@ -220,7 +325,7 @@
               />
             } @else {
               <div
-                class="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-fb-border bg-fb-surface/60 p-6 text-center"
+                class="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-fb-border bg-fb-subtle/40 p-6 text-center"
               >
                 <div
                   class="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-fb-border bg-fb-bg text-fb-text-secondary shadow-xs"

@@ -6,10 +6,12 @@ import type { VintedFeedImport } from '../models/vinted-feed-link';
 import {
   FEED_CLOTHING_SIZES,
   FEED_ITEM_LIMIT,
+  FeedAudienceOption,
   FeedPage,
   FeedRequest,
   PersonalFeed,
   PersonalFeedDraft,
+  feedAudienceFromLabel,
   feedSizeFromVintedTitle,
 } from '../models/deal-monitor.model';
 import type { VintedBrand } from '../../../core/models/vinted-brand.model';
@@ -43,6 +45,7 @@ export class DealMonitorService {
   private readonly client = inject(SupabaseService).client;
   private readonly vintedBrands = inject(VintedBrandSearchService);
   private readonly vintedCategories = inject(VintedCategoryService);
+  private readonly categoryAudienceCache = new Map<number, readonly FeedAudienceOption[]>();
 
   async resolveFeedImport(
     workspace: string,
@@ -100,6 +103,48 @@ export class DealMonitorService {
 
   async categories() {
     return (await this.vintedCategories.readSnapshot()).categories;
+  }
+
+  /** Liest gültige Zielgruppen einer Kategorie (z. B. Modeaccessoires) aus dem zentralen Katalog. */
+  async categoryAudienceOptions(categoryId: number): Promise<readonly FeedAudienceOption[]> {
+    const cached = this.categoryAudienceCache.get(categoryId);
+    if (cached) return cached;
+    const fieldResult = await this.client
+      .from('vinted_listing_category_fields')
+      .select('option_ids')
+      .eq('category_id', categoryId)
+      .eq('field_code', 'accessory_department')
+      .maybeSingle();
+    if (fieldResult.error || !fieldResult.data) {
+      if (!fieldResult.error) this.categoryAudienceCache.set(categoryId, []);
+      return [];
+    }
+    const optionIds = Array.isArray(fieldResult.data.option_ids) ? fieldResult.data.option_ids : [];
+    const optionsQuery = this.client
+      .from('vinted_listing_options')
+      .select('id,title,position')
+      .eq('field_code', 'accessory_department')
+      .order('position', { ascending: true });
+    const optionsResult = optionIds.length
+      ? await optionsQuery.in('id', optionIds)
+      : await optionsQuery;
+    if (optionsResult.error || !optionsResult.data?.length) return [];
+    const byId = new Map(optionsResult.data.map((row) => [row.id, row]));
+    const orderedRows = optionIds.length
+      ? optionIds
+          .map((id) => byId.get(id))
+          .filter((row): row is NonNullable<typeof row> => row !== undefined)
+      : optionsResult.data;
+    const seen = new Set<string>();
+    const options: FeedAudienceOption[] = [];
+    for (const row of orderedRows) {
+      const value = feedAudienceFromLabel(row.title);
+      if (!value || seen.has(value)) continue;
+      seen.add(value);
+      options.push({ value, label: row.title });
+    }
+    this.categoryAudienceCache.set(categoryId, options);
+    return options;
   }
 
   async searchBrands(workspace: string, term: string) {

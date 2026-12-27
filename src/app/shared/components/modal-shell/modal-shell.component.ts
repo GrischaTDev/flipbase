@@ -62,7 +62,7 @@ export class ModalShellComponent {
     if (this.presentation() === 'sheet')
       return 'linear-surface fb-dialog-surface flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl animate-modal-card';
     if (this.presentation() === 'drawer')
-      return `linear-surface fb-dialog-surface flex h-dvh w-full ${this.drawerWidth() === 'wide' ? 'max-w-[620px]' : 'max-w-lg'} flex-col overflow-hidden ${this.drawerStyle() === 'flush-right' ? 'fb-drawer-flush-right' : 'animate-modal-card'}`;
+      return `linear-surface fb-dialog-surface fb-drawer-floating flex h-full w-full ${this.drawerWidth() === 'wide' ? 'max-w-[620px]' : 'max-w-lg'} flex-col overflow-hidden rounded-2xl ${this.drawerStyle() === 'flush-right' ? 'fb-drawer-slide-right' : 'animate-modal-card'}`;
     const base =
       this.presentation() === 'adaptive'
         ? 'linear-surface fb-dialog-surface flex min-h-0 max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl animate-modal-card sm:max-h-[calc(100dvh-3rem)] sm:rounded-2xl'
@@ -84,7 +84,7 @@ export class ModalShellComponent {
     this.presentation() === 'sheet'
       ? 'fb-dialog-overlay fb-safe-drawer fixed inset-0 z-50 flex h-dvh items-end justify-center overflow-hidden animate-fade-in'
       : this.presentation() === 'drawer'
-        ? `fb-dialog-overlay fb-safe-drawer fixed inset-0 z-50 flex h-dvh items-stretch justify-end ${this.drawerStyle() === 'flush-right' ? 'overflow-clip' : 'overflow-hidden'} animate-fade-in`
+        ? 'fb-dialog-overlay fb-safe-drawer fixed inset-0 z-50 flex h-dvh items-stretch justify-end overflow-clip p-2 sm:p-3 animate-fade-in'
         : this.presentation() === 'adaptive'
           ? 'fb-dialog-overlay fb-safe-drawer fixed inset-0 z-50 flex h-dvh items-end justify-center overflow-hidden animate-fade-in sm:items-center sm:p-6'
           : 'fb-dialog-overlay fb-safe-modal fixed inset-0 z-50 flex h-dvh items-center justify-center overflow-hidden p-3 sm:p-6 animate-fade-in',
@@ -132,7 +132,7 @@ export class ModalShellComponent {
       fill: 'forwards',
     };
     this.closingAnimations = [
-      surface.animate([{ transform }, { transform: 'translateX(100%)' }], options),
+      surface.animate([{ transform }, { transform: 'translateX(calc(100% + 1rem))' }], options),
       overlay.animate([{ opacity }, { opacity: 0 }], options),
     ];
     const finishForReducedMotion = () => {

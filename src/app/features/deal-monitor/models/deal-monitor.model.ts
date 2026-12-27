@@ -62,6 +62,37 @@ export const FEED_ITEM_LIMIT = 100;
 export const FEED_WINDOW_MS = 3 * 24 * 60 * 60_000;
 export const FRESH_ARTICLE_MS = 60_000;
 
+export type FeedAudienceValue = 'women' | 'men' | 'girls' | 'boys';
+
+export interface FeedAudienceOption {
+  readonly value: FeedAudienceValue;
+  readonly label: string;
+}
+
+const AUDIENCE_BY_LABEL: Readonly<Record<string, FeedAudienceValue>> = {
+  damen: 'women',
+  herren: 'men',
+  mädchen: 'girls',
+  jungs: 'boys',
+};
+
+const LABEL_BY_AUDIENCE: Readonly<Record<string, string>> = {
+  women: 'Damen',
+  men: 'Herren',
+  girls: 'Mädchen',
+  boys: 'Jungs',
+};
+
+export function feedAudienceFromLabel(label: string | null | undefined): FeedAudienceValue | null {
+  if (!label) return null;
+  return AUDIENCE_BY_LABEL[label.trim().toLowerCase()] ?? null;
+}
+
+export function feedAudienceLabel(audience: string | null | undefined): string | null {
+  if (!audience) return null;
+  return LABEL_BY_AUDIENCE[audience.trim().toLowerCase()] ?? null;
+}
+
 export function recentFeedItems(items: readonly FeedItem[], now: number): FeedItem[] {
   return items
     .filter(({ first_seen_at }) => Date.parse(first_seen_at) > now - FEED_WINDOW_MS)
