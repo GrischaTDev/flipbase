@@ -140,8 +140,11 @@ it('zeigt Scheine aus allen Konten desselben Workspace mit Foto und Kontonamen',
   expect(element.querySelectorAll('tbody tr')).toHaveLength(1);
   expect(element.querySelector('tbody tr')?.textContent).toContain('Schal');
   expect(rows[0]?.textContent).toContain('Druckfertig');
-  expect(rows[0]?.textContent).toContain('Druck-PDF öffnen');
-  expect(rows[1]?.textContent).toContain('QR-Code öffnen');
+  expect(rows[0]?.querySelector('button[aria-label="Versandschein drucken"]')).not.toBeNull();
+  expect(rows[0]?.querySelector('button[aria-label="Versandschein öffnen"]')).not.toBeNull();
+  expect(rows[0]?.querySelector('button[aria-label="Versandschein herunterladen"]')).not.toBeNull();
+  expect(rows[1]?.querySelector('button[aria-label="QR-Code drucken"]')).not.toBeNull();
+  expect(rows[1]?.querySelector('button[aria-label="QR-Code öffnen"]')).not.toBeNull();
   expect(rows[1]?.querySelector('button[aria-label="QR-Code herunterladen"]')).not.toBeNull();
 });
 
@@ -151,11 +154,13 @@ it('zeigt ein PDF ohne Format neutral und übernimmt den erkannten QR-Code', asy
   const fixture = TestBed.createComponent(VintedShippingLabelsComponent);
   fixture.detectChanges();
   const element = fixture.nativeElement as HTMLElement;
-  expect(element.textContent).toContain('PDF öffnen');
+  expect(element.textContent).toContain('PDF');
   expect(element.textContent).not.toContain('Druckfertig');
   await fixture.whenStable();
   fixture.detectChanges();
-  expect(element.textContent).toContain('QR-Code öffnen');
+  expect(element.textContent).toContain('QR-Code');
+  expect(element.querySelector('button[aria-label="QR-Code drucken"]')).not.toBeNull();
+  expect(element.querySelector('button[aria-label="QR-Code öffnen"]')).not.toBeNull();
   expect(element.querySelector('button[aria-label="QR-Code herunterladen"]')).not.toBeNull();
 });
 
@@ -194,9 +199,7 @@ it('öffnet und lädt einen Versandschein aus der Liste', async () => {
   const fixture = TestBed.createComponent(VintedShippingLabelsComponent);
   fixture.detectChanges();
   const element = fixture.nativeElement as HTMLElement;
-  [...element.querySelectorAll('button')]
-    .find((button) => button.textContent?.includes('Druck-PDF öffnen'))
-    ?.click();
+  (element.querySelector('button[aria-label="Versandschein öffnen"]') as HTMLButtonElement).click();
   (
     element.querySelector('button[aria-label="Versandschein herunterladen"]') as HTMLButtonElement
   ).click();
@@ -205,7 +208,7 @@ it('öffnet und lädt einen Versandschein aus der Liste', async () => {
   expect(download).toHaveBeenCalledWith(labels()[0]);
 });
 
-it('bietet für druckbare PDF-Versandscheine eine Drucken-Taste, nicht für QR-Codes', () => {
+it('bietet Drucken, Öffnen und Herunterladen einheitlich für PDF-Scheine und QR-Codes', () => {
   labels.set([
     label(),
     label({ id: '12', title: 'Digitaler Code', labelType: 'digital', mimeType: 'image/png' }),
@@ -213,14 +216,20 @@ it('bietet für druckbare PDF-Versandscheine eine Drucken-Taste, nicht für QR-C
   const fixture = TestBed.createComponent(VintedShippingLabelsComponent);
   fixture.detectChanges();
   const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')];
-  const printButton = rows[0]?.querySelector(
+  const pdfPrintButton = rows[0]?.querySelector(
     'button[aria-label="Versandschein drucken"]',
   ) as HTMLButtonElement | null;
-  expect(printButton).not.toBeNull();
-  expect(rows[1]?.querySelector('button[aria-label="Versandschein drucken"]')).toBeNull();
+  const qrPrintButton = rows[1]?.querySelector(
+    'button[aria-label="QR-Code drucken"]',
+  ) as HTMLButtonElement | null;
+  expect(pdfPrintButton).not.toBeNull();
+  expect(qrPrintButton).not.toBeNull();
 
-  printButton?.click();
+  pdfPrintButton?.click();
   expect(fixture.componentInstance.printingLabels()).toEqual([labels()[0]]);
+
+  qrPrintButton?.click();
+  expect(fixture.componentInstance.printingLabels()).toEqual([labels()[1]]);
 });
 
 it('lädt ohne Verwaltungszugriff keine Versandscheine', () => {

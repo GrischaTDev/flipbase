@@ -5,6 +5,7 @@ import {
   type LabelRotation,
   type NormalizedCropRect,
 } from '../models/shipping-label-formats';
+import type { VintedShippingLabel } from '../models/vinted-shipping-label';
 
 export interface AnalyzedLabelPage {
   readonly pageIndex: number;
@@ -23,14 +24,16 @@ export interface RenderCroppedLabelOptions {
 }
 
 type PdfJsModule = typeof import('pdfjs-dist');
+type PdfDocumentProxy = Awaited<ReturnType<PdfJsModule['getDocument']>['promise']>;
 
-const PDF_WORKER_SRC = '/pdfjs/pdf.worker.min.mjs';
 const ANALYSIS_MAX_EDGE_PX = 900;
 const RENDER_MAX_SOURCE_EDGE_PX = 2600;
+const IMAGE_FALLBACK_DPI = 150;
 
 /**
- * Rendert Versandschein-PDFs CSP-konform im Browser (ohne eval, mit lokalem Worker)
- * für automatische Zuschnitt-Erkennung, Vorschau, Systemdruck und Bluetooth-TSPL-Raster.
+ * Rendert Versandscheine (PDF, PNG und JPEG) im Browser für automatische Zuschnitt-Erkennung,
+ * Vorschau, Systemdruck und Bluetooth-TSPL-Raster. Der PDF.js-Worker wird über Angular als
+ * reguläre gehashte `.js`-Datei gebündelt und bleibt damit Nginx-, PWA- und CSP-konform.
  */
 @Injectable({ providedIn: 'root' })
 export class ShippingLabelRendererService {
@@ -38,23 +41,64 @@ export class ShippingLabelRendererService {
 
   private async loadPdfJs(): Promise<PdfJsModule> {
     if (!this.pdfJsPromise) {
-      this.pdfJsPromise = import('pdfjs-dist').then((pdfjs) => {
-        pdfjs.GlobalWorkerOptions.workerSrc = PDF_WORKER_SRC;
-        return pdfjs;
-      });
+      this.pdfJsPromise = import('pdfjs-dist');
     }
     return this.pdfJsPromise;
   }
 
-  async analyzePdfPages(pdfBytes: Uint8Array): Promise<readonly AnalyzedLabelPage[]> {
+  private async withPdfDocument<T>(
+    pdfBytes: Uint8Array,
+    task: (document: PdfDocumentProxy) => Promise<T>,
+  ): Promise<T> {
     const pdfjs = await this.loadPdfJs();
+    const port =
+      typeof Worker !== 'undefined'
+        ? new Worker(new URL('./shipping-label-pdf.worker', import.meta.url), {
+            type: 'module',
+          })
+        : null;
+    const worker = port ? pdfjs.PDFWorker.create({ port }) : undefined;
     // Kopie übergeben, weil PDF.js den ArrayBuffer an den Worker transferiert.
     const loadingTask = pdfjs.getDocument({
       data: pdfBytes.slice(),
       useWorkerFetch: false,
+      disableWorkerRendering: true,
+      ...(worker ? { worker } : {}),
     });
-    const document = await loadingTask.promise;
     try {
+      const document = await loadingTask.promise;
+      return await task(document);
+    } finally {
+      await loadingTask.destroy().catch(() => undefined);
+      worker?.destroy();
+      port?.terminate();
+    }
+  }
+
+  async analyzeDocument(
+    bytes: Uint8Array,
+    mimeType: VintedShippingLabel['mimeType'],
+  ): Promise<readonly AnalyzedLabelPage[]> {
+    if (mimeType === 'application/pdf') {
+      return this.analyzePdfPages(bytes);
+    }
+    return this.analyzeImage(bytes, mimeType);
+  }
+
+  async renderCroppedPage(
+    bytes: Uint8Array,
+    mimeType: VintedShippingLabel['mimeType'],
+    pageIndex: number,
+    options: RenderCroppedLabelOptions,
+  ): Promise<HTMLCanvasElement> {
+    if (mimeType === 'application/pdf') {
+      return this.renderCroppedPdfPage(bytes, pageIndex, options);
+    }
+    return this.renderCroppedImage(bytes, mimeType, options);
+  }
+
+  async analyzePdfPages(pdfBytes: Uint8Array): Promise<readonly AnalyzedLabelPage[]> {
+    return this.withPdfDocument(pdfBytes, async (document) => {
       const results: AnalyzedLabelPage[] = [];
       for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber++) {
         const page = await document.getPage(pageNumber);
@@ -87,9 +131,7 @@ export class ShippingLabelRendererService {
         }
       }
       return results;
-    } finally {
-      await loadingTask.destroy();
-    }
+    });
   }
 
   async renderCroppedPdfPage(
@@ -97,13 +139,7 @@ export class ShippingLabelRendererService {
     pageIndex: number,
     options: RenderCroppedLabelOptions,
   ): Promise<HTMLCanvasElement> {
-    const pdfjs = await this.loadPdfJs();
-    const loadingTask = pdfjs.getDocument({
-      data: pdfBytes.slice(),
-      useWorkerFetch: false,
-    });
-    const document = await loadingTask.promise;
-    try {
+    return this.withPdfDocument(pdfBytes, async (document) => {
       const page = await document.getPage(pageIndex + 1);
       try {
         const baseViewport = page.getViewport({ scale: 1 });
@@ -133,19 +169,106 @@ export class ShippingLabelRendererService {
       } finally {
         page.cleanup();
       }
-    } finally {
-      await loadingTask.destroy();
-    }
+    });
   }
 
   async canvasToBlobUrl(canvas: HTMLCanvasElement): Promise<string> {
-    const blob = await new Promise<Blob>((resolve, reject) => {
+    const blob = await this.canvasToPngBlob(canvas);
+    return URL.createObjectURL(blob);
+  }
+
+  async canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+    const blob = await this.canvasToPngBlob(canvas);
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+
+  private canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+    return new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((result) => {
         if (result) resolve(result);
         else reject(new Error('Vorschaubild konnte nicht erzeugt werden.'));
       }, 'image/png');
     });
-    return URL.createObjectURL(blob);
+  }
+
+  private async analyzeImage(
+    bytes: Uint8Array,
+    mimeType: 'image/png' | 'image/jpeg',
+  ): Promise<readonly AnalyzedLabelPage[]> {
+    const sourceCanvas = await this.decodeImageToCanvas(bytes, mimeType);
+    const longestEdge = Math.max(sourceCanvas.width, sourceCanvas.height, 1);
+    const scale = Math.min(1, ANALYSIS_MAX_EDGE_PX / longestEdge);
+    const analysisCanvas =
+      scale < 1
+        ? this.scaleCanvas(
+            sourceCanvas,
+            Math.max(1, Math.round(sourceCanvas.width * scale)),
+            Math.max(1, Math.round(sourceCanvas.height * scale)),
+          )
+        : sourceCanvas;
+    const context = this.get2dContext(analysisCanvas);
+    const imageData = context.getImageData(0, 0, analysisCanvas.width, analysisCanvas.height);
+    const detectedCrop = detectLabelCrop(
+      imageData.data,
+      analysisCanvas.width,
+      analysisCanvas.height,
+    );
+
+    return [
+      {
+        pageIndex: 0,
+        pageWidthPt: (sourceCanvas.width / IMAGE_FALLBACK_DPI) * 72,
+        pageHeightPt: (sourceCanvas.height / IMAGE_FALLBACK_DPI) * 72,
+        detectedCrop,
+      },
+    ];
+  }
+
+  private async renderCroppedImage(
+    bytes: Uint8Array,
+    mimeType: 'image/png' | 'image/jpeg',
+    options: RenderCroppedLabelOptions,
+  ): Promise<HTMLCanvasElement> {
+    const sourceCanvas = await this.decodeImageToCanvas(bytes, mimeType);
+    return this.composeTargetCanvas(sourceCanvas, options);
+  }
+
+  private async decodeImageToCanvas(
+    bytes: Uint8Array,
+    mimeType: 'image/png' | 'image/jpeg',
+  ): Promise<HTMLCanvasElement> {
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const blob = new Blob([copy.buffer], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    try {
+      const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const element = new Image();
+        element.onload = () => resolve(element);
+        element.onerror = () =>
+          reject(new Error('Das Versandschein-Bild konnte nicht geladen werden.'));
+        element.src = url;
+      });
+      const width = Math.max(1, image.naturalWidth || image.width);
+      const height = Math.max(1, image.naturalHeight || image.height);
+      const canvas = this.createCanvas(width, height);
+      const ctx = this.get2dContext(canvas);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(image, 0, 0, width, height);
+      return canvas;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  private scaleCanvas(source: HTMLCanvasElement, width: number, height: number): HTMLCanvasElement {
+    const target = this.createCanvas(width, height);
+    const ctx = this.get2dContext(target);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(source, 0, 0, width, height);
+    return target;
   }
 
   private composeTargetCanvas(

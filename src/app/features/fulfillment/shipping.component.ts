@@ -241,9 +241,7 @@ export class ShippingComponent {
       }
     }),
   );
-  readonly printable = computed(() =>
-    this.filtered().filter((o) => o.label && this.labelType(o.label) === 'Druckfertig'),
-  );
+  readonly printable = computed(() => this.filtered().filter((o) => !!o.label));
   readonly documents = computed(() =>
     this.printable().flatMap((o) => (o.label && this.chosen().includes(o.id) ? [o.label] : [])),
   );
@@ -359,9 +357,7 @@ export class ShippingComponent {
   }
   openPrintPreview(labels: readonly VintedShippingLabel[]): void {
     const workspaceId = this.workspaceId();
-    const printable = labels.filter(
-      (label) => label.workspaceId === workspaceId && label.mimeType === 'application/pdf',
-    );
+    const printable = labels.filter((label) => label.workspaceId === workspaceId);
     if (!printable.length) return;
     this.batch.set(false);
     this.printingLabels.set(printable);

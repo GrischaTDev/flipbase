@@ -1258,6 +1258,7 @@ for (const [width, theme, hasTouch] of [
       await expect(target).toBeFocused();
       const openQr = target.getByRole('button', { name: 'QR-Code öffnen' });
       await expect(openQr).toBeVisible();
+      await expect(target.getByRole('button', { name: 'QR-Code drucken' })).toBeVisible();
       await expect(target.getByRole('button', { name: 'QR-Code herunterladen' })).toBeAttached();
       const other = page.getByRole('row', { name: /Andere Bestellung/ });
       const accountView = page.getByRole('combobox', { name: 'Vinted-Konto auswählen' });
@@ -1285,8 +1286,9 @@ for (const [width, theme, hasTouch] of [
       await expect(other).toContainText('Testkonto B');
       await expect(other).not.toHaveAttribute('aria-current', 'true');
       await expect(other.locator('[data-product-placeholder]')).toBeVisible();
-      const openPdf = other.getByRole('button', { name: 'Druck-PDF öffnen' });
+      const openPdf = other.getByRole('button', { name: 'Versandschein öffnen' });
       await expect(openPdf).toBeVisible();
+      await expect(other.getByRole('button', { name: 'Versandschein drucken' })).toBeVisible();
       const buttonWidth = (button: HTMLElement) => button.getBoundingClientRect().width;
       expect(await openQr.evaluate(buttonWidth)).toBe(await openPdf.evaluate(buttonWidth));
       await accountView.click();

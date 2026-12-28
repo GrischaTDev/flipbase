@@ -72,42 +72,30 @@
               </td>
               <td class="px-3 py-3">
                 <div class="flex items-center justify-end gap-2">
-                  <div class="w-40 shrink-0">
-                    <app-button
-                      variant="primary"
-                      size="slim"
-                      [fullWidth]="true"
-                      [icon]="openIcon"
-                      (clicked)="open(label, false)"
-                      >{{
-                        qrCode
-                          ? 'QR-Code öffnen'
-                          : file.format() === 'Druckfertig'
-                            ? 'Druck-PDF öffnen'
-                            : 'PDF öffnen'
-                      }}</app-button
-                    >
-                  </div>
-                  @if (!qrCode && label.mimeType === 'application/pdf') {
-                    <app-button
-                      variant="secondary"
-                      size="slim"
-                      [icon]="printIcon"
-                      [iconOnly]="true"
-                      ariaLabel="Versandschein drucken"
-                      title="Etikett zuschneiden und drucken"
-                      (clicked)="print(label)"
-                    />
-                  }
+                  <app-button
+                    variant="primary"
+                    size="slim"
+                    [icon]="printIcon"
+                    [ariaLabel]="qrCode ? 'QR-Code drucken' : 'Versandschein drucken'"
+                    (clicked)="print(label)"
+                    >Drucken</app-button
+                  >
+                  <app-button
+                    variant="secondary"
+                    size="slim"
+                    [icon]="openIcon"
+                    [ariaLabel]="qrCode ? 'QR-Code öffnen' : 'Versandschein öffnen'"
+                    (clicked)="open(label, false)"
+                    >Öffnen</app-button
+                  >
                   <app-button
                     variant="secondary"
                     size="slim"
                     [icon]="downloadIcon"
-                    [iconOnly]="true"
                     [ariaLabel]="qrCode ? 'QR-Code herunterladen' : 'Versandschein herunterladen'"
-                    [title]="qrCode ? 'QR-Code herunterladen' : 'Versandschein herunterladen'"
                     (clicked)="open(label, true)"
-                  />
+                    >Herunterladen</app-button
+                  >
                 </div>
               </td>
             </tr>

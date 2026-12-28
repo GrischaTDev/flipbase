@@ -31,9 +31,10 @@ const sampleLabel: VintedShippingLabel = {
 };
 
 const downloadBytes = vi.fn<(_: VintedShippingLabel) => Promise<Uint8Array>>();
-const analyzePdfPages = vi.fn();
-const renderCroppedPdfPage = vi.fn();
+const analyzeDocument = vi.fn();
+const renderCroppedPage = vi.fn();
 const canvasToBlobUrl = vi.fn();
+const canvasToPngBytes = vi.fn();
 const btConnect = vi.fn();
 const btDisconnect = vi.fn();
 const btSendRaw = vi.fn();
@@ -87,9 +88,10 @@ beforeEach(async () => {
   btConnectedName.set(null);
   for (const mock of [
     downloadBytes,
-    analyzePdfPages,
-    renderCroppedPdfPage,
+    analyzeDocument,
+    renderCroppedPage,
     canvasToBlobUrl,
+    canvasToPngBytes,
     btConnect,
     btDisconnect,
     btSendRaw,
@@ -101,7 +103,7 @@ beforeEach(async () => {
   }
 
   downloadBytes.mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
-  analyzePdfPages.mockResolvedValue([
+  analyzeDocument.mockResolvedValue([
     {
       pageIndex: 0,
       pageWidthPt: 595,
@@ -110,14 +112,16 @@ beforeEach(async () => {
       detectedCrop: { x: 0.05, y: 0.05, width: 0.9, height: 0.42 },
     },
   ]);
-  renderCroppedPdfPage.mockImplementation(
+  renderCroppedPage.mockImplementation(
     async (
       _bytes: Uint8Array,
+      _mimeType: string,
       _page: number,
       options: { targetWidthPx: number; targetHeightPx: number },
     ) => fakeCanvas(options.targetWidthPx, options.targetHeightPx),
   );
   canvasToBlobUrl.mockResolvedValue('blob:label-preview');
+  canvasToPngBytes.mockResolvedValue(new Uint8Array([137, 80, 78, 71]));
   btIsConnected.mockReturnValue(false);
   btConnect.mockImplementation(async () => {
     btConnectedName.set('RW403B-N289F');
@@ -132,7 +136,7 @@ beforeEach(async () => {
       { provide: VintedShippingLabelStore, useValue: { downloadBytes } },
       {
         provide: ShippingLabelRendererService,
-        useValue: { analyzePdfPages, renderCroppedPdfPage, canvasToBlobUrl },
+        useValue: { analyzeDocument, renderCroppedPage, canvasToBlobUrl, canvasToPngBytes },
       },
       {
         provide: BluetoothLabelPrinterService,
@@ -220,5 +224,27 @@ describe('ShippingLabelPrintDialogComponent', () => {
     } finally {
       printSpy.mockRestore();
     }
+  });
+
+  it('lädt und druckt auch QR-Code-Bilder (PNG) über dieselbe Druckvorschau', async () => {
+    const qrLabel: VintedShippingLabel = {
+      ...sampleLabel,
+      id: '43',
+      title: 'Digitaler QR-Schein',
+      labelType: 'digital',
+      mimeType: 'image/png',
+    };
+    const fixture = TestBed.createComponent(ShippingLabelPrintDialogComponent);
+    fixture.componentRef.setInput('labels', [qrLabel]);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(fixture.componentInstance.loading()).toBe(false));
+    fixture.detectChanges();
+    await vi.waitFor(() =>
+      expect(fixture.componentInstance.previewUrl()).toBe('blob:label-preview'),
+    );
+
+    expect(analyzeDocument).toHaveBeenCalledWith(expect.any(Uint8Array), 'image/png');
+    await fixture.componentInstance.printViaBluetooth();
+    expect(btSendRaw).toHaveBeenCalledOnce();
   });
 });

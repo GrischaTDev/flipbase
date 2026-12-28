@@ -146,7 +146,6 @@ export class VintedShippingLabelsComponent {
   }
 
   print(label: VintedShippingLabel): void {
-    if (label.mimeType !== 'application/pdf') return;
     this.printingLabels.set([label]);
   }
 }
