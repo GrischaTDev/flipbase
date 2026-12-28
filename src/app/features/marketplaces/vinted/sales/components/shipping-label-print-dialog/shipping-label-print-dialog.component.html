@@ -1,0 +1,245 @@
+<app-modal-shell
+  [title]="dialogTitle()"
+  [subtitle]="dialogSubtitle()"
+  [icon]="icons.printer"
+  iconTone="brand"
+  size="xl"
+  [printable]="true"
+  [closeOnBackdrop]="!isBusy()"
+  (closed)="closed.emit()"
+>
+  <!-- Interaktive Vorschau & Druckeinstellungen (wird im Ausdruck ausgeblendet) -->
+  <div data-label-print-ui class="label-print-layout grid gap-5">
+    <!-- Linke Spalte: Etiketten-Vorschau -->
+    <div class="flex min-w-0 flex-col gap-3">
+      <div
+        class="label-print-stage flex items-center justify-center rounded-xl border border-fb-line bg-fb-subtle p-4"
+      >
+        @if (loading()) {
+          <p class="text-sm text-fb-text-muted">Versandschein wird zugeschnitten …</p>
+        } @else if (loadError(); as error) {
+          <div class="max-w-sm space-y-3 text-center">
+            <p class="text-sm font-medium text-fb-critical">{{ error }}</p>
+            <app-button variant="secondary" size="slim" (clicked)="retryLoad()"
+              >Erneut versuchen</app-button
+            >
+          </div>
+        } @else if (previewUrl(); as url) {
+          <div
+            class="label-print-preview-frame relative flex max-w-full items-center justify-center overflow-hidden rounded-lg border border-fb-line-strong bg-paper-sheet shadow-sm"
+            [style.aspect-ratio]="previewAspectRatio()"
+          >
+            <img
+              [src]="url"
+              [alt]="'Druckvorschau ' + (activePage()?.label?.title ?? 'Versandschein')"
+              class="h-full w-full object-contain"
+            />
+          </div>
+        } @else if (previewRendering()) {
+          <p class="text-sm text-fb-text-muted">Vorschau wird aktualisiert …</p>
+        }
+      </div>
+
+      @if (activePage(); as page) {
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-fb-text-muted">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <app-badge tone="neutral">{{ selectedFormat().shortLabel }}</app-badge>
+            @if (activeWasCropped()) {
+              <app-badge tone="info">Automatisch zugeschnitten</app-badge>
+            }
+            @if (activeAutoRotated()) {
+              <app-badge tone="info">Um 90° gedreht</app-badge>
+            }
+          </div>
+
+          @if (pages().length > 1) {
+            <div class="flex items-center gap-1.5">
+              <app-button
+                variant="secondary"
+                size="slim"
+                [icon]="icons.prev"
+                [iconOnly]="true"
+                ariaLabel="Vorheriges Etikett"
+                [disabled]="activeIndex() === 0 || isBusy()"
+                (clicked)="stepPage(-1)"
+              />
+              <span class="px-1 tabular-nums text-fb-text-primary">
+                {{ activeIndex() + 1 }} / {{ pages().length }}
+              </span>
+              <app-button
+                variant="secondary"
+                size="slim"
+                [icon]="icons.next"
+                [iconOnly]="true"
+                ariaLabel="Nächstes Etikett"
+                [disabled]="activeIndex() >= pages().length - 1 || isBusy()"
+                (clicked)="stepPage(1)"
+              />
+            </div>
+          }
+        </div>
+        @if (pages().length > 1) {
+          <p class="truncate text-xs text-fb-text-secondary">
+            {{ page.label.title }}
+            @if (page.label.carrierName) {
+              · {{ page.label.carrierName }}
+            }
+          </p>
+        }
+      }
+    </div>
+
+    <!-- Rechte Spalte: Format, Zuschnitt & Drucker -->
+    <div class="flex min-w-0 flex-col gap-4">
+      <div class="space-y-2">
+        <app-custom-select
+          label="Etikettengröße"
+          ariaLabel="Etikettengröße auswählen"
+          [options]="formatOptions"
+          [value]="formatId()"
+          [disabled]="isBusy()"
+          (valueChange)="onFormatChange($event)"
+        />
+      </div>
+
+      <div class="space-y-3 rounded-xl border border-fb-line bg-fb-subtle/60 p-3">
+        <app-custom-checkbox
+          label="Automatisch zuschneiden"
+          [checked]="autoCrop()"
+          [disabled]="isBusy()"
+          (checkedChange)="setAutoCrop($event)"
+        />
+        <p class="text-xs text-fb-text-muted">
+          Schneidet leere A4-Ränder weg und dreht querformatige Versandscheine passend aufs Etikett.
+        </p>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <app-button
+            variant="secondary"
+            size="slim"
+            [icon]="icons.rotateCw"
+            [disabled]="!activePage() || isBusy()"
+            (clicked)="rotateActivePage()"
+            >90° drehen</app-button
+          >
+          @if (activeHasManualRotation()) {
+            <app-button
+              variant="ghost"
+              size="slim"
+              [icon]="icons.reset"
+              [disabled]="isBusy()"
+              (clicked)="resetActiveRotation()"
+              >Zurücksetzen</app-button
+            >
+          }
+        </div>
+      </div>
+
+      <div class="space-y-2.5 rounded-xl border border-fb-line bg-fb-subtle/60 p-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-fb-text-primary">Bluetooth-Thermodrucker</span>
+          @if (bluetooth.connectedDeviceName(); as deviceName) {
+            <app-badge tone="success">{{ deviceName }}</app-badge>
+          } @else if (bluetooth.supported) {
+            <app-badge tone="neutral">Bereit</app-badge>
+          } @else {
+            <app-badge tone="neutral">Nicht verfügbar</app-badge>
+          }
+        </div>
+
+        @if (bluetooth.supported) {
+          @if (bluetooth.connectedDeviceName()) {
+            <p class="text-xs text-fb-text-muted">
+              Direkt verbunden (203 DPI TSPL, z. B. Munbyn RW403B).
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <app-button
+                variant="secondary"
+                size="slim"
+                [icon]="icons.bluetooth"
+                [disabled]="isBusy()"
+                (clicked)="connectOrSwitchBluetooth()"
+                >Wechseln</app-button
+              >
+              <app-button
+                variant="ghost"
+                size="slim"
+                [icon]="icons.disconnect"
+                [disabled]="isBusy()"
+                (clicked)="disconnectBluetooth()"
+                >Trennen</app-button
+              >
+            </div>
+          } @else {
+            <p class="text-xs text-fb-text-muted">
+              Beim Klick auf „Per Bluetooth drucken“ öffnet sich die Geräteauswahl für Deinen
+              Drucker (z. B. Munbyn RW403B).
+            </p>
+          }
+        } @else {
+          <p class="text-xs text-fb-text-muted">
+            Direkter Bluetooth-Druck läuft in Chrome und Edge. Nutze hier das normale Druckfenster
+            oder den PDF-Download.
+          </p>
+        }
+
+        @if (statusMessage(); as status) {
+          <p class="text-xs font-medium text-fb-brand" role="status" aria-live="polite">
+            {{ status }}
+          </p>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Nur im @media print sichtbar: hochauflösende Etiketten im gewählten Zielformat -->
+  @if (printSheetUrls().length) {
+    <div data-label-print-sheets [attr.data-label-format]="formatId()" aria-hidden="true">
+      @for (sheetUrl of printSheetUrls(); track sheetUrl) {
+        <div data-label-print-sheet>
+          <img [src]="sheetUrl" alt="" />
+        </div>
+      }
+    </div>
+  }
+
+  <div modal-footer class="flex flex-wrap items-center justify-end gap-2">
+    <app-button variant="ghost" [disabled]="isBusy()" (clicked)="closed.emit()"
+      >Schließen</app-button
+    >
+    <app-button
+      variant="secondary"
+      [icon]="icons.download"
+      [loading]="busyAction() === 'pdf'"
+      [disabled]="!pages().length || isBusy()"
+      (clicked)="downloadCroppedPdf()"
+      >PDF laden</app-button
+    >
+    @if (bluetooth.supported) {
+      <app-button
+        variant="secondary"
+        [icon]="icons.printer"
+        [loading]="busyAction() === 'system'"
+        [disabled]="!pages().length || isBusy()"
+        (clicked)="printViaSystemDialog()"
+        >Druckfenster</app-button
+      >
+      <app-button
+        variant="primary"
+        [icon]="icons.bluetooth"
+        [loading]="busyAction() === 'bluetooth' || bluetooth.connecting()"
+        [disabled]="!pages().length || isBusy()"
+        (clicked)="printViaBluetooth()"
+        >Per Bluetooth drucken</app-button
+      >
+    } @else {
+      <app-button
+        variant="primary"
+        [icon]="icons.printer"
+        [loading]="busyAction() === 'system'"
+        [disabled]="!pages().length || isBusy()"
+        (clicked)="printViaSystemDialog()"
+        >Drucken</app-button
+      >
+    }
+  </div>
+</app-modal-shell>

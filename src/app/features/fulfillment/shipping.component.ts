@@ -41,6 +41,7 @@ import { FulfillmentService } from '../../core/services/fulfillment.service';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { marketplacePlatformLabel } from '../../shared/models/marketplace-platform';
 import { ShippingLabelFormatDirective } from '../marketplaces/vinted/sales/components/vinted-shipping-labels/shipping-label-format.directive';
+import { ShippingLabelPrintDialogComponent } from '../marketplaces/vinted/sales/components/shipping-label-print-dialog/shipping-label-print-dialog.component';
 import { VintedShippingLabelStore } from '../marketplaces/vinted/sales/services/vinted-shipping-label.store';
 import {
   vintedShippingLabelTypeLabel,
@@ -57,6 +58,7 @@ import { FulfillmentComponent } from './fulfillment.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ShippingLabelFormatDirective,
+    ShippingLabelPrintDialogComponent,
     PageHeaderComponent,
     ButtonComponent,
     MerchandiseSummaryComponent,
@@ -165,6 +167,10 @@ export class ShippingComponent {
   readonly batch = linkedSignal(() => {
     this.workspaceId();
     return false;
+  });
+  readonly printingLabels = linkedSignal<readonly VintedShippingLabel[] | null>(() => {
+    this.workspaceId();
+    return null;
   });
   readonly chosen = signal<string[]>([]);
   readonly busy = signal(false);
@@ -351,6 +357,16 @@ export class ShippingComponent {
       this.busy.set(false);
     }
   }
+  openPrintPreview(labels: readonly VintedShippingLabel[]): void {
+    const workspaceId = this.workspaceId();
+    const printable = labels.filter(
+      (label) => label.workspaceId === workspaceId && label.mimeType === 'application/pdf',
+    );
+    if (!printable.length) return;
+    this.batch.set(false);
+    this.printingLabels.set(printable);
+  }
+
   async pdf(print = false) {
     if (!this.documents().length || this.busy()) return;
     this.busy.set(true);

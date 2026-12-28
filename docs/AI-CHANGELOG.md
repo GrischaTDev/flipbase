@@ -4,6 +4,15 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-28 - Juna - Druckvorschau mit Zuschnitt und Bluetooth-Thermodruck für Versandscheine
+
+- Anlass: Vinted-Versandscheine kommen je nach Versanddienst häufig im A4-Format oder quer gedreht und mussten bisher umständlich über externe Editoren (z. B. Munbyn Editor) zugeschnitten und an Bluetooth-Etikettendrucker wie den Munbyn RW403B geschickt werden.
+- Neuer Druckvorschau-Dialog (`ShippingLabelPrintDialogComponent`) mit automatischer Randerkennung (`detectLabelCrop`), automatischer 90°-Drehung bei Querformat, wählbarer und gemerkter Etikettengröße (Standard 100 × 150 mm, DIN A6, 100 × 100 mm, Original) sowie manuellem Drehen.
+- Direkter Bluetooth-Thermodruck per Web Bluetooth und 203-DPI-TSPL2 (`BluetoothLabelPrinterService`, `encodeTsplBitmapLabel`) sowie Systemdruckfenster (`@media print` in exakter Etikettengröße) und verlustfreier Vektor-PDF-Download (`buildCroppedLabelsPdf`).
+- PDF-Rendering über `pdfjs-dist` mit lokalem Worker-Asset (`/pdfjs/pdf.worker.min.mjs`) passend zur strengen CSP.
+- Eingebunden bei Einzel- und Sammeldruck unter `Versand` (`ShippingComponent`) sowie in `Vinted → Versandscheine` (`VintedShippingLabelsComponent`).
+- Geprüft: Unit- und Angular-Komponententests für Zuschnitt, PDF-Layout, TSPL-Kodierung, Web-Bluetooth-Transport, Druckvorschau-Dialog und Versandschein-Liste; Shared-UI-Prüfung, Format, Lint, Typen, Produktionsbau und `npm run preflight`. Noch offen: Praxistest des Bluetooth-Direktdrucks am echten Munbyn RW403B.
+
 ## 2026-12-28 - Juna - Alter Direktweg für Vinted-Aktionen entfernt
 
 - Block 1 von Phase 4 der Aufräumaktion, ohne gewollte Funktionsänderung. Eine Bestandsaufnahme der großen Vinted-Abläufe ging voraus, die vier Blöcke stehen in `docs/cleanup/README.md`.

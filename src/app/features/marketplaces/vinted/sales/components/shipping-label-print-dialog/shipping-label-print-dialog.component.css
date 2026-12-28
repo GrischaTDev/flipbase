@@ -1,0 +1,94 @@
+.label-print-stage {
+  min-height: 20rem;
+}
+
+.label-print-preview-frame {
+  max-height: 27.5rem;
+}
+
+@media (min-width: 640px) {
+  .label-print-stage {
+    min-height: 26rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .label-print-layout {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+}
+
+[data-label-print-sheets] {
+  display: none;
+}
+
+@page shipping-label-100x150 {
+  size: 100mm 150mm;
+  margin: 0;
+}
+
+@page shipping-label-a6 {
+  size: 105mm 148mm;
+  margin: 0;
+}
+
+@page shipping-label-100x100 {
+  size: 100mm 100mm;
+  margin: 0;
+}
+
+@page shipping-label-original {
+  size: auto;
+  margin: 0;
+}
+
+@media print {
+  [data-label-print-ui] {
+    display: none;
+  }
+
+  [data-label-print-sheets] {
+    display: block;
+    background: white;
+  }
+
+  [data-label-print-sheets][data-label-format='thermal-100x150'] {
+    page: shipping-label-100x150;
+  }
+
+  [data-label-print-sheets][data-label-format='a6-105x148'] {
+    page: shipping-label-a6;
+  }
+
+  [data-label-print-sheets][data-label-format='thermal-100x100'] {
+    page: shipping-label-100x100;
+  }
+
+  [data-label-print-sheets][data-label-format='original'] {
+    page: shipping-label-original;
+  }
+
+  [data-label-print-sheet] {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  [data-label-print-sheet]:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  [data-label-print-sheet] img {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+}
