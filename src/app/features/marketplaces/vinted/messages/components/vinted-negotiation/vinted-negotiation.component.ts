@@ -11,7 +11,7 @@ import {
 import { DatePipe } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { LucideX } from '@lucide/angular';
+import { LucidePlus, LucideX } from '@lucide/angular';
 import { AuthService } from '../../../../../../core/services/auth.service';
 import { PreparedReadService } from '../../../../../../core/services/prepared-read.service';
 import { ToastService } from '../../../../../../shared/components/toast/toast.service';
@@ -25,6 +25,10 @@ import { CustomCheckboxComponent } from '../../../../../../shared/components/cus
 import { CustomSelectComponent } from '../../../../../../shared/components/custom-select/custom-select.component';
 import { DataTableComponent } from '../../../../../../shared/components/data-table/data-table.component';
 import {
+  SegmentedChoiceComponent,
+  type SegmentedChoiceOption,
+} from '../../../../../../shared/components/segmented-choice/segmented-choice.component';
+import {
   SegmentedTabsComponent,
   type SegmentedTab,
 } from '../../../../../../shared/components/segmented-tabs/segmented-tabs.component';
@@ -34,15 +38,19 @@ import { MarketplaceAccountStore } from '../../../accounts/services/marketplace-
 import { VintedNegotiationApiService } from '../../services/vinted-negotiation-api.service';
 import { vintedPreparedReadKeys } from '../../../services/vinted-prepared-read-keys';
 import {
+  buildLegacyNegotiationStages,
   calculateNegotiationPrices,
   createDefaultNegotiationConfig,
   isNegotiationConfig,
+  matchNegotiationRule,
   negotiationStateLabels,
+  resolveNegotiationStepValues,
   type NegotiationHistory,
   type NegotiationMessageEvent,
   type NegotiationMessageStep,
   type NegotiationSettings,
   type VintedNegotiationConfig,
+  type VintedNegotiationPriceBand,
 } from '../../models/vinted-negotiation';
 import {
   MessageTextCaret,
@@ -54,6 +62,8 @@ import {
 } from '../../models/message-placeholders';
 
 export type NegotiationHistoryFilter = 'all' | 'sent' | 'failed';
+export type NegotiationDiscountUnit = 'percentage' | 'amount';
+
 const historyStates: Readonly<
   Record<
     NegotiationHistory['state'],
@@ -70,8 +80,48 @@ const historyStates: Readonly<
   cancelled: { label: 'Abgebrochen', tone: 'neutral', filter: null },
 };
 
+const stoppedReasons: Readonly<Record<string, string>> = {
+  offer_already_accepted: 'Ein Angebot wurde bereits angenommen.',
+  buyer_accepted: 'Der Käufer hat bereits ein Angebot angenommen.',
+  purchased: 'Der Artikel wurde bereits gekauft.',
+  inactive_item: 'Der Artikel ist verkauft, reserviert oder nicht mehr aktiv.',
+  offer_changed: 'Das Angebot wurde inzwischen geändert oder beendet.',
+  source_offer_changed: 'Das ursprüngliche Angebot ist nicht mehr offen.',
+  offer_invalidated: 'Das Angebot ist nicht mehr gültig oder bereits abgeschlossen.',
+  manual_takeover: 'Manuell im Chat übernommen.',
+  new_offer: 'Durch ein neueres Angebot ersetzt.',
+  settings_changed: 'Die Verhandlungseinstellungen wurden geändert.',
+  predecessor_not_sent: 'Der vorherige Schritt wurde nicht gesendet.',
+  authorization_expired: 'Die Kontofreigabe war nicht mehr gültig.',
+  missing_event_price: 'Für diese Nachricht fehlte ein bestätigter Kaufpreis.',
+};
+
 const numberControl = (amount: number | null) => new FormControl<number | null>(amount);
 const textControl = (text = '') => new FormControl(text, { nonNullable: true });
+
+function normalizeCentValue(value: number | null): number {
+  if (value === null || !Number.isFinite(value)) return -1;
+  return Math.abs(value * 100 - Math.round(value * 100)) < 1e-7
+    ? Math.round(value * 100) / 100
+    : value;
+}
+
+function nextSuggestedStep(
+  current: readonly (number | null)[],
+  unit: NegotiationDiscountUnit,
+): number {
+  const max = unit === 'percentage' ? 50 : 500_000;
+  const last = current.reduce<number>((highest, value) => {
+    return typeof value === 'number' && Number.isFinite(value) && value > highest ? value : highest;
+  }, 0);
+  if (last <= 0) return unit === 'percentage' ? 5 : 2;
+  const increment = unit === 'percentage' ? 2 : 2;
+  const candidate = Math.round((last + increment) * 100) / 100;
+  if (candidate <= max) return candidate;
+  const smallStep = Math.round((last + 1) * 100) / 100;
+  return smallStep <= max ? smallStep : max;
+}
+
 function stepForm(step?: NegotiationMessageStep) {
   return new FormGroup({
     delaySeconds: numberControl(step?.delaySeconds ?? 0),
@@ -82,15 +132,18 @@ function stepForm(step?: NegotiationMessageStep) {
     ),
   });
 }
-function bandForm(band?: VintedNegotiationConfig['priceBands'][number]) {
+
+function bandForm(band?: VintedNegotiationPriceBand, fallbackStages: readonly number[] = [100]) {
+  const steps = band ? resolveNegotiationStepValues(band, fallbackStages) : [2, 4];
   return new FormGroup({
     upTo: new FormControl<number | null>(band?.upToCents ? band.upToCents / 100 : null),
-    discountType: new FormControl<'amount' | 'percentage'>(band?.discountType ?? 'amount', {
+    discountType: new FormControl<NegotiationDiscountUnit>(band?.discountType ?? 'amount', {
       nonNullable: true,
     }),
-    discountValue: new FormControl<number | null>(band?.discountValue ?? 10),
+    steps: new FormArray(steps.map(numberControl)),
   });
 }
+
 @Component({
   selector: 'app-vinted-negotiation',
   templateUrl: './vinted-negotiation.component.html',
@@ -105,6 +158,7 @@ function bandForm(band?: VintedNegotiationConfig['priceBands'][number]) {
     CustomCheckboxComponent,
     CustomSelectComponent,
     DataTableComponent,
+    SegmentedChoiceComponent,
     SegmentedTabsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -122,6 +176,7 @@ export class VintedNegotiationComponent {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly saved = signal(false);
+  readonly addIcon = LucidePlus;
   readonly removeIcon = LucideX;
   readonly placeholders = negotiationMessagePlaceholders;
   readonly placeholderLabel = placeholderLabel;
@@ -145,7 +200,7 @@ export class VintedNegotiationComponent {
     send_offer: 'Angebot',
     message: 'Nachricht',
   };
-  readonly discountUnitOptions = [
+  readonly discountUnitChoices: readonly SegmentedChoiceOption<NegotiationDiscountUnit>[] = [
     { value: 'percentage', label: '%' },
     { value: 'amount', label: '€' },
   ];
@@ -167,6 +222,7 @@ export class VintedNegotiationComponent {
     { value: 'minutes', label: 'Minuten' },
   ];
   private readonly delayUnits = signal(new Map<FormControl<number | null>, string>());
+
   delayUnit(control: FormControl<number | null>) {
     return this.delayUnits().get(control) ?? 'seconds';
   }
@@ -188,6 +244,7 @@ export class VintedNegotiationComponent {
     );
     this.form.markAsDirty();
   }
+
   readonly messageSections: readonly {
     event: NegotiationMessageEvent;
     title: string;
@@ -210,10 +267,9 @@ export class VintedNegotiationComponent {
   };
   readonly form = new FormGroup({
     enabled: new FormControl(false, { nonNullable: true }),
-    discountType: new FormControl<'amount' | 'percentage'>('amount', { nonNullable: true }),
-    discountValue: new FormControl<number | null>(10),
+    discountType: new FormControl<NegotiationDiscountUnit>('percentage', { nonNullable: true }),
+    steps: new FormArray([5, 8, 10].map(numberControl)),
     priceBands: new FormArray<ReturnType<typeof bandForm>>([]),
-    stages: new FormArray([50, 80, 100].map(numberControl)),
     delaySeconds: numberControl(0),
     sendOrder: new FormControl<'offer_first' | 'message_first'>('offer_first', {
       nonNullable: true,
@@ -233,6 +289,13 @@ export class VintedNegotiationComponent {
   readonly canSave = computed(
     () => !!this.settings() && (this.hasChanges() || !!this.settings()?.legacy),
   );
+  readonly formDisabled = computed(() => this.busy() || this.loading() || !this.settings());
+  readonly discountType = computed<NegotiationDiscountUnit>(() => {
+    this.values();
+    return this.form.controls.discountType.value;
+  });
+  readonly discountUnitSymbol = computed(() => (this.discountType() === 'amount' ? '€' : '%'));
+  readonly discountMax = computed(() => (this.discountType() === 'amount' ? 500_000 : 50));
 
   readonly selectedDelay = computed(() => {
     const delay = String(this.values().delaySeconds);
@@ -251,6 +314,19 @@ export class VintedNegotiationComponent {
       this.form.markAsDirty();
     }
   }
+  chooseDiscountType(unit: NegotiationDiscountUnit | null) {
+    if (unit !== 'percentage' && unit !== 'amount') return;
+    if (this.form.controls.discountType.value === unit) return;
+    this.form.controls.discountType.setValue(unit);
+    this.form.markAsDirty();
+  }
+  chooseBandDiscountType(band: ReturnType<typeof bandForm>, unit: NegotiationDiscountUnit | null) {
+    if (unit !== 'percentage' && unit !== 'amount') return;
+    if (band.controls.discountType.value === unit) return;
+    band.controls.discountType.setValue(unit);
+    this.form.markAsDirty();
+  }
+
   readonly selectedSection = computed(
     () =>
       this.messageSections.find((section) => section.event === this.selectedEvent()) ??
@@ -280,41 +356,60 @@ export class VintedNegotiationComponent {
   readonly visibleEvents = computed(() =>
     tablePageRows(this.filteredEvents(), this.historyPage(), this.historyPageSize),
   );
-  /** Breite je Stufe im Balken: Zuwachs gegenüber der vorherigen Stufe in Prozent. */
-  readonly stageWidths = computed(() => {
-    const stages = this.values().stages ?? [];
-    return stages.map((stage, index) =>
-      Math.max(0, Math.min(100, stage ?? 0) - Math.min(100, (index ? stages[index - 1] : 0) ?? 0)),
-    );
-  });
+
   private readonly price = toSignal(this.previewPrice.valueChanges, { initialValue: 50 });
-  readonly preview = computed(() => {
+  readonly previewState = computed(() => {
     this.values();
     const config = this.config();
-    if (!isNegotiationConfig(config)) return null;
+    const priceCents = Math.round((this.price() ?? 0) * 100);
+    if (!isNegotiationConfig(config)) {
+      return {
+        result: null,
+        matchedBand: null as VintedNegotiationPriceBand | null,
+        reason: 'Gib aufsteigende Nachlässe ein (bei Prozent höchstens 50 %).',
+      };
+    }
+    if (!Number.isSafeInteger(priceCents) || priceCents < 1) {
+      return {
+        result: null,
+        matchedBand: null as VintedNegotiationPriceBand | null,
+        reason: 'Gib einen gültigen Beispielpreis ein.',
+      };
+    }
+    const { bandIndex } = matchNegotiationRule(priceCents, config);
+    const matchedBand = bandIndex !== null ? config.priceBands[bandIndex] : null;
     try {
-      return calculateNegotiationPrices(Math.round((this.price() ?? 0) * 100), config);
+      return {
+        result: calculateNegotiationPrices(priceCents, config),
+        matchedBand,
+        reason: null as string | null,
+      };
     } catch {
-      return null;
+      return {
+        result: null,
+        matchedBand,
+        reason: 'Der Nachlass darf höchstens 50 % vom Artikelpreis sein.',
+      };
     }
   });
-  /** Tatsächlicher Rabatt je Stufe, damit „10 %“ nicht als 10 % vom Preis gelesen wird. */
-  readonly stageDiscountLabels = computed(() => {
-    const preview = this.preview();
-    if (!preview) return [];
-    const config = this.config();
-    const format = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
-    if (config.discountType === 'percentage' && !config.priceBands.length)
-      return config.stages.map(
-        (stage) => `${format.format((config.discountValue * stage) / 100)} % vom Preis`,
-      );
-    // Feste Beträge und Preisgrenzen ergeben je Artikelpreis einen anderen Prozentsatz.
+  readonly preview = computed(() => this.previewState().result);
+  /** Vorschau-Preise der Standardschritte am gewählten Beispielpreis. */
+  readonly defaultStepPreviewPrices = computed<readonly (number | null)[]>(() => {
+    this.values();
     const priceCents = Math.round((this.price() ?? 0) * 100);
-    return preview.stagePriceCents.map(
-      (stagePrice) =>
-        `${format.format(((priceCents - stagePrice) / priceCents) * 100)} % bei ${this.formatPrice(priceCents)}`,
-    );
+    if (!Number.isSafeInteger(priceCents) || priceCents < 1) return [];
+    const unit = this.form.controls.discountType.value;
+    return this.form.controls.steps.controls.map((control) => {
+      const value = normalizeCentValue(control.value);
+      if (value <= 0) return null;
+      if (unit === 'percentage' && value > 50) return null;
+      const discountCents =
+        unit === 'amount' ? Math.round(value * 100) : Math.round((priceCents * value) / 100);
+      const target = priceCents - discountCents;
+      return discountCents >= 1 && target >= Math.ceil(priceCents / 2) ? target : null;
+    });
   });
+
   private readonly context = computed(() => {
     const user = this.auth.currentUser();
     const workspace = this.workspace.currentWorkspace();
@@ -324,6 +419,7 @@ export class VintedNegotiationComponent {
   });
   private revision = 0;
   private destroyed = false;
+
   constructor() {
     effect(() => {
       this.context();
@@ -347,6 +443,7 @@ export class VintedNegotiationComponent {
       clearInterval(timer);
     });
   }
+
   selectTab(value: string): void {
     if (value === 'prices' || value === 'messages' || value === 'history')
       this.activeTab.set(value);
@@ -367,11 +464,17 @@ export class VintedNegotiationComponent {
       return 'Die Ausführung konnte nicht bestätigt werden. Prüfe zuerst das Gespräch auf Vinted und wiederhole die Aktion nicht ungeprüft.';
     if (event.state === 'failed' && event.errorCode)
       return 'Diese Aktion konnte nicht ausgeführt werden. Prüfe das Gespräch auf Vinted und die Kontofreigabe.';
+    if ((event.state === 'cancelled' || event.state === 'skipped') && event.errorCode)
+      return stoppedReasons[event.errorCode] ?? null;
     return null;
   }
   stepCount(event: NegotiationMessageEvent): number {
     this.values();
     return this.messageForms[event].length;
+  }
+  stepLabel(index: number, total: number): string {
+    if (index === total - 1) return 'Letzter Preis';
+    return `${index + 1}. Gegenangebot`;
   }
   rememberCaret(control: FormControl<string>, event: FocusEvent): void {
     this.caret.remember(control, event);
@@ -386,15 +489,45 @@ export class VintedNegotiationComponent {
     const settings = this.settings();
     this.apply(settings?.config ?? createDefaultNegotiationConfig(), settings?.enabled ?? false);
   }
+  addStage() {
+    if (this.form.controls.steps.length < 10) {
+      const next = nextSuggestedStep(
+        this.form.controls.steps.getRawValue(),
+        this.form.controls.discountType.value,
+      );
+      this.form.controls.steps.push(numberControl(next));
+      this.form.markAsDirty();
+    }
+  }
+  removeStage(index: number) {
+    if (this.form.controls.steps.length > 1) {
+      this.form.controls.steps.removeAt(index);
+      this.form.markAsDirty();
+    }
+  }
   addBand() {
     if (this.form.controls.priceBands.length < 20) {
       this.form.controls.priceBands.push(bandForm());
       this.form.markAsDirty();
     }
   }
-  addStage() {
-    if (this.form.controls.stages.length < 10) {
-      this.form.controls.stages.push(numberControl(100));
+  removeBand(index: number) {
+    this.form.controls.priceBands.removeAt(index);
+    this.form.markAsDirty();
+  }
+  addBandStage(band: ReturnType<typeof bandForm>) {
+    if (band.controls.steps.length < 10) {
+      const next = nextSuggestedStep(
+        band.controls.steps.getRawValue(),
+        band.controls.discountType.value,
+      );
+      band.controls.steps.push(numberControl(next));
+      this.form.markAsDirty();
+    }
+  }
+  removeBandStage(band: ReturnType<typeof bandForm>, index: number) {
+    if (band.controls.steps.length > 1) {
+      band.controls.steps.removeAt(index);
       this.form.markAsDirty();
     }
   }
@@ -410,16 +543,6 @@ export class VintedNegotiationComponent {
       this.form.markAsDirty();
     }
   }
-  removeBand(index: number) {
-    this.form.controls.priceBands.removeAt(index);
-    this.form.markAsDirty();
-  }
-  removeStage(index: number) {
-    if (this.form.controls.stages.length > 1) {
-      this.form.controls.stages.removeAt(index);
-      this.form.markAsDirty();
-    }
-  }
   removeStep(event: NegotiationMessageEvent, index: number) {
     this.messageForms[event].removeAt(index);
     this.caret.reset();
@@ -432,22 +555,31 @@ export class VintedNegotiationComponent {
       this.form.markAsDirty();
     }
   }
+
   config(): VintedNegotiationConfig {
     const values = this.form.getRawValue();
+    const stepValues = values.steps.map(normalizeCentValue);
+    const discountValue = stepValues.at(-1) ?? -1;
+    const validForLegacy = stepValues.every((value) => value > 0);
     return {
       discountType: values.discountType,
-      discountValue: values.discountValue ?? -1,
-      priceBands: values.priceBands.map((band) => ({
-        discountType: band.discountType,
-        discountValue: band.discountValue ?? -1,
-        upToCents:
-          band.upTo === null
-            ? null
-            : Math.abs(band.upTo * 100 - Math.round(band.upTo * 100)) < 1e-7
-              ? Math.round(band.upTo * 100)
-              : band.upTo * 100,
-      })),
-      stages: values.stages.map((stage) => stage ?? -1),
+      discountValue,
+      stepValues,
+      priceBands: values.priceBands.map((band) => {
+        const bandSteps = band.steps.map(normalizeCentValue);
+        return {
+          discountType: band.discountType,
+          discountValue: bandSteps.at(-1) ?? -1,
+          stepValues: bandSteps,
+          upToCents:
+            band.upTo === null
+              ? null
+              : Math.abs(band.upTo * 100 - Math.round(band.upTo * 100)) < 1e-7
+                ? Math.round(band.upTo * 100)
+                : band.upTo * 100,
+        };
+      }),
+      stages: validForLegacy ? buildLegacyNegotiationStages(stepValues) : [100],
       delaySeconds: values.delaySeconds ?? -1,
       sendOrder: values.sendOrder,
       purchaseEnabled: values.purchaseEnabled,
@@ -514,7 +646,7 @@ export class VintedNegotiationComponent {
     const enabled = this.form.controls.enabled.value;
     if (!isNegotiationConfig(config)) {
       this.showError(
-        'Prüfe Nachlass, aufsteigende Preisbereiche und Stufen (letzte Stufe 100), Texte und Wartezeiten.',
+        'Prüfe die aufsteigenden Nachlässe, Preisregeln, Texte und Wartezeiten (bei Prozent höchstens 50 %).',
       );
       return;
     }
@@ -554,15 +686,18 @@ export class VintedNegotiationComponent {
     this.form.patchValue({
       enabled,
       discountType: config.discountType,
-      discountValue: config.discountValue,
       delaySeconds: config.delaySeconds,
       sendOrder: config.sendOrder,
       purchaseEnabled: config.purchaseEnabled,
     });
+    this.form.controls.steps.clear();
+    for (const value of resolveNegotiationStepValues(config, config.stages)) {
+      this.form.controls.steps.push(numberControl(value));
+    }
     this.form.controls.priceBands.clear();
-    config.priceBands.forEach((band) => this.form.controls.priceBands.push(bandForm(band)));
-    this.form.controls.stages.clear();
-    config.stages.forEach((stage) => this.form.controls.stages.push(numberControl(stage)));
+    config.priceBands.forEach((band) =>
+      this.form.controls.priceBands.push(bandForm(band, config.stages)),
+    );
     for (const section of this.messageSections) {
       const steps = this.messageForms[section.event];
       steps.clear();

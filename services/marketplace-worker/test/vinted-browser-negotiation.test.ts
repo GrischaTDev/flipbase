@@ -625,3 +625,41 @@ test('erkennt offene Käuferangebote aus Messaging-Gespräch und Transaktionsdet
   assert.equal(await offer(null), null);
   assert.equal(await offer(99), null);
 });
+
+test('skips counter and seller offers without writing when an offer was already accepted or paid', async () => {
+  const alreadyAccepted = fixture({
+    mutate: (detail) => {
+      detail.messages = [
+        {
+          id: 10,
+          entity_type: 'offer_request_message',
+          created_at_ts: 1791539000,
+          entity: { ...entity, offer_request_id: 40, status: 20, current: false },
+        },
+        incoming,
+      ];
+    },
+  });
+  assert.deepEqual(
+    await executeVintedNegotiation(alreadyAccepted.adapter, '9', command, null, null),
+    {
+      outcome: 'skipped',
+      errorCode: 'offer_already_accepted',
+    },
+  );
+  assert.equal(alreadyAccepted.writes.length, 0);
+
+  const alreadyPaid = fixture({
+    mutate: (detail) => {
+      detail.transaction = {
+        ...detail.transaction,
+        debit_processed_at: '2026-10-10T10:00:00Z',
+      } as typeof detail.transaction;
+    },
+  });
+  assert.deepEqual(await executeVintedNegotiation(alreadyPaid.adapter, '9', command, null, null), {
+    outcome: 'skipped',
+    errorCode: 'inactive_item',
+  });
+  assert.equal(alreadyPaid.writes.length, 0);
+});

@@ -4,6 +4,14 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-28 - Juna - Verhandlungsseite auf direkte Prozent-/Euro-Schritte umgebaut und Annahme-Absicherung ergänzt
+
+- Anlass: Die Verhandlungsschritte als „Anteil am erlaubten Nachlass“ (z. B. `50 % = 5 % vom Preis`) waren unverständlich, ließen keine direkten Euro-Schritte zu und führten zu fehlerhaften Mini-Rabatten. Zudem blieben automatische Gegenangebote nach einer bereits erfolgten Angebotsannahme oder einem Kauf unter „Laufende Aktionen“ dauerhaft auf „Wartet“ hängen.
+- Verhandlungsmodell (`negotiation-config.ts`, `426_marketplace_negotiation.sql`, Migration `20261228223000_negotiation_direct_steps_and_accepted_guard.sql`): Optionale direkte `stepValues` für Standardregel und einzelne Preisregeln in `%` oder `€` ohne Rundungsverlust über ganzzahlige Prozentanteile; bestehende Altkonfigurationen bleiben abwärtskompatibel und werden beim Öffnen direkt als konkrete Rabatte angezeigt.
+- Absicherung & Warteschlange (`426_marketplace_negotiation.sql`, `567_marketplace_browser_queue.sql`, `vinted-negotiation-runtime.js`, Erweiterung `1.14.25`): Bereits auf Vinted angenommene Angebote (`offerStatus = 'accepted'` bzw. `status === 20`), geschlossene/reservierte Inserate sowie verkaufte Gespräche markieren den Thread bzw. brechen wartende Gegenangebote samt abhängiger Folgetexte sofort ab. `marketplace_browser_prepare_work` bereinigt ungültige wartende Cloud-Verhandlungsaufträge und verwaiste Folgeschritte regelmäßig; die Migration räumt bestehende Hänger einmalig auf.
+- Oberfläche (`VintedNegotiationComponent`): Direkte Schrittliste (`1. Gegenangebot`, …, `Letzter Preis`) mit `%`/`€`-Umschalter, Live-Beispiel inklusive erkannter Preisregel und Annahmegrenze, eigene Prozent-/Euro-Schritte je Preisregel sowie verständliche Gründe für abgebrochene/ausgelassene Aktionen im Verlauf.
+- Geprüft: Shared-UI-Prüfung (0 Befunde), Unit- und Komponententests (`negotiation-config.test.ts`, `vinted-negotiation.spec.ts`, `vinted-negotiation.component.angular.spec.ts`), Worker- und Erweiterungstests (171 Tests, strenger Typcheck und Bau) sowie lokaler `npm run preflight` (Details in PR-Beschreibung). Offen: Vollständige CI-Pflichtprüfungen (Datenbanktests, Browser-E2E, Marketplace-Image-Prüfung).
+
 ## 2026-12-28 - Juna - Inserieren, Bearbeiten und Relist aufgeteilt
 
 - Block 4 und damit letzter Teil von Phase 4 der Aufräumaktion, ohne gewollte Funktionsänderung.

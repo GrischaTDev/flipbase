@@ -56,32 +56,60 @@ function isDelay(candidate: unknown): candidate is number {
   );
 }
 
-function isDiscount(candidate: Record<string, unknown>): boolean {
-  const discount = candidate['discountValue'];
-  if (typeof discount !== 'number' || !Number.isFinite(discount) || discount <= 0) return false;
-  if (candidate['discountType'] === 'percentage')
-    return discount <= 50 && Math.abs(discount * 100 - Math.round(discount * 100)) < 1e-7;
+function isDiscountAmount(discountType: unknown, value: unknown): value is number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return false;
+  if (discountType === 'percentage')
+    return value <= 50 && Math.abs(value * 100 - Math.round(value * 100)) < 1e-7;
   // Feste Nachlässe sind Eurobeträge; nur Cent-genaue Eingaben sind zulässig.
   return (
-    candidate['discountType'] === 'amount' &&
-    discount <= 500_000 &&
-    Math.abs(discount * 100 - Math.round(discount * 100)) < 1e-7
+    discountType === 'amount' &&
+    value <= 500_000 &&
+    Math.abs(value * 100 - Math.round(value * 100)) < 1e-7
+  );
+}
+
+function isDiscount(candidate: Record<string, unknown>): boolean {
+  if (!isDiscountAmount(candidate['discountType'], candidate['discountValue'])) return false;
+  if (!Object.hasOwn(candidate, 'stepValues')) return true;
+  const stepValues = candidate['stepValues'];
+  if (!Array.isArray(stepValues) || stepValues.length < 1 || stepValues.length > 10) return false;
+  let previous = 0;
+  for (const step of stepValues) {
+    if (!isDiscountAmount(candidate['discountType'], step) || step <= previous) return false;
+    previous = step;
+  }
+  return Math.round(previous * 100) === Math.round((candidate['discountValue'] as number) * 100);
+}
+
+function hasAllowedKeys(
+  candidate: Record<string, unknown>,
+  required: readonly string[],
+  optional: readonly string[] = [],
+): boolean {
+  const fields = Object.keys(candidate);
+  return (
+    required.every((field) => Object.hasOwn(candidate, field)) &&
+    fields.every((field) => required.includes(field) || optional.includes(field))
   );
 }
 
 export function isNegotiationConfig(candidate: unknown): candidate is VintedNegotiationConfig {
   if (
     !isRecord(candidate) ||
-    !hasExactKeys(candidate, [
-      'discountType',
-      'discountValue',
-      'priceBands',
-      'stages',
-      'delaySeconds',
-      'sendOrder',
-      'purchaseEnabled',
-      'messages',
-    ]) ||
+    !hasAllowedKeys(
+      candidate,
+      [
+        'discountType',
+        'discountValue',
+        'priceBands',
+        'stages',
+        'delaySeconds',
+        'sendOrder',
+        'purchaseEnabled',
+        'messages',
+      ],
+      ['stepValues'],
+    ) ||
     !isDiscount(candidate)
   )
     return false;
@@ -98,7 +126,7 @@ export function isNegotiationConfig(candidate: unknown): candidate is VintedNego
     const band: unknown = bands[index];
     if (
       !isRecord(band) ||
-      !hasExactKeys(band, ['upToCents', 'discountType', 'discountValue']) ||
+      !hasAllowedKeys(band, ['upToCents', 'discountType', 'discountValue'], ['stepValues']) ||
       !isDiscount(band)
     )
       return false;
@@ -238,6 +266,68 @@ export function isNegotiationOffer(candidate: unknown): candidate is Marketplace
   );
 }
 
+/** Rechnet direkte Schrittwerte in abwärtskompatible ganzzahlige Stufenanteile (1..100) um. */
+export function buildLegacyNegotiationStages(stepValues: readonly number[]): number[] {
+  if (stepValues.length <= 1) return [100];
+  const last = stepValues[stepValues.length - 1];
+  if (!Number.isFinite(last) || last <= 0) return [100];
+  const stages: number[] = [];
+  let previous = 0;
+  for (let index = 0; index < stepValues.length; index++) {
+    if (index === stepValues.length - 1) {
+      stages.push(100);
+      break;
+    }
+    const remaining = stepValues.length - 1 - index;
+    const raw = Math.round((stepValues[index] / last) * 100);
+    const bounded = Math.min(100 - remaining, Math.max(previous + 1, raw));
+    stages.push(bounded);
+    previous = bounded;
+  }
+  return stages;
+}
+
+/** Liefert die direkten Rabattwerte einer Regel; ältere gespeicherte Stufenanteile werden umgerechnet. */
+export function resolveNegotiationStepValues(
+  discount: NegotiationDiscount,
+  fallbackStages: readonly number[],
+): number[] {
+  if (discount.stepValues && discount.stepValues.length > 0) return [...discount.stepValues];
+  const values: number[] = [];
+  let previous = 0;
+  for (let index = 0; index < fallbackStages.length; index++) {
+    const isLast = index === fallbackStages.length - 1;
+    const rounded = isLast
+      ? Math.round(discount.discountValue * 100) / 100
+      : Math.round(((discount.discountValue * fallbackStages[index]) / 100) * 100) / 100;
+    if (rounded > previous) {
+      values.push(rounded);
+      previous = rounded;
+    }
+  }
+  if (
+    !values.length ||
+    values[values.length - 1] !== Math.round(discount.discountValue * 100) / 100
+  ) {
+    const finalValue = Math.round(discount.discountValue * 100) / 100;
+    if (values.length) values[values.length - 1] = finalValue;
+    else values.push(finalValue);
+  }
+  return values;
+}
+
+export function matchNegotiationRule(
+  originalPriceCents: number,
+  config: VintedNegotiationConfig,
+): { readonly bandIndex: number | null; readonly rule: NegotiationDiscount } {
+  const bandIndex = config.priceBands.findIndex(
+    (band) => band.upToCents === null || originalPriceCents <= band.upToCents,
+  );
+  return bandIndex >= 0
+    ? { bandIndex, rule: config.priceBands[bandIndex] }
+    : { bandIndex: null, rule: config };
+}
+
 export function calculateNegotiationPrices(
   originalPriceCents: number,
   config: VintedNegotiationConfig,
@@ -249,10 +339,7 @@ export function calculateNegotiationPrices(
     originalPriceCents > MAX_NEGOTIATION_PRICE_CENTS
   )
     throw new Error('Ungültiger Artikelpreis');
-  const discount: NegotiationDiscount =
-    config.priceBands.find(
-      (band) => band.upToCents === null || originalPriceCents <= band.upToCents,
-    ) ?? config;
+  const { rule: discount } = matchNegotiationRule(originalPriceCents, config);
   const discountCents =
     discount.discountType === 'amount'
       ? Math.round(discount.discountValue * 100)
@@ -264,10 +351,17 @@ export function calculateNegotiationPrices(
     minimumPriceCents < Math.ceil(originalPriceCents / 2)
   )
     throw new Error('Nachlass liegt außerhalb der Preisgrenze');
+  const stagePriceCents = discount.stepValues
+    ? discount.stepValues.map((stepValue) => {
+        const stepDiscountCents =
+          discount.discountType === 'amount'
+            ? Math.round(stepValue * 100)
+            : Math.round((originalPriceCents * stepValue) / 100);
+        return originalPriceCents - stepDiscountCents;
+      })
+    : config.stages.map((stage) => originalPriceCents - Math.round((discountCents * stage) / 100));
   return {
     minimumPriceCents,
-    stagePriceCents: config.stages.map(
-      (stage) => originalPriceCents - Math.round((discountCents * stage) / 100),
-    ),
+    stagePriceCents,
   };
 }

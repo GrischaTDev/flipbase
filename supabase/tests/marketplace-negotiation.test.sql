@@ -370,5 +370,61 @@ select set_config('request.jwt.claim.sub','42600000-0000-4000-8000-000000000002'
 set local role authenticated;
 select throws_ok($$select public.marketplace_read_negotiation('42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000021')$$,'42501',null,'Other user cannot read settings');
 reset role;
+
+-- Direkte Euro-Schritte (ohne Rundungsverlust durch Prozentanteile) und Absicherung nach Angebotsannahme/Verkauf.
+savepoint direct_steps_and_accepted_guard;
+select ok(public.marketplace_negotiation_config_valid(pg_temp.config()||'{"discountType":"amount","discountValue":6,"stepValues":[2,4,6]}'),'Direct euro stepValues accepted');
+select ok(public.marketplace_negotiation_config_valid(pg_temp.config()||'{"priceBands":[{"upToCents":2000,"discountType":"amount","discountValue":4,"stepValues":[2,4]}]}'),'Band-specific euro stepValues accepted');
+select ok(not public.marketplace_negotiation_config_valid(pg_temp.config()||'{"discountType":"amount","discountValue":6,"stepValues":[4,2,6]}'),'Non-ascending stepValues rejected');
+select ok(not public.marketplace_negotiation_config_valid(pg_temp.config()||'{"discountType":"amount","discountValue":6,"stepValues":[2,4]}'),'stepValues last entry must match discountValue');
+
+select set_config('request.jwt.claim.sub','42600000-0000-4000-8000-000000000001',true);
+set local role authenticated;
+select pg_temp.save(true,pg_temp.config()||'{"discountType":"amount","discountValue":6,"stepValues":[2,4,6]}',false);
+reset role;
+set local role service_role;
+insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body) values
+ ('42600000-0000-4000-8000-000000000036','42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000021','conversation','782','{"partnerId":"794","itemId":"458","isBundle":false}');
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,body) values
+ ('42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000021','publication','458','{"title":"Pullover","price":50,"isClosed":false,"isReserved":false}');
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,parent_id,body,sort_at) values
+ ('42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000021','message','601','42600000-0000-4000-8000-000000000036','{"direction":"inbound","messageType":"offer_request_message","offerStatus":"pending","negotiationOffer":{"offerId":"601","transactionId":"681","itemId":"458","buyerId":"794","sellerId":"123","originalPriceCents":5000,"offeredPriceCents":3500,"status":"pending","currency":"EUR"}}',clock_timestamp());
+select is((select (command->>'priceCents')::bigint from public.marketplace_negotiation_jobs where source_key='offer:601' and action='counter'),4800::bigint,'Direct euro step 1 subtracts exact 2 EUR without rounding drift');
+-- Verkäufer nimmt das Angebot direkt auf Vinted an: Abgleich meldet offerStatus=accepted -> wartendes Gegenangebot und Folgetexte werden sofort abgebrochen.
+update public.marketplace_account_entries set body='{"direction":"inbound","messageType":"offer_request_message","offerStatus":"accepted"}'
+  where workspace_id='42600000-0000-4000-8000-000000000011' and connection_id='42600000-0000-4000-8000-000000000021' and external_id='601';
+select is((select count(*) from public.marketplace_negotiation_jobs where source_key='offer:601' and state='queued'),0::bigint,'Accepted offer on Vinted cancels queued counter and dependent followups');
+select is((select accepted from public.marketplace_negotiation_threads where conversation_id='42600000-0000-4000-8000-000000000036'),true,'Accepted offer on Vinted marks thread accepted');
+
+-- Cloud-Warteschlange: ein geschlossenes Inserat oder ungültiger wartender Verhandlungsauftrag bleibt nicht auf queued hängen.
+reset role;
+set local role authenticated;
+select pg_temp.prepare_cloud_test_transport('42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000022','124');
+select pg_temp.save(true,pg_temp.config()||'{"discountType":"amount","discountValue":6,"stepValues":[2,4,6]}',true);
+reset role;
+set local role service_role;
+insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body) values
+ ('42600000-0000-4000-8000-000000000037','42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000022','conversation','783','{"partnerId":"795","itemId":"459","isBundle":false}');
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,body) values
+ ('42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000022','publication','459','{"title":"Hose","price":50,"isClosed":false,"isReserved":false}');
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,parent_id,body,sort_at) values
+ ('42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000022','message','602','42600000-0000-4000-8000-000000000037','{"direction":"inbound","messageType":"offer_request_message","offerStatus":"pending","negotiationOffer":{"offerId":"602","transactionId":"682","itemId":"459","buyerId":"795","sellerId":"124","originalPriceCents":5000,"offeredPriceCents":3500,"status":"pending","currency":"EUR"}}',clock_timestamp());
+select is((select count(*) from public.marketplace_negotiation_jobs where source_key='offer:602' and state='queued'),3::bigint,'Cloud counter and followups queued before item closes');
+update public.marketplace_account_entries set body='{"title":"Hose","price":50,"isClosed":true,"isReserved":false}'
+  where workspace_id='42600000-0000-4000-8000-000000000011' and connection_id='42600000-0000-4000-8000-000000000022' and kind='publication' and external_id='459';
+select is((select count(*) from public.marketplace_negotiation_jobs where source_key='offer:602' and state='queued'),0::bigint,'Closed publication cancels queued cloud counter and followups');
+
+-- Prepare-Lauf bereinigt auch dann ungültige wartende Cloud-Jobs, wenn kein anderer gültiger Verhandlungsauftrag existiert.
+insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body) values
+ ('42600000-0000-4000-8000-000000000038','42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000022','conversation','784','{"partnerId":"796","itemId":"460","isBundle":false}');
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,body) values
+ ('42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000022','publication','460','{"title":"Hemd","price":50,"isClosed":false,"isReserved":false}');
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,parent_id,body,sort_at) values
+ ('42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000022','message','603','42600000-0000-4000-8000-000000000038','{"direction":"inbound","messageType":"offer_request_message","offerStatus":"pending","negotiationOffer":{"offerId":"603","transactionId":"683","itemId":"460","buyerId":"796","sellerId":"124","originalPriceCents":5000,"offeredPriceCents":3500,"status":"pending","currency":"EUR"}}',clock_timestamp());
+update public.marketplace_negotiation_threads set accepted=true where conversation_id='42600000-0000-4000-8000-000000000038';
+select public.marketplace_browser_prepare_work('42600000-0000-4000-8000-000000000051',1,false);
+select is((select count(*) from public.marketplace_negotiation_jobs where source_key='offer:603' and state='queued'),0::bigint,'Prepare work cancels invalidated cloud negotiation jobs and followups');
+reset role;
+rollback to savepoint direct_steps_and_accepted_guard;
 select * from finish();
 rollback;
