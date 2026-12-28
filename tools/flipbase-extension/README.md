@@ -1,6 +1,10 @@
 # Flipbase Listing-Assistent
 
-## Aktuelle Version 1.14.23
+## Aktuelle Version 1.14.24
+
+Die Meldung bei einer pausierten Vinted-Sitzung zeigt Umlaute wieder richtig.
+
+## Version 1.14.23
 
 Automatische Favoritennachrichten erkennen auch Supportchats, in denen Du Vinted geantwortet hast.
 
