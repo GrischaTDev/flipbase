@@ -73,7 +73,7 @@ const snapshot = {
     sales: { status: 'partial' },
     feedback: { status: 'failed', failure: 'network' },
   },
-} satisfies import('../src/vinted-account-import.ts').VintedAccountImport;
+} satisfies import('../src/vinted-account-import-contracts.ts').VintedAccountImport;
 const counts = { profile: 1, publication: 0, conversation: 0, message: 0, sale: 0 };
 
 test('ergänzt den bestätigten Versanddienst nur an einem passenden vorhandenen Schein', async () => {
@@ -445,7 +445,9 @@ test('pending unavailable revisions retain prior chat activity across the persis
     updated_at: sourceUpdatedAt,
     description: 'Dieser Artikel ist nicht mehr verfügbar.',
   };
-  const parse = (versions: import('../src/vinted-account-import.ts').VintedConversationVersion[]) =>
+  const parse = (
+    versions: import('../src/vinted-account-import-contracts.ts').VintedConversationVersion[],
+  ) =>
     parseVintedAccountImport(
       { id: '123', username: 'testkonto' },
       { user: { id: 123 } },

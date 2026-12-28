@@ -1,4 +1,4 @@
-import type { VintedConversationVersion } from '../src/vinted-account-import.ts';
+import type { VintedConversationVersion } from '../src/vinted-account-import-contracts.ts';
 
 /** Feste Messaging-Kennung zu einer kurzen Gesprächsnummer aus den Testdaten. */
 export const messagingIdFor = (conversationId: number | string) =>

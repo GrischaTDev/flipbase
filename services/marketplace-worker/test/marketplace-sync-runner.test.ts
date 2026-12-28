@@ -22,11 +22,11 @@ import { SupabaseMarketplaceOperationStore } from '../src/supabase-marketplace-o
 import {
   VintedImportReadError,
   VintedImportRequestError,
-  type VintedImportAreas,
   type VintedBrowserReadFailure,
-} from '../src/vinted-account-import.ts';
+} from '../src/vinted-account-import-errors.ts';
+import type { VintedImportAreas } from '../src/vinted-account-import-contracts.ts';
 import type { MarketplaceOperationEvent } from '../src/marketplace-operation-events.ts';
-import type { VintedAccountImport } from '../src/vinted-account-import.ts';
+import type { VintedAccountImport } from '../src/vinted-account-import-contracts.ts';
 
 const scope = {
   workspaceId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',

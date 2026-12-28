@@ -91,7 +91,7 @@ export const vintedInterfaces: readonly VintedInterface[] = [
     headers: readHeaders,
     fields: ['conversations[].id', 'pagination.has_next', 'pagination.next_cursor'],
     note: 'Liefert alle Gespräche seitenweise, auch Mitteilungen von Vinted.',
-    usedIn: [`${worker}vinted-account-import.ts`, `${extension}vinted-local-inbox-events.js`],
+    usedIn: [`${worker}vinted-source-read.ts`, `${extension}vinted-local-inbox-events.js`],
   },
   {
     id: 'messaging-conversation',
@@ -261,7 +261,7 @@ export const vintedInterfaces: readonly VintedInterface[] = [
     fields: ['items[].id', 'items[].is_closed', 'items[].is_reserved', 'items[].price'],
     note: 'Eigene Inserate mit Status und Preis; bestätigt auch neue und gelöschte Inserate.',
     usedIn: [
-      `${worker}vinted-account-import.ts`,
+      `${worker}vinted-publication-import.ts`,
       `${worker}vinted-browser-created-listing.ts`,
       `${worker}vinted-browser-favorites.ts`,
       `${worker}vinted-browser-listing-delete.ts`,

@@ -9,11 +9,8 @@ import {
   isolatedBrowserActions,
   validateBrowserResult,
 } from '../src/isolated-browser-actions.ts';
-import {
-  parseVintedAccountImport,
-  readVintedAccountImport,
-  type VintedAccountImport,
-} from '../src/vinted-account-import.ts';
+import { parseVintedAccountImport, readVintedAccountImport } from '../src/vinted-account-import.ts';
+import type { VintedAccountImport } from '../src/vinted-account-import-contracts.ts';
 import { VintedInteractionRequiredError } from '../src/vinted-browser-reader.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
 import type { VintedLoginDiagnosticEvent } from '../src/vinted-browser-login.ts';

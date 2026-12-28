@@ -54,12 +54,11 @@ import {
   VintedVerificationRequiredError,
 } from './vinted-browser-reader.ts';
 import { BrowserActionFailedError, VintedListingReadError } from './vinted-listing-read-error.ts';
-import {
-  VintedImportReadError,
-  VintedImportRequestError,
-  type VintedAccountImport,
-  type VintedImportAreaResult,
-} from './vinted-account-import.ts';
+import { VintedImportReadError, VintedImportRequestError } from './vinted-account-import-errors.ts';
+import type {
+  VintedAccountImport,
+  VintedImportAreaResult,
+} from './vinted-account-import-contracts.ts';
 
 /**
  * Ein Gesprächsabruf liest zwangsläufig das ganze Postfach. Gespeichert werden darf aber nur das

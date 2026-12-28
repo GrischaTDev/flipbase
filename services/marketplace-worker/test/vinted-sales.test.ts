@@ -18,7 +18,7 @@ function snapshot(
   messages: unknown[],
   transaction: Record<string, unknown> = {},
   relation: Record<string, unknown> = {},
-  previous: import('../src/vinted-account-import.ts').VintedConversationVersion[] = [],
+  previous: import('../src/vinted-account-import-contracts.ts').VintedConversationVersion[] = [],
   title = '6 Artikel',
 ) {
   return parseVintedAccountImport(

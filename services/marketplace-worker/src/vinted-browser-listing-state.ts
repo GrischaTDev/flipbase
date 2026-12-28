@@ -1,5 +1,5 @@
 import type { Page } from 'playwright';
-import { findVintedWardrobeListingState } from './vinted-account-import.ts';
+import { findVintedWardrobeListingState } from './vinted-wardrobe-listing-state.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { fetchVintedListingItemRecord } from './vinted-browser-listing-item.ts';
 import { readVintedListingActiveState } from './vinted-browser-listing-result.ts';

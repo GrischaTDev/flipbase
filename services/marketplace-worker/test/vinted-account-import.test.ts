@@ -7,17 +7,20 @@ import {
   messagingIdFor,
   messagingResponses,
 } from './messaging-conversation-fixture.ts';
+import { isVintedAccountBanState, parseVintedAccountBan } from '../src/vinted-account-ban.ts';
 import {
-  isVintedAccountBanState,
-  parseVintedAccountBan,
   parseVintedAccountImport,
   readVintedAccountImport as readAccountImport,
-  vintedFieldNames,
+} from '../src/vinted-account-import.ts';
+import { vintedFieldNames } from '../src/vinted-response-values.ts';
+import {
   VintedImportReadError,
   VintedImportRequestError,
-  type VintedAccountImport,
-  type VintedConversationVersion,
-} from '../src/vinted-account-import.ts';
+} from '../src/vinted-account-import-errors.ts';
+import type {
+  VintedAccountImport,
+  VintedConversationVersion,
+} from '../src/vinted-account-import-contracts.ts';
 
 // Bereits abgeglichene Gespräche sind im Bestand immer mit ihrer Messaging-Kennung gespeichert.
 const readVintedAccountImport: typeof readAccountImport = (
