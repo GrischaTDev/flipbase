@@ -309,6 +309,20 @@ export class VintedShippingLabelStore {
     link.remove();
   }
 
+  /** Lädt die Rohdaten eines gespeicherten Versandscheins für Vorschau, Zuschnitt und Druck. */
+  async downloadBytes(label: VintedShippingLabel): Promise<Uint8Array> {
+    if (label.workspaceId !== this.workspace.currentWorkspace()?.id) {
+      throw new Error('Der Versandschein gehört nicht zum aktuellen Workspace.');
+    }
+    const { data, error } = await this.client.storage
+      .from('marketplace-shipping-labels')
+      .download(label.storagePath);
+    if (error || !data) {
+      throw new Error('Der Versandschein konnte nicht geladen werden.');
+    }
+    return new Uint8Array(await data.arrayBuffer());
+  }
+
   private async signedUrl(label: VintedShippingLabel, download: boolean): Promise<string> {
     const { data, error } = await this.client.storage
       .from('marketplace-shipping-labels')

@@ -208,6 +208,22 @@
                 [appShippingLabelFormat]="o.label"
                 #labelInfo="shippingLabelFormat"
               >
+                @if (
+                  o.label &&
+                  labelInfo.format() !== 'QR-Code' &&
+                  o.label.mimeType === 'application/pdf'
+                ) {
+                  <app-button
+                    class="relative z-10"
+                    variant="secondary"
+                    size="slim"
+                    [icon]="icons.printer"
+                    [iconOnly]="true"
+                    [ariaLabel]="'Versandschein drucken · ' + o.number"
+                    title="Etikett zuschneiden und drucken"
+                    (clicked)="openPrintPreview([o.label])"
+                  />
+                }
                 <app-button
                   class="relative z-10"
                   size="slim"
@@ -292,9 +308,19 @@
             <div class="flex flex-wrap justify-between gap-2">
               Versandschein <strong>{{ labelInfo.format() }}</strong>
             </div>
-            <app-button [icon]="icons.download" (clicked)="open(file, true)"
-              >Herunterladen</app-button
-            >
+            <div class="flex flex-wrap gap-2">
+              @if (labelInfo.format() !== 'QR-Code' && file.mimeType === 'application/pdf') {
+                <app-button
+                  variant="primary"
+                  [icon]="icons.printer"
+                  (clicked)="openPrintPreview([file])"
+                  >Etikett drucken</app-button
+                >
+              }
+              <app-button [icon]="icons.download" (clicked)="open(file, true)"
+                >Herunterladen</app-button
+              >
+            </div>
           }
         </div>
         @if (o.lastUpdate) {
@@ -330,8 +356,8 @@
       (closed)="batch.set(false)"
     >
       <p class="text-sm text-fb-text-muted">
-        Öffne die gemeinsame PDF zum Drucken. Digitale QR-Codes bleiben bei der jeweiligen
-        Bestellung.
+        Öffne die Druckvorschau mit automatischem Zuschnitt oder lade die gemeinsame PDF herunter.
+        Digitale QR-Codes bleiben bei der jeweiligen Bestellung.
       </p>
       <div class="divide-y divide-fb-line">
         @for (o of printable(); track o.id) {
@@ -365,10 +391,13 @@
           variant="primary"
           [icon]="icons.printer"
           [disabled]="busy() || !documents().length"
-          (clicked)="pdf(true)"
-          >Drucken</app-button
+          (clicked)="openPrintPreview(documents())"
+          >Druckvorschau öffnen</app-button
         >
       </div>
     </app-modal-shell>
+  }
+  @if (printingLabels(); as selected) {
+    <app-shipping-label-print-dialog [labels]="selected" (closed)="printingLabels.set(null)" />
   }
 }

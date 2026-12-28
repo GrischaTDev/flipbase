@@ -88,6 +88,17 @@
                       }}</app-button
                     >
                   </div>
+                  @if (!qrCode && label.mimeType === 'application/pdf') {
+                    <app-button
+                      variant="secondary"
+                      size="slim"
+                      [icon]="printIcon"
+                      [iconOnly]="true"
+                      ariaLabel="Versandschein drucken"
+                      title="Etikett zuschneiden und drucken"
+                      (clicked)="print(label)"
+                    />
+                  }
                   <app-button
                     variant="secondary"
                     size="slim"
@@ -105,4 +116,8 @@
       </table>
     </div>
   </app-data-table>
+
+  @if (printingLabels(); as selected) {
+    <app-shipping-label-print-dialog [labels]="selected" (closed)="printingLabels.set(null)" />
+  }
 </div>

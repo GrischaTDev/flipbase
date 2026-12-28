@@ -205,6 +205,24 @@ it('öffnet und lädt einen Versandschein aus der Liste', async () => {
   expect(download).toHaveBeenCalledWith(labels()[0]);
 });
 
+it('bietet für druckbare PDF-Versandscheine eine Drucken-Taste, nicht für QR-Codes', () => {
+  labels.set([
+    label(),
+    label({ id: '12', title: 'Digitaler Code', labelType: 'digital', mimeType: 'image/png' }),
+  ]);
+  const fixture = TestBed.createComponent(VintedShippingLabelsComponent);
+  fixture.detectChanges();
+  const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')];
+  const printButton = rows[0]?.querySelector(
+    'button[aria-label="Versandschein drucken"]',
+  ) as HTMLButtonElement | null;
+  expect(printButton).not.toBeNull();
+  expect(rows[1]?.querySelector('button[aria-label="Versandschein drucken"]')).toBeNull();
+
+  printButton?.click();
+  expect(fixture.componentInstance.printingLabels()).toEqual([labels()[0]]);
+});
+
 it('lädt ohne Verwaltungszugriff keine Versandscheine', () => {
   canManage.set(false);
   labels.set([label()]);

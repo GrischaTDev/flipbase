@@ -13,7 +13,11 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { LucideDownload as Download, LucideFileText as FileText } from '@lucide/angular';
+import {
+  LucideDownload as Download,
+  LucideFileText as FileText,
+  LucidePrinter as Printer,
+} from '@lucide/angular';
 import { WorkspaceService } from '../../../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
 import { ProductThumbnailComponent } from '../../../../../../shared/components/product-thumbnail/product-thumbnail.component';
@@ -24,6 +28,7 @@ import { MarketplaceAccountStore } from '../../../accounts/services/marketplace-
 import { VintedAccountViewService } from '../../../accounts/services/vinted-account-view.service';
 import { vintedAccountLabels } from '../../../accounts/models/vinted-account-labels';
 import { ShippingLabelFormatDirective } from './shipping-label-format.directive';
+import { ShippingLabelPrintDialogComponent } from '../shipping-label-print-dialog/shipping-label-print-dialog.component';
 import { VintedShippingLabelStore } from '../../services/vinted-shipping-label.store';
 
 /** Gespeicherte Vinted-Versandscheine aus allen Konten des aktuellen Workspace. */
@@ -31,6 +36,7 @@ import { VintedShippingLabelStore } from '../../services/vinted-shipping-label.s
   selector: 'app-vinted-shipping-labels',
   imports: [
     ShippingLabelFormatDirective,
+    ShippingLabelPrintDialogComponent,
     DatePipe,
     ButtonComponent,
     DataTableComponent,
@@ -59,7 +65,9 @@ export class VintedShippingLabelsComponent {
     return target === this.activeHighlight() ? target : null;
   });
   readonly openIcon = FileText;
+  readonly printIcon = Printer;
   readonly downloadIcon = Download;
+  readonly printingLabels = signal<readonly VintedShippingLabel[] | null>(null);
   readonly accountNames = computed(() => vintedAccountLabels(this.store.connections()));
   readonly rows = computed(() => {
     const workspaceId = this.workspace.currentWorkspace()?.id;
@@ -135,5 +143,10 @@ export class VintedShippingLabelsComponent {
         error instanceof Error ? error.message : 'Der Versandschein konnte nicht geöffnet werden.',
       );
     }
+  }
+
+  print(label: VintedShippingLabel): void {
+    if (label.mimeType !== 'application/pdf') return;
+    this.printingLabels.set([label]);
   }
 }
