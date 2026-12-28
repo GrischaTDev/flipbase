@@ -114,24 +114,17 @@ export class MarketplaceAccountStore {
   readonly refreshStoredPublication = this.listings.refreshStoredPublication.bind(this.listings);
   readonly replaceStoredPublication = this.listings.replaceStoredPublication.bind(this.listings);
   readonly cachedListingDescription = this.listings.cachedListingDescription.bind(this.listings);
-  readonly readListingDescription = this.listings.readListingDescription.bind(this.listings);
   readonly consumeListingMetricChanges = this.listings.consumeListingMetricChanges.bind(
     this.listings,
   );
   readonly markBannedListingReposted = this.listings.markBannedListingReposted.bind(this.listings);
   readonly deleteListing = this.listings.deleteListing.bind(this.listings);
-  readonly readListingContent = this.listings.readListingContent.bind(this.listings);
   readonly saveListingIntent = this.listings.saveListingIntent.bind(this.listings);
-  readonly saveListingContent = this.listings.saveListingContent.bind(this.listings);
-  readonly readListingEdit = this.listings.readListingEdit.bind(this.listings);
   readonly saveListingPrice = this.listings.saveListingPrice.bind(this.listings);
-  readonly saveListingEdit = this.listings.saveListingEdit.bind(this.listings);
 
-  readonly readProfileAbout = this.profile.readProfileAbout.bind(this.profile);
   readonly readProfileDetails = this.profile.readProfileDetails.bind(this.profile);
   readonly searchProfileCities = this.profile.searchProfileCities.bind(this.profile);
   readonly saveProfileDetails = this.profile.saveProfileDetails.bind(this.profile);
-  readonly saveProfileAbout = this.profile.saveProfileAbout.bind(this.profile);
 
   readonly loading = computed(
     () => this.selection.contextKey() !== null && (!this.selection.current() || this.fetching()),

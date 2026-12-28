@@ -156,7 +156,6 @@ interface BrowserLeaseStore {
   acquire(scope: BrowserSessionScope): Promise<BrowserLease>;
   assertActive(lease: BrowserLease): Promise<boolean>;
   release(lease: BrowserLease): Promise<void>;
-  authorizeScope?(scope: BrowserSessionScope): Promise<void>;
   isClosed?(lease: BrowserLease): Promise<boolean>;
   /** Fordert einen Browserplatz für einen direkten Leseauftrag an. Wiederholungen sind folgenlos. */
   requestBrowser?(lease: BrowserLease): Promise<'granted' | 'waiting' | 'ended'>;
@@ -202,11 +201,10 @@ export type BrowserSessionWorkKind =
 export interface BrowserSessionTelemetryEvent {
   traceId?: string;
   event: 'marketplace_browser_session_telemetry';
-  phase: 'opened' | 'reused' | 'closed';
+  phase: 'opened' | 'closed';
   kind: BrowserSessionWorkKind;
   activeSessions: number;
   peakConcurrentSessions: number;
-  reusedCount: number;
   durationMs?: number;
   uncleanStop?: boolean;
 }
@@ -235,16 +233,9 @@ interface ActiveBrowserSession {
   startedAt: number;
   kind: BrowserSessionWorkKind;
   peakConcurrentSessions: number;
-  reusedCount: number;
   stopPending: boolean;
   stopPromise?: Promise<void>;
   stopWarning?: CloudBrowserStoppedUncleanlyError;
-  reusable?: {
-    held: boolean;
-    idleSince: number;
-    absoluteEnd: number;
-    idleCleanup?: ReturnType<typeof setTimeout>;
-  };
 }
 
 function sessionWorkKind(scope: BrowserSessionScope): BrowserSessionWorkKind {
@@ -322,84 +313,9 @@ export class MarketplaceBrowserSessionBroker {
   private readonly options: BrowserSessionBrokerOptions;
   private recovered = false;
   private recoveryPromise?: Promise<void>;
-  private readonly openingActions = new Set<string>();
 
   constructor(options: BrowserSessionBrokerOptions) {
     this.options = options;
-  }
-
-  async openAction(scope: BrowserSessionScope): Promise<string> {
-    if (scope.syncRead || scope.cloudSetup || scope.accountAction) return this.open(scope);
-    const key = `${scope.workspaceId}:${scope.connectionId}`;
-    if (this.openingActions.has(key)) throw new MarketplaceBrowserSessionBusyError();
-    this.openingActions.add(key);
-    try {
-      await this.options.leases.authorizeScope?.(scope);
-      const now = this.options.now?.() ?? Date.now();
-      for (const [id, session] of this.sessions) {
-        if (
-          session.lease.scope.workspaceId !== scope.workspaceId ||
-          session.lease.scope.connectionId !== scope.connectionId
-        )
-          continue;
-        if (!session.reusable || session.reusable.held || session.stopPending)
-          throw new MarketplaceBrowserSessionBusyError();
-        if (
-          sameScope(scope, session.lease.scope) &&
-          now - session.reusable.idleSince < 20000 &&
-          now < session.reusable.absoluteEnd
-        ) {
-          clearTimeout(session.reusable.idleCleanup);
-          session.reusable.held = true;
-          await this.run(scope, id, async () => undefined);
-          session.reusedCount += 1;
-          const activeSessions = this.recordConcurrentPeak();
-          this.emitSessionEvent({
-            event: 'marketplace_browser_session_telemetry',
-            phase: 'reused',
-            kind: sessionWorkKind(scope),
-            activeSessions,
-            peakConcurrentSessions: session.peakConcurrentSessions,
-            reusedCount: session.reusedCount,
-          });
-          return id;
-        }
-        if (!sameScope(scope, session.lease.scope)) {
-          if (!this.options.leases.authorizeScope) throw new MarketplaceBrowserSessionBusyError();
-          await this.options.leases.authorizeScope(scope);
-        }
-        await this.terminate(id, session);
-      }
-      const id = await this.open(scope);
-      const session = this.find(scope, id);
-      session.reusable = {
-        held: true,
-        idleSince: now,
-        absoluteEnd: Math.min(now + 120000, session.lease.expiresAt),
-      };
-      return id;
-    } finally {
-      this.openingActions.delete(key);
-    }
-  }
-
-  async finishAction(scope: BrowserSessionScope, sessionId: string): Promise<void> {
-    const session = this.find(scope, sessionId);
-    if (!session.reusable) return this.close(scope, sessionId);
-    await this.run(scope, sessionId, async () => undefined);
-    const now = this.options.now?.() ?? Date.now();
-    if (now >= session.reusable.absoluteEnd) return this.terminate(sessionId, session);
-    session.reusable.held = false;
-    session.reusable.idleSince = now;
-    clearTimeout(session.reusable.idleCleanup);
-    session.reusable.idleCleanup = setTimeout(
-      () => {
-        if (this.sessions.get(sessionId) === session && session.reusable && !session.reusable.held)
-          void this.terminate(sessionId, session).catch(() => undefined);
-      },
-      Math.min(20000, Math.max(1, session.reusable.absoluteEnd - now)),
-    );
-    session.reusable.idleCleanup.unref();
   }
 
   async handoffCloudSetup(
@@ -478,19 +394,6 @@ export class MarketplaceBrowserSessionBroker {
     await this.options.leases.release(lease);
   }
 
-  /** Vor dem Queue-Claim den freien Browserplatz tatsächlich bereinigen. */
-  async prepareDispatch(): Promise<void> {
-    for (const [id, session] of this.sessions)
-      if (
-        session.reusable &&
-        !session.reusable.held &&
-        !this.openingActions.has(
-          `${session.lease.scope.workspaceId}:${session.lease.scope.connectionId}`,
-        )
-      )
-        await this.terminate(id, session);
-  }
-
   async open(scope: BrowserSessionScope, mode?: 'shipping'): Promise<string> {
     let stage: BrowserStartStage = 'authorization';
     let startDetail: string | undefined;
@@ -565,7 +468,6 @@ export class MarketplaceBrowserSessionBroker {
           startedAt,
           kind,
           peakConcurrentSessions: 1,
-          reusedCount: 0,
           stopPending: false,
         };
         this.sessions.set(lease.id, createdSession);
@@ -577,7 +479,6 @@ export class MarketplaceBrowserSessionBroker {
           kind,
           activeSessions,
           peakConcurrentSessions: createdSession.peakConcurrentSessions,
-          reusedCount: 0,
         });
         return lease.id;
       } catch (error) {
@@ -593,7 +494,6 @@ export class MarketplaceBrowserSessionBroker {
               startedAt: failedStartedAt,
               kind: failedKind,
               peakConcurrentSessions: 1,
-              reusedCount: 0,
               stopPending: true,
             });
           // Anbieterfehler können Zugangsdaten enthalten; nur einen festen Zustand weitergeben.
@@ -613,7 +513,6 @@ export class MarketplaceBrowserSessionBroker {
               startedAt: failedStartedAt,
               kind: failedKind,
               peakConcurrentSessions: 1,
-              reusedCount: 0,
               stopPending: true,
             });
           // Anbieterfehler können Token enthalten; die öffentliche Fehlermeldung bleibt neutral.
@@ -632,7 +531,6 @@ export class MarketplaceBrowserSessionBroker {
                 startedAt: failedStartedAt,
                 kind: failedKind,
                 peakConcurrentSessions: 1,
-                reusedCount: 0,
                 stopPending: true,
               });
             throw new Error('Browserstart fehlgeschlagen');
@@ -762,12 +660,7 @@ export class MarketplaceBrowserSessionBroker {
       // gilt; die nächste Runde prüft erneut. Abgelaufene Leases enden wie bisher.
       let active = checked !== false;
       if (session.lease.expiresAt <= Date.now()) active = false;
-      const now = this.options.now?.() ?? Date.now();
-      const idle =
-        session.reusable &&
-        !session.reusable.held &&
-        (now - session.reusable.idleSince >= 20000 || now >= session.reusable.absoluteEnd);
-      if (!active || session.stopPending || idle) {
+      if (!active || session.stopPending) {
         try {
           await this.terminate(id, session);
         } catch {
@@ -805,7 +698,6 @@ export class MarketplaceBrowserSessionBroker {
     if (this.sessions.get(sessionId) !== session) return Promise.resolve();
     if (session.stopPromise) return session.stopPromise;
     session.stopPending = true;
-    clearTimeout(session.reusable?.idleCleanup);
     session.stopPromise = (async () => {
       try {
         // Ein alter Prozess darf ein inzwischen vom Nachfolger gestartetes Profil nicht stoppen.
@@ -831,7 +723,6 @@ export class MarketplaceBrowserSessionBroker {
             kind: session.kind,
             activeSessions: this.activeSessionCount(),
             peakConcurrentSessions: session.peakConcurrentSessions,
-            reusedCount: session.reusedCount,
             durationMs: Math.max(0, closedAt - session.startedAt),
             uncleanStop: Boolean(session.stopWarning),
           });

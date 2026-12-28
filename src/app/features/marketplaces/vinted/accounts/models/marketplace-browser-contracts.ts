@@ -49,12 +49,6 @@ export type VintedRegistrationResult =
   | 'interaction_required'
   | 'already_authenticated';
 
-export interface VintedListingEditFields {
-  title: string;
-  description: string;
-  price: string;
-}
-
 export interface MarketplaceSyncStageProgress {
   readonly current: number;
   readonly total: number | null;

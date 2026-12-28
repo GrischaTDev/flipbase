@@ -1,14 +1,8 @@
 import { computed, inject, signal } from '@angular/core';
-import type { VintedListingPhotoArrangement } from '../../listings/models/vinted-listing-edit-form';
 import { AuthService } from '../../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../../core/services/workspace.service';
 import { PreparedReadService } from '../../../../../core/services/prepared-read.service';
 import type { AccountScope, MarketplaceMetrics } from '../../../shared/models/marketplace.models';
-import type { VintedListingDescription } from '../../listings/models/vinted-listing-description';
-import type {
-  VintedListingContent,
-  VintedListingCurrentContent,
-} from '../../../../../../../supabase/functions/_shared/marketplace-listing-contracts';
 import {
   observeVintedListingMetrics,
   type VintedListingMetricChange,
@@ -25,7 +19,6 @@ import { vintedPreparedReadKeys } from '../../services/vinted-prepared-read-keys
 import {
   VintedCloudBrowserApiService,
   VintedListingPriceChangedError,
-  type VintedListingEditFields,
 } from './vinted-cloud-browser-api.service';
 import type { VintedListingEditIntent } from '../../../../../../../supabase/functions/_shared/vinted-listing-edit-intent.mjs';
 import { MarketplaceAccountSelection } from './marketplace-account-selection';
@@ -40,9 +33,7 @@ export class MarketplaceAccountListings {
   private readonly auth = inject(AuthService);
   private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   readonly vintedListFirstPages = inject(VintedListFirstPageCacheService).pages;
-  private readonly descriptions = new Map<string, VintedListingDescription>();
-  private readonly descriptionRequests = new Map<string, Promise<VintedListingDescription>>();
-  private readonly contentRequests = new Map<string, Promise<VintedListingCurrentContent>>();
+  private readonly descriptions = new Map<string, string>();
   private readonly publicationRefreshes = new Map<string, Promise<void>>();
   private metricConnectionId: string | null = null;
   private readonly metricBaselines = new Map<string, MarketplaceMetrics>();
@@ -178,10 +169,7 @@ export class MarketplaceAccountListings {
     });
   }
 
-  cachedListingDescription(
-    connectionId: string,
-    entry: MarketplaceEntry,
-  ): VintedListingDescription | null {
+  cachedListingDescription(connectionId: string, entry: MarketplaceEntry): string | null {
     const connection = this.selection.selectedConnection();
     if (
       !this.selection.canManage() ||
@@ -191,62 +179,6 @@ export class MarketplaceAccountListings {
     )
       return null;
     return this.rememberStoredDescription(entry);
-  }
-
-  async readListingDescription(
-    connectionId: string,
-    entryId: string,
-  ): Promise<VintedListingDescription> {
-    const connection = this.selection.selectedConnection();
-    const key = this.selection.contextKey();
-    const selection = this.selection.revision;
-    if (!key || !this.selection.canManage() || connection?.connectionId !== connectionId)
-      throw new Error('Wähle zuerst das Vinted-Konto aus.');
-    const cached = this.descriptions.get(entryId);
-    if (cached) {
-      this.cacheDescription(entryId, cached);
-      return cached;
-    }
-    const known = this.selection
-      .snapshot()
-      ?.publications.items.find((entry) => entry.id === entryId);
-    if (known && (known.textState === 'loaded' || known.text !== null)) {
-      return this.rememberStoredDescription(known)!;
-    }
-    const running = this.descriptionRequests.get(entryId);
-    if (running) return running;
-    const token = this.auth.session()?.access_token;
-    if (connection.status !== 'connected' || !token)
-      throw new Error('Verbinde Dein Vinted-Konto, um die Beschreibung zu laden.');
-    if (connection.executionMode === 'local')
-      throw new Error(
-        'Übernimm die Inserate über die lokale Erweiterung, um die Beschreibung zu laden.',
-      );
-    const request = this.browserApi
-      .readListingData(this.selection.scope(connection), entryId, token)
-      .then((read) => {
-        if (!this.selection.isCurrent(key) || selection !== this.selection.revision)
-          throw new Error('Die Kontoauswahl hat sich geändert.');
-        // Eine inzwischen bestätigte Bearbeitung hat Vorrang vor diesem früher begonnenen Lesen.
-        const current = this.descriptions.get(entryId);
-        if (current && current.cacheState !== 'stored') {
-          this.cacheDescription(entryId, current);
-          return current;
-        }
-        const result: VintedListingDescription = {
-          description: read.fields.description,
-          cacheState: read.cacheState,
-        };
-        this.cacheDescription(entryId, result);
-        return result;
-      });
-    this.descriptionRequests.set(entryId, request);
-    try {
-      return await request;
-    } finally {
-      if (this.descriptionRequests.get(entryId) === request)
-        this.descriptionRequests.delete(entryId);
-    }
   }
 
   consumeListingMetricChanges(entryIds: readonly string[]): VintedListingMetricChanges {
@@ -319,52 +251,6 @@ export class MarketplaceAccountListings {
     );
   }
 
-  /** Liest den vollständigen Vinted-Stand eines eigenen Inserats als Grundlage einer Bearbeitung. */
-  async readListingContent(
-    connectionId: string,
-    entryId: string,
-  ): Promise<VintedListingCurrentContent> {
-    const key = this.selection.contextKey();
-    const selection = this.selection.revision;
-    const connection = this.selection.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    // Der Beschreibungsabruf nutzt denselben exklusiven Browser. Die Maske ist bereits offen;
-    // nur der Hintergrundabruf wartet, damit sich die beiden Anfragen nicht gegenseitig ablehnen.
-    await this.descriptionRequests.get(entryId)?.catch(() => undefined);
-    if (
-      !key ||
-      !this.selection.isCurrent(key) ||
-      selection !== this.selection.revision ||
-      !this.selection.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !connection.externalAccountId ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    const running = this.contentRequests.get(entryId);
-    if (running) return running;
-    const request = this.browserApi
-      .readListingContent(
-        this.selection.scope(connection),
-        entryId,
-        connection.externalAccountId,
-        token,
-      )
-      .then((listing) => {
-        if (!this.selection.isCurrent(key) || selection !== this.selection.revision)
-          throw new Error('Die Kontoauswahl hat sich geändert.');
-        return listing;
-      });
-    this.contentRequests.set(entryId, request);
-    try {
-      return await request;
-    } finally {
-      if (this.contentRequests.get(entryId) === request) this.contentRequests.delete(entryId);
-    }
-  }
-
   /** Speichert geänderte Angaben bei Vinted; die Lesekopie folgt erst nach der Bestätigung. */
   async saveListingIntent(
     connectionId: string,
@@ -394,106 +280,6 @@ export class MarketplaceAccountListings {
       await this.refreshStoredPublication(this.selection.scope(connection), entryId, true);
   }
 
-  /** Speichert geänderte Angaben bei Vinted; die Lesekopie folgt erst nach der Bestätigung. */
-  async saveListingContent(
-    connectionId: string,
-    entryId: string,
-    base: VintedListingContent,
-    content: VintedListingContent,
-    photos?: VintedListingPhotoArrangement,
-  ): Promise<void> {
-    const key = this.selection.contextKey();
-    const selection = this.selection.revision;
-    const connection = this.selection.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    if (
-      !this.selection.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    await this.browserApi.saveListingContent(
-      this.selection.scope(connection),
-      entryId,
-      base,
-      content,
-      token,
-      photos,
-    );
-    if (!key || !this.selection.isCurrent(key) || selection !== this.selection.revision)
-      throw new Error('Die Kontoauswahl hat sich geändert. Prüfe die Änderung bei Vinted.');
-    this.cacheDescription(entryId, { description: content.description, cacheState: 'unconfirmed' });
-    this.selection.accountSnapshot.update((value) =>
-      value && value.connectionId === connectionId
-        ? {
-            ...value,
-            publications: {
-              ...value.publications,
-              items: value.publications.items.map((entry) => {
-                if (entry.id !== entryId) return entry;
-                // Wie in der Datenbank: Ohne lesbare Größe bleibt bei gleicher Kategorie die bisherige.
-                const keepSize =
-                  content.sizeId === null &&
-                  !content.sizeLabel &&
-                  entry.listingContent?.categoryId === content.categoryId;
-                const saved = keepSize
-                  ? {
-                      ...content,
-                      sizeId: entry.listingContent?.sizeId ?? null,
-                      sizeLabel: entry.listingContent?.sizeLabel ?? '',
-                    }
-                  : content;
-                return {
-                  ...entry,
-                  listingContent: saved,
-                  title: content.title,
-                  text: content.description,
-                  textState: 'loaded' as const,
-                  price: (content.priceCents ?? 0) / 100,
-                  brand: content.brandLabel || null,
-                  size: saved.sizeLabel || (keepSize ? entry.size : null),
-                  status: content.conditionLabel || entry.status,
-                  ...(photos
-                    ? {
-                        providerImageUrls: [...photos.desired],
-                        originalCoverPath: undefined,
-                        imageUrl: photos.desired[0] ?? null,
-                        imageUrls: [...photos.desired],
-                      }
-                    : {}),
-                };
-              }),
-            },
-          }
-        : value,
-    );
-  }
-
-  async readListingEdit(connectionId: string, entryId: string): Promise<VintedListingEditFields> {
-    const key = this.selection.contextKey();
-    const selection = this.selection.revision;
-    const connection = this.selection.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    if (
-      !this.selection.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    const fields = await this.browserApi.readListingEdit(
-      this.selection.scope(connection),
-      entryId,
-      token,
-    );
-    if (!key || !this.selection.isCurrent(key) || selection !== this.selection.revision)
-      throw new Error('Die Kontoauswahl hat sich geändert.');
-    return fields;
-  }
-
   /** Ändert ausschließlich den bestätigten Preis; Titel und Beschreibung liest der Anbieter neu. */
   async saveListingPrice(
     connectionId: string,
@@ -505,8 +291,6 @@ export class MarketplaceAccountListings {
     const selection = this.selection.revision;
     const connection = this.selection.selectedConnection();
     const token = this.auth.session()?.access_token;
-    await this.descriptionRequests.get(entryId)?.catch(() => undefined);
-    await this.contentRequests.get(entryId)?.catch(() => undefined);
     if (
       !key ||
       !this.selection.isCurrent(key) ||
@@ -560,77 +344,23 @@ export class MarketplaceAccountListings {
     );
   }
 
-  async saveListingEdit(
-    connectionId: string,
-    entryId: string,
-    fields: VintedListingEditFields,
-  ): Promise<void> {
-    const key = this.selection.contextKey();
-    const selection = this.selection.revision;
-    const connection = this.selection.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    if (
-      !this.selection.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    await this.browserApi.saveListingEdit(this.selection.scope(connection), entryId, fields, token);
-    if (!key || !this.selection.isCurrent(key) || selection !== this.selection.revision)
-      throw new Error('Die Kontoauswahl hat sich geändert. Prüfe die Änderung bei Vinted.');
-    this.cacheDescription(entryId, { description: fields.description, cacheState: 'unconfirmed' });
-    this.selection.accountSnapshot.update((value) =>
-      value && value.connectionId === connectionId
-        ? {
-            ...value,
-            publications: {
-              ...value.publications,
-              items: value.publications.items.map((entry) =>
-                entry.id === entryId
-                  ? {
-                      ...entry,
-                      title: fields.title,
-                      text: fields.description,
-                      textState: 'loaded',
-                      price: Number(fields.price.replace(',', '.')),
-                    }
-                  : entry,
-              ),
-            },
-          }
-        : value,
-    );
-  }
-
   clearDescriptions(): void {
     this.descriptions.clear();
-    this.descriptionRequests.clear();
-    this.contentRequests.clear();
   }
 
-  private cacheDescription(id: string, description: VintedListingDescription): void {
-    this.descriptions.delete(id);
-    this.descriptions.set(id, description);
-    if (this.descriptions.size > 50)
-      this.descriptions.delete(this.descriptions.keys().next().value!);
-  }
-
-  private rememberStoredDescription(entry: MarketplaceEntry): VintedListingDescription | null {
-    const cached = this.descriptions.get(entry.id);
-    const storedDescription =
+  /** Merkt den gespeicherten Text, falls eine spätere Lesekopie ihn nicht mitliefert. */
+  private rememberStoredDescription(entry: MarketplaceEntry): string | null {
+    const known = this.descriptions.get(entry.id) ?? null;
+    const description =
       entry.textState === 'loaded' || entry.text !== null
         ? (entry.text ?? '')
-        : entry.listingContent?.description;
-    if (storedDescription === undefined) return cached ?? null;
-    // Kennzahlenzeit belegt keine Textfassung: Listenimporte können alten Text übernehmen.
-    const value: VintedListingDescription =
-      cached && cached.cacheState !== 'stored'
-        ? cached
-        : { description: storedDescription, cacheState: 'stored' };
-    this.cacheDescription(entry.id, value);
-    return value;
+        : (entry.listingContent?.description ?? known);
+    if (description === null) return null;
+    this.descriptions.delete(entry.id);
+    this.descriptions.set(entry.id, description);
+    if (this.descriptions.size > 50)
+      this.descriptions.delete(this.descriptions.keys().next().value!);
+    return description;
   }
 
   clearListingMetrics(): void {

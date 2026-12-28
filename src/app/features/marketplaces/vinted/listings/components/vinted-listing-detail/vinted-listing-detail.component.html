@@ -324,11 +324,11 @@
           <dd class="text-right text-fb-text-primary">{{ item.status ?? '—' }}</dd>
         </div>
       </dl>
-      @if (description(); as loaded) {
-        @if (loaded.description) {
+      @if (description() !== null) {
+        @if (description()) {
           <h3 class="mt-5 text-sm font-semibold text-fb-text-primary">Beschreibung</h3>
           <p class="mt-2 whitespace-pre-wrap break-words text-sm text-fb-text-secondary">
-            {{ loaded.description }}
+            {{ description() }}
           </p>
         } @else {
           <p class="mt-2 text-sm text-fb-text-secondary">Keine Beschreibung vorhanden.</p>

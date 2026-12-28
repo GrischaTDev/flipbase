@@ -49,7 +49,6 @@ import { VintedListingDetailComponent } from './vinted-listing-detail.component'
 import { MarketplaceAccountStore } from '../../../accounts/services/marketplace-account.store';
 import { parseMarketplacePage } from '../../../../shared/models/marketplace-response';
 import { createMarketplaceFixtures } from '../../../../shared/testing/marketplace-fixtures';
-import type { VintedListingDescription } from '../../models/vinted-listing-description';
 import type { MarketplaceEntry } from '../../../../shared/models/marketplace-read.models';
 import { listingCurrentContentFixture } from '../../../../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
 
@@ -120,38 +119,36 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
     consumeListingMetricChanges: () => ({}),
     readPublication,
     cachedListingDescription: vi
-      .fn<(connectionId: string, item: MarketplaceEntry) => VintedListingDescription | null>()
-      .mockImplementation((_connectionId, item: MarketplaceEntry) => ({
-        description: item.text ?? '',
-        cacheState: 'stored',
-      })),
-    readListingDescription: vi.fn().mockResolvedValue({ description: '', cacheState: 'stored' }),
+      .fn<(connectionId: string, item: MarketplaceEntry) => string | null>()
+      .mockImplementation((_connectionId, item) => item.text ?? ''),
+    saveListingIntent:
+      vi.fn<
+        (connectionId: string, entryId: string, intent: VintedListingEditIntent) => Promise<void>
+      >(),
+  };
+  // Spielt den Dienst nach: Er führt den eingereihten Auftrag aus, die Komponente reicht ihn nur ein.
+  const server = {
     readListingEdit: vi
       .fn()
       .mockResolvedValue({ title: 'Fresh', description: 'Fresh', price: '12' }),
     saveListingEdit: vi.fn().mockResolvedValue(undefined),
     readListingContent: vi.fn().mockImplementation(async () => listingCurrentContentFixture()),
     saveListingContent: vi.fn().mockResolvedValue(undefined),
-    saveListingIntent:
-      vi.fn<
-        (connectionId: string, entryId: string, intent: VintedListingEditIntent) => Promise<void>
-      >(),
   };
-  // Die Serverfixture führt den serialisierten Auftrag aus; die Komponente selbst liest nicht vorab.
   store.saveListingIntent.mockImplementation(async (connectionId, entryId, intent) => {
     if (!intent.base) {
       const fields = resolveVintedListingBasicEditIntent(
         intent,
-        await store.readListingEdit(connectionId, entryId),
+        await server.readListingEdit(connectionId, entryId),
       );
-      await store.saveListingEdit(connectionId, entryId, fields);
+      await server.saveListingEdit(connectionId, entryId, fields);
       return;
     }
     const result = resolveVintedListingEditIntent(
       intent,
-      await store.readListingContent(connectionId, entryId),
+      await server.readListingContent(connectionId, entryId),
     );
-    await store.saveListingContent(
+    await server.saveListingContent(
       connectionId,
       entryId,
       result.base,
@@ -237,7 +234,7 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingDetailComponent());
-  return { component, store, params, favoriteMessages, listingImages };
+  return { component, store, server, params, favoriteMessages, listingImages };
 }
 let restoreRendering: (() => void) | undefined;
 beforeAll(async () => {
@@ -315,7 +312,7 @@ afterEach(() => TestBed.resetTestingModule());
 describe('Reaktive Inseratdetails', () => {
   it('zeigt KI-Texte, Bilderstellung und Inserats-Check in der richtigen Reihenfolge', async () => {
     const listing = listingCurrentContentFixture();
-    const { store } = setup([
+    const { store, server } = setup([
       { ...entry('a', listing.content.description), listingContent: listing.content },
     ]);
     const fixture = TestBed.createComponent(VintedListingDetailComponent);
@@ -328,7 +325,7 @@ describe('Reaktive Inseratdetails', () => {
     expect(sequence[0]?.tagName.toLowerCase()).toBe('app-vinted-listing-ai');
     expect(sequence[1]?.textContent).toContain('KI-Bild erstellen & bearbeiten');
     expect(sequence[2]?.tagName.toLowerCase()).toBe('app-vinted-listing-health-card');
-    expect(store.readListingContent).not.toHaveBeenCalled();
+    expect(server.readListingContent).not.toHaveBeenCalled();
     expect(store.saveListingIntent).not.toHaveBeenCalled();
   });
 
@@ -504,7 +501,7 @@ describe('Reaktive Inseratdetails', () => {
         imageUrl: originals[0],
         imageUrls: originals,
       };
-      const { store, listingImages } = setup([item]);
+      const { store, listingImages, server } = setup([item]);
       store.saveListingIntent.mockResolvedValue(undefined);
       const fixture = TestBed.createComponent(VintedListingDetailComponent);
       const component = fixture.componentInstance;
@@ -560,8 +557,8 @@ describe('Reaktive Inseratdetails', () => {
       const desired = ['fb:4', 'fb:2', 'fb:1'];
       expect(component.photoDrafts().map((photo) => photo.key)).toEqual(desired);
       expect(component.fields.form.controls.title.value).toBe('Mein neuer Titel');
-      expect(store.readListingContent).not.toHaveBeenCalled();
-      expect(store.readListingEdit).not.toHaveBeenCalled();
+      expect(server.readListingContent).not.toHaveBeenCalled();
+      expect(server.readListingEdit).not.toHaveBeenCalled();
       expect(listingImages.stageEditImages).not.toHaveBeenCalled();
       await component.save();
       await component.savingTask;
@@ -725,7 +722,7 @@ describe('Reaktive Inseratdetails', () => {
 
   it('zeigt private Originale und behält Anbieteradressen nur als Fotoschlüssel', async () => {
     const listing = listingCurrentContentFixture();
-    const { component, store } = setup([
+    const { component, server } = setup([
       {
         ...entry('a', listing.content.description),
         listingContent: listing.content,
@@ -740,17 +737,17 @@ describe('Reaktive Inseratdetails', () => {
       'https://private.example.test/second',
     ]);
     expect(component.photoDrafts().map((photo) => photo.key)).toEqual(listing.photoUrls);
-    expect(store.readListingContent).not.toHaveBeenCalled();
+    expect(server.readListingContent).not.toHaveBeenCalled();
   });
   it('öffnet die Bearbeitung ohne Anbieterabruf und zeigt gespeicherte Werte sofort', async () => {
     const listing = listingCurrentContentFixture();
-    const { component, store } = setup([
+    const { component, server } = setup([
       { ...entry('a', 'Gespeichert'), price: 20.5, listingContent: listing.content },
     ]);
     await settle();
     await component.edit();
-    expect(store.readListingContent).not.toHaveBeenCalled();
-    expect(store.readListingEdit).not.toHaveBeenCalled();
+    expect(server.readListingContent).not.toHaveBeenCalled();
+    expect(server.readListingEdit).not.toHaveBeenCalled();
     expect(component.canSave()).toBe(false);
     expect(component.fields.form.controls.description.value).toBe('Gespeichert');
     expect(component.fields.form.controls.title.value).toBe('a');
@@ -759,7 +756,7 @@ describe('Reaktive Inseratdetails', () => {
     const listing = listingCurrentContentFixture();
     const item = { ...entry('a', 'Gespeichert'), listingContent: listing.content };
     const refreshedItem = { ...item, title: 'Titel aus dem Kontoabgleich' };
-    const { component, store } = setup([], { edit: '1' });
+    const { component, store, server } = setup([], { edit: '1' });
     store.readPublication.mockResolvedValueOnce(item);
     let finishFields!: (fields: null) => void;
     const pendingFields = new Promise<null>((resolve) => (finishFields = resolve));
@@ -778,7 +775,7 @@ describe('Reaktive Inseratdetails', () => {
 
     expect(component.editing()).toBe(true);
     expect(component.fields.form.controls.title.value).toBe(refreshedItem.title);
-    expect(store.readListingEdit).not.toHaveBeenCalled();
+    expect(server.readListingEdit).not.toHaveBeenCalled();
     const navigate = TestBed.inject(Router).navigate;
     expect(navigate).toHaveBeenCalledExactlyOnceWith(
       [],
@@ -826,7 +823,7 @@ describe('Reaktive Inseratdetails', () => {
     expect(component.editing()).toBe(true);
   });
   it('zeigt Datenbank-Artikelfelder ohne gesicherte Originalfotos und ohne Anbieterabruf', async () => {
-    const { component, store } = setup([
+    const { component, server } = setup([
       { ...entry('a', 'Sehr gut erhalten.', listingCurrentContentFixture().content), price: 20.5 },
     ]);
     await settle();
@@ -847,59 +844,55 @@ describe('Reaktive Inseratdetails', () => {
       name: 'Fußballschuhe',
       fullName: 'Fußballschuhe',
     });
-    expect(store.readListingContent).not.toHaveBeenCalled();
-    expect(store.readListingEdit).not.toHaveBeenCalled();
+    expect(server.readListingContent).not.toHaveBeenCalled();
+    expect(server.readListingEdit).not.toHaveBeenCalled();
   });
   it('öffnet unbekannte Beschreibungen ohne Vinted-Abruf und zeigt später den Hintergrundabgleich', async () => {
     const unknown = { ...entry('a'), text: null, textState: 'not_loaded' as const };
-    const { component, store } = setup([unknown]);
-    store.cachedListingDescription.mockImplementation((_connectionId, item) =>
-      item.text === null ? null : { description: item.text, cacheState: 'stored' },
-    );
+    const { component, store, server } = setup([unknown]);
+    store.cachedListingDescription.mockImplementation((_connectionId, item) => item.text);
     await settle();
     expect(component.description()).toBeNull();
-    expect(store.readListingDescription).not.toHaveBeenCalled();
-    expect(store.readListingContent).not.toHaveBeenCalled();
+    expect(server.readListingContent).not.toHaveBeenCalled();
     store.snapshot.update((snapshot) => ({
       ...snapshot,
       publications: { ...snapshot.publications, items: [entry('a', 'Im Hintergrund gespeichert')] },
     }));
     await settle();
-    expect(component.description()?.description).toBe('Im Hintergrund gespeichert');
-    expect(store.readListingDescription).not.toHaveBeenCalled();
+    expect(component.description()).toBe('Im Hintergrund gespeichert');
   });
   it('bricht lokale Änderungen ohne Anbieterkommunikation ab', async () => {
-    const { component, store } = setup([{ ...entry('a'), price: 20.5, currency: 'EUR' }]);
+    const { component, server } = setup([{ ...entry('a'), price: 20.5, currency: 'EUR' }]);
     await settle();
     component.edit();
     component.fields.form.controls.title.setValue('Verworfen');
     component.cancelEdit();
     component.edit();
     expect(component.fields.form.controls.title.value).toBe('a');
-    expect(store.readListingContent).not.toHaveBeenCalled();
-    expect(store.readListingEdit).not.toHaveBeenCalled();
+    expect(server.readListingContent).not.toHaveBeenCalled();
+    expect(server.readListingEdit).not.toHaveBeenCalled();
   });
   it('liest Vinted erst beim Speichern und zeigt Lesefehler in der Aktionsübersicht', async () => {
     const listing = listingCurrentContentFixture();
-    const { component, store } = setup([
+    const { component, server } = setup([
       { ...entry('a', 'Alt'), listingContent: listing.content, price: 20.5 },
     ]);
     await settle();
     component.edit();
     component.fields.form.controls.title.setValue('Eigene Eingabe');
     expect(component.canSave()).toBe(true);
-    expect(store.readListingContent).not.toHaveBeenCalled();
-    store.readListingContent.mockRejectedValueOnce(new Error('Nicht erreichbar'));
+    expect(server.readListingContent).not.toHaveBeenCalled();
+    server.readListingContent.mockRejectedValueOnce(new Error('Nicht erreichbar'));
     await component.save();
     await component.savingTask;
     expect(component.editing()).toBe(false);
     expect(TestBed.inject(VintedListingOperationStore).entries()).toMatchObject([
       { kind: 'edit', state: 'error', message: 'Nicht erreichbar' },
     ]);
-    expect(store.saveListingContent).not.toHaveBeenCalled();
+    expect(server.saveListingContent).not.toHaveBeenCalled();
   });
   it('ändert Titelbild und Fotoauswahl nur auf dem gelesenen Vinted-Stand und speichert die neue Reihenfolge', async () => {
-    const { component, store } = setup([
+    const { component, server } = setup([
       {
         ...entry('a', 'Sehr gut erhalten.'),
         title: 'Meine Schuhe',
@@ -935,7 +928,7 @@ describe('Reaktive Inseratdetails', () => {
     expect(component.photos()).toEqual([first]);
     await component.save();
     await component.savingTask;
-    expect(store.saveListingContent).toHaveBeenCalledWith(
+    expect(server.saveListingContent).toHaveBeenCalledWith(
       account.connectionId,
       'a',
       listing.content,
@@ -944,7 +937,7 @@ describe('Reaktive Inseratdetails', () => {
     );
   });
   it('schneidet die bei Vinted gespeicherte Fassung zu und übergibt nur echte Ausschnitte', async () => {
-    const { component, store } = setup([
+    const { component, server } = setup([
       {
         ...entry('a', 'Sehr gut erhalten.'),
         title: 'Meine Schuhe',
@@ -988,7 +981,7 @@ describe('Reaktive Inseratdetails', () => {
     });
     await component.save();
     await component.savingTask;
-    expect(store.saveListingContent).toHaveBeenCalledWith(
+    expect(server.saveListingContent).toHaveBeenCalledWith(
       account.connectionId,
       'a',
       listing.content,
@@ -999,7 +992,7 @@ describe('Reaktive Inseratdetails', () => {
 
   it('speichert im Hintergrund weiter, auch wenn danach ein anderes Inserat geöffnet wird', async () => {
     const listing = listingCurrentContentFixture();
-    const { component, store, params } = setup([
+    const { component, params, server } = setup([
       {
         ...entry('a', listing.content.description),
         title: listing.content.title,
@@ -1011,7 +1004,7 @@ describe('Reaktive Inseratdetails', () => {
     component.edit();
     component.fields.form.controls.title.setValue('Neu');
     let finishRead: (value: typeof listing) => void = () => undefined;
-    store.readListingContent.mockReturnValueOnce(new Promise((resolve) => (finishRead = resolve)));
+    server.readListingContent.mockReturnValueOnce(new Promise((resolve) => (finishRead = resolve)));
     const saving = component.save();
     params.next(convertToParamMap({ connectionId: account.connectionId, entryId: 'b' }));
     await settle();
@@ -1019,7 +1012,7 @@ describe('Reaktive Inseratdetails', () => {
     await saving;
     await component.savingTask;
     expect(component.entry()?.id).toBe('b');
-    expect(store.saveListingContent).toHaveBeenCalledWith(
+    expect(server.saveListingContent).toHaveBeenCalledWith(
       account.connectionId,
       'a',
       listing.content,
@@ -1030,7 +1023,7 @@ describe('Reaktive Inseratdetails', () => {
     );
   });
   it('zeigt die Bearbeitung im Aufbau der Erstellen-Maske mit Fotos zuerst und ohne Barrierefehler', async () => {
-    const { store } = setup([
+    const { server } = setup([
       {
         ...entry('a', 'Sehr gut erhalten.'),
         title: 'Meine Schuhe',
@@ -1048,7 +1041,7 @@ describe('Reaktive Inseratdetails', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    expect(store.readListingContent).not.toHaveBeenCalled();
+    expect(server.readListingContent).not.toHaveBeenCalled();
     expect(element.querySelector('h1')?.textContent).toContain('Inserat bearbeiten');
     const headings = [...element.querySelectorAll('h2, h3')].map((heading) =>
       heading.textContent?.trim(),
@@ -1091,7 +1084,7 @@ describe('Reaktive Inseratdetails', () => {
     expect(result.violations.map((violation) => violation.id)).toEqual([]);
   });
   it('belegt die Bearbeitung lokal vor und übersetzt die Auswahl erst beim Speichern', async () => {
-    const { component, store } = setup([
+    const { component, server } = setup([
       {
         ...entry('a', 'Sehr gut erhalten.'),
         title: 'Meine Schuhe',
@@ -1136,7 +1129,7 @@ describe('Reaktive Inseratdetails', () => {
       'Inserat wird aktualisiert',
     );
     await component.savingTask;
-    expect(store.saveListingContent).toHaveBeenCalledWith(account.connectionId, 'a', base, {
+    expect(server.saveListingContent).toHaveBeenCalledWith(account.connectionId, 'a', base, {
       ...base,
       title: 'Neue Schuhe',
       priceCents: 1800,
@@ -1150,7 +1143,7 @@ describe('Reaktive Inseratdetails', () => {
     expect(TestBed.inject(VintedListingOperationStore).entries()).toEqual([]);
   });
   it('speichert eine über die Suche gewählte Marke, die Vinted nicht vorschlägt', async () => {
-    const { component, store } = setup([
+    const { component, server } = setup([
       {
         ...entry('a', 'Sehr gut erhalten.'),
         title: 'Meine Schuhe',
@@ -1170,24 +1163,24 @@ describe('Reaktive Inseratdetails', () => {
     expect(component.fields.brandLabel()).toBe('Levi’s');
     await component.save();
     await component.savingTask;
-    expect(store.saveListingContent).toHaveBeenCalledWith(account.connectionId, 'a', base, {
+    expect(server.saveListingContent).toHaveBeenCalledWith(account.connectionId, 'a', base, {
       ...base,
       brandId: 4242,
       brandLabel: 'Levi’s',
     });
   });
   it('bewahrt eine unbekannte Beschreibung beim Speichern einer reinen Titeländerung', async () => {
-    const { component, store } = setup([
+    const { component, store, server } = setup([
       { ...entry('a'), text: null, textState: 'not_loaded', price: 12 },
     ]);
     store.cachedListingDescription.mockImplementation(() => null);
     await settle();
     component.edit();
     expect(component.canSave()).toBe(false);
-    expect(store.readListingEdit).not.toHaveBeenCalled();
+    expect(server.readListingEdit).not.toHaveBeenCalled();
     component.fields.form.patchValue({ title: 'Neu' });
     await component.save();
-    expect(store.saveListingEdit).toHaveBeenCalledWith(account.connectionId, 'a', {
+    expect(server.saveListingEdit).toHaveBeenCalledWith(account.connectionId, 'a', {
       title: 'Neu',
       description: 'Fresh',
       price: '12,00',
@@ -1195,7 +1188,7 @@ describe('Reaktive Inseratdetails', () => {
   });
   it('meldet beim Ändern nur eines Merkmals keinen Konflikt, wenn Abgleichtext und Inhalt abweichen', async () => {
     const live = listingCurrentContentFixture();
-    const { component, store } = setup([
+    const { component, store, server } = setup([
       {
         // Der Kontoabgleich kann einen anderen Text führen als der gespeicherte Inhalt.
         ...entry('a', 'Text aus dem Kontoabgleich'),
@@ -1212,13 +1205,13 @@ describe('Reaktive Inseratdetails', () => {
     await component.save();
     await component.savingTask;
     expect(TestBed.inject(VintedListingOperationStore).entries()).toEqual([]);
-    expect(store.saveListingContent).toHaveBeenCalledTimes(1);
-    expect(store.saveListingContent.mock.calls[0]![3]).toMatchObject({
+    expect(server.saveListingContent).toHaveBeenCalledTimes(1);
+    expect(server.saveListingContent.mock.calls[0]![3]).toMatchObject({
       description: live.content.description,
     });
   });
   it('zeigt einen Konflikt oder unbestätigtes Speichern in der Aktionsübersicht und meldet keinen Erfolg', async () => {
-    const { component, store } = setup([
+    const { component, server } = setup([
       {
         ...entry('a', 'Sehr gut erhalten.'),
         title: 'Meine Schuhe',
@@ -1229,7 +1222,7 @@ describe('Reaktive Inseratdetails', () => {
     ]);
     await settle();
     await component.edit();
-    store.saveListingContent.mockRejectedValueOnce(new Error('inzwischen bei Vinted geändert'));
+    server.saveListingContent.mockRejectedValueOnce(new Error('inzwischen bei Vinted geändert'));
     component.fields.form.patchValue({ title: 'Neue Schuhe' });
     await component.save();
     await component.savingTask;
@@ -1239,20 +1232,6 @@ describe('Reaktive Inseratdetails', () => {
     ]);
     expect(TestBed.inject(ToastService).toasts()).toEqual([]);
     expect(component.entry()?.title).toBe('Meine Schuhe');
-  });
-  it('reopenedLoadedEntryUsesConfirmedSessionDescriptionWithoutAnotherProviderRead', async () => {
-    const { component, store } = setup([entry('a', 'Alter Datenbanktext')]);
-    store.cachedListingDescription.mockReturnValue({
-      description: 'Bestätigter neuer Sitzungstext',
-      cacheState: 'unconfirmed',
-    });
-    await settle();
-    expect(component.description()).toEqual({
-      description: 'Bestätigter neuer Sitzungstext',
-      cacheState: 'unconfirmed',
-    });
-    expect(store.readListingDescription).not.toHaveBeenCalled();
-    expect(store.readPublication).not.toHaveBeenCalled();
   });
   it('detailRouteChangeResetsPhoto und verwirft den Rücklauf des vorherigen Inserats', async () => {
     const { component, store, params } = setup();
@@ -1273,43 +1252,43 @@ describe('Reaktive Inseratdetails', () => {
     expect(component.entry()?.id).toBe('b');
     expect(component.selectedPhoto()).toBe('https://images.example.test/b.webp');
   });
-  it('zeigt bekannte Snapshotdaten sofort und öffnet für leeren geladenen Text keinen Browser', async () => {
-    const { component, store } = setup([entry('a')]);
+  it('zeigt bekannte Snapshotdaten sofort und übernimmt eine leere Beschreibung', async () => {
+    const { component } = setup([entry('a')]);
     TestBed.tick();
     expect(component.entry()?.id).toBe('a');
     expect(component.loading()).toBe(false);
-    expect(store.readListingDescription).not.toHaveBeenCalled();
+    expect(component.description()).toBe('');
   });
 });
 
 it('ergaenzt den Preis auch im nur teilweise lesbaren nativen Entwurf ohne neue Veroeffentlichung', async () => {
   const f = setup([{ ...entry('a'), publicationState: 'draft', price: null }]);
   await settle();
-  f.store.readListingContent.mockRejectedValueOnce(new Error('Unvollstaendig'));
-  f.store.readListingEdit.mockResolvedValueOnce({ title: 'Entwurf', description: '', price: '' });
+  f.server.readListingContent.mockRejectedValueOnce(new Error('Unvollstaendig'));
+  f.server.readListingEdit.mockResolvedValueOnce({ title: 'Entwurf', description: '', price: '' });
   await f.component.edit();
   expect(f.component.canSave()).toBe(false);
   f.component.fields.form.controls.price.setValue('18,00');
   expect(f.component.fields.form.controls.price.value).toBe('18,00');
-  expect(f.store.saveListingContent).not.toHaveBeenCalled();
+  expect(f.server.saveListingContent).not.toHaveBeenCalled();
 });
 
 it('normalisiert einen vorhandenen formatierten Preis im nativen Grundfeld-Fallback', async () => {
   const f = setup([{ ...entry('a'), publicationState: 'draft', price: null }]);
   await settle();
-  f.store.readListingContent.mockRejectedValueOnce(new Error('Unvollstaendig'));
-  f.store.readListingEdit.mockResolvedValueOnce({
+  f.server.readListingContent.mockRejectedValueOnce(new Error('Unvollstaendig'));
+  f.server.readListingEdit.mockResolvedValueOnce({
     title: 'Entwurf',
     description: 'Text',
     price: '20,50 €',
   });
   await f.component.edit();
   expect(f.component.fields.form.controls.price.value).toBe('');
-  expect(f.store.readListingEdit).not.toHaveBeenCalled();
+  expect(f.server.readListingEdit).not.toHaveBeenCalled();
   f.component.fields.form.controls.title.setValue('Neuer Titel');
   f.component.fields.form.controls.price.setValue('20,50');
   await f.component.save();
-  expect(f.store.saveListingEdit).toHaveBeenCalledWith(account.connectionId, 'a', {
+  expect(f.server.saveListingEdit).toHaveBeenCalledWith(account.connectionId, 'a', {
     title: 'Neuer Titel',
     description: 'Text',
     price: '20,50',
@@ -1318,7 +1297,7 @@ it('normalisiert einen vorhandenen formatierten Preis im nativen Grundfeld-Fallb
 
 it('loads the selected selling category and saves its explicit target group against fresh content', async () => {
   const listing = listingCurrentContentFixture();
-  const { component, store } = setup([
+  const { component, store, server } = setup([
     {
       ...entry('a', listing.content.description),
       title: listing.content.title,
@@ -1373,7 +1352,7 @@ it('loads the selected selling category and saves its explicit target group agai
   });
   expect(component.canSave()).toBe(true);
   await component.save();
-  expect(store.saveListingContent).toHaveBeenCalledWith(
+  expect(server.saveListingContent).toHaveBeenCalledWith(
     account.connectionId,
     'a',
     listing.content,
@@ -1404,7 +1383,7 @@ it('übernimmt beim Wechsel von Windbreaker zu Trainingsanzügen passende Angabe
     colorLabels: ['Grau (alt)', 'Hellblau'],
     attributes: { text_height: '62', text_shoulder_width: '46' },
   };
-  const { component, store } = setup([
+  const { component, store, server } = setup([
     { ...entry('a', content.description), listingContent: content },
   ]);
   const extras = TestBed.inject(VintedCategoryFieldStore);
@@ -1430,7 +1409,7 @@ it('übernimmt beim Wechsel von Windbreaker zu Trainingsanzügen passende Angabe
       return group;
     }),
   });
-  store.readListingContent.mockResolvedValue({ ...listing, content });
+  server.readListingContent.mockResolvedValue({ ...listing, content });
   await settle();
   component.edit();
   await component.fields.categorySource().search('Trainingsanzüge');
@@ -1455,7 +1434,7 @@ it('übernimmt beim Wechsel von Windbreaker zu Trainingsanzügen passende Angabe
   component.fields.form.controls.size.setValue('209');
   await component.save();
   await component.savingTask;
-  expect(store.saveListingContent).toHaveBeenCalledWith(
+  expect(server.saveListingContent).toHaveBeenCalledWith(
     account.connectionId,
     'a',
     content,

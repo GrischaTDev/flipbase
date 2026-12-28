@@ -5,7 +5,6 @@ import {
   createMarketplaceBrowserWorkDispatch,
   type MarketplaceBrowserWorkClaim,
 } from './marketplace-browser-work-dispatch.ts';
-import { SupabaseShippingLabelStore } from './supabase-shipping-label-store.ts';
 import { MarketplaceNegotiationRunner } from './marketplace-negotiation-runner.ts';
 import { SupabaseMarketplaceNegotiationStore } from './supabase-marketplace-negotiation-store.ts';
 import { join } from 'node:path';
@@ -34,13 +33,9 @@ import { MarketplaceBrowserSessionBroker } from './marketplace-browser-session-b
 import { SupabaseBrowserSessionStore } from './supabase-browser-session-store.ts';
 import { SupabaseVintedAccountWriter } from './supabase-vinted-account-writer.ts';
 import { SupabaseVintedImportWriter } from './supabase-vinted-import-writer.ts';
-import { VintedEditAccess } from './vinted-edit-access.ts';
-import { VintedListingCategoryAccess } from './vinted-listing-category-access.ts';
 import { MarketplaceSyncRunner } from './marketplace-sync-runner.ts';
 import { SupabaseMarketplaceOperationStore } from './supabase-marketplace-operation-store.ts';
-import { SupabaseVintedListingCache } from './supabase-vinted-listing-cache.ts';
 import { VintedListingPhotoSource } from './vinted-listing-photo-source.ts';
-import { SupabaseVintedProfileCache } from './supabase-vinted-profile-cache.ts';
 import { MarketplaceSyncDispatcher } from './marketplace-sync-dispatcher.ts';
 import { PlatformFeatureSwitch } from './platform-feature-switch.ts';
 import { SupabaseMarketplaceSyncDispatchStore } from './supabase-marketplace-sync-dispatch-store.ts';
@@ -267,7 +262,6 @@ async function main(): Promise<void> {
           : undefined,
         includeScheduled: config.scheduledSyncEnabled,
         maxJobsPerPoll: 32,
-        prepareDispatch: () => sessionLifecycle.broker?.prepareDispatch() ?? Promise.resolve(),
         run: (scope) => {
           if (!syncRunner) return Promise.reject(new Error('Abrufdienst ist noch nicht bereit'));
           return syncRunner.runDispatched(scope);
@@ -517,13 +511,6 @@ async function main(): Promise<void> {
     },
     browserDialogs,
     broker,
-    listingCategories: isCloud
-      ? new VintedListingCategoryAccess({
-          url: config.supabaseUrl,
-          publishableKey: config.publishableKey,
-          serviceRoleKey: config.serviceRoleKey,
-        })
-      : undefined,
     users: new SupabaseBrowserUserVerifier(config.supabaseUrl, config.publishableKey),
     profiles,
     cloudSetups,
@@ -533,49 +520,13 @@ async function main(): Promise<void> {
           serviceRoleKey: config.serviceRoleKey,
         })
       : undefined,
-    imports: importWriter,
     operations: syncRunner,
-    listingCache: isCloud
-      ? new SupabaseVintedListingCache({
-          url: config.supabaseUrl,
-          serviceRoleKey: config.serviceRoleKey,
-        })
-      : undefined,
     listingPhotos: isCloud
       ? new VintedListingPhotoSource({
           url: config.supabaseUrl,
           publishableKey: config.publishableKey,
         })
       : undefined,
-    profileCache: isCloud
-      ? new SupabaseVintedProfileCache({
-          url: config.supabaseUrl,
-          serviceRoleKey: config.serviceRoleKey,
-        })
-      : undefined,
-    listingReadAccess: isCloud
-      ? new VintedEditAccess({ url: config.supabaseUrl, publishableKey: config.publishableKey })
-      : undefined,
-    edits: config.chromiumWritesEnabled
-      ? new VintedEditAccess({
-          url: config.supabaseUrl,
-          publishableKey: config.publishableKey,
-        })
-      : undefined,
-    conversationAccess: isCloud
-      ? new VintedEditAccess({
-          url: config.supabaseUrl,
-          publishableKey: config.publishableKey,
-        })
-      : undefined,
-    shippingLabels:
-      isCloud && config.chromiumWritesEnabled
-        ? new SupabaseShippingLabelStore({
-            url: config.supabaseUrl,
-            publishableKey: config.publishableKey,
-            serviceRoleKey: config.serviceRoleKey,
-          })
-        : undefined,
     readOnly: config.provider === 'local',
     listingPublishingEnabled: config.listingPublishingEnabled,
     scheduledSync: dispatcher

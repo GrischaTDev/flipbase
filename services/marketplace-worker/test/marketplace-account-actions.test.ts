@@ -16,76 +16,21 @@ import { MarketplaceBrowserSessionEndedError } from '../src/marketplace-browser-
 import { BrowserActionFailedError } from '../src/vinted-listing-read-error.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
 import {
+  accountActionFixture as fixture,
+  connectionId,
+  entryId,
+  runnerId,
+  sessionId,
+  userId,
+  workerId,
+  workspaceId,
+} from './fixtures/marketplace-account-action.ts';
+import {
   VintedImportRequestError,
   type VintedAccountImport,
   type VintedImportEntry,
 } from '../src/vinted-account-import.ts';
 
-const ids = Array.from(
-  { length: 7 },
-  (_, index) => `57000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-);
-const workerId = ids[0]!,
-  runnerId = ids[1]!,
-  workspaceId = ids[2]!,
-  connectionId = ids[3]!,
-  userId = ids[4]!,
-  sessionId = ids[5]!,
-  entryId = ids[6]!;
-function fixture(
-  kind = 'profile_edit_read',
-  payload: Record<string, unknown> = {},
-  localPlan?: Record<string, unknown>,
-) {
-  const target = {
-    accountId: '123',
-    externalId: '456',
-    entryId,
-    entryKind: 'publication',
-    body: {},
-  };
-  const expiresAt = new Date(Date.now() + 60_000).toISOString(),
-    absoluteExpiresAt = new Date(Date.now() + 600_000).toISOString();
-  const claim = parseAccountActionClaim(
-    {
-      actionId: entryId,
-      claimToken: sessionId,
-      actionKind: kind,
-      payload,
-      target,
-      workspaceId,
-      connectionId,
-      userId,
-      sessionId,
-      workerId,
-      workerEpoch: 1,
-      runnerId,
-      expiresAt,
-      absoluteExpiresAt,
-    },
-    workerId,
-    1,
-    runnerId,
-  );
-  const calls: { name: string; body: Record<string, unknown> }[] = [];
-  const store = new SupabaseMarketplaceAccountActionStore({
-    url: 'https://db.example',
-    serviceRoleKey: 'server',
-    publishableKey: 'public',
-    fetch: async (input, init) => {
-      const name = new URL(String(input)).pathname.split('/').at(-1)!;
-      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      calls.push({ name, body });
-      if (name === 'marketplace_listing_edit_photos' && localPlan) return Response.json(localPlan);
-      const result =
-        name === 'marketplace_account_action_check'
-          ? { active: true, sessionId, expiresAt, absoluteExpiresAt, target: claim.target }
-          : true;
-      return Response.json(result);
-    },
-  });
-  return { claim, store, calls };
-}
 for (const afterWrite of [false, true])
   test(`lost provider result retries only before durable write marker: ${afterWrite}`, async () => {
     const { claim, store, calls } = fixture('profile_edit_save', { about: 'Neu' });
@@ -210,7 +155,12 @@ test('action claim is bound to worker, runner, session and server target', () =>
   assert.equal(claim.scope.userAccessToken, '');
   assert.equal(claim.scope.accountAction?.sessionId, sessionId);
   assert.throws(() =>
-    parseAccountActionClaim({ workerId, workerEpoch: 1, runnerId: ids[2] }, workerId, 1, runnerId),
+    parseAccountActionClaim(
+      { workerId, workerEpoch: 1, runnerId: workspaceId },
+      workerId,
+      1,
+      runnerId,
+    ),
   );
   assert.throws(() =>
     validateAccountActionPayload('price_save', {

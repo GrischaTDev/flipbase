@@ -19,9 +19,7 @@ export interface NegotiationProviderAdapter {
   ): Promise<MarketplaceNegotiationResult>;
 }
 interface NegotiationRuntime {
-  record(input: unknown): Record<string, unknown>;
   id(input: unknown): string | null;
-  cents(input: unknown): number | null;
   providerTime(input: unknown, observedAt: string): string | null;
   isCommand(input: unknown): input is MarketplaceNegotiationCommand;
   isOffer(input: unknown): input is MarketplaceNegotiationOffer;
@@ -49,9 +47,7 @@ interface NegotiationRuntime {
 }
 const runtime = (globalThis as unknown as { FlipbaseVintedNegotiationRuntime: NegotiationRuntime })
   .FlipbaseVintedNegotiationRuntime;
-export const negotiationRecord = runtime.record;
 export const negotiationId = runtime.id;
-export const negotiationCents = runtime.cents;
 export const negotiationProviderTime = runtime.providerTime;
 export const isVintedNegotiationCommand = runtime.isCommand;
 export const isVintedNegotiationOffer = runtime.isOffer;

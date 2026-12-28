@@ -44,7 +44,6 @@ import { ProductGalleryComponent } from '../../../../../../shared/components/pro
 import { VintedListingAgeComponent } from '../vinted-listing-age/vinted-listing-age.component';
 import { TextFieldComponent } from '../../../../../../shared/components/text-field/text-field.component';
 import type { MarketplaceEntry } from '../../../../shared/models/marketplace-read.models';
-import type { VintedListingDescription } from '../../models/vinted-listing-description';
 import {
   vintedListingPriceCents,
   type VintedListingEditField,
@@ -228,7 +227,7 @@ export class VintedListingDetailComponent {
     return new File([blob], 'vinted-foto.' + extension, { type: blob.type });
   };
   readonly selectedPhoto = signal<string | null>(null);
-  readonly description = signal<VintedListingDescription | null>(null);
+  readonly description = signal<string | null>(null);
   readonly loading = signal(true);
   readonly editing = signal(false);
   readonly busy = signal(false);
@@ -528,7 +527,7 @@ export class VintedListingDetailComponent {
         }
         this.loadedEntry.set(item);
         const description = this.store.cachedListingDescription(this.connectionId(), item);
-        if (description) this.description.set(description);
+        if (description !== null) this.description.set(description);
       });
     });
   }
@@ -623,7 +622,7 @@ export class VintedListingDetailComponent {
     this.loading.set(false);
     if (!entry) return;
     const description = this.store.cachedListingDescription(this.connectionId(), entry);
-    if (description) this.description.set(description);
+    if (description !== null) this.description.set(description);
   }
   private async load(version: number, connectionId: string, entryId: string): Promise<void> {
     try {
@@ -700,7 +699,7 @@ export class VintedListingDetailComponent {
     this.notice.set(null);
     this.photoStudioOpen.set(false);
     this.resetFavoriteDiscount();
-    this.fields.startEdit(entry, this.description()?.description ?? null);
+    this.fields.startEdit(entry, this.description());
     const failed = this.operations.failedPhotoEdit(entry, this.fields.current()?.photoUrls ?? []);
     this.arrangedPhotos.set(failed?.arranged ?? null);
     this.croppedPhotos.set({});

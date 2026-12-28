@@ -8,7 +8,6 @@ import {
 const routes = new Map<string, VintedAccountActionKind>([
   ['listings/price/save', 'price_save'],
   ['listings/delete', 'listing_delete'],
-  ['listings/edit/read', 'listing_edit_read'],
   ['listings/content/read', 'listing_content_read'],
   ['listings/category/read', 'listing_category_read'],
   ['conversations/read', 'conversations_read'],
@@ -16,10 +15,6 @@ const routes = new Map<string, VintedAccountActionKind>([
   ['profile/details/read', 'profile_details_read'],
   ['profile/cities/read', 'profile_cities_read'],
   ['profile/details/save', 'profile_details_save'],
-  ['profile/edit/read', 'profile_edit_read'],
-  ['profile/edit/save', 'profile_edit_save'],
-  ['listings/edit/save', 'listing_edit_save'],
-  ['listings/content/save', 'listing_content_save'],
   ['listings/edit/intent', 'listing_edit_intent'],
   ['sessions', 'cloud_session_open'],
 ]);

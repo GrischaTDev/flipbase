@@ -94,8 +94,8 @@ Nutzung wieder ein. Dauerhafte
 Kaufabsichten verhindern wiederholte Zahlungen nach Verbindungsabbrüchen.
 Migration, Aktivierung, Test und Klärung offener Bestellungen stehen in der
 [Anleitung zur Nachbuchung](../../docs/implementation/iproyal-cloud-ip-purchase.md).
-Umstellung, Wartungsbefehl und Rückweg sind im
-[Rolloutplan](../../docs/implementation/vinted-worker-rollout.md) beschrieben.
+Für die Zuordnung und den Wechsel in die Cloud gelten die Regeln unter
+[Feste IP je Konto](../../docs/implementation/vinted-cloud-ip-assignment.md).
 Linux-Sandbox, tatsächlicher Vinted-Zugang, mobile Anmeldung und ausreichende
 Kapazität werden im CI beziehungsweise im realen Pilot geprüft.
 
@@ -114,8 +114,9 @@ Der Worker reserviert seine alleinige Runtime vor der Browserrecovery.
 Auftrag und Browser werden atomar beansprucht; aktuelle Nutzerrechte und
 die gespeicherte Freigabeversion begrenzen alle weiteren Anbieteranfragen
 und Imports. Manuelle Abrufe haben Vorrang; verpasste Zyklen erzeugen keine
-Abrufserie. Höchstens ein weltweit reservierter Browser ist im Pilot
-zulässig. Ein unbestätigter Providerstopp hält den Platz weiterhin besetzt.
+Abrufserie. Wie viele Browser gleichzeitig laufen, steht unter
+[Warteschlange für Kontoaktionen](../../docs/implementation/vinted-cloud-action-queue.md).
+Ein unbestätigter Providerstopp hält den Platz weiterhin besetzt.
 
 Die Runtime und Auftragslease werden erneuert; die absolute Auftragsgrenze
 bleibt zehn Minuten. Unklare Reservierungsantworten verlangen einen Neustart
@@ -128,8 +129,16 @@ Anfragezahlen.
 Die Healthfähigkeit `scheduledSync` wird nur vom tatsächlich bereiten,
 aktivierten Dispatcher gemeldet. Ein altes Image oder fehlende Fähigkeit
 sperrt das Aktivieren; gespeicherte Freigaben bleiben über die Datenbank
-pausierbar. Die getrennte Veröffentlichung und der Rückweg stehen unter
-[Vinted-Worker-Rollout](../../docs/implementation/vinted-worker-rollout.md).
+pausierbar.
+
+### Abbruch und Rückweg
+
+- Die Datenbanksperre nie von Hand löschen, solange noch ein Kontobrowser laufen könnte.
+- Neue Cloud-Aufträge anhalten und laufende geordnet beenden lassen, dann den Dienst stoppen. Beim nächsten
+  Start gleicht er offene Sitzungen selbst ab.
+- Für den Rückweg die zuletzt geprüften Abbilder von Dienst, Broker und Sitzung aus demselben Commit verwenden.
+- Kontoprofile, IP-Zuordnungen und Sitzungstabellen bleiben dabei erhalten.
+- Ein grüner Gesundheitscheck bestätigt nur den Dienst, nicht die Anmeldung bei Vinted oder den Versand.
 
 Die Healthfähigkeit mit `authorizationVersion: 2` bestätigt die Abstände
 `[3, 5, 10, 15, 30, 60]`. Die Oberfläche zeigt nur vom Dienst bestätigte
