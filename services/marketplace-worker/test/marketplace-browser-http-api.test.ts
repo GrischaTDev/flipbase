@@ -7,15 +7,8 @@ import {
 } from '../src/marketplace-browser-http-api.ts';
 import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import type { MarketplaceSyncRunner } from '../src/marketplace-sync-runner.ts';
-import type { SupabaseVintedListingCache } from '../src/supabase-vinted-listing-cache.ts';
-import type { SupabaseVintedProfileCache } from '../src/supabase-vinted-profile-cache.ts';
-import type { VintedEditAccess } from '../src/vinted-edit-access.ts';
-import {
-  VintedImportReadError,
-  type VintedAccountImport,
-  type VintedConversationVersion,
-  parseVintedAccountImport,
-} from '../src/vinted-account-import.ts';
+import { accountActionRoutes } from '../src/marketplace-account-action-runner.ts';
+import type { SupabaseMarketplaceAccountActionStore } from '../src/supabase-marketplace-account-action-store.ts';
 import { CloudNetworkUnavailableError } from '../src/supabase-marketplace-cloud-setup-store.ts';
 import {
   VintedInteractionRequiredError,
@@ -39,100 +32,6 @@ const accountA = '25600000-0000-4000-8000-000000000021';
 const accountB = '25600000-0000-4000-8000-000000000022';
 const sessionId = '25600000-0000-4000-8000-000000000031';
 
-test('neue Profilrouten lesen und speichern nur validierte Felder des zugeordneten Kontos', async () => {
-  const profile = {
-    about: 'Shop',
-    city: 'Berlin',
-    showCity: true,
-    language: 'de-DE',
-    country: 'Deutschland',
-    imageUrl: null,
-    languages: [{ id: 'de-DE', label: 'Deutsch' }],
-    canUploadPhoto: true,
-  };
-  let writes = 0;
-  const edits = {
-    entry: async () => ({ externalId: '789', accountId: '789' }),
-  } as unknown as VintedEditAccess;
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    edits,
-    {
-      readProfileDetails: async (accountId) => {
-        assert.equal(accountId, '789');
-        return profile;
-      },
-      searchProfileCities: async (accountId, query) => {
-        assert.equal(accountId, '789');
-        assert.equal(query, 'Hamburg');
-        return [{ id: '796', label: 'Hamburg' }];
-      },
-      updateProfileDetails: async (accountId, changes, expected, authorize) => {
-        assert.equal(accountId, '789');
-        assert.equal(changes.about, 'Neu');
-        assert.deepEqual(expected, profile);
-        await authorize();
-        writes++;
-        return { status: 'confirmed', profile: { ...profile, about: 'Neu' } };
-      },
-    },
-  );
-  const scope = { workspaceId: workspaceA, connectionId: accountA };
-  try {
-    const read = await api.request('/marketplace-browser/profile/details/read', scope);
-    assert.equal(read.status, 200);
-    assert.deepEqual((await read.json()).profile, profile);
-    const cities = await api.request('/marketplace-browser/profile/cities/read', {
-      ...scope,
-      query: 'Hamburg',
-    });
-    assert.equal(cities.status, 200);
-    assert.deepEqual((await cities.json()).cities, [{ id: '796', label: 'Hamburg' }]);
-    const changes = { about: 'Neu', city: 'Berlin', showCity: true, language: 'de-DE' };
-    for (const invalid of [
-      { ...changes, username: 'other' },
-      { ...changes, showCity: 'false' },
-    ]) {
-      assert.equal(
-        (
-          await api.request('/marketplace-browser/profile/details/save', {
-            ...scope,
-            changes: invalid,
-            expected: profile,
-          })
-        ).status,
-        400,
-      );
-    }
-    assert.equal(
-      (await api.request('/marketplace-browser/profile/details/read', { ...scope, changes }))
-        .status,
-      400,
-    );
-    const save = await api.request('/marketplace-browser/profile/details/save', {
-      ...scope,
-      changes,
-      expected: profile,
-    });
-    assert.equal(save.status, 200);
-    assert.equal((await save.json()).status, 'confirmed');
-    assert.equal(writes, 1);
-    assert.equal(api.closes(), 3);
-  } finally {
-    await api.close();
-  }
-});
-
 async function setup(
   frame = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]),
   captureGate?: Promise<void>,
@@ -143,26 +42,12 @@ async function setup(
   confirm?: (scope: BrowserSessionScope, id: string) => Promise<void>,
   loginGate?: Promise<void>,
   remove?: (scope: BrowserSessionScope, stop: () => Promise<void>) => Promise<void>,
-  importAccount?: () => Promise<VintedAccountImport>,
-  writeImport?: (
-    scope: BrowserSessionScope,
-    id: string,
-    snapshot: VintedAccountImport,
-  ) => Promise<Record<'profile' | 'publication' | 'conversation' | 'message' | 'sale', number>>,
-  edits?: VintedEditAccess,
-  editBrowser?: Partial<BrowserInfo>,
-  closeError?: Error,
   operations?: Pick<MarketplaceSyncRunner, 'start' | 'read'>,
-  listingCache?: Pick<SupabaseVintedListingCache, 'save'>,
-  profileCache?: Pick<SupabaseVintedProfileCache, 'save'>,
   scheduledSync?: () => {
     enabled: boolean;
     authorizationVersion: number;
     allowedIntervals: number[];
   },
-  conversationAccess = edits,
-  conversationVersions?: () => Promise<VintedConversationVersion[]>,
-  shippingLabels?: ConstructorParameters<typeof MarketplaceBrowserHttpApi>[0]['shippingLabels'],
 ) {
   const inputs: string[] = [];
   let owner: BrowserSessionScope | undefined;
@@ -212,17 +97,9 @@ async function setup(
       inputs.push(`registration-step:${step}`);
       return step === 'code' ? 'submitted' : 'filled';
     },
-    importAccount: importAccount
-      ? async (authorize) => {
-          await authorize();
-          return importAccount();
-        }
-      : undefined,
-    ...editBrowser,
   };
   const broker = {
-    open: async (scope: BrowserSessionScope, mode?: 'shipping') => {
-      if (shippingLabels) assert.equal(mode, 'shipping');
+    open: async (scope: BrowserSessionScope) => {
       opens++;
       owner = scope;
       return sessionId;
@@ -251,7 +128,6 @@ async function setup(
         scope.connectionId !== owner.connectionId
       )
         throw new Error('Sitzungszugriff verweigert');
-      if (closeError) throw closeError;
       owner = undefined;
       closes += 1;
     },
@@ -264,13 +140,7 @@ async function setup(
     profiles:
       prepare || remove ? { prepare: prepare ?? (async () => undefined), remove } : undefined,
     accounts: confirm ? { confirm: async (scope, id) => confirm(scope, id) } : undefined,
-    imports: writeImport ? { write: writeImport, conversationVersions } : undefined,
-    edits,
-    conversationAccess,
-    shippingLabels,
     operations,
-    listingCache,
-    profileCache,
     scheduledSync,
     readOnly,
     users: {
@@ -334,271 +204,6 @@ test('nur Betreiber dürfen Cloud-Zuordnungen und Adressen lesen', async () => {
   }
 });
 
-test('gleicht nur die gebundene Sitzung ab und stoppt den Browser nach dem Speichern', async () => {
-  const imports: VintedAccountImport = {
-    identity: { id: '123', username: 'test' },
-    observedAt: '2026-09-28T10:00:00Z',
-    entries: [],
-    areas: {
-      profile: { status: 'complete' },
-      publications: { status: 'complete' },
-      conversations: { status: 'complete' },
-      messages: { status: 'partial' },
-      sales: { status: 'partial' },
-      feedback: { status: 'complete' },
-    },
-  };
-  const written: string[] = [];
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    async () => imports,
-    async (scope, id, snapshot) => {
-      written.push(`${scope.workspaceId}:${scope.connectionId}:${id}:${snapshot.identity.id}`);
-      return { profile: 1, publication: 0, conversation: 0, message: 0, sale: 0 };
-    },
-  );
-  try {
-    const response = await api.request('/marketplace-browser/connections/sync', {
-      workspaceId: workspaceA,
-      connectionId: accountA,
-    });
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).observedAt, imports.observedAt);
-    assert.deepEqual(written, [`${workspaceA}:${accountA}:${sessionId}:123`]);
-    assert.equal(api.closes(), 1);
-  } finally {
-    await api.close();
-  }
-});
-
-test('conversation reads work without enabling profile or listing edits', async () => {
-  const entryId = '25600000-0000-4000-8000-000000000041';
-  const observedAt = '2026-10-07T21:00:00Z';
-  let writes = 0;
-  const edits = {
-    entry: async (scope: BrowserSessionScope, kind: string, id?: string) => {
-      assert.equal(scope.connectionId, accountA);
-      assert.equal(kind, 'conversation');
-      assert.equal(id, entryId);
-      return { externalId: '456', accountId: '123' };
-    },
-  } as VintedEditAccess;
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    async () => {
-      writes++;
-      return { profile: 1, publication: 0, conversation: 1, message: 1, sale: 0 };
-    },
-    undefined,
-    {
-      importAccount: async (authorize, _stage, _previous, target) => {
-        assert.deepEqual(target, { externalId: '456', accountId: '123' });
-        await authorize();
-        return {
-          identity: { id: '123', username: 'test' },
-          observedAt,
-          entries: [
-            {
-              kind: 'conversation',
-              externalId: '456',
-              sortAt: observedAt,
-              body: { detailCheckedAt: observedAt },
-            },
-          ],
-          areas: {
-            profile: { status: 'complete' },
-            publications: { status: 'complete' },
-            conversations: { status: 'complete' },
-            messages: { status: 'partial' },
-            sales: { status: 'partial' },
-            feedback: { status: 'complete' },
-          },
-        };
-      },
-    },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    edits,
-  );
-  try {
-    const response = await api.request('/marketplace-browser/conversations/read', {
-      workspaceId: workspaceA,
-      connectionId: accountA,
-      conversationId: entryId,
-    });
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { conversationId: entryId, observedAt });
-    assert.equal(writes, 1);
-    assert.equal(api.closes(), 1);
-    for (const path of [
-      '/marketplace-browser/profile/edit/save',
-      '/marketplace-browser/listings/edit/save',
-    ]) {
-      const response = await api.request(path, {
-        workspaceId: workspaceA,
-        connectionId: accountA,
-      });
-      assert.equal(response.status, 503);
-    }
-    assert.equal(writes, 1);
-    assert.equal(api.closes(), 1);
-  } finally {
-    await api.close();
-  }
-});
-
-test('conversation reads refuse unconfirmed details without overwriting saved messages', async () => {
-  const entryId = '25600000-0000-4000-8000-000000000041';
-  const edits = {
-    entry: async () => ({ externalId: '456', accountId: '123' }),
-  } as unknown as VintedEditAccess;
-  for (const identityId of ['123', '999']) {
-    const api = await setup(
-      undefined,
-      undefined,
-      false,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      async () => assert.fail('unconfirmed import'),
-      edits,
-      {
-        importAccount: async () => ({
-          identity: { id: identityId, username: 'test' },
-          observedAt: '2026-10-07T21:00:00Z',
-          entries: [
-            {
-              kind: 'conversation',
-              externalId: '456',
-              sortAt: '2026-10-07T21:00:00Z',
-              body: { detailCheckedAt: '2026-10-06T21:00:00Z' },
-            },
-          ],
-          areas: {
-            profile: { status: 'complete' },
-            publications: { status: 'complete' },
-            conversations: { status: 'complete' },
-            messages: { status: 'partial' },
-            sales: { status: 'partial' },
-            feedback: { status: 'complete' },
-          },
-        }),
-      },
-    );
-    try {
-      const response = await api.request('/marketplace-browser/conversations/read', {
-        workspaceId: workspaceA,
-        connectionId: accountA,
-        conversationId: entryId,
-      });
-      assert.equal(response.status, 502);
-      assert.equal((await response.json()).stage, 'messages');
-      assert.equal(api.closes(), 1);
-    } finally {
-      await api.close();
-    }
-  }
-});
-
-test('conversation reads reject invalid and foreign entries before starting the browser', async () => {
-  const edits = {
-    entry: async () => {
-      throw new Error('private access details');
-    },
-  } as unknown as VintedEditAccess;
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    async () => assert.fail('must not import'),
-    edits,
-  );
-  try {
-    for (const conversationId of ['invalid', '25600000-0000-4000-8000-000000000041']) {
-      const response = await api.request('/marketplace-browser/conversations/read', {
-        workspaceId: workspaceA,
-        connectionId: accountA,
-        conversationId,
-      });
-      assert.equal(response.status, conversationId === 'invalid' ? 400 : 403);
-      assert.ok(!(await response.text()).includes('private'));
-    }
-    assert.equal(api.runs(), 0);
-    assert.equal(api.closes(), 0);
-  } finally {
-    await api.close();
-  }
-});
-
-test('bestätigte Profiländerung bleibt bei fehlgeschlagenem Browserstopp bestätigt', async () => {
-  const edits = {
-    entry: async () => ({ externalId: '789', accountId: '789' }),
-  } as unknown as VintedEditAccess;
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    edits,
-    {
-      updateProfileAbout: async (_id, _about, authorize) => {
-        await authorize();
-        return 'confirmed';
-      },
-    },
-    new Error('Browser-Stopp fehlgeschlagen'),
-  );
-  try {
-    const response = await api.request('/marketplace-browser/profile/edit/save', {
-      workspaceId: workspaceA,
-      connectionId: accountA,
-      about: 'Neuer Text',
-    });
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { status: 'confirmed', cleanup: 'pending' });
-  } finally {
-    await api.close();
-  }
-});
-
 test('Hintergrundauftrag ist für fremde Nutzer und Konten nicht lesbar', async () => {
   const id = '25600000-0000-4000-8000-000000000041';
   const starts: BrowserSessionScope[] = [];
@@ -626,11 +231,6 @@ test('Hintergrundauftrag ist für fremde Nutzer und Konten nicht lesbar', async 
     undefined,
     undefined,
     false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
     undefined,
     undefined,
     undefined,
@@ -668,361 +268,6 @@ test('Hintergrundauftrag ist für fremde Nutzer und Konten nicht lesbar', async 
   }
 });
 
-test('bearbeitet ein Inserat nur nach gebundener Kontoprüfung und beendet den Browser', async () => {
-  const entryId = '25600000-0000-4000-8000-000000000041';
-  const seen: string[] = [];
-  const edits = {
-    entry: async (scope: BrowserSessionScope, kind: string, id?: string) => {
-      seen.push(`${scope.workspaceId}:${scope.connectionId}:${kind}:${id}`);
-      return { externalId: '12345', accountId: '789' };
-    },
-  } as unknown as VintedEditAccess;
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    edits,
-    {
-      readListingEdit: async (itemId, ownerId) => {
-        seen.push(`${itemId}:${ownerId}`);
-        return { title: 'Jacke', description: 'Text', price: '12,50' };
-      },
-      updateListing: async (itemId, ownerId, fields, authorize) => {
-        await authorize();
-        seen.push(`${itemId}:${ownerId}:${fields.title}`);
-        return 'confirmed';
-      },
-    },
-  );
-  try {
-    const scope = { workspaceId: workspaceA, connectionId: accountA, entryId };
-    const read = await api.request('/marketplace-browser/listings/edit/read', scope);
-    assert.equal(read.status, 200);
-    assert.deepEqual((await read.json()).fields, {
-      title: 'Jacke',
-      description: 'Text',
-      price: '12,50',
-    });
-    const save = await api.request('/marketplace-browser/listings/edit/save', {
-      ...scope,
-      fields: { title: 'Neue Jacke', description: 'Text', price: '12,50' },
-    });
-    assert.equal(save.status, 200);
-    assert.equal((await save.json()).status, 'confirmed');
-    assert.equal(api.closes(), 2);
-    assert.deepEqual(seen, [
-      `${workspaceA}:${accountA}:publication:${entryId}`,
-      '12345:789',
-      `${workspaceA}:${accountA}:publication:${entryId}`,
-      `${workspaceA}:${accountA}:publication:${entryId}`,
-      '12345:789:Neue Jacke',
-    ]);
-  } finally {
-    await api.close();
-  }
-});
-
-test('gelesene und bestätigte Inseratwerte werden kontogebunden zwischengespeichert', async () => {
-  const entryId = '25600000-0000-4000-8000-000000000041';
-  const cached: string[] = [];
-  const edits = {
-    entry: async () => ({ externalId: '12345', accountId: '789' }),
-  } as unknown as VintedEditAccess;
-  const cache = {
-    save: async (
-      scope: BrowserSessionScope,
-      id: string,
-      externalId: string,
-      fields: { description: string },
-      confirmed: boolean,
-    ) => {
-      cached.push(
-        `${scope.workspaceId}:${scope.connectionId}:${id}:${externalId}:${fields.description}:${confirmed}`,
-      );
-      return true;
-    },
-  } as Pick<SupabaseVintedListingCache, 'save'>;
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    edits,
-    {
-      readListingEdit: async () => ({ title: 'Jacke', description: 'Gelesen', price: '12,50' }),
-      updateListing: async (_itemId, _accountId, _fields, authorize) => {
-        await authorize();
-        return 'confirmed';
-      },
-    },
-    undefined,
-    undefined,
-    cache,
-  );
-  try {
-    const body = { workspaceId: workspaceA, connectionId: accountA, entryId };
-    assert.equal((await api.request('/marketplace-browser/listings/edit/read', body)).status, 200);
-    assert.equal(
-      (
-        await api.request('/marketplace-browser/listings/edit/save', {
-          ...body,
-          fields: { title: 'Jacke', description: 'Gespeichert', price: '12,50' },
-        })
-      ).status,
-      200,
-    );
-    assert.deepEqual(cached, [
-      `${workspaceA}:${accountA}:${entryId}:12345:Gelesen:false`,
-      `${workspaceA}:${accountA}:${entryId}:12345:Gespeichert:true`,
-    ]);
-  } finally {
-    await api.close();
-  }
-});
-
-test('weist fremde oder ungültige Inserate vor Browserstart ab', async () => {
-  const edits = {
-    entry: async () => {
-      throw new Error('Kontoeintrag nicht verfügbar');
-    },
-  } as unknown as VintedEditAccess;
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    edits,
-  );
-  try {
-    const path = '/marketplace-browser/listings/edit/save';
-    const fields = { title: 'Jacke', description: '', price: '12,50' };
-    assert.equal(
-      (
-        await api.request(path, {
-          workspaceId: workspaceA,
-          connectionId: accountA,
-          entryId: 'invalid',
-          fields,
-        })
-      ).status,
-      400,
-    );
-    assert.equal(
-      (
-        await api.request(path, {
-          workspaceId: workspaceB,
-          connectionId: accountA,
-          entryId: '25600000-0000-4000-8000-000000000041',
-          fields,
-        })
-      ).status,
-      409,
-    );
-    assert.equal(api.closes(), 0);
-  } finally {
-    await api.close();
-  }
-});
-
-test('speichert Profiltext nur für das zugeordnete Konto und stoppt die Sitzung', async () => {
-  const edits = {
-    entry: async (_scope: BrowserSessionScope, kind: string) => {
-      assert.equal(kind, 'profile');
-      return { externalId: '789', accountId: '789' };
-    },
-  } as unknown as VintedEditAccess;
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    edits,
-    {
-      readProfileAbout: async (accountId) => {
-        assert.equal(accountId, '789');
-        return 'Alter Text';
-      },
-      updateProfileAbout: async (accountId, about, authorize) => {
-        assert.equal(accountId, '789');
-        assert.equal(about, 'Neuer Text');
-        await authorize();
-        return 'confirmed';
-      },
-    },
-  );
-  try {
-    const scope = { workspaceId: workspaceA, connectionId: accountA };
-    const read = await api.request('/marketplace-browser/profile/edit/read', scope);
-    assert.equal(read.status, 200);
-    assert.equal((await read.json()).about, 'Alter Text');
-    const save = await api.request('/marketplace-browser/profile/edit/save', {
-      ...scope,
-      about: 'Neuer Text',
-    });
-    assert.equal(save.status, 200);
-    assert.equal((await save.json()).status, 'confirmed');
-    assert.equal(api.closes(), 2);
-  } finally {
-    await api.close();
-  }
-});
-
-test('Profil-Leseroute mit Schreibfeld löst keine Änderung aus', async () => {
-  let writes = 0;
-  const edits = {
-    entry: async () => ({ externalId: '789', accountId: '789' }),
-  } as unknown as VintedEditAccess;
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    edits,
-    {
-      readProfileAbout: async () => 'Alter Text',
-      updateProfileAbout: async () => {
-        writes += 1;
-        return 'confirmed';
-      },
-    },
-  );
-  try {
-    const response = await api.request('/marketplace-browser/profile/edit/read', {
-      workspaceId: workspaceA,
-      connectionId: accountA,
-      about: 'Unerwarteter Text',
-    });
-    assert.equal(response.status, 400);
-    assert.equal(writes, 0);
-    assert.equal(api.closes(), 0);
-  } finally {
-    await api.close();
-  }
-});
-
-test('Profil speichert nur mit erwartetem Ausgangstext und übernimmt bestätigte Werte', async () => {
-  const seen: string[] = [];
-  const edits = {
-    entry: async () => ({ externalId: '789', accountId: '789' }),
-  } as unknown as VintedEditAccess;
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    edits,
-    {
-      updateProfileAbout: async (_id, about, authorize, expectedAbout) => {
-        seen.push(`browser:${about}:${expectedAbout}`);
-        await authorize();
-        return 'confirmed';
-      },
-    },
-    undefined,
-    undefined,
-    undefined,
-    {
-      save: async (scope, accountId, about) => {
-        seen.push(`cache:${scope.workspaceId}:${scope.connectionId}:${accountId}:${about}`);
-        return true;
-      },
-    },
-  );
-  try {
-    const response = await api.request('/marketplace-browser/profile/edit/save', {
-      workspaceId: workspaceA,
-      connectionId: accountA,
-      about: 'Neu',
-      expectedAbout: 'Alt',
-    });
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { status: 'confirmed' });
-    assert.deepEqual(seen, ['browser:Neu:Alt', `cache:${workspaceA}:${accountA}:789:Neu`]);
-  } finally {
-    await api.close();
-  }
-});
-
-test('meldet bei einem fehlgeschlagenen Import nur den Leseschritt und schließt die Sitzung', async () => {
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    async () => {
-      throw new VintedImportReadError('profile', new Error('private-provider-response'));
-    },
-    async () => {
-      throw new Error('Der fehlgeschlagene Import darf nicht gespeichert werden');
-    },
-  );
-  try {
-    const response = await api.request('/marketplace-browser/connections/sync', {
-      workspaceId: workspaceA,
-      connectionId: accountA,
-    });
-    assert.equal(response.status, 502);
-    const body = await response.text();
-    assert.deepEqual(JSON.parse(body), {
-      code: 'vinted_import_failed',
-      stage: 'profile',
-      error: 'Vinted-Daten konnten nicht gelesen werden',
-    });
-    assert.equal(body.includes('private-provider-response'), false);
-    assert.equal(api.closes(), 1);
-  } finally {
-    await api.close();
-  }
-});
-
 test('reports availability at the same path used by the Angular test page', async () => {
   const api = await setup();
   try {
@@ -1046,13 +291,6 @@ test('reports scheduling only while the actual dispatcher is ready and authorize
     undefined,
     undefined,
     false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
     undefined,
     undefined,
     undefined,
@@ -1998,265 +1236,6 @@ test('keeps the real broker lease alive after duplicate starts while awaiting lo
   }
 });
 
-test('manueller Vollimport erhält Kaufbelege auch für den vierten nicht vertieft gelesenen Chat', async () => {
-  const at = '2026-10-23T10:00:00Z';
-  const previous = [
-    {
-      externalId: '54',
-      sourceUpdatedAt: at,
-      detailCheckedAt: at,
-      occurredAt: at,
-      text: null,
-      saleTrackingVersion: 1 as const,
-      saleTransactionId: '74',
-      saleSellerId: '123',
-    },
-  ];
-  let saved: VintedAccountImport | undefined;
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    async (_scope, _id, snapshot) => {
-      saved = snapshot;
-      return { profile: 1, publication: 0, conversation: 4, message: 0, sale: 0 };
-    },
-    undefined,
-    {
-      importAccount: async (authorize, _stage, versions) => {
-        await authorize();
-        return parseVintedAccountImport(
-          { id: '123', username: 'test' },
-          { user: { id: 123 } },
-          [],
-          [51, 52, 53, 54].map((id) => ({ id, updated_at: at })),
-          [],
-          at,
-          versions,
-        );
-      },
-    },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    async () => previous,
-  );
-  try {
-    const response = await api.request('/marketplace-browser/connections/sync', {
-      workspaceId: workspaceA,
-      connectionId: accountA,
-    });
-    assert.equal(response.status, 200);
-    const conversation = saved?.entries.find(
-      (entry) => entry.kind === 'conversation' && entry.externalId === '54',
-    );
-    assert.equal(conversation?.body['saleTransactionId'], '74');
-    assert.equal(conversation?.body['saleSellerId'], '123');
-  } finally {
-    await api.close();
-  }
-});
-
-test('Versandscheine werden direkt angefordert und erst nach Bestätigung gespeichert', async () => {
-  const saleId = '25600000-0000-4000-8000-000000000051';
-  const sale = {
-    accountId: '123',
-    transactionId: '24052549356',
-    externalConversationId: '500969788562',
-    title: 'Jacke',
-  };
-  const saved: unknown[] = [];
-  let authorized = 0;
-  const label = {
-    id: '7',
-    storagePath: `${workspaceA}/${accountA}/24052549356.pdf`,
-    mimeType: 'application/pdf' as const,
-    byteSize: 1200,
-    labelType: 'printable' as const,
-    carrierName: 'DPD Shop2Shop',
-    requestedByFlipbase: true,
-    fetchedAt: '2026-11-13T10:00:00.000Z',
-  };
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    {
-      requestShippingLabel: async (account, conversation, transaction, authorize) => {
-        assert.deepEqual(
-          [account, conversation, transaction],
-          ['123', '500969788562', '24052549356'],
-        );
-        await authorize();
-        authorized++;
-        return {
-          outcome: 'ready',
-          transactionId: transaction,
-          shipmentId: '51458635363',
-          labelType: 'printable',
-          carrierName: 'DPD Shop2Shop',
-          labelUrl: 'https://svc-shipping-labels.s3.eu-central-1.amazonaws.com/x?sig=1',
-          requested: true,
-        };
-      },
-    },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    {
-      sale: async (_scope, id) => {
-        assert.equal(id, saleId);
-        return sale;
-      },
-      save: async (_scope, value, result) => {
-        saved.push([value, result.labelUrl]);
-        return label;
-      },
-    },
-  );
-  try {
-    const response = await api.request('/marketplace-browser/shipping-labels/request', {
-      workspaceId: workspaceA,
-      connectionId: accountA,
-      saleId,
-    });
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { outcome: 'ready', requested: true, label });
-    assert.equal(authorized, 1);
-    assert.equal(saved.length, 1);
-    assert.equal(api.closes(), 1);
-  } finally {
-    await api.close();
-  }
-});
-
-test('shipping label requests report provider refusals without storing anything', async () => {
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    {
-      requestShippingLabel: async (_account, _conversation, transaction) => ({
-        outcome: 'failed',
-        errorCode: 'label_choice_required',
-        transactionId: transaction,
-        shipmentId: null,
-        labelType: null,
-        carrierName: null,
-        labelUrl: null,
-        requested: false,
-      }),
-    },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    {
-      sale: async () => ({
-        accountId: '123',
-        transactionId: '1',
-        externalConversationId: '2',
-        title: 'Jacke',
-      }),
-      save: async () => assert.fail('must not store'),
-    },
-  );
-  try {
-    const response = await api.request('/marketplace-browser/shipping-labels/request', {
-      workspaceId: workspaceA,
-      connectionId: accountA,
-      saleId: '25600000-0000-4000-8000-000000000051',
-    });
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), {
-      outcome: 'failed',
-      requested: false,
-      errorCode: 'label_choice_required',
-    });
-  } finally {
-    await api.close();
-  }
-});
-
-test('shipping label requests reject invalid and foreign sales before starting the browser', async () => {
-  const api = await setup(
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { requestShippingLabel: async () => assert.fail('must not open') },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    {
-      sale: async () => {
-        throw new Error('foreign');
-      },
-      save: async () => assert.fail('must not store'),
-    },
-  );
-  try {
-    for (const saleId of ['invalid', '25600000-0000-4000-8000-000000000051']) {
-      const response = await api.request('/marketplace-browser/shipping-labels/request', {
-        workspaceId: workspaceA,
-        connectionId: accountA,
-        saleId,
-      });
-      assert.equal(response.status, saleId === 'invalid' ? 400 : 403);
-    }
-    assert.equal(api.closes(), 0);
-  } finally {
-    await api.close();
-  }
-});
-
 test('compares manual and automatic login entry points and records datensparsame phase diagnostics', async () => {
   const diagnostics: VintedLoginDiagnosticEvent[] = [];
   const allDiagnostics: VintedLoginDiagnosticEvent[] = [];
@@ -2638,5 +1617,82 @@ test('compares manual and automatic login entry points and records datensparsame
       assert.equal(serialized.includes(forbidden), false, forbidden);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Kontoaktionen werden nur geprüft eingereiht und nie direkt im Browser ausgeführt', async () => {
+  const requestId = '25600000-0000-4000-8000-000000000061';
+  const scope = { workspaceId: workspaceA, connectionId: accountA, requestId };
+  const enqueued: string[] = [];
+  const forbidden = async () => assert.fail('Der Browser darf hier nicht starten');
+  const call = async (
+    path: string,
+    body: unknown,
+    options: { queue: boolean; local?: boolean },
+  ) => {
+    const server = new MarketplaceBrowserHttpApi({
+      users: { userId: async () => '25600000-0000-4000-8000-000000000001' },
+      broker: { open: forbidden, run: forbidden, close: forbidden },
+      readOnly: options.local,
+      accountActions: options.queue
+        ? ({
+            enqueue: async (_scope: BrowserSessionScope, _id: string, kind: string) => {
+              enqueued.push(kind);
+              return { action: { id: requestId } };
+            },
+          } as unknown as SupabaseMarketplaceAccountActionStore)
+        : undefined,
+    }).createServer();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer token', 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      await response.text();
+      return response.status;
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  };
+  for (const path of Object.keys(accountActionRoutes)) {
+    assert.equal(await call(path, scope, { queue: false }), 503, path);
+    assert.equal(await call(path, scope, { queue: false, local: true }), 403, path);
+    assert.equal(await call(path, { ...scope, fremd: true }, { queue: true }), 400, path);
+    assert.equal(await call(path, { ...scope, requestId: 'x' }, { queue: true }), 400, path);
+  }
+  assert.deepEqual(enqueued, []);
+  const read = '/marketplace-browser/profile/details/read';
+  assert.equal(await call(read, scope, { queue: true }), 202);
+  assert.deepEqual(enqueued, ['profile_details_read']);
+  assert.equal(await call('/marketplace-browser/connections/sync', scope, { queue: true }), 404);
+});
+
+test('health reports listing support only for an explicitly enabled write runtime', async () => {
+  for (const [listingPublishingEnabled, readOnly, expected] of [
+    [undefined, false, undefined],
+    [false, false, false],
+    [true, false, true],
+    [true, true, false],
+  ]) {
+    const unused = async () => assert.fail('Die Statusabfrage öffnet keine Sitzung');
+    const server = new MarketplaceBrowserHttpApi({
+      users: { userId: unused },
+      broker: { open: unused, run: unused, close: unused },
+      listingPublishingEnabled,
+      readOnly,
+    }).createServer();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const response = await fetch(`http://127.0.0.1:${port}/marketplace-browser/healthz`);
+      assert.equal(response.status, 200);
+      const body = (await response.json()) as { listingPublishingEnabled?: boolean };
+      assert.equal(body.listingPublishingEnabled, expected);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   }
 });

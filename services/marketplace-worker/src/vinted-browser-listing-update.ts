@@ -109,23 +109,6 @@ export function vintedListingUpdateFailure(
   );
 }
 
-/**
- * Ob eine Abbruchmeldung einen Abschnitt vor dem Speichern nennt. Nur dann steht fest, dass bei
- * Vinted nichts geändert wurde; jede andere Meldung lässt das offen.
- */
-export function vintedListingUpdateStoppedBeforeSaving(detail: string): boolean {
-  const prefix = 'Error: Speichern abgebrochen bei ';
-  if (!detail.startsWith(prefix)) return false;
-  const section = detail.slice(prefix.length);
-  return (Object.keys(vintedListingUpdateSteps) as VintedListingUpdateStep[]).some(
-    (step) =>
-      step !== 'save' &&
-      step !== 'confirm' &&
-      (section === vintedListingUpdateSteps[step] ||
-        section.startsWith(vintedListingUpdateSteps[step] + ' ')),
-  );
-}
-
 /** Gewünschte Auswahl je Merkmal; ein nie gewähltes Merkmal bleibt leer statt „Keine Marke“. */
 function wanted(
   content: VintedListingContent,

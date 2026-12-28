@@ -33,7 +33,6 @@ interface DispatcherOptions<Job> {
   writes?: MarketplaceCloudWriteDispatch<Job>;
   store: MarketplaceSyncDispatchStore;
   run(scope: BrowserSessionScope): Promise<void>;
-  prepareDispatch?(): Promise<void>;
   /** Betreiber-Not-Aus: Solange true, werden keine neuen Aufträge beansprucht. */
   isPaused?(): Promise<boolean>;
   onRuntimeLost(reason: MarketplaceRuntimeLossReason): void | Promise<void>;
@@ -161,7 +160,6 @@ export class MarketplaceSyncDispatcher<Job = CloudMessageClaim> {
       if (!lease) return;
       let job: Job | null;
       try {
-        await this.options.prepareDispatch?.();
         job = await work.claim(lease.workerId, lease.workerEpoch, this.createRunnerId());
       } catch {
         this.loseRuntime('claim_failed');
@@ -189,7 +187,6 @@ export class MarketplaceSyncDispatcher<Job = CloudMessageClaim> {
     if (!lease) return false;
     let scope: BrowserSessionScope | null;
     try {
-      await this.options.prepareDispatch?.();
       const runnerId = this.createRunnerId();
       if (this.options.writes) {
         const job = await this.options.writes.claim(lease.workerId, lease.workerEpoch, runnerId);

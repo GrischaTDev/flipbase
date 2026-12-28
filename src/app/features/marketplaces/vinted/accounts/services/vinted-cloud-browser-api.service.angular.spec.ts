@@ -8,7 +8,6 @@ import {
   CloudSetupPresenceRequiredError,
   VintedCloudBrowserApiService,
   MarketplaceCloudAccountBusyError,
-  VintedAccountBusyError,
   VintedInteractionRequiredError,
   VintedListingChangedError,
   VintedListingNotSavedError,
@@ -225,39 +224,6 @@ it('sendet nur bisherigen und neuen Centpreis und wertet Konflikte sowie unbest�
     VintedListingNotSavedError,
   );
 });
-it('ordnet die bestätigte Relist-Sperre allen Inserat-Schreibaktionen mit derselben festen Meldung zu', async () => {
-  const request = vi
-    .fn()
-    .mockImplementation(() =>
-      Response.json(
-        { code: 'vinted_listing_relisting_locked', error: 'private server detail' },
-        { status: 409 },
-      ),
-    );
-  mockWorkerFetch(request);
-  const content = listingCurrentContentFixture().content;
-  for (const action of [
-    () => api.saveListingPrice(scope, id, 1200, 1300, 'token'),
-    () =>
-      api.saveListingEdit(
-        scope,
-        id,
-        { title: 'Jacke', description: 'Text', price: '12,00' },
-        'token',
-      ),
-    () => api.saveListingContent(scope, id, content, content, 'token'),
-    () => api.deleteListing(scope, id, 'token'),
-  ])
-    await expect(action()).rejects.toThrow(
-      'Dieses Inserat wird gerade relistet. Warte, bis der Auftrag abgeschlossen ist.',
-    );
-  request.mockImplementation(() =>
-    Response.json({ code: 'vinted_listing_relisting_locked' }, { status: 500 }),
-  );
-  await expect(api.saveListingPrice(scope, id, 1200, 1300, 'token')).rejects.toBeInstanceOf(
-    VintedEditUnconfirmedError,
-  );
-});
 it('treats publication as unavailable on old, disabled or read-only runtimes', async () => {
   const request = vi.fn();
   vi.stubGlobal('fetch', request);
@@ -310,105 +276,6 @@ it('verweigert eine ungültige Kategorie vor dem Abruf und meldet einen veraltet
   await expect(api.readListingCategory(scope, 0, 'token')).rejects.toThrow();
   expect(request).not.toHaveBeenCalled();
   await expect(api.readListingCategory(scope, 1223, 'token')).rejects.toThrow('aktualisiert');
-});
-it('liest den Iststand eines bestehenden Inserats nur für das erwartete Konto', async () => {
-  const listing = listingCurrentContentFixture();
-  const expected = '123';
-  const request = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ listing })));
-  mockWorkerFetch(request);
-  expect(await api.readListingContent(scope, id, expected, 'token')).toEqual(listing);
-  expect(request.mock.calls[0][0]).toBe('/marketplace-browser/listings/content/read');
-  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({
-    requestId: expect.any(String),
-    ...scope,
-    entryId: id,
-  });
-  await expect(api.readListingContent(scope, id, '124', 'token')).rejects.toThrow('ungültige');
-  request.mockResolvedValueOnce(Response.json({ listing: { ...listing, externalId: 'abc' } }));
-  await expect(api.readListingContent(scope, id, expected, 'token')).rejects.toThrow('ungültige');
-  request.mockResolvedValueOnce(Response.json({ listing: { ...listing, externalId: 98765 } }));
-  await expect(api.readListingContent(scope, id, expected, 'token')).rejects.toThrow('ungültige');
-  request.mockResolvedValueOnce(Response.json({ listing, token: 'forbidden' }));
-  await expect(api.readListingContent(scope, id, expected, 'token')).rejects.toThrow('ungültige');
-  request.mockResolvedValueOnce(new Response(null, { status: 404 }));
-  await expect(api.readListingContent(scope, id, expected, 'token')).rejects.toThrow(
-    'aktualisiert',
-  );
-  request.mockResolvedValueOnce(Response.json({ error: 'private detail' }, { status: 409 }));
-  await expect(api.readListingContent(scope, id, expected, 'token')).rejects.toThrow(
-    'konnte nicht gelesen werden',
-  );
-});
-it('meldet geänderte Inseratangaben nur nach Anbieterbestätigung als gespeichert', async () => {
-  const base = listingCurrentContentFixture().content;
-  const content = { ...base, priceCents: 1800 };
-  const request = vi.fn().mockResolvedValue(Response.json({ status: 'confirmed' }));
-  mockWorkerFetch(request);
-  await expect(api.saveListingContent(scope, id, base, content, 'token')).resolves.toBeUndefined();
-  expect(request.mock.calls[0][0]).toBe('/marketplace-browser/listings/content/save');
-  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({
-    requestId: expect.any(String),
-    ...scope,
-    entryId: id,
-    base,
-    content,
-  });
-  request.mockResolvedValueOnce(Response.json({ status: 'conflict' }));
-  await expect(api.saveListingContent(scope, id, base, content, 'token')).rejects.toBeInstanceOf(
-    VintedListingChangedError,
-  );
-  request.mockResolvedValueOnce(Response.json({ status: 'unconfirmed' }));
-  await expect(api.saveListingContent(scope, id, base, content, 'token')).rejects.toThrow(
-    'nicht eindeutig bestätigt',
-  );
-  request.mockRejectedValueOnce(new Error('private connection details'));
-  await expect(api.saveListingContent(scope, id, base, content, 'token')).rejects.toThrow(
-    'nicht eindeutig bestätigt',
-  );
-  request.mockResolvedValueOnce(new Response(null, { status: 400 }));
-  await expect(api.saveListingContent(scope, id, base, content, 'token')).rejects.toThrow(
-    'unvollständig',
-  );
-  // Ein Abbruch vor dem Speichern und ein besetztes Konto heißen eindeutig: nichts geändert.
-  request.mockResolvedValueOnce(
-    Response.json({ code: 'vinted_listing_not_saved' }, { status: 409 }),
-  );
-  await expect(api.saveListingContent(scope, id, base, content, 'token')).rejects.toBeInstanceOf(
-    VintedListingNotSavedError,
-  );
-  request.mockResolvedValueOnce(Response.json({ code: 'browser_session_busy' }, { status: 409 }));
-  await expect(api.saveListingContent(scope, id, base, content, 'token')).rejects.toBeInstanceOf(
-    VintedAccountBusyError,
-  );
-  request.mockResolvedValueOnce(new Response(null, { status: 429 }));
-  await expect(api.saveListingContent(scope, id, base, content, 'token')).rejects.toThrow(
-    'Es wurde nichts gespeichert',
-  );
-  // Jede andere Ablehnung lässt offen, ob Vinted gespeichert hat.
-  request.mockResolvedValueOnce(Response.json({ error: 'beendet' }, { status: 410 }));
-  await expect(api.saveListingContent(scope, id, base, content, 'token')).rejects.toThrow(
-    'nicht eindeutig bestätigt',
-  );
-});
-it('überträgt eine geänderte Fotoreihenfolge nur, wenn sie angegeben ist', async () => {
-  const base = listingCurrentContentFixture().content;
-  const [first, second] = listingCurrentContentFixture().photoUrls;
-  const request = vi.fn().mockImplementation(async () => Response.json({ status: 'confirmed' }));
-  mockWorkerFetch(request);
-  await api.saveListingContent(scope, id, base, base, 'token', {
-    base: [first!, second!],
-    desired: [second!],
-  });
-  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({
-    requestId: expect.any(String),
-    ...scope,
-    entryId: id,
-    base,
-    content: base,
-    photos: { base: [first, second], desired: [second] },
-  });
-  await api.saveListingContent(scope, id, base, base, 'token');
-  expect(JSON.parse(request.mock.calls[1][1].body)).not.toHaveProperty('photos');
 });
 it('unterscheidet eine abgelehnte Inseratbearbeitung von einer fehlenden Vinted-Bestätigung', async () => {
   const fields = {
@@ -941,42 +808,6 @@ it('verweigert das Löschen über einen veralteten Worker vor einer Schreibanfra
   vi.stubGlobal('fetch', request);
   await expect(api.deleteConnection(scope, 'token')).rejects.toThrow('aktualisiert');
   expect(request).toHaveBeenCalledOnce();
-});
-
-it('behandelt nur nachgelesene Vinted-Änderungen als gespeichert', async () => {
-  const request = vi.fn().mockResolvedValue(Response.json({ status: 'unconfirmed' }));
-  mockWorkerFetch(request);
-  const fields = { title: 'Jacke', description: 'Beschreibung', price: '12,50' };
-  await expect(api.saveListingEdit(scope, id, fields, 'token')).rejects.toThrow(
-    'nicht eindeutig bestätigt',
-  );
-  expect(request.mock.calls[0][0]).toBe('/marketplace-browser/listings/edit/save');
-  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({
-    requestId: expect.any(String),
-    ...scope,
-    entryId: id,
-    fields,
-  });
-  request.mockResolvedValueOnce(Response.json({ status: 'confirmed' }));
-  await expect(api.saveListingEdit(scope, id, fields, 'token')).resolves.toBeUndefined();
-  request.mockResolvedValueOnce(Response.json({ status: 'unconfirmed' }));
-  await expect(api.saveProfileAbout(scope, 'Neuer Text', 'token')).rejects.toThrow(
-    'nicht eindeutig bestätigt',
-  );
-});
-
-it('bewahrt eine ausstehende Textspeicherung und bestätigt alte Antworten nicht', async () => {
-  const fields = { title: 'Jacke', description: '', price: '12,50' };
-  const request = vi.fn().mockResolvedValue(Response.json({ fields, cache: 'pending' }));
-  mockWorkerFetch(request);
-  expect(await api.readListingData(scope, id, 'token')).toEqual({ fields, cacheState: 'pending' });
-  request.mockResolvedValueOnce(Response.json({ fields }));
-  expect(await api.readListingData(scope, id, 'token')).toEqual({
-    fields,
-    cacheState: 'unconfirmed',
-  });
-  request.mockResolvedValueOnce(Response.json({ fields: { ...fields, description: null } }));
-  await expect(api.readListingData(scope, id, 'token')).rejects.toThrow('ungültige');
 });
 
 it('akzeptiert nur die eindeutige Löschbestätigung und wiederholt weder unklare Antworten noch Netzfehler', async () => {

@@ -7,7 +7,6 @@ import {
 
 interface ShippingLabelStoreOptions {
   url: string;
-  publishableKey: string;
   serviceRoleKey: string;
   fetch?: typeof fetch;
 }
@@ -31,16 +30,12 @@ export interface StoredShippingLabel {
   readonly fetchedAt: string;
 }
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const identifierPattern = /^[1-9][0-9]{0,31}$/;
 const maxLabelBytes = 10 * 1024 * 1024;
 const extensions = {
   'application/pdf': 'pdf',
   'image/png': 'png',
   'image/jpeg': 'jpg',
 } as const;
-
-export class ShippingLabelUnavailableError extends Error {}
 
 /** Erkennt die Dateiart am Inhalt; die Angabe des Absenders allein genügt nicht. */
 export function shippingLabelMimeType(bytes: Uint8Array): StoredShippingLabel['mimeType'] | null {
@@ -51,76 +46,17 @@ export function shippingLabelMimeType(bytes: Uint8Array): StoredShippingLabel['m
   return null;
 }
 
-/**
- * Liest den Verkauf mit den Rechten der anfragenden Person und legt Versandscheine ausschließlich
- * mit dem Serverschlüssel des Workers ab.
- */
+/** Legt Versandscheine ausschließlich mit dem Serverschlüssel des Workers ab. */
 export class SupabaseShippingLabelStore {
   private readonly baseUrl: string;
-  private readonly publishableKey: string;
   private readonly serviceRoleKey: string;
   private readonly request: typeof fetch;
 
   constructor(options: ShippingLabelStoreOptions) {
-    if (!options.publishableKey || !options.serviceRoleKey) throw new Error('Serverzugang fehlt');
+    if (!options.serviceRoleKey) throw new Error('Serverzugang fehlt');
     this.baseUrl = options.url.replace(/\/$/, '');
-    this.publishableKey = options.publishableKey;
     this.serviceRoleKey = options.serviceRoleKey;
     this.request = options.fetch ?? fetch;
-  }
-
-  async sale(scope: BrowserSessionScope, saleId: string): Promise<ShippingLabelSale> {
-    if (!uuidPattern.test(saleId)) throw new ShippingLabelUnavailableError();
-    const connectionUrl = new URL('/rest/v1/marketplace_connections', this.baseUrl);
-    connectionUrl.searchParams.set('select', 'external_account_id,status,execution_mode');
-    connectionUrl.searchParams.set('workspace_id', `eq.${scope.workspaceId}`);
-    connectionUrl.searchParams.set('id', `eq.${scope.connectionId}`);
-    connectionUrl.searchParams.set('marketplace', 'eq.vinted');
-    const [connection, ...otherConnections] = await this.userRows(connectionUrl, scope);
-    const accountId = connection?.['external_account_id'];
-    if (
-      otherConnections.length ||
-      connection?.['status'] !== 'connected' ||
-      connection['execution_mode'] !== 'cloud' ||
-      typeof accountId !== 'string' ||
-      !identifierPattern.test(accountId)
-    )
-      throw new ShippingLabelUnavailableError();
-    const saleUrl = new URL('/rest/v1/marketplace_account_entries', this.baseUrl);
-    saleUrl.searchParams.set('select', 'external_id,body');
-    saleUrl.searchParams.set('workspace_id', `eq.${scope.workspaceId}`);
-    saleUrl.searchParams.set('connection_id', `eq.${scope.connectionId}`);
-    saleUrl.searchParams.set('kind', 'eq.sale');
-    saleUrl.searchParams.set('id', `eq.${saleId}`);
-    const [sale, ...otherSales] = await this.userRows(saleUrl, scope);
-    const body =
-      sale?.['body'] && typeof sale['body'] === 'object' && !Array.isArray(sale['body'])
-        ? (sale['body'] as Record<string, unknown>)
-        : {};
-    const transactionId = sale?.['external_id'];
-    const conversationId = body['externalConversationId'];
-    if (
-      otherSales.length ||
-      typeof transactionId !== 'string' ||
-      !identifierPattern.test(transactionId) ||
-      typeof conversationId !== 'string' ||
-      !identifierPattern.test(conversationId) ||
-      (body['sellerId'] !== undefined && body['sellerId'] !== accountId) ||
-      !['sold', 'shipped'].includes(String(body['saleState']))
-    )
-      throw new ShippingLabelUnavailableError();
-    const title =
-      typeof body['title'] === 'string' && body['title'].trim()
-        ? body['title'].trim().slice(0, 500)
-        : 'Verkauf';
-    const shippingCarrier = shippingCarrierFromSale(body);
-    return {
-      accountId,
-      transactionId,
-      externalConversationId: conversationId,
-      title,
-      ...(shippingCarrier ? { shippingCarrier } : {}),
-    };
   }
 
   async save(
@@ -214,20 +150,5 @@ export class SupabaseShippingLabelStore {
 
   private serviceHeaders(): Record<string, string> {
     return { apikey: this.serviceRoleKey, Authorization: `Bearer ${this.serviceRoleKey}` };
-  }
-
-  private async userRows(url: URL, scope: BrowserSessionScope) {
-    const response = await this.request(url, {
-      headers: { apikey: this.publishableKey, Authorization: `Bearer ${scope.userAccessToken}` },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) throw new ShippingLabelUnavailableError();
-    const value: unknown = await response.json();
-    if (
-      !Array.isArray(value) ||
-      value.some((row) => !row || typeof row !== 'object' || Array.isArray(row))
-    )
-      throw new ShippingLabelUnavailableError();
-    return value as Record<string, unknown>[];
   }
 }

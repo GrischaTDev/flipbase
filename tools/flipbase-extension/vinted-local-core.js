@@ -38,7 +38,7 @@
   function throwNegotiationError(outcome, installation) {
     if (outcome.errorCode) {
       const error = new Error(
-        'Die Vinted-Sitzung wurde pausiert. Pr�fe sie vor weiteren Vorg�ngen.',
+        'Die Vinted-Sitzung wurde pausiert. Prüfe sie vor weiteren Vorgängen.',
       );
       error.code = outcome.errorCode;
       if (outcome.errorCode === 'rate_limited')

@@ -1,6 +1,6 @@
 # Aufräumaktion Flipbase
 
-Stand: 27. Dezember 2026. Ziel ist eine übersichtliche Anwendung ohne Altlasten. Die Arbeit läuft in Phasen
+Stand: 28. Dezember 2026. Ziel ist eine übersichtliche Anwendung ohne Altlasten. Die Arbeit läuft in Phasen
 mit je einem eigenen PR und ändert keine Funktionen. Nach jeder Phase gibt es einen Zwischenstand und eine
 Freigabe, bevor die nächste beginnt.
 
@@ -11,7 +11,7 @@ Freigabe, bevor die nächste beginnt.
 | 1     | Projektordner und Doku: erledigte Dokumente, ungenutzte Technik und widersprüchliche Regeln entfernen | umgesetzt |
 | 2     | Ordnerstruktur der App: `marketplaces` aufteilen, deutsche Bezeichner umbenennen                      | umgesetzt |
 | 3     | Datenbankdateien: jede SQL-Funktion steht nur einmal in `supabase/schemas/`                           | umgesetzt |
-| 4     | Große Abläufe aufteilen: Vinted-Inserieren, Relist, Kontoabgleich                                     | offen     |
+| 4     | Große Abläufe aufteilen: Vinted-Inserieren, Relist, Kontoabgleich                                     | läuft     |
 | 5     | Rückfall verhindern: Prüfungen für Dateigröße und doppelte Funktionsdefinitionen                      | offen     |
 
 - **Phase 1** hat 228 von 302 Doku-Dateien gelöscht und das Änderungsprotokoll auf Dezember 2026 gekürzt.
@@ -25,7 +25,13 @@ Freigabe, bevor die nächste beginnt.
 - **In Phase 5** auch prüfen, ob Schemadateien und Migrationen dieselben Funktionen ergeben. Heute vergleicht
   das niemand automatisch.
 - Noch offen ist der Zweig `juna/super-admin-expenses`. Er stammt aus der Zeit vor dem Umzug.
-- **In Phase 4** entscheiden, welche Vinted-Dokumente unter `docs/implementation/` noch gebraucht werden.
+- **Phase 4** läuft in vier Blöcken mit je einem eigenen PR. Die Erweiterung wird dabei sonst nicht umgebaut.
+  1. Toten Code entfernen: alter Direktweg für Bearbeitungen, ungenutzte App-Methoden, veraltete
+     Vinted-Dokumente (umgesetzt).
+  2. Kontoabgleich in Profil, Inserate, Gespräche, Verkäufe und Auswertung aufteilen.
+  3. Aktionen nach Thema trennen, doppelte Prüffunktionen von App und Dienst zusammenführen, Schemadatei
+     `570_marketplace_account_actions.sql` aufteilen.
+  4. Inserieren, Bearbeiten und Relist aufteilen, zuletzt und mit echtem Test am Testkonto.
 - Verschieben und Umbenennen kommt in eigene Commits ohne Logikänderung.
 
 Die erste Aktion vom 11. bis 14. Dezember 2026 hat Arbeitsbereiche entfernt, Tests und Prüfungen verschlankt,
