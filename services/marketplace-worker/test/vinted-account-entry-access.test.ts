@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { VintedEditAccess } from '../src/vinted-edit-access.ts';
+import { VintedAccountEntryAccess } from '../src/vinted-account-entry-access.ts';
 import type { BrowserSessionScope } from '../src/marketplace-browser-session-broker.ts';
 
 const scope: BrowserSessionScope = {
@@ -12,7 +12,7 @@ const scope: BrowserSessionScope = {
 
 test('liest nur den RLS-geschützten Eintrag desselben Workspace und Kontos', async () => {
   const paths: string[] = [];
-  const access = new VintedEditAccess({
+  const access = new VintedAccountEntryAccess({
     url: 'https://database.example',
     publishableKey: 'public-key',
     fetch: async (input, init) => {
@@ -43,7 +43,7 @@ test('liest nur den RLS-geschützten Eintrag desselben Workspace und Kontos', as
 
 test('startet keinen Eintragszugriff für fremde oder nicht verbundene Konten', async () => {
   let requests = 0;
-  const access = new VintedEditAccess({
+  const access = new VintedAccountEntryAccess({
     url: 'https://database.example',
     publishableKey: 'public-key',
     fetch: async () => {
@@ -57,7 +57,7 @@ test('startet keinen Eintragszugriff für fremde oder nicht verbundene Konten', 
 
 test('lehnt lokale Lesekonten vor jedem Schreibzugriff ab', async () => {
   let requests = 0;
-  const access = new VintedEditAccess({
+  const access = new VintedAccountEntryAccess({
     url: 'https://database.example',
     publishableKey: 'public-key',
     fetch: async (input) => {

@@ -1,6 +1,6 @@
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
 
-interface EditAccessOptions {
+interface AccountEntryAccessOptions {
   url: string;
   publishableKey: string;
   fetch?: typeof fetch;
@@ -14,12 +14,12 @@ interface ScopedEntry {
 const itemIdPattern = /^[1-9][0-9]{0,31}$/;
 
 /** Reads through the caller's RLS policy; no service-role lookup can bypass workspace access. */
-export class VintedEditAccess {
+export class VintedAccountEntryAccess {
   private readonly baseUrl: string;
   private readonly publishableKey: string;
   private readonly request: typeof fetch;
 
-  constructor(options: EditAccessOptions) {
+  constructor(options: AccountEntryAccessOptions) {
     this.baseUrl = options.url.replace(/\/$/, '');
     this.publishableKey = options.publishableKey;
     this.request = options.fetch ?? fetch;

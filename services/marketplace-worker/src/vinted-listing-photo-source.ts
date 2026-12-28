@@ -3,7 +3,7 @@ import {
   parseVintedTransferSource,
 } from '../../../supabase/functions/_shared/kleinanzeigen-listing-validation.mts';
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
-import { VintedEditAccess } from './vinted-edit-access.ts';
+import { VintedAccountEntryAccess } from './vinted-account-entry-access.ts';
 
 const photoLimit = 50 * 1024 * 1024;
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -93,12 +93,12 @@ export async function downloadVintedPhoto(
 /** Liest nur zugeordnete Fotos des eigenen, RLS-geprüften Inserats oder Einzelverkaufs. */
 export class VintedListingPhotoSource {
   private readonly request: typeof fetch;
-  private readonly access: VintedEditAccess;
+  private readonly access: VintedAccountEntryAccess;
   private readonly options: PhotoSourceOptions;
   constructor(options: PhotoSourceOptions) {
     this.options = options;
     this.request = options.fetch ?? fetch;
-    this.access = new VintedEditAccess(options);
+    this.access = new VintedAccountEntryAccess(options);
   }
 
   async read(
