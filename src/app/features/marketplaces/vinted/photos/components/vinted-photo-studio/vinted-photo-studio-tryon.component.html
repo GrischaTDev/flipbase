@@ -377,10 +377,25 @@
 
       @if (generatedPreviewUrl(); as url) {
         <div
-          class="fb-studio-tile-reveal mx-auto aspect-4/5 w-full max-w-48 overflow-hidden rounded-xl border-2"
+          class="fb-studio-tile-reveal relative mx-auto aspect-4/5 w-full max-w-48 overflow-hidden rounded-xl border-2"
           style="border-color: var(--fb-ai-stroke)"
         >
           <img [src]="url" alt="Erstelltes KI-Tragebild" class="size-full object-cover" />
+          <button
+            data-shared-ui-exception="media-thumbnail"
+            type="button"
+            class="group absolute inset-0 cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-focus"
+            aria-label="KI-Tragebild im Vollbild vergleichen"
+            title="Im Vollbild vergleichen"
+            (click)="lightboxRequested.emit()"
+          >
+            <span
+              aria-hidden="true"
+              class="pointer-events-none absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-media-ink/80 text-white opacity-0 shadow-sm ring-1 ring-white/15 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"
+            >
+              <svg [lucideIcon]="icons.expand" class="size-3.5"></svg>
+            </span>
+          </button>
         </div>
       }
 

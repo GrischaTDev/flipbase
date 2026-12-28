@@ -214,13 +214,28 @@
               class="fb-studio-tile-reveal relative aspect-square overflow-hidden rounded-xl border-2"
               style="border-color: var(--fb-ai-stroke)"
             >
-              <img
-                [src]="resultUrl"
-                [alt]="tile.label + ' fertig'"
-                class="size-full object-cover"
-              />
+              <button
+                data-shared-ui-exception="media-thumbnail"
+                type="button"
+                class="group block size-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-focus"
+                [attr.aria-label]="tile.label + ' im Vollbild vergleichen'"
+                title="Im Vollbild vergleichen"
+                (click)="openTileLightbox(tile)"
+              >
+                <img
+                  [src]="resultUrl"
+                  [alt]="tile.label + ' fertig'"
+                  class="size-full object-cover"
+                />
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-media-ink/80 text-white opacity-0 shadow-sm ring-1 ring-white/15 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"
+                >
+                  <svg [lucideIcon]="icons.expand" class="size-3.5"></svg>
+                </span>
+              </button>
               <span
-                class="absolute top-2 left-2 rounded-full bg-fb-success-surface px-2 py-0.5 text-xs font-semibold text-fb-success shadow-sm"
+                class="pointer-events-none absolute top-2 left-2 rounded-full bg-media-ink/85 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm ring-1 ring-white/15"
               >
                 {{ tile.label }}
               </span>
@@ -356,8 +371,9 @@
               <button
                 data-shared-ui-exception="media-thumbnail"
                 type="button"
-                class="block size-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-focus"
-                [attr.aria-label]="tile.label + ' in der Vorschau prüfen'"
+                class="group block size-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-focus"
+                [attr.aria-label]="tile.label + ' im Vollbild vergleichen'"
+                title="Im Vollbild vergleichen"
                 (click)="inspectTile(tile)"
               >
                 <img
@@ -365,9 +381,15 @@
                   [alt]="tile.label + ' mit neuem KI-Hintergrund'"
                   class="size-full object-cover"
                 />
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-media-ink/80 text-white opacity-0 shadow-sm ring-1 ring-white/15 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"
+                >
+                  <svg [lucideIcon]="icons.expand" class="size-3.5"></svg>
+                </span>
               </button>
               <span
-                class="pointer-events-none absolute top-2 left-2 rounded-full bg-fb-success-surface px-2 py-0.5 text-xs font-semibold text-fb-success shadow-sm"
+                class="pointer-events-none absolute top-2 left-2 rounded-full bg-media-ink/85 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm ring-1 ring-white/15"
               >
                 {{ tile.label }}
               </span>

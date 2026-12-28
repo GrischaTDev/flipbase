@@ -9,6 +9,7 @@ import { ButtonComponent } from '../../../../../../shared/components/button/butt
 import { CardComponent } from '../../../../../../shared/components/card/card.component';
 import { CustomSelectComponent } from '../../../../../../shared/components/custom-select/custom-select.component';
 import { EntryPageLayoutComponent } from '../../../../../../shared/components/entry-page-layout/entry-page-layout.component';
+import { ModalShellComponent } from '../../../../../../shared/components/modal-shell/modal-shell.component';
 import type { ListingImageDraft } from '../../../../../../shared/components/listing-image-editor/listing-image-draft';
 import {
   emptyVintedListingPhotoAdjustment,
@@ -20,6 +21,7 @@ import { VintedPhotoBackgroundMaskService } from '../../services/vinted-photo-ba
 import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.service';
 import { VintedListingPhotoPreviewComponent } from '../../../listings/components/vinted-listing-editor/vinted-listing-photo-preview.component';
 import { VintedPhotoStudioComponent } from './vinted-photo-studio.component';
+import { VintedPhotoStudioLightboxComponent } from './vinted-photo-studio-lightbox.component';
 import { VintedPhotoStudioTryonComponent } from './vinted-photo-studio-tryon.component';
 
 let restore: (() => void) | undefined;
@@ -55,8 +57,16 @@ beforeAll(async () => {
       path: 'src/app/shared/components/entry-page-layout/entry-page-layout.component.ts',
     },
     {
+      type: ModalShellComponent,
+      path: 'src/app/shared/components/modal-shell/modal-shell.component.ts',
+    },
+    {
       type: VintedListingPhotoPreviewComponent,
       path: 'src/app/features/marketplaces/vinted/listings/components/vinted-listing-editor/vinted-listing-photo-preview.component.ts',
+    },
+    {
+      type: VintedPhotoStudioLightboxComponent,
+      path: 'src/app/features/marketplaces/vinted/photos/components/vinted-photo-studio/vinted-photo-studio-lightbox.component.ts',
     },
     {
       type: VintedPhotoStudioTryonComponent,
@@ -148,5 +158,49 @@ describe('VintedPhotoStudioComponent', () => {
     expect(backButton).toBeDefined();
     backButton?.click();
     expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('öffnet die Hauptvorschau im Vollbild und startet bei bearbeiteten Bildern direkt im Vergleich', () => {
+    const photo = createImage('photo-1');
+    const fixture = TestBed.createComponent(VintedPhotoStudioComponent);
+    fixture.componentRef.setInput('images', [photo]);
+    fixture.componentRef.setInput('selectedPhoto', photo);
+    fixture.componentRef.setInput('workspaceId', 'ws-1');
+    fixture.componentRef.setInput('photoOptions', emptyVintedListingPhotoOptions());
+    fixture.componentRef.setInput('activePhotoAdjustment', emptyVintedListingPhotoAdjustment());
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const openPreviewBtn = root.querySelector<HTMLButtonElement>(
+      'app-vinted-listing-photo-preview button[aria-label="Vorschau im Vollbild öffnen"]',
+    );
+    expect(openPreviewBtn).not.toBeNull();
+    openPreviewBtn!.click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('app-vinted-photo-studio-lightbox')).not.toBeNull();
+    expect(root.querySelector('[data-lightbox-compare-toggle]')).toBeNull();
+
+    root
+      .querySelector<HTMLButtonElement>('app-vinted-photo-studio-lightbox button.fb-modal-close')
+      ?.click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-vinted-photo-studio-lightbox')).toBeNull();
+
+    // Nach einer Bearbeitung (z. B. erzeugtem Bild) öffnet das Vollbild direkt mit aktivem Vergleich.
+    fixture.componentInstance['openPreviewLightbox']({
+      photo,
+      previewUrl: 'blob:edited-1',
+      originalUrl: 'blob:photo-1',
+      hasModification: true,
+      viewMode: 'edited',
+    });
+    fixture.detectChanges();
+
+    const compareButton = root.querySelector<HTMLButtonElement>(
+      '[data-lightbox-compare-toggle] button',
+    );
+    expect(compareButton?.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('#vinted-studio-lightbox-compare-slider')).not.toBeNull();
   });
 });

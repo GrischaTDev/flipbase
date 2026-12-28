@@ -154,6 +154,19 @@
               Original
             </span>
           </div>
+          @if (allowFullscreen()) {
+            <app-button
+              class="absolute right-3 bottom-3 z-10"
+              variant="image-overlay"
+              density="compact"
+              shape="circle"
+              [icon]="icons.expand"
+              [iconOnly]="true"
+              ariaLabel="Vergleich im Vollbild öffnen"
+              title="Im Vollbild öffnen"
+              (clicked)="requestFullscreen(photo, url)"
+            />
+          }
         } @else {
           <img
             [src]="viewMode() === 'original' ? originalUrl(photo) : url"
@@ -169,6 +182,36 @@
                   : 'max-h-full max-w-full object-contain'
             "
           />
+          @if (allowFullscreen() && !compact() && !zoom100()) {
+            <button
+              data-shared-ui-exception="media-thumbnail"
+              type="button"
+              class="group absolute inset-0 cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-focus"
+              aria-label="Vorschau im Vollbild öffnen"
+              title="Im Vollbild öffnen"
+              (click)="requestFullscreen(photo, url)"
+            >
+              <span
+                aria-hidden="true"
+                class="pointer-events-none absolute right-3 bottom-3 flex size-8 items-center justify-center rounded-full bg-media-ink/80 text-white opacity-0 shadow-sm ring-1 ring-white/15 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="size-4"
+                >
+                  <polyline points="15 3 21 3 21 9" />
+                  <polyline points="9 21 3 21 3 15" />
+                  <line x1="21" x2="14" y1="3" y2="10" />
+                  <line x1="3" x2="10" y1="21" y2="14" />
+                </svg>
+              </span>
+            </button>
+          }
         }
         @if (loadingIndicator() && !compact()) {
           <span

@@ -1,0 +1,139 @@
+@if (activeItem(); as item) {
+  <app-modal-shell
+    [title]="item.label"
+    [subtitle]="subtitle()"
+    size="2xl"
+    [closeOnBackdrop]="true"
+    [hasFooter]="false"
+    closeLabel="Vollbildansicht schließen"
+    (closed)="closed.emit()"
+  >
+    <div header-actions class="flex items-center gap-1.5">
+      @if (items().length > 1) {
+        <app-button
+          data-lightbox-prev
+          size="slim"
+          variant="secondary"
+          [icon]="icons.previous"
+          [iconOnly]="true"
+          ariaLabel="Vorheriges Bild"
+          title="Vorheriges Bild"
+          (clicked)="selectOffset(-1)"
+        />
+        <app-button
+          data-lightbox-next
+          size="slim"
+          variant="secondary"
+          [icon]="icons.next"
+          [iconOnly]="true"
+          ariaLabel="Nächstes Bild"
+          title="Nächstes Bild"
+          (clicked)="selectOffset(1)"
+        />
+      }
+      @if (hasComparison()) {
+        <app-button
+          data-lightbox-compare-toggle
+          size="slim"
+          [variant]="compareActive() ? 'primary' : 'secondary'"
+          [icon]="icons.compare"
+          [ariaPressed]="compareActive()"
+          (clicked)="toggleCompare()"
+          >Vergleich</app-button
+        >
+      }
+    </div>
+
+    <div class="space-y-3">
+      <div
+        class="relative flex min-h-60 w-full items-center justify-center overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-subtle p-2 sm:p-4"
+      >
+        @if (compareActive() && item.originalUrl) {
+          <div
+            data-lightbox-compare-surface
+            class="relative inline-flex max-w-full cursor-ew-resize touch-none items-center justify-center select-none"
+            (pointerdown)="onComparePointerDown($event)"
+            (pointermove)="onComparePointerMove($event)"
+            (pointerup)="onComparePointerUp()"
+            (pointercancel)="onComparePointerUp()"
+          >
+            <img
+              [src]="item.imageUrl"
+              [alt]="item.label + ' im Vorher-Nachher-Vergleich'"
+              draggable="false"
+              class="block max-w-full rounded-lg object-contain"
+              style="max-height: min(70dvh, 46rem)"
+            />
+            <div
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden rounded-lg bg-fb-subtle"
+              [style.clip-path]="'inset(0 0 0 ' + compareSplit() + '%)'"
+            >
+              <img
+                [src]="item.originalUrl"
+                alt=""
+                draggable="false"
+                class="size-full object-contain"
+              />
+            </div>
+            <span
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-y-0 w-0.5 bg-white shadow-md"
+              [style.left.%]="compareSplit()"
+            >
+              <span
+                class="absolute top-1/2 left-1/2 flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-sm font-semibold text-media-ink shadow-md ring-1 ring-media-scrim/15"
+              >
+                ‹›
+              </span>
+            </span>
+            <span
+              aria-hidden="true"
+              class="pointer-events-none absolute top-3 left-3 rounded-full bg-media-ink/85 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm ring-1 ring-white/15"
+            >
+              {{ item.afterLabel || 'Nachher' }}
+            </span>
+            <span
+              aria-hidden="true"
+              class="pointer-events-none absolute top-3 right-3 rounded-full bg-media-ink/85 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm ring-1 ring-white/15"
+            >
+              {{ item.beforeLabel || 'Original' }}
+            </span>
+          </div>
+        } @else {
+          <img
+            [src]="displayedImageUrl()"
+            [alt]="item.label + ' Vollbildvorschau'"
+            class="block max-w-full rounded-lg object-contain"
+            style="max-height: min(74dvh, 48rem)"
+          />
+        }
+      </div>
+
+      @if (compareActive() && item.originalUrl) {
+        <div class="flex items-center gap-3 px-1" (wheel)="onCompareSliderWheel($event)">
+          <label
+            for="vinted-studio-lightbox-compare-slider"
+            class="shrink-0 text-xs font-medium text-fb-text-secondary"
+          >
+            Vorher / Nachher
+          </label>
+          <input
+            id="vinted-studio-lightbox-compare-slider"
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            [value]="compareSplit()"
+            [attr.aria-valuetext]="compareSplit() + ' % ' + (item.afterLabel || 'Nachher')"
+            (input)="onCompareSlider($any($event.target).value)"
+            class="h-5 flex-1 cursor-pointer accent-fb-primary"
+          />
+          <span class="w-10 text-right text-xs tabular-nums text-fb-text-secondary">
+            {{ compareSplit() }} %
+          </span>
+        </div>
+      }
+    </div>
+  </app-modal-shell>
+}

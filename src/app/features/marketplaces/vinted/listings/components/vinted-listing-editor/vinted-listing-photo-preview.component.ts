@@ -10,6 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { LucideMaximize2 } from '@lucide/angular';
 import { renderVintedListingPhoto } from '../../../../../../../../supabase/functions/_shared/vinted-listing-photo-renderer.mjs';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
 import type { ListingImageDraft } from '../../../../../../shared/components/listing-image-editor/listing-image-draft';
@@ -29,6 +30,14 @@ import {
 } from '../../../photos/services/vinted-photo-background-mask.service';
 import { VintedListingImageService } from '../../../photos/services/vinted-listing-image.service';
 
+export interface VintedListingPhotoPreviewFullscreenRequest {
+  readonly photo: ListingImageDraft;
+  readonly previewUrl: string;
+  readonly originalUrl: string;
+  readonly hasModification: boolean;
+  readonly viewMode: 'edited' | 'original' | 'compare';
+}
+
 /** Zeigt die Ausgabe getrennt von der ursprünglichen Bildauswahl. */
 @Component({
   selector: 'app-vinted-listing-photo-preview',
@@ -40,6 +49,7 @@ import { VintedListingImageService } from '../../../photos/services/vinted-listi
 export class VintedListingPhotoPreviewComponent {
   readonly compact = input(false);
   readonly studioLayout = input(false);
+  readonly allowFullscreen = input(false);
   readonly temporaryPreview = input<string | null>(null);
   readonly temporaryPreviewLabel = input<string | null>(null);
   readonly showPhotoNavigation = input(true);
@@ -48,6 +58,7 @@ export class VintedListingPhotoPreviewComponent {
   readonly invalidImageKeys = input<ReadonlySet<string>>(new Set());
   readonly selectedIndex = input(0);
   readonly selectedIndexChange = output<number>();
+  readonly fullscreenRequested = output<VintedListingPhotoPreviewFullscreenRequest>();
   readonly options = input.required<VintedListingPhotoOptions>();
   readonly photoScope = input<VintedListingPhotoScope | null>(null);
   readonly workspaceId = input<string | null>(null);
@@ -63,6 +74,7 @@ export class VintedListingPhotoPreviewComponent {
   readonly viewMode = signal<'edited' | 'original' | 'compare'>('edited');
   readonly compareSplit = signal(50);
   readonly zoom100 = signal(false);
+  protected readonly icons = { expand: LucideMaximize2 };
   private compareDragging = false;
 
   readonly photoList = computed<readonly ListingImageDraft[]>(() => {
@@ -251,6 +263,17 @@ export class VintedListingPhotoPreviewComponent {
 
   toggleZoom(): void {
     this.zoom100.update((value) => !value);
+  }
+
+  protected requestFullscreen(photo: ListingImageDraft, previewUrl: string): void {
+    if (!this.allowFullscreen()) return;
+    this.fullscreenRequested.emit({
+      photo,
+      previewUrl,
+      originalUrl: this.originalUrl(photo),
+      hasModification: this.hasActiveModification(),
+      viewMode: this.viewMode(),
+    });
   }
 
   onCompareSlider(raw: string): void {

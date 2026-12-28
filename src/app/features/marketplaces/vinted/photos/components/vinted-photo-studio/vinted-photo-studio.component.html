@@ -35,6 +35,7 @@
       } @else {
         <app-vinted-listing-photo-preview
           [studioLayout]="true"
+          [allowFullscreen]="true"
           [showPhotoNavigation]="false"
           [photoScope]="photoScope()"
           [workspaceId]="workspaceId()"
@@ -46,6 +47,7 @@
           [temporaryPreviewLabel]="
             activeTab() === 'tryon' ? 'Vorschau des erzeugten KI-Tragebilds' : null
           "
+          (fullscreenRequested)="openPreviewLightbox($event)"
         >
           <div photo-preview-order class="min-w-0 min-[56rem]:col-start-1 min-[56rem]:row-start-2">
             <ng-container [ngTemplateOutlet]="photoOrder" />
@@ -314,6 +316,7 @@
             [readOriginalPhoto]="readOriginalPhoto()"
             [busy]="busy()"
             (photoAdded)="photoAdded.emit($event)"
+            (lightboxRequested)="openTryonLightbox()"
           />
         </div>
       }
@@ -343,4 +346,14 @@
       </p>
     }
   </ng-template>
+
+  @if (lightboxItems().length > 0 && lightboxActiveKey()) {
+    <app-vinted-photo-studio-lightbox
+      [items]="lightboxItems()"
+      [activeKey]="lightboxActiveKey()"
+      [initialMode]="lightboxInitialMode()"
+      (activeKeyChange)="onLightboxKeyChange($event)"
+      (closed)="closeLightbox()"
+    />
+  }
 </app-entry-page-layout>

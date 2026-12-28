@@ -13,6 +13,7 @@ import {
 import {
   LucideBookmarkPlus,
   LucideDynamicIcon,
+  LucideMaximize2,
   LucidePlus,
   LucideRefreshCw,
   LucideSparkles,
@@ -42,6 +43,7 @@ import {
 } from '../../services/vinted-listing-photo-source.service';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.service';
+import type { VintedPhotoLightboxItem } from './vinted-photo-studio-lightbox.component';
 
 type TryonViewState = 'configure' | 'processing' | 'review';
 
@@ -63,6 +65,7 @@ export class VintedPhotoStudioTryonComponent {
   readonly busy = input(false);
   readonly libraryOnly = input(false);
   readonly photoAdded = output<File>();
+  readonly lightboxRequested = output<void>();
 
   private readonly tryonApi = inject(VintedPhotoTryonService);
   private readonly photoSources = inject(VintedListingPhotoSourceService);
@@ -77,6 +80,7 @@ export class VintedPhotoStudioTryonComponent {
     delete: LucideTrash2,
     refresh: LucideRefreshCw,
     close: LucideX,
+    expand: LucideMaximize2,
   };
   protected readonly processingSteps = [
     'Artikel analysieren',
@@ -113,6 +117,19 @@ export class VintedPhotoStudioTryonComponent {
   protected readonly statusMessage = signal('');
   protected readonly generatedBlob = signal<Blob | null>(null);
   readonly generatedPreviewUrl = signal<string | null>(null);
+  readonly lightboxItem = computed<VintedPhotoLightboxItem | null>(() => {
+    const imageUrl = this.generatedPreviewUrl();
+    if (!imageUrl) return null;
+    const photo = this.selectedPhoto();
+    return {
+      key: 'tryon-result',
+      label: 'KI-Tragebild',
+      imageUrl,
+      originalUrl: photo?.originalPreviewUrl ?? photo?.previewUrl ?? null,
+      afterLabel: 'KI-Tragebild',
+      beforeLabel: 'Original',
+    };
+  });
 
   protected readonly savingResultTemplate = signal(false);
   protected readonly savingResult = signal(false);
