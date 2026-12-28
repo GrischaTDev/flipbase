@@ -4,6 +4,14 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-28 - Juna - Vollbildansicht mit Vergleichsregler und lesbare Badges im KI-Fotostudio
+
+- Anlass: Im KI-Fotostudio ließen sich weder die rechts erzeugten Bilder noch die große Vorschau per Klick im Vollbild öffnen, und das halbtransparente hellgrüne `Titelbild`-Badge oben links auf erzeugten Kacheln war schwer lesbar.
+- Neue Vollbild-Lightbox (`VintedPhotoStudioLightboxComponent`) mit interaktivem Vorher-/Nachher-Vergleichsregler (Ziehen im Bild, Schieberegler und Umschalt-Button `Vergleich`), der bei generierten bzw. bearbeiteten Bildern direkt aktiv startet und bei Serien auch das Durchblättern unterstützt.
+- Klick-Öffnung ins Vollbild für erzeugte KI-Hintergrundkacheln (`RelistPhotoBackgroundEditorComponent`, auch für bereits fertige Kacheln im Lauf), erzeugte KI-Tragebilder (`VintedPhotoStudioTryonComponent`) sowie die Hauptvorschau (`VintedListingPhotoPreviewComponent`).
+- Beschriftungs-Badges (`Titelbild`, `Foto 2` usw.) auf erzeugten Hintergrundkacheln auf kontrastreiches dunkles Badge mit weißer Schrift (`bg-media-ink/85 text-white`) umgestellt.
+- Geprüft: Neue und erweiterte Angular-Komponententests für Lightbox, Hintergrundeditor, Tragebild und Fotostudio sowie `npm run preflight` (Format, Lint, Typen, Shared-UI, betroffene Tests, Produktionsbau). Offen: Browser-CI-Jobs (`core-smoke`, `ui`).
+
 ## 2026-12-28 - Juna - Vinted-Aktionen nach Themen aufgeteilt
 
 - Block 3 von Phase 4 der Aufräumaktion, ohne gewollte Funktionsänderung.

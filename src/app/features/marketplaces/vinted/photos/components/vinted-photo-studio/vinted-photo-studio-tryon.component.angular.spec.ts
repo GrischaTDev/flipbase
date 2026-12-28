@@ -189,6 +189,22 @@ describe('VintedPhotoStudioTryonComponent', () => {
 
     const acceptBtn = root.querySelector<HTMLButtonElement>('[data-tryon-accept] button');
     expect(acceptBtn).not.toBeNull();
+
+    const lightboxRequested = vi.fn();
+    fixture.componentInstance.lightboxRequested.subscribe(lightboxRequested);
+    const openLightboxBtn = root.querySelector<HTMLButtonElement>(
+      'button[aria-label="KI-Tragebild im Vollbild vergleichen"]',
+    );
+    expect(openLightboxBtn).not.toBeNull();
+    openLightboxBtn?.click();
+    expect(lightboxRequested).toHaveBeenCalledOnce();
+    expect(fixture.componentInstance.lightboxItem()).toEqual(
+      expect.objectContaining({
+        label: 'KI-Tragebild',
+        originalUrl: 'blob:schal',
+      }),
+    );
+
     acceptBtn?.click();
     fixture.detectChanges();
 

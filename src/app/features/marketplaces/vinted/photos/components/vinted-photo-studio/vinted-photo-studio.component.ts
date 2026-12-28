@@ -4,9 +4,11 @@ import {
   Component,
   computed,
   contentChild,
+  effect,
   input,
   linkedSignal,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import { LucideCrop, LucideFlipHorizontal2, LucideRotateCw } from '@lucide/angular';
@@ -25,9 +27,34 @@ import {
 } from '../../models/vinted-listing-photo-options';
 import type { VintedListingPhotoScope } from '../../services/vinted-listing-photo-source.service';
 import { RelistPhotoBackgroundEditorComponent } from '../relist-photo-background-editor/relist-photo-background-editor.component';
-import { VintedListingPhotoPreviewComponent } from '../../../listings/components/vinted-listing-editor/vinted-listing-photo-preview.component';
+import {
+  VintedListingPhotoPreviewComponent,
+  type VintedListingPhotoPreviewFullscreenRequest,
+} from '../../../listings/components/vinted-listing-editor/vinted-listing-photo-preview.component';
 import { VintedPhotoOrderComponent, type VintedPhotoMove } from './vinted-photo-order.component';
+import {
+  VintedPhotoStudioLightboxComponent,
+  type VintedPhotoLightboxInitialMode,
+  type VintedPhotoLightboxItem,
+} from './vinted-photo-studio-lightbox.component';
 import { VintedPhotoStudioTryonComponent } from './vinted-photo-studio-tryon.component';
+
+type StudioLightboxState =
+  | {
+      readonly source: 'background-tiles';
+      readonly key: string;
+      readonly initialMode: VintedPhotoLightboxInitialMode;
+    }
+  | {
+      readonly source: 'tryon';
+      readonly key: string;
+      readonly initialMode: VintedPhotoLightboxInitialMode;
+    }
+  | {
+      readonly source: 'preview';
+      readonly item: VintedPhotoLightboxItem;
+      readonly initialMode: VintedPhotoLightboxInitialMode;
+    };
 
 export type VintedPhotoStudioTab = 'background' | 'adjust' | 'tryon';
 
@@ -52,6 +79,7 @@ export interface VintedPhotoAdjustmentSliderSpec {
     NgTemplateOutlet,
     VintedListingPhotoPreviewComponent,
     VintedPhotoOrderComponent,
+    VintedPhotoStudioLightboxComponent,
     VintedPhotoStudioTryonComponent,
   ],
   templateUrl: './vinted-photo-studio.component.html',
@@ -122,6 +150,27 @@ export class VintedPhotoStudioComponent {
   });
   protected readonly backgroundEditor = contentChild(RelistPhotoBackgroundEditorComponent);
   private readonly tryonEditor = viewChild(VintedPhotoStudioTryonComponent);
+  protected readonly lightboxState = signal<StudioLightboxState | null>(null);
+  protected readonly lightboxItems = computed<readonly VintedPhotoLightboxItem[]>(() => {
+    const state = this.lightboxState();
+    if (!state) return [];
+    if (state.source === 'background-tiles') {
+      return this.backgroundEditor()?.doneLightboxItems() ?? [];
+    }
+    if (state.source === 'tryon') {
+      const item = this.tryonEditor()?.lightboxItem();
+      return item ? [item] : [];
+    }
+    return [state.item];
+  });
+  protected readonly lightboxActiveKey = computed(() => {
+    const state = this.lightboxState();
+    if (!state) return '';
+    return state.source === 'preview' ? state.item.key : state.key;
+  });
+  protected readonly lightboxInitialMode = computed<VintedPhotoLightboxInitialMode>(
+    () => this.lightboxState()?.initialMode ?? 'compare',
+  );
   protected readonly backgroundBusy = computed(() => this.backgroundEditor()?.busy() ?? false);
   protected readonly tryonBusy = computed(() => this.tryonEditor()?.generating() ?? false);
   protected readonly temporaryPreview = computed(() => {
@@ -216,6 +265,88 @@ export class VintedPhotoStudioComponent {
     }
     return this.hasAnyEdits() ? 'Fotoanpassungen aktiv' : 'Originale unverändert';
   });
+
+  constructor() {
+    effect((onCleanup) => {
+      const editor = this.backgroundEditor();
+      if (!editor) return;
+      const subscription = editor.tileLightboxRequested.subscribe((key) =>
+        this.lightboxState.set({
+          source: 'background-tiles',
+          key,
+          initialMode: 'compare',
+        }),
+      );
+      onCleanup(() => subscription.unsubscribe());
+    });
+  }
+
+  protected openPreviewLightbox(request: VintedListingPhotoPreviewFullscreenRequest): void {
+    const backgroundItems =
+      this.activeTab() === 'background' ? (this.backgroundEditor()?.doneLightboxItems() ?? []) : [];
+    if (
+      request.viewMode !== 'original' &&
+      backgroundItems.some((item) => item.key === request.photo.key)
+    ) {
+      this.lightboxState.set({
+        source: 'background-tiles',
+        key: request.photo.key,
+        initialMode: 'compare',
+      });
+      return;
+    }
+
+    const tryonItem = this.activeTab() === 'tryon' ? this.tryonEditor()?.lightboxItem() : null;
+    if (request.viewMode !== 'original' && tryonItem) {
+      this.lightboxState.set({
+        source: 'tryon',
+        key: tryonItem.key,
+        initialMode: 'compare',
+      });
+      return;
+    }
+
+    const index = this.selectedPhotoIndex();
+    const label = index === 0 ? 'Titelbild' : `Foto ${index + 1}`;
+    this.lightboxState.set({
+      source: 'preview',
+      item: {
+        key: request.photo.key,
+        label,
+        imageUrl: request.previewUrl,
+        originalUrl: request.hasModification ? request.originalUrl : null,
+        afterLabel: 'Nachher',
+        beforeLabel: 'Original',
+      },
+      initialMode: request.viewMode === 'original' ? 'original' : 'compare',
+    });
+  }
+
+  protected openTryonLightbox(): void {
+    const item = this.tryonEditor()?.lightboxItem();
+    if (!item) return;
+    this.lightboxState.set({
+      source: 'tryon',
+      key: item.key,
+      initialMode: 'compare',
+    });
+  }
+
+  protected onLightboxKeyChange(key: string): void {
+    const state = this.lightboxState();
+    if (!state || state.source !== 'background-tiles') return;
+    this.lightboxState.set({ ...state, key });
+    if (!this.workspaceLocked()) {
+      const target = this.lightboxItems().find((item) => item.key === key);
+      if (target?.photoIndex !== undefined && target.photoIndex >= 0) {
+        this.photoSelected.emit(target.photoIndex);
+      }
+    }
+  }
+
+  protected closeLightbox(): void {
+    this.lightboxState.set(null);
+  }
 
   protected selectTab(tab: string): void {
     const match = this.tabs().find(({ value }) => value === tab);

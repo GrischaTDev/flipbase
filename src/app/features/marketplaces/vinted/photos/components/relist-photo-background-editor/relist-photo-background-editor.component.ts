@@ -16,6 +16,7 @@ import {
   LucideAlertCircle,
   LucideCheck,
   LucideDynamicIcon,
+  LucideMaximize2,
   LucideRefreshCw,
   LucideSparkles,
   LucideTrash2,
@@ -35,6 +36,7 @@ import {
   type RelistBackgroundTemplateSettings,
 } from '../../models/relist-photo-background-style';
 import { VintedPhotoBackgroundEditService } from '../../services/vinted-photo-background-edit.service';
+import type { VintedPhotoLightboxItem } from '../vinted-photo-studio/vinted-photo-studio-lightbox.component';
 import { RelistPhotoBackgroundSeries } from './relist-photo-background-series';
 import { VintedBackgroundTemplatesComponent } from './vinted-background-templates.component';
 
@@ -102,6 +104,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
   readonly seriesAccepted = output<readonly RelistBackgroundReplacement[]>();
   readonly previewDiscarded = output<void>();
   readonly photoSelected = output<number>();
+  readonly tileLightboxRequested = output<string>();
 
   private readonly editor = inject(VintedPhotoBackgroundEditService);
   private readonly series = new RelistPhotoBackgroundSeries();
@@ -120,6 +123,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
     discard: LucideTrash2,
     alert: LucideAlertCircle,
     close: LucideX,
+    expand: LucideMaximize2,
   };
   protected readonly processingSteps = ['Erkennen', 'Licht', 'Erstellen'] as const;
 
@@ -271,7 +275,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
           label:
             photoIndex === 0 ? 'Titelbild' : photoIndex > 0 ? `Foto ${photoIndex + 1}` : 'Foto',
           index: photoIndex,
-          originalPreviewUrl: photo?.previewUrl ?? null,
+          originalPreviewUrl: photo?.originalPreviewUrl ?? photo?.previewUrl ?? null,
           resultPreviewUrl: previews[key] ?? null,
           status: this.phase() !== null ? 'processing' : done ? 'done' : 'queued',
           errorReason: '',
@@ -307,7 +311,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
         key,
         label,
         index: photoIndex,
-        originalPreviewUrl: photo?.previewUrl ?? null,
+        originalPreviewUrl: photo?.originalPreviewUrl ?? photo?.previewUrl ?? null,
         resultPreviewUrl: previews[key] ?? null,
         status,
         errorReason: failure?.reason ?? '',
@@ -316,6 +320,19 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
       };
     });
   });
+  readonly doneLightboxItems = computed<readonly VintedPhotoLightboxItem[]>(() =>
+    this.stageTiles()
+      .filter((tile) => tile.status === 'done' && !!tile.resultPreviewUrl)
+      .map((tile) => ({
+        key: tile.key,
+        label: tile.label,
+        imageUrl: tile.resultPreviewUrl!,
+        originalUrl: tile.originalPreviewUrl,
+        afterLabel: 'Nachher',
+        beforeLabel: 'Original',
+        photoIndex: tile.index,
+      })),
+  );
   protected readonly activeStepIndex = computed(() => {
     const step = this.batchScope() ? (this.series.activeStep() ?? this.phase()) : this.phase();
     if (step === 'generating') return 2;
@@ -574,6 +591,15 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
 
   protected inspectTile(tile: RelistBackgroundStageTile): void {
     if (tile.index >= 0) this.photoSelected.emit(tile.index);
+    if (tile.status === 'done' && tile.resultPreviewUrl) {
+      this.tileLightboxRequested.emit(tile.key);
+    }
+  }
+
+  protected openTileLightbox(tile: RelistBackgroundStageTile): void {
+    if (tile.status === 'done' && tile.resultPreviewUrl) {
+      this.tileLightboxRequested.emit(tile.key);
+    }
   }
 
   private reusableTitlePreview(titleKey: string | undefined) {

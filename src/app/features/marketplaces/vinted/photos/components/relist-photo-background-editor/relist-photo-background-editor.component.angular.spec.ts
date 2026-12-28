@@ -329,3 +329,59 @@ it('blendet die Einstellungen während der Erstellung aus und zeigt Prozess- sow
   expect(ui.textContent).toContain('Neu erstellen');
   expect(ui.textContent).toContain('Verwerfen');
 });
+
+it('zeigt die Bildbeschriftung als kontrastreiches Badge und öffnet beim Klick die Vollbildansicht', async () => {
+  const { ui, click, fixture, generate } = openEditor({
+    photoCount: 2,
+    hasTitleReplacement: false,
+  });
+  fixture.componentRef.setInput('photos', [
+    {
+      key: '0',
+      storagePath: null,
+      file: null,
+      fileName: 'title.jpg',
+      previewUrl: 'blob:current-0',
+      originalPreviewUrl: 'blob:orig-0',
+    },
+    {
+      key: '1',
+      storagePath: null,
+      file: null,
+      fileName: 'detail.jpg',
+      previewUrl: 'blob:orig-1',
+    },
+  ]);
+  const lightboxRequested = vi.fn<(key: string) => void>();
+  fixture.componentInstance.tileLightboxRequested.subscribe(lightboxRequested);
+  fixture.detectChanges();
+
+  generate.mockResolvedValue(new Blob(['edited']));
+  await click('KI-Hintergrund erstellen');
+
+  const labelBadge = [...ui.querySelectorAll('span')].find(
+    (node) => node.textContent?.trim() === 'Titelbild',
+  );
+  expect(labelBadge).toBeDefined();
+  expect(labelBadge?.className).toContain('bg-media-ink/85');
+  expect(labelBadge?.className).toContain('text-white');
+  expect(labelBadge?.className).not.toContain('bg-fb-success-surface');
+
+  expect(fixture.componentInstance.doneLightboxItems()).toEqual([
+    expect.objectContaining({
+      key: '0',
+      label: 'Titelbild',
+      imageUrl: 'blob:preview',
+      originalUrl: 'blob:orig-0',
+    }),
+    expect.objectContaining({
+      key: '1',
+      label: 'Foto 2',
+      imageUrl: 'blob:preview',
+      originalUrl: 'blob:orig-1',
+    }),
+  ]);
+
+  await click('Titelbild im Vollbild vergleichen');
+  expect(lightboxRequested).toHaveBeenCalledExactlyOnceWith('0');
+});
