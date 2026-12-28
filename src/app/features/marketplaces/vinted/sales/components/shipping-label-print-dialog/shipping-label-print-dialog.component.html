@@ -149,7 +149,10 @@
         @if (bluetooth.supported) {
           @if (bluetooth.connectedDeviceName()) {
             <p class="text-xs text-fb-text-muted">
-              Direkt verbunden (203 DPI TSPL, z. B. Munbyn RW403B).
+              Direkt verbunden ({{
+                bluetooth.connectedProtocol() === 'munbyn-ble' ? 'Munbyn BLE' : 'TSPL'
+              }}
+              · 203 DPI).
             </p>
             <div class="flex flex-wrap gap-2">
               <app-button

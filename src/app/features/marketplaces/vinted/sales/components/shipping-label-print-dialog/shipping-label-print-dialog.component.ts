@@ -47,6 +47,12 @@ import {
   type NormalizedCropRect,
   type ShippingLabelFormatId,
 } from '../../models/shipping-label-formats';
+import {
+  MUNBYN_DOTS_PER_MM,
+  MUNBYN_HEAD_WIDTH_DOTS,
+  rgbaToMunbynRaster,
+  type MunbynLabelRaster,
+} from '../../models/munbyn-ble-protocol';
 import { buildCroppedLabelsPdf } from '../../models/shipping-label-pdf-layout';
 import { concatByteArrays, encodeTsplBitmapLabel } from '../../models/tspl-label-encoder';
 import {
@@ -303,52 +309,99 @@ export class ShippingLabelPrintDialogComponent {
       }
 
       const thermalSize = resolveThermalSizeMm(this.formatId());
-      const widthDots = alignDotsToByteWidth(
-        mmToPrinterDots(thermalSize.widthMm, THERMAL_PRINTER_DPI),
-      );
-      const heightDots = mmToPrinterDots(thermalSize.heightMm, THERMAL_PRINTER_DPI);
-      const marginDots = Math.round((THERMAL_MARGIN_MM * THERMAL_PRINTER_DPI) / 25.4);
+      const protocol = this.bluetooth.connectedProtocol();
 
-      const payloads: Uint8Array[] = [];
-      for (let i = 0; i < list.length; i++) {
-        const page = list[i];
-        this.statusMessage.set(
-          list.length > 1
-            ? `Bereite Etikett ${i + 1} von ${list.length} auf …`
-            : 'Bereite Etikett für den Thermodruck auf …',
+      if (protocol === 'munbyn-ble') {
+        const contentWidthDots = Math.min(
+          MUNBYN_HEAD_WIDTH_DOTS,
+          Math.max(8, Math.round(thermalSize.widthMm * MUNBYN_DOTS_PER_MM)),
         );
-        const crop = this.autoCrop() ? page.detectedCrop : FULL_PAGE_CROP;
-        const rotation = this.effectiveRotationFor(page);
-        const canvas = await this.renderer.renderCroppedPage(
-          page.bytes,
-          page.label.mimeType,
-          page.pageIndex,
-          {
-            crop,
-            rotation,
-            targetWidthPx: widthDots,
-            targetHeightPx: heightDots,
-            marginPx: marginDots,
-          },
+        const heightDots = Math.max(8, Math.round(thermalSize.heightMm * MUNBYN_DOTS_PER_MM));
+        const marginDots = Math.round(THERMAL_MARGIN_MM * MUNBYN_DOTS_PER_MM);
+
+        const rasters: MunbynLabelRaster[] = [];
+        for (let i = 0; i < list.length; i++) {
+          const page = list[i];
+          this.statusMessage.set(
+            list.length > 1
+              ? `Bereite Etikett ${i + 1} von ${list.length} für Munbyn vor …`
+              : 'Bereite Etikett für den Munbyn-Druck vor …',
+          );
+          const crop = this.autoCrop() ? page.detectedCrop : FULL_PAGE_CROP;
+          const rotation = this.effectiveRotationFor(page);
+          const canvas = await this.renderer.renderCroppedPage(
+            page.bytes,
+            page.label.mimeType,
+            page.pageIndex,
+            {
+              crop,
+              rotation,
+              targetWidthPx: contentWidthDots,
+              targetHeightPx: heightDots,
+              marginPx: marginDots,
+            },
+          );
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) throw new Error('Etikettenbild konnte nicht gelesen werden.');
+          const imageData = ctx.getImageData(0, 0, contentWidthDots, heightDots);
+          rasters.push(
+            rgbaToMunbynRaster(imageData.data, contentWidthDots, heightDots, {
+              headWidthDots: MUNBYN_HEAD_WIDTH_DOTS,
+            }),
+          );
+        }
+
+        await this.bluetooth.printMunbynLabels(rasters, (percent) => {
+          this.statusMessage.set(`Drucke über Munbyn Bluetooth … ${percent} %`);
+        });
+      } else {
+        const widthDots = alignDotsToByteWidth(
+          mmToPrinterDots(thermalSize.widthMm, THERMAL_PRINTER_DPI),
         );
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) throw new Error('Etikettenbild konnte nicht gelesen werden.');
-        const imageData = ctx.getImageData(0, 0, widthDots, heightDots);
-        payloads.push(
-          encodeTsplBitmapLabel({
-            rgba: imageData.data,
-            widthDots,
-            heightDots,
-            widthMm: thermalSize.widthMm,
-            heightMm: thermalSize.heightMm,
-          }),
-        );
+        const heightDots = mmToPrinterDots(thermalSize.heightMm, THERMAL_PRINTER_DPI);
+        const marginDots = Math.round((THERMAL_MARGIN_MM * THERMAL_PRINTER_DPI) / 25.4);
+
+        const payloads: Uint8Array[] = [];
+        for (let i = 0; i < list.length; i++) {
+          const page = list[i];
+          this.statusMessage.set(
+            list.length > 1
+              ? `Bereite Etikett ${i + 1} von ${list.length} auf …`
+              : 'Bereite Etikett für den Thermodruck auf …',
+          );
+          const crop = this.autoCrop() ? page.detectedCrop : FULL_PAGE_CROP;
+          const rotation = this.effectiveRotationFor(page);
+          const canvas = await this.renderer.renderCroppedPage(
+            page.bytes,
+            page.label.mimeType,
+            page.pageIndex,
+            {
+              crop,
+              rotation,
+              targetWidthPx: widthDots,
+              targetHeightPx: heightDots,
+              marginPx: marginDots,
+            },
+          );
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) throw new Error('Etikettenbild konnte nicht gelesen werden.');
+          const imageData = ctx.getImageData(0, 0, widthDots, heightDots);
+          payloads.push(
+            encodeTsplBitmapLabel({
+              rgba: imageData.data,
+              widthDots,
+              heightDots,
+              widthMm: thermalSize.widthMm,
+              heightMm: thermalSize.heightMm,
+            }),
+          );
+        }
+
+        const stream = concatByteArrays(payloads);
+        await this.bluetooth.sendRaw(stream, (percent) => {
+          this.statusMessage.set(`Sende an Drucker … ${percent} %`);
+        });
       }
-
-      const stream = concatByteArrays(payloads);
-      await this.bluetooth.sendRaw(stream, (percent) => {
-        this.statusMessage.set(`Sende an Drucker … ${percent} %`);
-      });
 
       this.toast.success(
         list.length === 1
