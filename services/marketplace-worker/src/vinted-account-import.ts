@@ -137,8 +137,8 @@ export function vintedOfferStatus(
   };
   const offerStatus =
     typeof status === 'number' && Number.isSafeInteger(status)
-      ? (known[status] ?? string(entity?.['status_title']) ?? String(status))
-      : (string(status) ?? string(entity?.['status_title']));
+      ? (known[status] ?? textOrNull(entity?.['status_title']) ?? String(status))
+      : (textOrNull(status) ?? textOrNull(entity?.['status_title']));
   return offerStatus ? { offerStatus } : {};
 }
 
@@ -225,7 +225,7 @@ export interface VintedSourceReadFailure {
 
 /** Nur feste Fehlermerkmale dürfen die isolierte Browsersitzung verlassen. */
 export function isVintedSourceReadFailure(value: unknown): value is VintedSourceReadFailure {
-  const item = record(value);
+  const item = recordOrNull(value);
   return (
     !!item &&
     Object.keys(item).every((key) => ['area', 'issue', 'status'].includes(key)) &&
@@ -301,13 +301,13 @@ async function atImportStage<T>(stage: VintedImportStage, read: () => Promise<T>
   }
 }
 
-function record(value: unknown): Record<string, unknown> | null {
+function recordOrNull(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
 }
 
-function string(value: unknown): string | null {
+function textOrNull(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
@@ -325,24 +325,24 @@ function publicationDescription(value: unknown): string | null {
   return value.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
 }
 
-function identifier(value: unknown): string | null {
+function identifierOrNull(value: unknown): string | null {
   const id = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : value;
   return typeof id === 'string' && /^[1-9][0-9]{0,31}$/.test(id) ? id : null;
 }
 
-function count(value: unknown): number | null {
+function countOrNull(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
-function decimal(value: unknown): number | null {
+function decimalOrNull(value: unknown): number | null {
   const parsed =
     typeof value === 'string' && /^\d+(?:\.\d{1,2})?$/.test(value) ? Number(value) : value;
   return typeof parsed === 'number' && Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
-function date(value: unknown, fallback: string): string {
+function dateOrFallback(value: unknown, fallback: string): string {
   if (typeof value === 'string' && /^[0-9]{10,13}$/.test(value))
-    return date(Number(value), fallback);
+    return dateOrFallback(Number(value), fallback);
   if (typeof value === 'string' && Number.isFinite(Date.parse(value)))
     return new Date(value).toISOString();
   if (typeof value === 'number' && Number.isFinite(value) && value > 0)
@@ -350,8 +350,8 @@ function date(value: unknown, fallback: string): string {
   return fallback;
 }
 
-function image(value: unknown): string | null {
-  const url = string(value);
+function imageUrlOrNull(value: unknown): string | null {
+  const url = textOrNull(value);
   if (!url) return null;
   try {
     const parsed = new URL(url);
@@ -364,7 +364,7 @@ function image(value: unknown): string | null {
 }
 
 /** Nur gültige Anbieterzeitpunkte bis zum Zeitpunkt der Beobachtung übernehmen. */
-function itemTimestamp(value: unknown, observedAt: string): string | null {
+function pastTimestampOrNull(value: unknown, observedAt: string): string | null {
   let milliseconds: number;
   if (typeof value === 'number' || (typeof value === 'string' && /^\d{10,13}$/.test(value))) {
     const numeric = Number(value);
@@ -383,8 +383,8 @@ function itemTimestamp(value: unknown, observedAt: string): string | null {
 /** Artikel-Erstellung ist getrennt von einer bestätigten Veröffentlichung. */
 function itemCreationTime(item: Record<string, unknown>, observedAt: string): string | null {
   return (
-    itemTimestamp(item['created_at_ts'], observedAt) ??
-    itemTimestamp(item['created_at'], observedAt)
+    pastTimestampOrNull(item['created_at_ts'], observedAt) ??
+    pastTimestampOrNull(item['created_at'], observedAt)
   );
 }
 
@@ -420,9 +420,10 @@ export async function readVintedWardrobeListingState(
   title: string,
   authorize: () => Promise<void>,
 ): Promise<'active' | 'processing' | 'unknown'> {
-  if (!identifier(accountId) || !identifier(externalId) || !title.trim()) return 'unknown';
+  if (!identifierOrNull(accountId) || !identifierOrNull(externalId) || !title.trim())
+    return 'unknown';
   await authorize();
-  const profile = await vintedJson(source, '/api/v2/users/current');
+  const profile = await readVintedJson(source, '/api/v2/users/current');
   if (
     parseVintedAccountIdentity(profile)?.id !== accountId ||
     parseVintedAccountBan(profile)?.banned
@@ -445,22 +446,24 @@ export async function findVintedWardrobeListingState(
   // Frische Inserate stehen meist auf der ersten Seite. Nie das gesamte Konto einlesen.
   for (let number = 1; number <= 3; number++) {
     await authorize();
-    const page = record(await vintedJson(source, wardrobePath(accountId, number)));
+    const page = recordOrNull(await readVintedJson(source, wardrobePath(accountId, number)));
     const items = page?.['items'];
     if (!Array.isArray(items)) return 'unknown';
-    const matches = items.map(record).filter((item) => identifier(item?.['id']) === externalId);
+    const matches = items
+      .map(recordOrNull)
+      .filter((item) => identifierOrNull(item?.['id']) === externalId);
     const item = matches[0];
     if (item) {
       if (
         matches.length !== 1 ||
-        identifier(item['user_id']) !== accountId ||
+        identifierOrNull(item['user_id']) !== accountId ||
         item['title'] !== title
       )
         return 'unknown';
       const state = publicationState(item);
       return state === 'active' || state === 'processing' ? state : 'unknown';
     }
-    const pages = count(record(page?.['pagination'])?.['total_pages']);
+    const pages = countOrNull(recordOrNull(page?.['pagination'])?.['total_pages']);
     if (!pages || number >= pages) break;
   }
   return null;
@@ -472,14 +475,14 @@ function wardrobePath(accountId: string, page: number): string {
 
 function publicationSortTime(body: Record<string, unknown>, observedAt: string): string {
   const published = ['active', 'reserved', 'ended'].includes(String(body['publicationState']));
-  const occurredAt = published ? itemTimestamp(body['occurredAt'], observedAt) : null;
-  const createdAt = itemTimestamp(body['createdAt'], observedAt);
+  const occurredAt = published ? pastTimestampOrNull(body['occurredAt'], observedAt) : null;
+  const createdAt = pastTimestampOrNull(body['createdAt'], observedAt);
   if (occurredAt) return occurredAt;
   const age =
     published || body['publicationState'] === 'unknown'
       ? parseVintedPublicationAge(body['publicationAge'])
       : null;
-  const anchor = age ? itemTimestamp(age.observedAt, observedAt) : null;
+  const anchor = age ? pastTimestampOrNull(age.observedAt, observedAt) : null;
   if (age && anchor) {
     const seconds = {
       minute: 60,
@@ -496,10 +499,10 @@ function publicationSortTime(body: Record<string, unknown>, observedAt: string):
   return createdAt ?? '1970-01-01T00:00:00.000Z';
 }
 
-function price(value: unknown): { amount: number | null; currency: string } {
-  const money = record(value);
+function publicationPrice(value: unknown): { amount: number | null; currency: string } {
+  const money = recordOrNull(value);
   return {
-    amount: decimal(money?.['amount']),
+    amount: decimalOrNull(money?.['amount']),
     currency:
       typeof money?.['currency_code'] === 'string' && /^[A-Z]{3}$/.test(money['currency_code'])
         ? money['currency_code']
@@ -509,21 +512,21 @@ function price(value: unknown): { amount: number | null; currency: string } {
 
 function messageText(entity: Record<string, unknown> | null): string | null {
   return (
-    string(entity?.['body']) ??
-    string(entity?.['text']) ??
-    string(entity?.['message']) ??
-    string(record(entity?.['message'])?.['body'])
+    textOrNull(entity?.['body']) ??
+    textOrNull(entity?.['text']) ??
+    textOrNull(entity?.['message']) ??
+    textOrNull(recordOrNull(entity?.['message'])?.['body'])
   );
 }
 
 function offerPriceLabel(entity: Record<string, unknown> | null): string | null {
-  const offered = record(entity?.['price']);
-  const original = record(entity?.['original_price']);
-  const amount = decimal(offered?.['amount'] ?? entity?.['price']);
-  const originalAmount = decimal(original?.['amount'] ?? entity?.['original_price']);
-  const currency = string(offered?.['currency_code'] ?? original?.['currency_code']);
+  const offered = recordOrNull(entity?.['price']);
+  const original = recordOrNull(entity?.['original_price']);
+  const amount = decimalOrNull(offered?.['amount'] ?? entity?.['price']);
+  const originalAmount = decimalOrNull(original?.['amount'] ?? entity?.['original_price']);
+  const currency = textOrNull(offered?.['currency_code'] ?? original?.['currency_code']);
   if (amount === null || !currency || !/^[A-Z]{3}$/.test(currency))
-    return string(entity?.['price_label']);
+    return textOrNull(entity?.['price_label']);
   const formatter = new Intl.NumberFormat('de-DE', { style: 'currency', currency });
   return (
     formatter.format(amount) +
@@ -536,20 +539,22 @@ function offerPriceLabel(entity: Record<string, unknown> | null): string | null 
 }
 
 function parseConversationItem(conversation: Record<string, unknown> | null) {
-  const item = record(conversation?.['item']);
-  const transaction = record(conversation?.['transaction']);
+  const item = recordOrNull(conversation?.['item']);
+  const transaction = recordOrNull(conversation?.['transaction']);
   // Ein privates Angebot ist kein Artikelpreis.
   const rawPrice = item?.['price'];
-  const money = record(rawPrice);
+  const money = recordOrNull(rawPrice);
   const photos = item?.['photos'] ?? conversation?.['item_photos'];
-  const photo = record(Array.isArray(photos) ? photos[0] : null);
+  const photo = recordOrNull(Array.isArray(photos) ? photos[0] : null);
   const thumbnails = photo?.['thumbnails'];
   const thumbnail = Array.isArray(thumbnails)
-    ? record(thumbnails.find((candidate) => record(candidate)?.['type'] === 'thumb310x430'))
+    ? recordOrNull(
+        thumbnails.find((candidate) => recordOrNull(candidate)?.['type'] === 'thumb310x430'),
+      )
     : null;
-  const currency = string(money?.['currency_code']);
+  const currency = textOrNull(money?.['currency_code']);
   return {
-    itemId: identifier(
+    itemId: identifierOrNull(
       conversation?.['item_id'] ??
         item?.['id'] ??
         transaction?.['item_id'] ??
@@ -557,19 +562,19 @@ function parseConversationItem(conversation: Record<string, unknown> | null) {
           ? transaction['item_ids'][0]
           : null),
     ),
-    itemTitle: string(
+    itemTitle: textOrNull(
       conversation?.['item_title'] ?? item?.['title'] ?? transaction?.['item_title'],
     ),
-    itemImageUrl: image(
+    itemImageUrl: imageUrlOrNull(
       thumbnail?.['url'] ??
         photo?.['url'] ??
-        record(conversation?.['item_photo'])?.['url'] ??
-        record(item?.['photo'])?.['url'] ??
-        record(transaction?.['item_photo'])?.['url'],
+        recordOrNull(conversation?.['item_photo'])?.['url'] ??
+        recordOrNull(item?.['photo'])?.['url'] ??
+        recordOrNull(transaction?.['item_photo'])?.['url'],
     ),
-    itemPrice: decimal(money?.['amount'] ?? rawPrice),
+    itemPrice: decimalOrNull(money?.['amount'] ?? rawPrice),
     itemCurrency: currency && /^[A-Z]{3}$/.test(currency) ? currency : null,
-    transactionStatus: string(transaction?.['status_title']),
+    transactionStatus: textOrNull(transaction?.['status_title']),
   };
 }
 
@@ -577,29 +582,37 @@ function parseFeedbacks(rawFeedbacks: unknown[], fallbackDate: string): Record<s
   const list: Record<string, unknown>[] = [];
   const ids = new Set<string>();
   for (const raw of rawFeedbacks) {
-    const item = record(raw);
-    const id = identifier(item?.['id']) ?? (item?.['id'] !== undefined ? String(item['id']) : null);
+    const item = recordOrNull(raw);
+    const id =
+      identifierOrNull(item?.['id']) ?? (item?.['id'] !== undefined ? String(item['id']) : null);
     if (!id || ids.has(id)) continue;
     ids.add(id);
     const author =
-      record(item?.['author']) ?? record(item?.['user']) ?? record(item?.['opposite_user']);
+      recordOrNull(item?.['author']) ??
+      recordOrNull(item?.['user']) ??
+      recordOrNull(item?.['opposite_user']);
     const authorName =
-      string(author?.['login']) ?? string(author?.['username']) ?? string(author?.['name']);
+      textOrNull(author?.['login']) ??
+      textOrNull(author?.['username']) ??
+      textOrNull(author?.['name']);
     const isAutoFlag =
       item?.['system_feedback'] === true ||
       item?.['is_automatic'] === true ||
-      string(item?.['feedback_type']) === 'automatic';
+      textOrNull(item?.['feedback_type']) === 'automatic';
     const textStr =
-      string(item?.['feedback']) ?? string(item?.['body']) ?? string(item?.['comment']) ?? '';
+      textOrNull(item?.['feedback']) ??
+      textOrNull(item?.['body']) ??
+      textOrNull(item?.['comment']) ??
+      '';
     const isAutomatic = isAutoFlag
       ? true
       : item?.['system_feedback'] === false || item?.['is_automatic'] === false
         ? false
         : null;
-    const rawRating = count(item?.['rating']);
+    const rawRating = countOrNull(item?.['rating']);
     const ratingNum = rawRating !== null && rawRating <= 5 ? rawRating : null;
-    const itemObj = record(item?.['item']) ?? record(item?.['transaction']);
-    const itemTitle = string(itemObj?.['title']) ?? string(itemObj?.['item_title']);
+    const itemObj = recordOrNull(item?.['item']) ?? recordOrNull(item?.['transaction']);
+    const itemTitle = textOrNull(itemObj?.['title']) ?? textOrNull(itemObj?.['item_title']);
     const occurredAt =
       negotiationProviderTime(item?.['created_at_ts'], fallbackDate) ??
       negotiationProviderTime(item?.['created_at'], fallbackDate) ??
@@ -607,7 +620,7 @@ function parseFeedbacks(rawFeedbacks: unknown[], fallbackDate: string): Record<s
     list.push({
       id,
       authorName: authorName ?? (isAutomatic ? 'Vinted System' : null),
-      authorImageUrl: image(record(author?.['photo'])?.['url']),
+      authorImageUrl: imageUrlOrNull(recordOrNull(author?.['photo'])?.['url']),
       rating: ratingNum,
       text: textStr,
       occurredAt: occurredAt ?? fallbackDate,
@@ -621,7 +634,7 @@ function parseFeedbacks(rawFeedbacks: unknown[], fallbackDate: string): Record<s
 
 // Vinteds Verfügbarkeitsstatus gehört in den Verlauf, ist aber keine neue Chataktivität.
 function isSalePreview(value: unknown): boolean {
-  return /^Verkauft(?:!| \(vor dem [^()]{3,40} verschicken\))?$/u.test(string(value) ?? '');
+  return /^Verkauft(?:!| \(vor dem [^()]{3,40} verschicken\))?$/u.test(textOrNull(value) ?? '');
 }
 
 function isUnavailableItemText(value: unknown): boolean {
@@ -675,7 +688,7 @@ function vintedProfileBanSignal(user: Record<string, unknown>): VintedAccountBan
     account_status: status ?? null,
     soft_restricted_by_terms: user['soft_restricted_by_terms'] ?? null,
   };
-  const details = record(restriction);
+  const details = recordOrNull(restriction);
   if (details)
     for (const [key, value] of Object.entries(details)) fields['action_restriction.' + key] = value;
   else if (restriction !== null && restriction !== undefined)
@@ -689,7 +702,7 @@ function vintedProfileBanSignal(user: Record<string, unknown>): VintedAccountBan
  * (belegt: `action: 6` bei einer 5-Tage-Sperre, 17.12.2026).
  */
 export function parseVintedAccountBan(profileValue: unknown): VintedAccountBanState | null {
-  const user = record(record(profileValue)?.['user']);
+  const user = recordOrNull(recordOrNull(profileValue)?.['user']);
   if (typeof user?.['is_account_banned'] !== 'boolean') return null;
   const signal = vintedProfileBanSignal(user);
   const withSignal = (state: VintedAccountBanState): VintedAccountBanState =>
@@ -698,14 +711,16 @@ export function parseVintedAccountBan(profileValue: unknown): VintedAccountBanSt
     return withSignal({ banned: true, banDate: vintedBanTime(user['account_ban_date']) });
   // Eine Einschränkung ohne lesbares Ende wird nur notiert: Ohne Ende würde sie wie eine
   // dauerhafte Sperre den automatischen Abruf anhalten.
-  const restrictionEnd = vintedBanTime(record(user['action_restriction'])?.['expiration_date']);
+  const restrictionEnd = vintedBanTime(
+    recordOrNull(user['action_restriction'])?.['expiration_date'],
+  );
   if (restrictionEnd) return withSignal({ banned: true, banDate: restrictionEnd });
   return withSignal({ banned: false, banDate: null });
 }
 
 /** Prüft einen bereits geparsten Kontosperrstatus an Prozessgrenzen erneut, ohne Zusatzfelder. */
 export function isVintedAccountBanState(value: unknown): value is VintedAccountBanState {
-  const ban = record(value);
+  const ban = recordOrNull(value);
   return (
     ban !== null &&
     Object.keys(ban).every((key) => ['banned', 'banDate', 'signal'].includes(key)) &&
@@ -740,8 +755,8 @@ export function parseVintedAccountImport(
     feedback: { status: 'complete' },
   },
 ): VintedAccountImport {
-  const user = record(record(profileValue)?.['user']);
-  if (identifier(user?.['id']) !== identity.id)
+  const user = recordOrNull(recordOrNull(profileValue)?.['user']);
+  if (identifierOrNull(user?.['id']) !== identity.id)
     throw new Error('Vinted-Konto stimmt nicht überein');
   const entries: VintedImportEntry[] = [
     {
@@ -750,20 +765,20 @@ export function parseVintedAccountImport(
       sortAt: observedAt,
       body: {
         username: identity.username,
-        displayName: string(user?.['name']) ?? identity.username,
-        location: string(user?.['city']),
+        displayName: textOrNull(user?.['name']) ?? identity.username,
+        location: textOrNull(user?.['city']),
         bio:
           typeof (user?.['about'] ?? user?.['bio']) === 'string'
             ? (user?.['about'] ?? user?.['bio'])
             : null,
         bioState: typeof (user?.['about'] ?? user?.['bio']) === 'string' ? 'loaded' : 'not_loaded',
-        imageUrl: image(record(user?.['photo'])?.['url']),
-        feedbackCount: count(user?.['feedback_count']),
-        feedbackReputation: decimal(user?.['feedback_reputation']),
-        positiveFeedbackCount: count(user?.['positive_feedback_count']),
-        neutralFeedbackCount: count(user?.['neutral_feedback_count']),
-        negativeFeedbackCount: count(user?.['negative_feedback_count']),
-        itemCount: count(user?.['item_count']),
+        imageUrl: imageUrlOrNull(recordOrNull(user?.['photo'])?.['url']),
+        feedbackCount: countOrNull(user?.['feedback_count']),
+        feedbackReputation: decimalOrNull(user?.['feedback_reputation']),
+        positiveFeedbackCount: countOrNull(user?.['positive_feedback_count']),
+        neutralFeedbackCount: countOrNull(user?.['neutral_feedback_count']),
+        negativeFeedbackCount: countOrNull(user?.['negative_feedback_count']),
+        itemCount: countOrNull(user?.['item_count']),
         feedbacks: parseFeedbacks(feedbackValues, observedAt),
         observedAt,
       },
@@ -771,48 +786,49 @@ export function parseVintedAccountImport(
   ];
   const publications = new Set<string>();
   for (const raw of itemValues) {
-    const item = record(raw);
-    const id = identifier(item?.['id']);
-    if (!id || publications.has(id) || identifier(item?.['user_id']) !== identity.id) continue;
+    const item = recordOrNull(raw);
+    const id = identifierOrNull(item?.['id']);
+    if (!id || publications.has(id) || identifierOrNull(item?.['user_id']) !== identity.id)
+      continue;
     const state = publicationState(item!);
     if (state === 'ended') continue;
     publications.add(id);
     const createdAt = itemCreationTime(item!, observedAt);
-    const money = price(item?.['price']);
+    const money = publicationPrice(item?.['price']);
     const description = publicationDescription(item?.['description']);
     const photos = Array.isArray(item?.['photos']) ? item['photos'] : [];
-    const firstPhoto = record(photos[0]);
+    const firstPhoto = recordOrNull(photos[0]);
     const imageUrls = photos
       .slice(0, 20)
-      .map((photo) => image(record(photo)?.['url']))
+      .map((photo) => imageUrlOrNull(recordOrNull(photo)?.['url']))
       .filter((url): url is string => url !== null);
     entries.push({
       kind: 'publication',
       externalId: id,
       sortAt: createdAt ?? '1970-01-01T00:00:00.000Z',
       body: {
-        title: string(item?.['title']) ?? 'Inserat',
+        title: textOrNull(item?.['title']) ?? 'Inserat',
         publicationState: state,
         createdAt,
         occurredAt: null,
         text: description,
         textState: description === null ? 'not_loaded' : 'loaded',
         listingSourceUpdatedAt:
-          itemTimestamp(item?.['updated_at_ts'], observedAt) ??
-          itemTimestamp(item?.['updated_at'], observedAt),
+          pastTimestampOrNull(item?.['updated_at_ts'], observedAt) ??
+          pastTimestampOrNull(item?.['updated_at'], observedAt),
         price: money.amount,
         currency: money.currency,
-        status: string(item?.['status']),
-        imageUrl: image(firstPhoto?.['url']),
+        status: textOrNull(item?.['status']),
+        imageUrl: imageUrlOrNull(firstPhoto?.['url']),
         imageUrls,
         promoted: typeof item?.['promoted'] === 'boolean' ? item['promoted'] : null,
         isClosed: typeof item?.['is_closed'] === 'boolean' ? item['is_closed'] : null,
         isReserved: typeof item?.['is_reserved'] === 'boolean' ? item['is_reserved'] : null,
-        brand: string(item?.['brand']),
-        size: string(item?.['size']),
+        brand: textOrNull(item?.['brand']),
+        size: textOrNull(item?.['size']),
         metrics: {
-          views: count(item?.['view_count']),
-          favorites: count(item?.['favourite_count']),
+          views: countOrNull(item?.['view_count']),
+          favorites: countOrNull(item?.['favourite_count']),
           observedAt,
         },
       },
@@ -821,12 +837,12 @@ export function parseVintedAccountImport(
   const conversations = new Set<string>();
   const previousById = new Map(previousConversations.map((entry) => [entry.externalId, entry]));
   for (const raw of conversationValues) {
-    const conversation = record(raw);
-    const id = identifier(conversation?.['id']);
+    const conversation = recordOrNull(raw);
+    const id = identifierOrNull(conversation?.['id']);
     if (!id || conversations.has(id)) continue;
     conversations.add(id);
-    const other = record(conversation?.['opposite_user']);
-    const sourceVersion = date(conversation?.['updated_at'], '');
+    const other = recordOrNull(conversation?.['opposite_user']);
+    const sourceVersion = dateOrFallback(conversation?.['updated_at'], '');
     const sourceUpdatedAt = sourceVersion || observedAt;
     const previous = previousById.get(id);
     const detailAttemptedAt =
@@ -853,26 +869,27 @@ export function parseVintedAccountImport(
         ...(isMessagingId(conversation?.['messagingId'])
           ? { messagingId: conversation['messagingId'] }
           : {}),
-        title: string(other?.['login']) ?? 'Gespräch',
-        text: keepActivity ? (previous?.text ?? null) : string(conversation?.['description']),
+        title: textOrNull(other?.['login']) ?? 'Gespräch',
+        text: keepActivity ? (previous?.text ?? null) : textOrNull(conversation?.['description']),
         occurredAt: keepActivity ? (previous?.occurredAt ?? null) : sourceUpdatedAt,
         sourceUpdatedAt,
         detailCheckedAt: reusable ? previous.detailCheckedAt : null,
         ...(detailAttemptedAt === undefined ? {} : { detailAttemptedAt }),
         unread: typeof conversation?.['unread'] === 'boolean' ? conversation['unread'] : null,
-        imageUrl: image(record(other?.['photo'])?.['url']),
-        partnerId: identifier(other?.['id']),
-        itemId: item.itemId ?? (reusable ? identifier(previous.itemId) : null),
-        itemTitle: item.itemTitle ?? (reusable ? string(previous.itemTitle) : null),
-        itemImageUrl: item.itemImageUrl ?? (reusable ? image(previous.itemImageUrl) : null),
-        itemPrice: item.itemPrice ?? (reusable ? decimal(previous.itemPrice) : null),
+        imageUrl: imageUrlOrNull(recordOrNull(other?.['photo'])?.['url']),
+        partnerId: identifierOrNull(other?.['id']),
+        itemId: item.itemId ?? (reusable ? identifierOrNull(previous.itemId) : null),
+        itemTitle: item.itemTitle ?? (reusable ? textOrNull(previous.itemTitle) : null),
+        itemImageUrl:
+          item.itemImageUrl ?? (reusable ? imageUrlOrNull(previous.itemImageUrl) : null),
+        itemPrice: item.itemPrice ?? (reusable ? decimalOrNull(previous.itemPrice) : null),
         itemCurrency:
           item.itemCurrency ??
           (reusable && /^[A-Z]{3}$/.test(previous.itemCurrency ?? '')
             ? previous.itemCurrency
             : null),
         transactionStatus:
-          item.transactionStatus ?? (reusable ? string(previous.transactionStatus) : null),
+          item.transactionStatus ?? (reusable ? textOrNull(previous.transactionStatus) : null),
         ...(reusable && previous?.saleTrackingVersion
           ? { saleTrackingVersion: previous.saleTrackingVersion }
           : {}),
@@ -887,16 +904,16 @@ export function parseVintedAccountImport(
   const rejectedSaleIds = new Set<string>();
   const messageIds = new Set<string>();
   for (const raw of detailValues) {
-    const detail = record(raw);
-    const conversation = record(detail?.['conversation']);
-    const conversationId = identifier(conversation?.['id']);
+    const detail = recordOrNull(raw);
+    const conversation = recordOrNull(detail?.['conversation']);
+    const conversationId = identifierOrNull(conversation?.['id']);
     if (!conversationId || !conversations.has(conversationId)) continue;
     const conversationEntry = entries.find(
       (entry) => entry.kind === 'conversation' && entry.externalId === conversationId,
     );
     if (conversationEntry) {
       conversationEntry.body['partnerId'] =
-        identifier(record(conversation?.['opposite_user'])?.['id']) ??
+        identifierOrNull(recordOrNull(conversation?.['opposite_user'])?.['id']) ??
         conversationEntry.body['partnerId'];
       conversationEntry.body['detailCheckedAt'] = observedAt;
       for (const [field, value] of Object.entries(parseConversationItem(conversation))) {
@@ -907,14 +924,16 @@ export function parseVintedAccountImport(
     const messages = Array.isArray(conversation?.['messages']) ? conversation['messages'] : [];
     const previous = previousById.get(conversationId);
     for (const rawMessage of messages) {
-      const message = record(rawMessage);
-      const entity = record(message?.['entity']);
+      const message = recordOrNull(rawMessage);
+      const entity = recordOrNull(message?.['entity']);
       const providerTime = negotiationProviderTime(message?.['created_at_ts'], observedAt);
-      const sentAt = providerTime ?? date(message?.['created_at_ts'], observedAt);
-      const sourceType = string(message?.['entity_type']);
-      const sourceTitle = string(entity?.['title']) ?? sourceType ?? 'Nachricht';
+      const sentAt = providerTime ?? dateOrFallback(message?.['created_at_ts'], observedAt);
+      const sourceType = textOrNull(message?.['entity_type']);
+      const sourceTitle = textOrNull(entity?.['title']) ?? sourceType ?? 'Nachricht';
       const sourceText =
-        messageText(entity) ?? string(entity?.['title']) ?? string(entity?.['status_title']);
+        messageText(entity) ??
+        textOrNull(entity?.['title']) ??
+        textOrNull(entity?.['status_title']);
       const isDeliveryNotice =
         (sourceType === 'status_message' || sourceType === 'action_message') &&
         ['Geliefert', 'Sendung zugestellt'].includes(sourceTitle) &&
@@ -922,32 +941,33 @@ export function parseVintedAccountImport(
       const messageType = isDeliveryNotice ? 'status_message' : sourceType;
       const title = isDeliveryNotice ? 'Geliefert' : sourceTitle;
       const text = isDeliveryNotice ? 'Geliefert' : sourceText;
-      const eventGroup = isDeliveryNotice ? null : string(message?.['event_group']);
-      const eventType = isDeliveryNotice ? null : string(message?.['event_type']);
+      const eventGroup = isDeliveryNotice ? null : textOrNull(message?.['event_group']);
+      const eventType = isDeliveryNotice ? null : textOrNull(message?.['event_type']);
       const isSystemMessage = ['status_message', 'action_message', 'payment_message'].includes(
         messageType ?? '',
       );
-      const senderId = identifier(entity?.['user_id']) ?? identifier(entity?.['sender_id']);
+      const senderId =
+        identifierOrNull(entity?.['user_id']) ?? identifierOrNull(entity?.['sender_id']);
       const direction = senderId ? (senderId === identity.id ? 'outbound' : 'inbound') : 'unknown';
       const priceLabel = ['offer_request_message', 'offer_message'].includes(messageType ?? '')
         ? offerPriceLabel(entity)
-        : string(entity?.['price_label']);
+        : textOrNull(entity?.['price_label']);
       const photos = entity?.['photos'];
       const imageUrls = [
         ...new Set(
           entity?.['is_hidden'] !== true && Array.isArray(photos)
             ? photos.slice(0, 20).flatMap((rawPhoto) => {
-                const photo = record(rawPhoto);
+                const photo = recordOrNull(rawPhoto);
                 if (!photo || photo['is_hidden'] === true || photo['hidden_at'] != null) return [];
-                const url = image(photo['url']);
+                const url = imageUrlOrNull(photo['url']);
                 return url ? [url] : [];
               })
             : [],
         ),
       ];
       const id =
-        identifier(message?.['id']) ??
-        identifier(entity?.['id']) ??
+        identifierOrNull(message?.['id']) ??
+        identifierOrNull(entity?.['id']) ??
         (message
           ? `event:${createHash('sha256')
               .update(
@@ -993,7 +1013,7 @@ export function parseVintedAccountImport(
           eventType,
           eventGroup,
           priceLabel,
-          ...vintedOfferStatus(string(message?.['entity_type']), entity),
+          ...vintedOfferStatus(textOrNull(message?.['entity_type']), entity),
           ...(providerTime !== null
             ? (() => {
                 const offer = readVintedNegotiationOffer(message, conversation, identity.id);
@@ -1029,9 +1049,9 @@ export function parseVintedAccountImport(
         latestMessageAt = sentAt;
       }
     }
-    const relation = record(conversation?.['transaction']);
-    const transaction = record(record(detail?.['transaction'])?.['transaction']);
-    const saleId = identifier(transaction?.['id']);
+    const relation = recordOrNull(conversation?.['transaction']);
+    const transaction = recordOrNull(recordOrNull(detail?.['transaction'])?.['transaction']);
+    const saleId = identifierOrNull(transaction?.['id']);
     const purchase = readVintedNegotiationPurchase(
       transaction,
       conversation,
@@ -1058,9 +1078,9 @@ export function parseVintedAccountImport(
       });
     if (
       saleId &&
-      identifier(relation?.['id']) === saleId &&
-      identifier(transaction?.['seller_id']) === identity.id &&
-      string(transaction?.['status_title']) === 'Angebot'
+      identifierOrNull(relation?.['id']) === saleId &&
+      identifierOrNull(transaction?.['seller_id']) === identity.id &&
+      textOrNull(transaction?.['status_title']) === 'Angebot'
     )
       rejectedSaleIds.add(saleId);
     const sale = readVintedSale(
@@ -1123,7 +1143,9 @@ export function parseVintedAccountImport(
     }
   }
   if (areas.feedback.status === 'failed') delete entries[0]?.body['feedbacks'];
-  const publicationFieldNames = vintedFieldNames(itemValues.map(record).find(Boolean) ?? null);
+  const publicationFieldNames = vintedFieldNames(
+    itemValues.map(recordOrNull).find(Boolean) ?? null,
+  );
   return {
     identity,
     observedAt,
@@ -1141,7 +1163,7 @@ export function vintedFieldNames(value: Record<string, unknown> | null): string[
   for (const [key, entry] of Object.entries(value ?? {})) {
     if (!valid(key)) continue;
     names.add(key);
-    const nested = record(Array.isArray(entry) ? entry[0] : entry);
+    const nested = recordOrNull(Array.isArray(entry) ? entry[0] : entry);
     for (const inner of Object.keys(nested ?? {})) if (valid(inner)) names.add(key + '.' + inner);
   }
   return [...names].sort().slice(0, 400);
@@ -1234,7 +1256,7 @@ async function readDirectJson(source: VintedDirectReader, path: string): Promise
   }
 }
 
-async function vintedJson(
+async function readVintedJson(
   page: VintedReadSource,
   path: string,
   context?: SourceReadContext,
@@ -1370,7 +1392,7 @@ async function vintedJson(
   }
   // Firefox kann beim Dokumentwechsel den GET bereits als Netzwerkfehler melden,
   // bevor der alte Kontext endet. Nur ein tatsächlicher Wechsel erlaubt den zweiten Abruf.
-  if (!hasRetriedNavigation && record(result)?.['flipbaseRequestFailure'] === 'network') {
+  if (!hasRetriedNavigation && recordOrNull(result)?.['flipbaseRequestFailure'] === 'network') {
     const navigation = await page
       .waitForEvent?.('framenavigated', {
         predicate: (frame) => frame === page.mainFrame(),
@@ -1405,7 +1427,7 @@ async function vintedJson(
         !address.pathname.startsWith('/member/login')
       ) {
         await context?.authorize();
-        return vintedJson(page, path, context, true);
+        return readVintedJson(page, path, context, true);
       }
     }
     throw new VintedImportRequestError('browser_context', undefined, failure);
@@ -1415,7 +1437,7 @@ async function vintedJson(
 
 /** Gibt eine gültige Antwort zurück oder wirft die festgehaltene Abrufstörung. */
 function checkedVintedJson(result: unknown, context?: SourceReadContext): unknown {
-  const reason = record(result)?.['flipbaseRequestFailure'];
+  const reason = recordOrNull(result)?.['flipbaseRequestFailure'];
   if (
     reason === 'unauthorized' ||
     reason === 'forbidden' ||
@@ -1426,7 +1448,7 @@ function checkedVintedJson(result: unknown, context?: SourceReadContext): unknow
     reason === 'network' ||
     reason === 'browser_context'
   ) {
-    const requested = record(result)?.['retryAfter'];
+    const requested = recordOrNull(result)?.['retryAfter'];
     const retryAfter =
       typeof requested === 'string' &&
       Number.isFinite(Date.parse(requested)) &&
@@ -1434,8 +1456,8 @@ function checkedVintedJson(result: unknown, context?: SourceReadContext): unknow
       Date.parse(requested) <= Date.now() + 7 * 24 * 60 * 60 * 1000
         ? new Date(requested).toISOString()
         : undefined;
-    const sourceReadFailure = record(result)?.['sourceReadFailure'];
-    const forbiddenResponse = record(record(result)?.['forbiddenProfileResponse']);
+    const sourceReadFailure = recordOrNull(result)?.['sourceReadFailure'];
+    const forbiddenResponse = recordOrNull(recordOrNull(result)?.['forbiddenProfileResponse']);
     const error = new VintedImportRequestError(
       reason,
       retryAfter,
@@ -1476,7 +1498,10 @@ async function readVintedWallet(
   await atImportStage('profile', reads.authorize);
   reads.count++;
   try {
-    return parseVintedWalletBalance(await vintedJson(page, vintedWalletBalancePath), observedAt);
+    return parseVintedWalletBalance(
+      await readVintedJson(page, vintedWalletBalancePath),
+      observedAt,
+    );
   } catch (error) {
     if (error instanceof VintedDirectReadRejectedError) throw error;
     return null;
@@ -1493,7 +1518,7 @@ const maxDescriptionReadsPerSync = 30;
 const descriptionRetryInterval = 60 * 60 * 1000;
 const maxInitialConversationPages = 5;
 
-async function pages(
+async function readListPages(
   page: VintedReadSource,
   path: (number: number) => string | Promise<Record<string, unknown> | null>,
   key: string,
@@ -1513,13 +1538,13 @@ async function pages(
     await atImportStage(stage, authorize);
     try {
       const request = path(number);
-      const response = record(
-        typeof request === 'string' ? await vintedJson(page, request, context) : await request,
+      const response = recordOrNull(
+        typeof request === 'string' ? await readVintedJson(page, request, context) : await request,
       );
       const items = response?.[key];
-      const pagination = record(response?.['pagination']);
-      const totalPages = count(pagination?.['total_pages']);
-      const totalEntries = count(pagination?.['total_entries']);
+      const pagination = recordOrNull(response?.['pagination']);
+      const totalPages = countOrNull(pagination?.['total_pages']);
+      const totalEntries = countOrNull(pagination?.['total_entries']);
       if (!Array.isArray(items) || items.length > 100 || totalPages === null)
         throw new VintedImportRequestError('invalid_response');
       if (totalPages < number) {
@@ -1536,7 +1561,10 @@ async function pages(
       // Unbekannte Zeilen bleiben ein Teilstand, selbst wenn die Pagination vollständig ist.
       if (
         items.some(
-          (item) => !(key === 'conversations' ? isMessagingId : identifier)(record(item)?.['id']),
+          (item) =>
+            !(key === 'conversations' ? isMessagingId : identifierOrNull)(
+              recordOrNull(item)?.['id'],
+            ),
         )
       )
         return { values, result: { status: 'partial', failure: 'invalid_response' } };
@@ -1545,10 +1573,10 @@ async function pages(
       if (key === 'conversations' && items.length === 0)
         return { values, result: { status: 'complete' } };
       if (number >= totalPages) return { values, result: { status: 'complete' } };
-      if (untilMessagingId && items.some((item) => record(item)?.['id'] === untilMessagingId))
+      if (untilMessagingId && items.some((item) => recordOrNull(item)?.['id'] === untilMessagingId))
         return { values, result: { status: 'partial' } };
     } catch (error) {
-      return { values, result: sourceFailure(stage, error, number > 1) };
+      return { values, result: areaReadFailure(stage, error, number > 1) };
     }
   }
   return {
@@ -1568,7 +1596,7 @@ function isPermanentlyUnavailableConversation(error: VintedImportRequestError): 
   );
 }
 
-function sourceFailure(
+function areaReadFailure(
   stage: VintedImportStage,
   error: unknown,
   partial: boolean,
@@ -1586,7 +1614,7 @@ function isVintedPortalConversation(relation: Record<string, unknown> | null): b
   const messages = relation?.['messages'];
   return (
     Array.isArray(messages) &&
-    messages.some((message) => record(message)?.['entity_type'] === 'portal_message')
+    messages.some((message) => recordOrNull(message)?.['entity_type'] === 'portal_message')
   );
 }
 
@@ -1603,7 +1631,7 @@ export async function hasLoggedOutVintedAccessCookie(page: Page): Promise<boolea
     const cookies = await context.cookies('https://www.vinted.de/api/v2/users/current');
     const token = cookies.find((cookie) => cookie.name === 'access_token_web')?.value;
     if (!token) return true;
-    const payload = record(
+    const payload = recordOrNull(
       JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')),
     );
     return typeof payload?.['scope'] === 'string' && payload['scope'] !== 'user';
@@ -1635,7 +1663,7 @@ async function readBrowserProfile(
     if (!isRenewed) throw new VintedImportRequestError('unauthorized');
   }
   try {
-    return await vintedJson(page, '/api/v2/users/current', reads);
+    return await readVintedJson(page, '/api/v2/users/current', reads);
   } catch (error) {
     if (error instanceof VintedImportRequestError && error.reason === 'forbidden') {
       // Vinted antwortet bei einer abgemeldeten Gast-Sitzung (`scope: "public"`) mit HTTP 403
@@ -1689,7 +1717,7 @@ async function readBrowserProfile(
       )
         throw error;
       try {
-        return await vintedJson(page, '/api/v2/users/current', reads);
+        return await readVintedJson(page, '/api/v2/users/current', reads);
       } catch (retryError) {
         if (
           retryError instanceof VintedImportRequestError &&
@@ -1741,7 +1769,7 @@ export async function readVintedAccountImport(
     await authorize();
     // Bei abgelehnter Anmeldung übernimmt der Browser die Erneuerung.
     return page instanceof VintedDirectReader
-      ? vintedJson(page, '/api/v2/users/current', reads)
+      ? readVintedJson(page, '/api/v2/users/current', reads)
       : readBrowserProfile(page, authorize, reads, sessionRenewalWaitMs);
   });
   const identity = await atImportStage('identity', async () => {
@@ -1761,7 +1789,7 @@ export async function readVintedAccountImport(
   const items =
     requestedConversation || isAccountBanned
       ? { values: [], result: { status: 'partial' as const } }
-      : await pages(
+      : await readListPages(
           page,
           (number) => wardrobePath(identity.id, number),
           'items',
@@ -1774,7 +1802,9 @@ export async function readVintedAccountImport(
             onProgress: (progress) => onStage?.('publications', progress) ?? Promise.resolve(),
           },
         );
-  if (items.values.some((item) => identifier(record(item)?.['user_id']) !== identity.id))
+  if (
+    items.values.some((item) => identifierOrNull(recordOrNull(item)?.['user_id']) !== identity.id)
+  )
     items.result = { status: 'partial', failure: 'invalid_response' };
   const previousPublications = new Map(
     (options.previousPublications ?? []).map((entry) => [entry.externalId, entry]),
@@ -1790,9 +1820,9 @@ export async function readVintedAccountImport(
   >();
   const candidatesForAge = items.values
     .flatMap((raw) => {
-      const item = record(raw);
-      const id = identifier(item?.['id']);
-      if (!item || !id || identifier(item['user_id']) !== identity.id) return [];
+      const item = recordOrNull(raw);
+      const id = identifierOrNull(item?.['id']);
+      if (!item || !id || identifierOrNull(item['user_id']) !== identity.id) return [];
       const state = publicationState(item);
       if (state === 'ended') return [];
       const previous = previousPublications.get(id);
@@ -1801,13 +1831,13 @@ export async function readVintedAccountImport(
       const publicationAge =
         unpublished || wasDraft ? null : parseVintedPublicationAge(previous?.publicationAge);
       const createdAt =
-        itemCreationTime(item, observedAt) ?? itemTimestamp(previous?.createdAt, observedAt);
+        itemCreationTime(item, observedAt) ?? pastTimestampOrNull(previous?.createdAt, observedAt);
       const occurredAt =
         (state === 'active' || state === 'reserved') && !wasDraft
-          ? itemTimestamp(previous?.occurredAt, observedAt)
+          ? pastTimestampOrNull(previous?.occurredAt, observedAt)
           : null;
       const checkedAt =
-        unpublished || wasDraft ? null : itemTimestamp(previous?.checkedAt, observedAt);
+        unpublished || wasDraft ? null : pastTimestampOrNull(previous?.checkedAt, observedAt);
       publicationAges.set(id, {
         publicationAge,
         publicationAgeCheckedAt: checkedAt,
@@ -1853,7 +1883,7 @@ export async function readVintedAccountImport(
           cached.publicationAge;
         if (directAge.stop) break;
       } else {
-        const detail = record(await vintedJson(page, `/items/${candidate.id}`, reads));
+        const detail = recordOrNull(await readVintedJson(page, `/items/${candidate.id}`, reads));
         cached.publicationAge =
           vintedPublicationAgeLabel(detail?.['publicationAgeLabel'], observedAt) ??
           cached.publicationAge;
@@ -1878,18 +1908,18 @@ export async function readVintedAccountImport(
   const descriptionAttempts = new Map<string, string>();
   const descriptionCandidates: { id: string; updatedAt: string | null; attemptedAt: number }[] = [];
   for (const raw of items.values) {
-    const item = record(raw);
-    const id = identifier(item?.['id']);
+    const item = recordOrNull(raw);
+    const id = identifierOrNull(item?.['id']);
     if (
       !item ||
       !id ||
-      identifier(item['user_id']) !== identity.id ||
+      identifierOrNull(item['user_id']) !== identity.id ||
       publicationState(item) === 'ended'
     )
       continue;
     const updatedAt =
-      itemTimestamp(item['updated_at_ts'], observedAt) ??
-      itemTimestamp(item['updated_at'], observedAt);
+      pastTimestampOrNull(item['updated_at_ts'], observedAt) ??
+      pastTimestampOrNull(item['updated_at'], observedAt);
     const listedText = publicationDescription(item['description']);
     if (listedText !== null) {
       descriptions.set(id, {
@@ -1901,11 +1931,11 @@ export async function readVintedAccountImport(
       continue;
     }
     const previous = previousPublications.get(id);
-    const lastAttempt = itemTimestamp(previous?.descriptionAttemptedAt, observedAt);
+    const lastAttempt = pastTimestampOrNull(previous?.descriptionAttemptedAt, observedAt);
     if (lastAttempt) descriptionAttempts.set(id, lastAttempt);
     const cachedText = publicationDescription(previous?.description);
-    const readAt = itemTimestamp(previous?.descriptionReadAt, observedAt);
-    const cachedVersion = itemTimestamp(previous?.descriptionSourceUpdatedAt, observedAt);
+    const readAt = pastTimestampOrNull(previous?.descriptionReadAt, observedAt);
+    const cachedVersion = pastTimestampOrNull(previous?.descriptionSourceUpdatedAt, observedAt);
     if (cachedText !== null)
       descriptions.set(id, {
         text: cachedText,
@@ -1933,16 +1963,16 @@ export async function readVintedAccountImport(
     descriptionAttempts.set(candidate.id, observedAt);
     try {
       // Derselbe GET wie in Vinteds eigener Bearbeitungsmaske, ohne Seitennavigation.
-      const detail = record(
-        record(await vintedJson(page, `/api/v2/item_upload/items/${candidate.id}`, reads))?.[
-          'item'
-        ],
+      const detail = recordOrNull(
+        recordOrNull(
+          await readVintedJson(page, `/api/v2/item_upload/items/${candidate.id}`, reads),
+        )?.['item'],
       );
       const text = publicationDescription(detail?.['description']);
       if (
         !detail ||
-        identifier(detail['id']) !== candidate.id ||
-        (detail['user_id'] != null && identifier(detail['user_id']) !== identity.id) ||
+        identifierOrNull(detail['id']) !== candidate.id ||
+        (detail['user_id'] != null && identifierOrNull(detail['user_id']) !== identity.id) ||
         text === null
       )
         continue;
@@ -1952,8 +1982,8 @@ export async function readVintedAccountImport(
         descriptionReadAt: observedAt,
         descriptionSourceUpdatedAt:
           candidate.updatedAt ??
-          itemTimestamp(detail['updated_at_ts'], observedAt) ??
-          itemTimestamp(detail['updated_at'], observedAt),
+          pastTimestampOrNull(detail['updated_at_ts'], observedAt) ??
+          pastTimestampOrNull(detail['updated_at'], observedAt),
       });
     } catch (error) {
       if (!(error instanceof VintedImportRequestError) || error.reason === 'unauthorized')
@@ -1967,7 +1997,7 @@ export async function readVintedAccountImport(
     }
   }
   await onStage?.('conversations');
-  const readInbox = createInboxReader((url) => vintedJson(page, url, reads));
+  const readInbox = createInboxReader((url) => readVintedJson(page, url, reads));
   const previousById = new Map(previousConversations.map((entry) => [entry.externalId, entry]));
   const inboxPages = new Map<string, number>();
   const mappedIds = new Map(
@@ -1979,7 +2009,7 @@ export async function readVintedAccountImport(
   const preparedDetails = new Map<string, unknown>();
   const needsRequestedMapping =
     !!requestedConversation && !previousById.get(requestedConversation.externalId)?.messagingId;
-  const conversations = await pages(
+  const conversations = await readListPages(
     page,
     async (number) => {
       const response = await readInbox(number);
@@ -1988,7 +2018,7 @@ export async function readVintedAccountImport(
       const rows = response?.['conversations'];
       if (Array.isArray(rows))
         for (const row of rows) {
-          const key = record(row)?.['id'];
+          const key = recordOrNull(row)?.['id'];
           if (isMessagingId(key)) inboxPages.set(key, number);
         }
       return response;
@@ -2018,7 +2048,7 @@ export async function readVintedAccountImport(
   const resolved: unknown[] = [];
   const seenIds = new Set<string>();
   for (const raw of conversations.values) {
-    const row = record(raw);
+    const row = recordOrNull(raw);
     const key = row?.['id'];
     if (!isMessagingId(key)) continue;
     let id = mappedIds.get(key);
@@ -2028,7 +2058,7 @@ export async function readVintedAccountImport(
       !reads.blocked &&
       (needsRequestedMapping ||
         row?.['unread'] === false ||
-        identifier(record(row?.['opposite_user'])?.['id'])) &&
+        identifierOrNull(recordOrNull(row?.['opposite_user'])?.['id'])) &&
       newLookups < 10 &&
       Date.now() - mappingStarted < 45_000
     ) {
@@ -2036,11 +2066,11 @@ export async function readVintedAccountImport(
       await atImportStage('messages', authorize);
       try {
         const detail = await readMessagingConversation(
-          (url) => vintedJson(page, url, reads),
+          (url) => readVintedJson(page, url, reads),
           key,
-          (path) => vintedJson(page, path, reads),
+          (path) => readVintedJson(page, path, reads),
         );
-        id = identifier(detail?.conversation['id']) ?? undefined;
+        id = identifierOrNull(detail?.conversation['id']) ?? undefined;
         if (id && detail) {
           const previous = previousById.get(id);
           if (previous?.messagingId && previous.messagingId !== key) id = undefined;
@@ -2053,7 +2083,7 @@ export async function readVintedAccountImport(
             reads.sourceFailures.push({ area: 'messages', issue: 'conversation_shape' });
         }
       } catch (error) {
-        conversations.result = sourceFailure('messages', error, true);
+        conversations.result = areaReadFailure('messages', error, true);
       }
     }
     if (!id || seenIds.has(id)) {
@@ -2097,17 +2127,17 @@ export async function readVintedAccountImport(
     requestedConversation &&
     !conversations.values.some(
       (conversation) =>
-        identifier(record(conversation)?.['id']) === requestedConversation.externalId,
+        identifierOrNull(recordOrNull(conversation)?.['id']) === requestedConversation.externalId,
     )
   )
     throw new VintedImportReadError('messages', new VintedImportRequestError('invalid_response'));
   const candidateIds = new Set<string>();
   const candidates = conversations.values
     .flatMap((raw) => {
-      const conversation = record(raw);
-      const id = identifier(conversation?.['id']);
+      const conversation = recordOrNull(raw);
+      const id = identifierOrNull(conversation?.['id']);
       const wasUnread = conversation?.['unread'] === true;
-      const partnerId = identifier(record(conversation?.['opposite_user'])?.['id']);
+      const partnerId = identifierOrNull(recordOrNull(conversation?.['opposite_user'])?.['id']);
       if (
         !id ||
         candidateIds.has(id) ||
@@ -2116,7 +2146,7 @@ export async function readVintedAccountImport(
         return [];
       candidateIds.add(id);
       const previous = previousById.get(id);
-      const sourceUpdatedAt = date(conversation?.['updated_at'], '');
+      const sourceUpdatedAt = dateOrFallback(conversation?.['updated_at'], '');
       const sameSource = !!sourceUpdatedAt && previous?.sourceUpdatedAt === sourceUpdatedAt;
       const now = Date.now();
       const pastTime = (value: string | null | undefined) => {
@@ -2178,12 +2208,12 @@ export async function readVintedAccountImport(
       conversation =
         preparedDetails.get(id) ??
         (await readMessagingConversation(
-          (url) => vintedJson(page, url, reads),
+          (url) => readVintedJson(page, url, reads),
           messagingIds.get(id) ?? '',
-          (path) => vintedJson(page, path, reads),
+          (path) => readVintedJson(page, path, reads),
         ));
-      const relation = record(record(conversation)?.['conversation']);
-      if (identifier(relation?.['id']) !== id || !Array.isArray(relation?.['messages'])) {
+      const relation = recordOrNull(recordOrNull(conversation)?.['conversation']);
+      if (identifierOrNull(relation?.['id']) !== id || !Array.isArray(relation?.['messages'])) {
         const sourceReadFailure = { area: 'messages', issue: 'conversation_shape' } as const;
         if (reads.sourceFailures.length < 8) reads.sourceFailures.push(sourceReadFailure);
         throw new VintedImportRequestError(
@@ -2199,12 +2229,12 @@ export async function readVintedAccountImport(
         missingConversations.set(id, error);
         continue;
       }
-      areas.messages = sourceFailure('messages', error, true);
-      areas.sales = sourceFailure('transaction', error, true);
+      areas.messages = areaReadFailure('messages', error, true);
+      areas.sales = areaReadFailure('transaction', error, true);
       continue;
     }
     const detailObservedAt = new Date().toISOString();
-    const relation = record(record(conversation)?.['conversation']);
+    const relation = recordOrNull(recordOrNull(conversation)?.['conversation']);
     if (!requestedConversation && wasUnread) {
       await atImportStage('messages', authorize);
       let check: Record<string, unknown> | null;
@@ -2212,16 +2242,17 @@ export async function readVintedAccountImport(
         check = await readInbox(inboxPages.get(id) ?? 1);
       } catch (error) {
         if (!isAccountBanned) throw error;
-        areas.messages = sourceFailure('messages', error, true);
+        areas.messages = areaReadFailure('messages', error, true);
         stopUnreadDetailReads = true;
         continue;
       }
       const rows = check?.['conversations'];
       const same = Array.isArray(rows)
-        ? rows.find((candidate) => record(candidate)?.['id'] === messagingIds.get(id))
+        ? rows.find((candidate) => recordOrNull(candidate)?.['id'] === messagingIds.get(id))
         : null;
-      const inboxStillUnread = record(same)?.['unread'] === true;
-      const partnerMatches = identifier(record(relation?.['opposite_user'])?.['id']) === partnerId;
+      const inboxStillUnread = recordOrNull(same)?.['unread'] === true;
+      const partnerMatches =
+        identifierOrNull(recordOrNull(relation?.['opposite_user'])?.['id']) === partnerId;
       const detailPreservedUnread = relation?.['read_by_current_user'] === false;
       const allowPortalUnreadDetail =
         inboxStillUnread && (isAccountBanned || isVintedPortalConversation(relation));
@@ -2240,7 +2271,7 @@ export async function readVintedAccountImport(
                 : 'detail_read',
           });
         conversations.values = conversations.values.filter(
-          (value) => identifier(record(value)?.['id']) !== id,
+          (value) => identifierOrNull(recordOrNull(value)?.['id']) !== id,
         );
         conversations.result.status = 'partial';
         if (!areas.messages.failure) areas.messages.failure = 'invalid_response';
@@ -2258,7 +2289,7 @@ export async function readVintedAccountImport(
         ? { transactionId: previous.saleTransactionId, sellerId: previous.saleSellerId }
         : undefined;
     const saleRead = vintedConversationSaleRead(relation, identity.id, observedAt, previousSale);
-    const escrowOrderId = identifier(relation?.['escrowOrderId']);
+    const escrowOrderId = identifierOrNull(relation?.['escrowOrderId']);
     const orderSale =
       !!escrowOrderId &&
       (previousSale
@@ -2277,14 +2308,18 @@ export async function readVintedAccountImport(
       await atImportStage('transaction', authorize);
       if (canReadDetail())
         try {
-          const response = await vintedJson(page, `/api/v2/transactions/${transactionId}`, reads);
-          const current = record(record(response)?.['transaction']);
-          const buyerId = identifier(current?.['buyer_id']);
+          const response = await readVintedJson(
+            page,
+            `/api/v2/transactions/${transactionId}`,
+            reads,
+          );
+          const current = recordOrNull(recordOrNull(response)?.['transaction']);
+          const buyerId = identifierOrNull(current?.['buyer_id']);
           const valid = orderSale
             ? isVintedSellerOrder(current, transactionId, identity.id, id) &&
               current?.['user_msg_thread_id'] === messagingIds.get(id) &&
               buyerId !== null &&
-              buyerId === identifier(record(relation?.['opposite_user'])?.['id'])
+              buyerId === identifierOrNull(recordOrNull(relation?.['opposite_user'])?.['id'])
             : isVintedConversationSaleTransaction(current, transactionId, identity.id);
           if (!valid) {
             if (reads.sourceFailures.length < 8)
@@ -2293,23 +2328,25 @@ export async function readVintedAccountImport(
           }
           // Der Chat nennt höchstens die Transaktionsnummer; Sendung und Aktionen stehen im Verkauf.
           if (relation && current) {
-            const known = record(relation['transaction']);
+            const known = recordOrNull(relation['transaction']);
             relation['transaction'] = {
               ...known,
               id: transactionId,
               seller_id: current['seller_id'] ?? known?.['seller_id'],
-              shipment_id: record(current['shipment'])?.['id'],
+              shipment_id: recordOrNull(current['shipment'])?.['id'],
               available_actions: current['available_actions'],
             };
           }
           transaction = response;
         } catch (error) {
-          areas.sales = sourceFailure('transaction', error, true);
+          areas.sales = areaReadFailure('transaction', error, true);
         }
     }
-    const conversationTransaction = record(relation?.['transaction']);
-    const shipmentId = identifier(conversationTransaction?.['shipment_id']);
-    const shipment = record(record(record(transaction)?.['transaction'])?.['shipment']);
+    const conversationTransaction = recordOrNull(relation?.['transaction']);
+    const shipmentId = identifierOrNull(conversationTransaction?.['shipment_id']);
+    const shipment = recordOrNull(
+      recordOrNull(recordOrNull(transaction)?.['transaction'])?.['shipment'],
+    );
     const previousCarrier = previous?.shippingCarrier;
     const cachedCarrierName =
       previousCarrier &&
@@ -2330,13 +2367,13 @@ export async function readVintedAccountImport(
     ) {
       await atImportStage('transaction', authorize);
       shippingCarrierName = vintedShippingCarrierName(
-        await vintedJson(page, `/api/v2/shipments/${shipmentId}/label_options`, reads).catch(
+        await readVintedJson(page, `/api/v2/shipments/${shipmentId}/label_options`, reads).catch(
           () => null,
         ),
       );
     }
     details.push({
-      ...record(conversation),
+      ...recordOrNull(conversation),
       transaction,
       shippingCarrierName,
       saleTrackingChecked: transactionId
@@ -2346,9 +2383,9 @@ export async function readVintedAccountImport(
   }
   if (missingConversations.size) {
     // Eine ungültige Detailantwort belegt keine Löschung; erst die vollständige Liste bestätigt die Entfernung.
-    const current = await pages(
+    const current = await readListPages(
       page,
-      createInboxReader((url) => vintedJson(page, url, reads)),
+      createInboxReader((url) => readVintedJson(page, url, reads)),
       'conversations',
       authorize,
       'conversations',
@@ -2356,7 +2393,7 @@ export async function readVintedAccountImport(
     );
     const currentIds = new Set(
       current.values.map((value) => {
-        const key = record(value)?.['id'];
+        const key = recordOrNull(value)?.['id'];
         return isMessagingId(key) ? (mappedIds.get(key) ?? null) : null;
       }),
     );
@@ -2374,25 +2411,27 @@ export async function readVintedAccountImport(
         // Gespräch bleibt mit seinen bisherigen Daten stehen; die Diagnose bleibt erhalten.
         continue;
       } else {
-        if (!areas.messages.failure) areas.messages = sourceFailure('messages', error, true);
-        if (!areas.sales.failure) areas.sales = sourceFailure('transaction', error, true);
+        if (!areas.messages.failure) areas.messages = areaReadFailure('messages', error, true);
+        if (!areas.sales.failure) areas.sales = areaReadFailure('transaction', error, true);
       }
     }
     conversations.values = conversations.values.filter(
-      (value) => !removedIds.has(identifier(record(value)?.['id']) ?? ''),
+      (value) => !removedIds.has(identifierOrNull(recordOrNull(value)?.['id']) ?? ''),
     );
     if (
       current.result.status === 'complete' &&
       !current.result.failure &&
       (conversations.values.length !== currentIds.size ||
-        conversations.values.some((value) => !currentIds.has(identifier(record(value)?.['id']))))
+        conversations.values.some(
+          (value) => !currentIds.has(identifierOrNull(recordOrNull(value)?.['id'])),
+        ))
     )
       conversations.result.status = 'partial';
   }
   const feedbacks =
     requestedConversation || isAccountBanned
       ? { values: [], result: { status: 'partial' as const } }
-      : await pages(
+      : await readListPages(
           page,
           (number) => `/api/v2/feedbacks?user_id=${identity.id}&page=${number}&per_page=20`,
           'user_feedbacks',
