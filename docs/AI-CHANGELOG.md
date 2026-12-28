@@ -4,6 +4,15 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-28 - Juna - Inserieren, Bearbeiten und Relist aufgeteilt
+
+- Block 4 und damit letzter Teil von Phase 4 der Aufräumaktion, ohne gewollte Funktionsänderung.
+- Bearbeiten war im Dienst eine einzige Funktion mit 686 Zeilen, das Veröffentlichen eine mit 364 und das Ausfüllen eine mit 302. Formular, schnelles Speichern, Speichern über die Maske, Gegenlesen, Ausfüllen, Löschen des alten Inserats beim Relist und die Suche nach dem neuen Inserat haben jetzt eigene Dateien.
+- Der Stand eines Versuchs (Freigaben, begonnener Klick, Löschbeleg) steht jetzt in `marketplace-listing-attempt.ts` statt in verschachtelten Funktionen. Je Schreibschritt gibt es weiterhin genau einen gespeicherten Beginn.
+- `vinted-browser-actions.ts` hat die Inserataktionen an `vinted-browser-listing-actions.ts` abgegeben. Fotoupload und Löschen sind innerhalb ihrer Datei in kleinere Schritte geteilt.
+- Geprüft: Alter und neuer Code liefen mit simulierter Vinted-Seite in 42.000 zufälligen Abläufen mit Störungen gleich, dazu 28.000 Aufrufe der Aktionsliste. Von 21 absichtlich eingebauten Fehlern fielen 20 auf. Eine Prüfung im Fotoupload erreicht die Simulation nicht, sie ist wörtlich übernommen. Alle 242 Browserfälle zum Inserieren und Bearbeiten bestanden vor und nach dem Umbau, ebenso alle Tests des Diensts (1.245 bestanden, 9 übersprungen), Typen, strenger Bau und Lint.
+- Offen: Der echte Test am Testkonto geht erst nach der Veröffentlichung, weil nur der ausgelieferte Dienst die Vinted-Anmeldung hat. Reihenfolge: Inserat einstellen, Text und Foto ändern, Preis ändern, relisten.
+
 ## 2026-12-28 - Juna - Vollbildansicht mit Vergleichsregler und lesbare Badges im KI-Fotostudio
 
 - Anlass: Im KI-Fotostudio ließen sich weder die rechts erzeugten Bilder noch die große Vorschau per Klick im Vollbild öffnen, und das halbtransparente hellgrüne `Titelbild`-Badge oben links auf erzeugten Kacheln war schwer lesbar.

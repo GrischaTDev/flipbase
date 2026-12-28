@@ -31,7 +31,8 @@ Freigabe, bevor die nächste beginnt.
   2. Kontoabgleich in Profil, Inserate, Gespräche, Verkäufe und Auswertung aufteilen (umgesetzt).
   3. Aktionen nach Thema trennen, doppelte Prüffunktionen von App und Dienst zusammenführen, Schemadatei
      `570_marketplace_account_actions.sql` aufteilen (umgesetzt).
-  4. Inserieren, Bearbeiten und Relist aufteilen, zuletzt und mit echtem Test am Testkonto.
+  4. Inserieren, Bearbeiten und Relist aufteilen (umgesetzt). Der echte Test am Testkonto folgt nach der
+     Veröffentlichung: Inserat einstellen, bearbeiten, Preis ändern, relisten.
 - Verschieben und Umbenennen kommt in eigene Commits ohne Logikänderung.
 
 Die erste Aktion vom 11. bis 14. Dezember 2026 hat Arbeitsbereiche entfernt, Tests und Prüfungen verschlankt,
