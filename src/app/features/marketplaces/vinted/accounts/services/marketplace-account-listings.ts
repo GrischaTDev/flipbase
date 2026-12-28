@@ -3,7 +3,6 @@ import { AuthService } from '../../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../../core/services/workspace.service';
 import { PreparedReadService } from '../../../../../core/services/prepared-read.service';
 import type { AccountScope, MarketplaceMetrics } from '../../../shared/models/marketplace.models';
-import type { VintedListingDescription } from '../../listings/models/vinted-listing-description';
 import {
   observeVintedListingMetrics,
   type VintedListingMetricChange,
@@ -34,8 +33,7 @@ export class MarketplaceAccountListings {
   private readonly auth = inject(AuthService);
   private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   readonly vintedListFirstPages = inject(VintedListFirstPageCacheService).pages;
-  private readonly descriptions = new Map<string, VintedListingDescription>();
-  private readonly descriptionRequests = new Map<string, Promise<VintedListingDescription>>();
+  private readonly descriptions = new Map<string, string>();
   private readonly publicationRefreshes = new Map<string, Promise<void>>();
   private metricConnectionId: string | null = null;
   private readonly metricBaselines = new Map<string, MarketplaceMetrics>();
@@ -171,10 +169,7 @@ export class MarketplaceAccountListings {
     });
   }
 
-  cachedListingDescription(
-    connectionId: string,
-    entry: MarketplaceEntry,
-  ): VintedListingDescription | null {
+  cachedListingDescription(connectionId: string, entry: MarketplaceEntry): string | null {
     const connection = this.selection.selectedConnection();
     if (
       !this.selection.canManage() ||
@@ -184,56 +179,6 @@ export class MarketplaceAccountListings {
     )
       return null;
     return this.rememberStoredDescription(entry);
-  }
-
-  async readListingDescription(
-    connectionId: string,
-    entryId: string,
-  ): Promise<VintedListingDescription> {
-    const connection = this.selection.selectedConnection();
-    const key = this.selection.contextKey();
-    const selection = this.selection.revision;
-    if (!key || !this.selection.canManage() || connection?.connectionId !== connectionId)
-      throw new Error('Wähle zuerst das Vinted-Konto aus.');
-    const cached = this.descriptions.get(entryId);
-    if (cached) {
-      this.cacheDescription(entryId, cached);
-      return cached;
-    }
-    const known = this.selection
-      .snapshot()
-      ?.publications.items.find((entry) => entry.id === entryId);
-    if (known && (known.textState === 'loaded' || known.text !== null)) {
-      return this.rememberStoredDescription(known)!;
-    }
-    const running = this.descriptionRequests.get(entryId);
-    if (running) return running;
-    const token = this.auth.session()?.access_token;
-    if (connection.status !== 'connected' || !token)
-      throw new Error('Verbinde Dein Vinted-Konto, um die Beschreibung zu laden.');
-    if (connection.executionMode === 'local')
-      throw new Error(
-        'Übernimm die Inserate über die lokale Erweiterung, um die Beschreibung zu laden.',
-      );
-    const request = this.browserApi
-      .readListingData(this.selection.scope(connection), entryId, token)
-      .then((read) => {
-        if (!this.selection.isCurrent(key) || selection !== this.selection.revision)
-          throw new Error('Die Kontoauswahl hat sich geändert.');
-        const result: VintedListingDescription = {
-          description: read.fields.description,
-          cacheState: read.cacheState,
-        };
-        this.cacheDescription(entryId, result);
-        return result;
-      });
-    this.descriptionRequests.set(entryId, request);
-    try {
-      return await request;
-    } finally {
-      if (this.descriptionRequests.get(entryId) === request)
-        this.descriptionRequests.delete(entryId);
-    }
   }
 
   consumeListingMetricChanges(entryIds: readonly string[]): VintedListingMetricChanges {
@@ -346,7 +291,6 @@ export class MarketplaceAccountListings {
     const selection = this.selection.revision;
     const connection = this.selection.selectedConnection();
     const token = this.auth.session()?.access_token;
-    await this.descriptionRequests.get(entryId)?.catch(() => undefined);
     if (
       !key ||
       !this.selection.isCurrent(key) ||
@@ -402,30 +346,21 @@ export class MarketplaceAccountListings {
 
   clearDescriptions(): void {
     this.descriptions.clear();
-    this.descriptionRequests.clear();
   }
 
-  private cacheDescription(id: string, description: VintedListingDescription): void {
-    this.descriptions.delete(id);
-    this.descriptions.set(id, description);
-    if (this.descriptions.size > 50)
-      this.descriptions.delete(this.descriptions.keys().next().value!);
-  }
-
-  private rememberStoredDescription(entry: MarketplaceEntry): VintedListingDescription | null {
-    const cached = this.descriptions.get(entry.id);
-    const storedDescription =
+  /** Merkt den gespeicherten Text, falls eine spätere Lesekopie ihn nicht mitliefert. */
+  private rememberStoredDescription(entry: MarketplaceEntry): string | null {
+    const known = this.descriptions.get(entry.id) ?? null;
+    const description =
       entry.textState === 'loaded' || entry.text !== null
         ? (entry.text ?? '')
-        : entry.listingContent?.description;
-    if (storedDescription === undefined) return cached ?? null;
-    // Kennzahlenzeit belegt keine Textfassung: Listenimporte können alten Text übernehmen.
-    const value: VintedListingDescription =
-      cached && cached.cacheState !== 'stored'
-        ? cached
-        : { description: storedDescription, cacheState: 'stored' };
-    this.cacheDescription(entry.id, value);
-    return value;
+        : (entry.listingContent?.description ?? known);
+    if (description === null) return null;
+    this.descriptions.delete(entry.id);
+    this.descriptions.set(entry.id, description);
+    if (this.descriptions.size > 50)
+      this.descriptions.delete(this.descriptions.keys().next().value!);
+    return description;
   }
 
   clearListingMetrics(): void {

@@ -810,20 +810,6 @@ it('verweigert das Löschen über einen veralteten Worker vor einer Schreibanfra
   expect(request).toHaveBeenCalledOnce();
 });
 
-it('bewahrt eine ausstehende Textspeicherung und bestätigt alte Antworten nicht', async () => {
-  const fields = { title: 'Jacke', description: '', price: '12,50' };
-  const request = vi.fn().mockResolvedValue(Response.json({ fields, cache: 'pending' }));
-  mockWorkerFetch(request);
-  expect(await api.readListingData(scope, id, 'token')).toEqual({ fields, cacheState: 'pending' });
-  request.mockResolvedValueOnce(Response.json({ fields }));
-  expect(await api.readListingData(scope, id, 'token')).toEqual({
-    fields,
-    cacheState: 'unconfirmed',
-  });
-  request.mockResolvedValueOnce(Response.json({ fields: { ...fields, description: null } }));
-  await expect(api.readListingData(scope, id, 'token')).rejects.toThrow('ungültige');
-});
-
 it('akzeptiert nur die eindeutige Löschbestätigung und wiederholt weder unklare Antworten noch Netzfehler', async () => {
   const request = vi.fn().mockResolvedValueOnce(Response.json({ status: 'confirmed' }));
   mockWorkerFetch(request);

@@ -9,11 +9,12 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Block 1 von Phase 4 der Aufräumaktion, ohne gewollte Funktionsänderung. Eine Bestandsaufnahme der großen Vinted-Abläufe ging voraus, die vier Blöcke stehen in `docs/cleanup/README.md`.
 - Kontoaktionen laufen in der Cloud immer über die Warteschlange, lokal ist der Dienst nur lesend. Der direkte Weg dahinter war nicht mehr erreichbar und ist im Dienst samt Browser-Wiederverwendung, Relist-Sperre und Zubehör entfernt. Die Route `connections/sync` ohne `/start` entfällt.
 - Wichtige Schutzfälle prüfte nur der alte Weg. 13 Fälle prüfen sie jetzt am Weg über die Warteschlange.
-- Die App hat sechs ungenutzte Methoden zum direkten Lesen und Speichern von Inserat und Profiltext verloren.
+- Die App hat sechs ungenutzte Methoden zum direkten Lesen und Speichern von Inserat und Profiltext verloren, dazu das ungenutzte Nachlesen der Beschreibung samt Zwischenstand.
+- Dieser Zwischenstand hätte nach dem Speichern einen alten Text zeigen können. Keine Seite rief das Nachlesen noch auf, Nutzer waren also nicht betroffen. Jetzt zählt nur der gespeicherte Text, zwei neue Tests prüfen das.
 - Erweiterung 1.14.24: Die Meldung bei pausierter Vinted-Sitzung zeigt Umlaute wieder richtig.
 - `vinted-worker-rollout.md` ist gelöscht, der gültige Rückweg steht im README des Diensts. Sechs Vinted-Dokumente sind auf geltende Regeln und offene Punkte gekürzt, drei davon umbenannt.
 - Geprüft: Typen und Lint, alle Tests des Diensts (1.245 bestanden, 9 übersprungen), 1.563 App-Tests der Marktplatzseiten, 414 Tests der Erweiterung, `npm run preflight`. Kein Test mit einem echten Vinted-Konto.
-- Offen: Die Auftragsarten für das alte Lesen und Speichern bleiben in Datenbank und Dienst, solange ältere App-Fassungen sie senden können. Unabhängig davon zeigt die Detailansicht nach dem Speichern weiter die alte Beschreibung, wenn diese vorher direkt bei Vinted gelesen wurde.
+- Offen: Die Auftragsarten für das alte Lesen und Speichern bleiben in Datenbank und Dienst, solange ältere App-Fassungen sie senden können.
 
 ## 2026-12-27 - Juna - Glocke merkt sich das gewählte Konto
 

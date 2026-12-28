@@ -248,8 +248,7 @@ export class VintedListingDraftLoader {
         'Dieses Inserat lässt sich nicht neu einstellen, weil es bei Vinted nicht mehr aktiv oder das Konto nicht verbunden ist.',
       );
     this.session.sourceListing.set(entry);
-    const description =
-      this.store.cachedListingDescription(account.connectionId, entry)?.description ?? null;
+    const description = this.store.cachedListingDescription(account.connectionId, entry);
     const content = { ...vintedListingSourceContent(entry, description), aiPhoto: false };
     this.fields.referenceContent.set(content);
     this.fields.patch(content, account.connectionId);

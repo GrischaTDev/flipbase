@@ -63,7 +63,6 @@ export class VintedCloudBrowserApiService {
   readonly readListingCategory = this.edits.readListingCategory.bind(this.edits);
   readonly deleteListing = this.edits.deleteListing.bind(this.edits);
   readonly readSoldListingSource = this.edits.readSoldListingSource.bind(this.edits);
-  readonly readListingData = this.edits.readListingData.bind(this.edits);
   readonly saveListingPrice = this.edits.saveListingPrice.bind(this.edits);
   readonly readProfileDetails = this.edits.readProfileDetails.bind(this.edits);
   readonly searchProfileCities = this.edits.searchProfileCities.bind(this.edits);

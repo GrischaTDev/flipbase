@@ -14,7 +14,6 @@ import {
   type VintedListingCategoryFields,
 } from '../../listings/models/vinted-listing-category-fields';
 import type { AccountScope } from '../../../shared/models/marketplace.models';
-import type { VintedListingReadResult } from '../../listings/models/vinted-listing-description';
 import type { CloudBrowserScope } from '../models/marketplace-browser-contracts';
 import {
   VintedEditUnconfirmedError,
@@ -194,43 +193,6 @@ export class MarketplaceBrowserEditsApi {
     if (!source || !actionId)
       throw new Error('Vinted lieferte keinen gültigen Lesebeleg für diesen Artikel.');
     return { source, actionId };
-  }
-
-  async readListingData(
-    scope: CloudBrowserScope,
-    entryId: string,
-    accessToken: string,
-  ): Promise<VintedListingReadResult> {
-    const response = await this.post(
-      '/marketplace-browser/listings/edit/read',
-      { ...scope, entryId },
-      accessToken,
-    );
-    if (response.status === 404) throw new MarketplaceWorkerOutdatedError();
-    if (!response.ok) throw new Error('Das Vinted-Formular konnte nicht geladen werden.');
-    const body: unknown = await response.json();
-    if (
-      typeof body !== 'object' ||
-      body === null ||
-      !('fields' in body) ||
-      typeof body.fields !== 'object' ||
-      body.fields === null ||
-      !('title' in body.fields) ||
-      typeof body.fields.title !== 'string' ||
-      !('description' in body.fields) ||
-      typeof body.fields.description !== 'string' ||
-      !('price' in body.fields) ||
-      typeof body.fields.price !== 'string'
-    )
-      throw new Error('Das Vinted-Formular lieferte ungültige Daten.');
-    return {
-      fields: {
-        title: body.fields.title,
-        description: body.fields.description,
-        price: body.fields.price,
-      },
-      cacheState: 'cache' in body && body.cache === 'pending' ? 'pending' : 'unconfirmed',
-    };
   }
 
   async saveListingPrice(

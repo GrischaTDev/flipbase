@@ -49,7 +49,6 @@ import { VintedListingDetailComponent } from './vinted-listing-detail.component'
 import { MarketplaceAccountStore } from '../../../accounts/services/marketplace-account.store';
 import { parseMarketplacePage } from '../../../../shared/models/marketplace-response';
 import { createMarketplaceFixtures } from '../../../../shared/testing/marketplace-fixtures';
-import type { VintedListingDescription } from '../../models/vinted-listing-description';
 import type { MarketplaceEntry } from '../../../../shared/models/marketplace-read.models';
 import { listingCurrentContentFixture } from '../../../../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
 
@@ -120,12 +119,8 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
     consumeListingMetricChanges: () => ({}),
     readPublication,
     cachedListingDescription: vi
-      .fn<(connectionId: string, item: MarketplaceEntry) => VintedListingDescription | null>()
-      .mockImplementation((_connectionId, item: MarketplaceEntry) => ({
-        description: item.text ?? '',
-        cacheState: 'stored',
-      })),
-    readListingDescription: vi.fn().mockResolvedValue({ description: '', cacheState: 'stored' }),
+      .fn<(connectionId: string, item: MarketplaceEntry) => string | null>()
+      .mockImplementation((_connectionId, item) => item.text ?? ''),
     saveListingIntent:
       vi.fn<
         (connectionId: string, entryId: string, intent: VintedListingEditIntent) => Promise<void>
@@ -855,20 +850,16 @@ describe('Reaktive Inseratdetails', () => {
   it('öffnet unbekannte Beschreibungen ohne Vinted-Abruf und zeigt später den Hintergrundabgleich', async () => {
     const unknown = { ...entry('a'), text: null, textState: 'not_loaded' as const };
     const { component, store, server } = setup([unknown]);
-    store.cachedListingDescription.mockImplementation((_connectionId, item) =>
-      item.text === null ? null : { description: item.text, cacheState: 'stored' },
-    );
+    store.cachedListingDescription.mockImplementation((_connectionId, item) => item.text);
     await settle();
     expect(component.description()).toBeNull();
-    expect(store.readListingDescription).not.toHaveBeenCalled();
     expect(server.readListingContent).not.toHaveBeenCalled();
     store.snapshot.update((snapshot) => ({
       ...snapshot,
       publications: { ...snapshot.publications, items: [entry('a', 'Im Hintergrund gespeichert')] },
     }));
     await settle();
-    expect(component.description()?.description).toBe('Im Hintergrund gespeichert');
-    expect(store.readListingDescription).not.toHaveBeenCalled();
+    expect(component.description()).toBe('Im Hintergrund gespeichert');
   });
   it('bricht lokale Änderungen ohne Anbieterkommunikation ab', async () => {
     const { component, server } = setup([{ ...entry('a'), price: 20.5, currency: 'EUR' }]);
@@ -1242,20 +1233,6 @@ describe('Reaktive Inseratdetails', () => {
     expect(TestBed.inject(ToastService).toasts()).toEqual([]);
     expect(component.entry()?.title).toBe('Meine Schuhe');
   });
-  it('reopenedLoadedEntryUsesConfirmedSessionDescriptionWithoutAnotherProviderRead', async () => {
-    const { component, store } = setup([entry('a', 'Alter Datenbanktext')]);
-    store.cachedListingDescription.mockReturnValue({
-      description: 'Bestätigter neuer Sitzungstext',
-      cacheState: 'unconfirmed',
-    });
-    await settle();
-    expect(component.description()).toEqual({
-      description: 'Bestätigter neuer Sitzungstext',
-      cacheState: 'unconfirmed',
-    });
-    expect(store.readListingDescription).not.toHaveBeenCalled();
-    expect(store.readPublication).not.toHaveBeenCalled();
-  });
   it('detailRouteChangeResetsPhoto und verwirft den Rücklauf des vorherigen Inserats', async () => {
     const { component, store, params } = setup();
     let resolve!: (value: MarketplaceEntry) => void;
@@ -1275,12 +1252,12 @@ describe('Reaktive Inseratdetails', () => {
     expect(component.entry()?.id).toBe('b');
     expect(component.selectedPhoto()).toBe('https://images.example.test/b.webp');
   });
-  it('zeigt bekannte Snapshotdaten sofort und öffnet für leeren geladenen Text keinen Browser', async () => {
-    const { component, store } = setup([entry('a')]);
+  it('zeigt bekannte Snapshotdaten sofort und übernimmt eine leere Beschreibung', async () => {
+    const { component } = setup([entry('a')]);
     TestBed.tick();
     expect(component.entry()?.id).toBe('a');
     expect(component.loading()).toBe(false);
-    expect(store.readListingDescription).not.toHaveBeenCalled();
+    expect(component.description()).toBe('');
   });
 });
 

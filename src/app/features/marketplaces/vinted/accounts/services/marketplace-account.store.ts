@@ -114,7 +114,6 @@ export class MarketplaceAccountStore {
   readonly refreshStoredPublication = this.listings.refreshStoredPublication.bind(this.listings);
   readonly replaceStoredPublication = this.listings.replaceStoredPublication.bind(this.listings);
   readonly cachedListingDescription = this.listings.cachedListingDescription.bind(this.listings);
-  readonly readListingDescription = this.listings.readListingDescription.bind(this.listings);
   readonly consumeListingMetricChanges = this.listings.consumeListingMetricChanges.bind(
     this.listings,
   );

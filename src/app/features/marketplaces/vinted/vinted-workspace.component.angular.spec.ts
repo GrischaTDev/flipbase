@@ -525,10 +525,6 @@ beforeEach(() => {
           input: vi.fn(),
           close: vi.fn(),
           syncConnection: browserApi.syncConnection,
-          readListingData: vi.fn().mockResolvedValue({
-            fields: { title: 'Testschal', description: 'Ein Schal', price: '12,50' },
-            cacheState: 'unconfirmed',
-          }),
         },
       },
       { provide: MarketplaceCloudSetupApiService, useValue: cloudApi },
