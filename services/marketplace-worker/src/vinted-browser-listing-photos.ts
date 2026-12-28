@@ -339,28 +339,27 @@ export function createRandomVintedUploadFileName(
 /** So lange muss eine quittierte Vorschau unverändert bleiben, bevor das nächste Foto folgt. */
 const previewSettleMs = 250;
 
-/** Lädt Fotos einer leeren Neuanlagemaske; speichert oder veröffentlicht kein Inserat. */
-export async function uploadVintedListingPhotos(
-  page: Page,
+interface VintedPhotoUploadOptions {
+  uploadTimeoutMs?: number;
+  photoOptions?: MarketplaceListingSnapshot['photoOptions'];
+  onStep?: (step: VintedListingReadStep) => void;
+}
+type OriginalPhoto = MarketplaceListingSnapshot['images'][number];
+type PhotoUploadWatch = ReturnType<typeof observeVintedPhotoUpload>;
+
+function assertUploadableOriginals(
   accountId: string,
-  originals: MarketplaceListingSnapshot['images'],
-  loadPhoto: (id: string) => Promise<MarketplaceListingPhoto>,
-  authorize: () => Promise<void>,
-  options: {
-    uploadTimeoutMs?: number;
-    photoOptions?: MarketplaceListingSnapshot['photoOptions'];
-    onStep?: (step: VintedListingReadStep) => void;
-  } = {},
-): Promise<readonly VintedUploadedListingPhoto[]> {
-  const timeout = options.uploadTimeoutMs ?? 45_000;
+  originals: readonly OriginalPhoto[],
+  timeoutMs: number,
+): void {
   if (
     !/^[1-9][0-9]{0,31}$/.test(accountId) ||
     originals.length < 1 ||
     originals.length > 20 ||
     new Set(originals.map((image) => image.id)).size !== originals.length ||
-    !Number.isSafeInteger(timeout) ||
-    timeout < 200 ||
-    timeout > 60_000 ||
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs < 200 ||
+    timeoutMs > 60_000 ||
     originals.some(
       (image) =>
         !Number.isSafeInteger(image.byteSize) ||
@@ -374,6 +373,203 @@ export async function uploadVintedListingPhotos(
     )
   )
     throw invalid();
+}
+
+/** Das geladene Original muss dem Entwurf entsprechen und alle gewählten Bearbeitungen mitbringen. */
+function assertLoadedPhoto(
+  photo: MarketplaceListingPhoto,
+  original: OriginalPhoto,
+  photoOptions: VintedPhotoUploadOptions['photoOptions'],
+): void {
+  const hasReplacement = !!photoOptions?.backgroundReplacements?.[original.id];
+  const hasCalmMask = !hasReplacement && !!photoOptions?.backgroundCalm?.[original.id];
+  if (
+    photo.id !== original.id ||
+    photo.fileName !== original.fileName ||
+    photo.mimeType !== original.mimeType ||
+    !(photo.bytes instanceof Uint8Array) ||
+    photo.bytes.byteLength !== original.byteSize ||
+    (hasReplacement &&
+      (!(photo.backgroundReplacementBytes instanceof Uint8Array) ||
+        !photo.backgroundReplacementBytes.byteLength)) ||
+    (hasCalmMask &&
+      (!(photo.maskBytes instanceof Uint8Array) ||
+        !photo.maskBytes.byteLength ||
+        photo.maskMimeType !== 'image/png'))
+  )
+    throw invalid();
+}
+
+/** Nach einer Quittung kann das Formular die Auswahl noch sperren. Nur vor der Übergabe warten. */
+async function waitForPhotoInput(page: Page, timeoutMs: number) {
+  const readState = () => page.evaluate(collectPhotoInput, { selector: photoInputSelector });
+  const deadline = Date.now() + Math.min(timeoutMs, 10_000);
+  let state = await readState();
+  while (!state?.ready) {
+    if (Date.now() >= deadline)
+      throw new VintedListingReadError(state?.error ? 'photo_form_error' : 'photo_input_not_ready');
+    await setTimeout(100);
+    assertNewForm(page);
+    state = await readState();
+  }
+  return state;
+}
+
+/** Erkennt kurz eingeblendete Hinweise direkt im Browser. Die Bestätigung hat Vorrang. */
+function watchPhotoFieldError(page: Page) {
+  const stop = new AbortController();
+  let isSeen = false;
+  return {
+    get isSeen() {
+      return isSeen;
+    },
+    start() {
+      void page
+        .waitForFunction(
+          collectPhotoInput,
+          { selector: photoInputSelector, watchError: true },
+          { polling: 100, timeout: 0, signal: stop.signal },
+        )
+        .then((handle) => {
+          isSeen = true;
+          return handle.dispose();
+        })
+        .catch(() => undefined);
+    },
+    stop: () => stop.abort(),
+  };
+}
+
+/** Wartet auf die fertige Kachel des gerade übergebenen Fotos. */
+async function waitForUploadedPhoto(
+  page: Page,
+  sourceImageId: string,
+  accepted: readonly VintedUploadedListingPhoto[],
+  uploadWatch: PhotoUploadWatch,
+  timeoutMs: number,
+): Promise<{ uploaded?: VintedUploadedListingPhoto; lastState: PhotoState | null }> {
+  const deadline = Date.now() + timeoutMs;
+  let lastState: PhotoState | null = null;
+  let settling: { localUrl: string; since: number } | undefined;
+  while (Date.now() < deadline) {
+    assertNewForm(page);
+    const current = await readVintedUploadGrid(page, accepted);
+    lastState = current;
+    if (!matchesPrefix(current, accepted) || current.items.length > accepted.length + 1)
+      throw new VintedListingReadError('photo_preview_grid');
+    const last = current.items[accepted.length];
+    const { receipt, directRequest } = uploadWatch;
+    // Abgelehnte und gescheiterte Übertragungen sind endgültig; weiteres Warten hilft nicht.
+    // Beim Fotodienst kann die fertige Kachel eine unlesbare Quittung noch ersetzen.
+    if (
+      receipt === 'photo_upload_rejected' ||
+      receipt === 'photo_upload_network' ||
+      (receipt === 'photo_upload_unverified' && directRequest)
+    )
+      throw new VintedListingReadError(receipt, uploadWatch.httpStatus);
+    if (!directRequest && current.items.length === accepted.length + 1 && last?.ready && last.url)
+      return { uploaded: { sourceImageId, previewUrl: last.url }, lastState };
+    // Firefox kann die Quittung liefern, bevor das Formular die vorläufige Vorschau ersetzt.
+    // Deshalb zählt erst eine Kachel, die nach der Quittung kurz unverändert bereitsteht.
+    if (!last?.ready || !last.localUrl || typeof receipt !== 'object') settling = undefined;
+    else if (settling?.localUrl !== last.localUrl)
+      settling = { localUrl: last.localUrl, since: Date.now() };
+    else if (Date.now() - settling.since >= previewSettleMs)
+      return {
+        uploaded: {
+          sourceImageId,
+          ...('url' in receipt
+            ? { previewUrl: receipt.url }
+            : { previewUrl: last.localUrl, directImageId: receipt.directImageId }),
+          localUrl: last.localUrl,
+        },
+        lastState,
+      };
+    await setTimeout(100);
+  }
+  return { lastState };
+}
+
+/** Ordnet eine ausgebliebene Fotobestätigung dem genauesten festen Schritt zu. */
+function missingPhotoStep(
+  lastState: PhotoState | null,
+  expectedIndex: number,
+  uploadWatch: PhotoUploadWatch,
+  hasFieldError: boolean,
+): VintedListingReadStep {
+  const { receipt, requests, otherForms } = uploadWatch;
+  const tile = lastState?.items[expectedIndex];
+  if (typeof receipt === 'string') return receipt;
+  if (hasFieldError) return 'photo_form_error';
+  if (!tile && receipt) return 'photo_receipt_without_tile';
+  if (requests && !receipt) return 'photo_upload_pending';
+  if (otherForms && !requests) return 'photo_upload_other_form';
+  if (tile?.localUrl) return receipt ? 'photo_preview_timeout_render' : 'photo_upload_unseen';
+  return classifyVintedPhotoPreviewTimeout(lastState, expectedIndex);
+}
+
+/** Übergibt genau ein Foto an das native Dateifeld und bestätigt seine Kachel. */
+async function uploadVintedListingPhoto(
+  page: Page,
+  accountId: string,
+  sourceImageId: string,
+  file: { name: string; mimeType: string; buffer: Buffer },
+  accepted: readonly VintedUploadedListingPhoto[],
+  timeoutMs: number,
+  /** Ein schon vorher sichtbarer Hinweis gehört nicht zu diesem Foto. */
+  hadFieldError: boolean,
+  onStep: VintedPhotoUploadOptions['onStep'],
+): Promise<VintedUploadedListingPhoto> {
+  const uploadWatch = observeVintedPhotoUpload(page, accountId);
+  const fieldError = watchPhotoFieldError(page);
+  if (!hadFieldError) fieldError.start();
+  try {
+    await page.locator(photoInputSelector).setInputFiles(file, { timeout: 10_000 });
+    onStep?.('photo_preview');
+    const { uploaded, lastState } = await waitForUploadedPhoto(
+      page,
+      sourceImageId,
+      accepted,
+      uploadWatch,
+      timeoutMs,
+    );
+    if (!uploaded) {
+      const step = missingPhotoStep(lastState, accepted.length, uploadWatch, fieldError.isSeen);
+      // Ohne beobachtete Übertragung gibt es auch keinen passenden Antwortstatus.
+      throw step === 'photo_upload_unseen'
+        ? new VintedListingReadError(step)
+        : new VintedListingReadError(step, uploadWatch.httpStatus);
+    }
+    const confirmed = await readVintedUploadGrid(page, [...accepted, uploaded]);
+    if (
+      (uploaded.localUrl && uploadWatch.requests !== 1) ||
+      (uploaded.directImageId &&
+        accepted.some(
+          (photo) =>
+            photo.directImageId === uploaded.directImageId || photo.localUrl === uploaded.localUrl,
+        )) ||
+      !matchesPrefix(confirmed, [...accepted, uploaded]) ||
+      confirmed.items.length !== accepted.length + 1
+    )
+      throw new VintedListingReadError('photo_preview_confirm');
+    return Object.freeze(uploaded);
+  } finally {
+    fieldError.stop();
+    uploadWatch.close();
+  }
+}
+
+/** Lädt Fotos einer leeren Neuanlagemaske; speichert oder veröffentlicht kein Inserat. */
+export async function uploadVintedListingPhotos(
+  page: Page,
+  accountId: string,
+  originals: MarketplaceListingSnapshot['images'],
+  loadPhoto: (id: string) => Promise<MarketplaceListingPhoto>,
+  authorize: () => Promise<void>,
+  options: VintedPhotoUploadOptions = {},
+): Promise<readonly VintedUploadedListingPhoto[]> {
+  const { photoOptions, onStep, uploadTimeoutMs: timeoutMs = 45_000 } = options;
+  assertUploadableOriginals(accountId, originals, timeoutMs);
   const authorizeForm = async () => {
     await authorize();
     assertNewForm(page);
@@ -381,29 +577,14 @@ export async function uploadVintedListingPhotos(
   await authorizeForm();
   // Das Konto genügt einmal vor der Auswahl; vor dem Veröffentlichen wird es erneut geprüft.
   await assertVintedListingAccount(page, accountId);
-  const input = page.locator(photoInputSelector);
-  const photoInputState = () => page.evaluate(collectPhotoInput, { selector: photoInputSelector });
-  const waitForInput = async () => {
-    const deadline = Date.now() + Math.min(timeout, 10_000);
-    let state = await photoInputState();
-    // Nach einer Quittung kann das Formular die Auswahl noch sperren. Nur vor der Übergabe warten.
-    while (!state?.ready) {
-      if (Date.now() >= deadline)
-        throw new VintedListingReadError(
-          state?.error ? 'photo_form_error' : 'photo_input_not_ready',
-        );
-      await setTimeout(100);
-      assertNewForm(page);
-      state = await photoInputState();
-    }
-    return state;
-  };
-  await waitForInput();
+  await waitForPhotoInput(page, timeoutMs);
   await assertVintedPhotoExport(page);
   const acceptedMimeTypes =
-    (await input.getAttribute('accept'))?.split(',').map((type) => type.trim().toLowerCase()) ?? [];
+    (await page.locator(photoInputSelector).getAttribute('accept'))
+      ?.split(',')
+      .map((type) => type.trim().toLowerCase()) ?? [];
   if (
-    options.photoOptions
+    photoOptions
       ? !acceptedMimeTypes.includes('image/jpeg')
       : originals.some((image) => !acceptedMimeTypes.includes(image.mimeType))
   )
@@ -413,160 +594,33 @@ export async function uploadVintedListingPhotos(
   const accepted: VintedUploadedListingPhoto[] = [];
   const usedUploadNames = new Set<string>();
   for (const original of originals) {
-    options.onStep?.('photo_download');
+    onStep?.('photo_download');
     const photo = await loadPhoto(original.id);
-    const hasReplacement = !!options.photoOptions?.backgroundReplacements?.[original.id];
-    const hasCalmMask = !hasReplacement && !!options.photoOptions?.backgroundCalm?.[original.id];
-    if (
-      photo.id !== original.id ||
-      photo.fileName !== original.fileName ||
-      photo.mimeType !== original.mimeType ||
-      !(photo.bytes instanceof Uint8Array) ||
-      photo.bytes.byteLength !== original.byteSize ||
-      (hasReplacement &&
-        (!(photo.backgroundReplacementBytes instanceof Uint8Array) ||
-          !photo.backgroundReplacementBytes.byteLength)) ||
-      (hasCalmMask &&
-        (!(photo.maskBytes instanceof Uint8Array) ||
-          !photo.maskBytes.byteLength ||
-          photo.maskMimeType !== 'image/png'))
-    )
-      throw invalid();
-    options.onStep?.('photo_prepare');
-    const upload = options.photoOptions
-      ? await exportVintedListingPhoto(page, photo, options.photoOptions)
-      : photo;
+    assertLoadedPhoto(photo, original, photoOptions);
+    onStep?.('photo_prepare');
+    const upload = photoOptions ? await exportVintedListingPhoto(page, photo, photoOptions) : photo;
     await authorizeForm();
-    options.onStep?.('photo_preview');
-    const picker = await waitForInput();
+    onStep?.('photo_preview');
+    const picker = await waitForPhotoInput(page, timeoutMs);
     const before = await readVintedUploadGrid(page, accepted);
     if (!matchesPrefix(before, accepted) || before.items.length !== accepted.length)
       throw new VintedListingReadError('photo_preview_grid');
-    options.onStep?.('photo_upload');
-    const uploadFileName = createRandomVintedUploadFileName(upload.mimeType, usedUploadNames);
-    usedUploadNames.add(uploadFileName);
-    const buffer = Buffer.from(
-      upload.bytes.buffer,
-      upload.bytes.byteOffset,
-      upload.bytes.byteLength,
+    onStep?.('photo_upload');
+    const name = createRandomVintedUploadFileName(upload.mimeType, usedUploadNames);
+    usedUploadNames.add(name);
+    const { buffer, byteOffset, byteLength } = upload.bytes;
+    accepted.push(
+      await uploadVintedListingPhoto(
+        page,
+        accountId,
+        original.id,
+        { name, mimeType: upload.mimeType, buffer: Buffer.from(buffer, byteOffset, byteLength) },
+        accepted,
+        timeoutMs,
+        picker.error,
+        onStep,
+      ),
     );
-    const uploadWatch = observeVintedPhotoUpload(page, accountId);
-    const hints = new AbortController();
-    let fieldError = false;
-    // Kurz eingeblendete Hinweise direkt im Browser erkennen. Die Bestätigung hat Vorrang.
-    if (!picker.error) {
-      void page
-        .waitForFunction(
-          collectPhotoInput,
-          { selector: photoInputSelector, watchError: true },
-          { polling: 100, timeout: 0, signal: hints.signal },
-        )
-        .then((handle) => {
-          fieldError = true;
-          return handle.dispose();
-        })
-        .catch(() => undefined);
-    }
-
-    try {
-      await input.setInputFiles(
-        {
-          name: uploadFileName,
-          mimeType: upload.mimeType,
-          buffer,
-        },
-        { timeout: 10_000 },
-      );
-      options.onStep?.('photo_preview');
-      const deadline = Date.now() + timeout;
-      let uploaded: VintedUploadedListingPhoto | undefined;
-      let lastState: PhotoState | null = null;
-      let settling: { localUrl: string; since: number } | undefined;
-      while (Date.now() < deadline) {
-        assertNewForm(page);
-        const current = await readVintedUploadGrid(page, accepted);
-        lastState = current;
-        if (!matchesPrefix(current, accepted) || current.items.length > accepted.length + 1)
-          throw new VintedListingReadError('photo_preview_grid');
-        const last = current.items[accepted.length];
-        // Abgelehnte und gescheiterte Übertragungen sind endgültig; weiteres Warten hilft nicht.
-        // Beim Fotodienst kann die fertige Kachel eine unlesbare Quittung noch ersetzen.
-        if (
-          uploadWatch.receipt === 'photo_upload_rejected' ||
-          uploadWatch.receipt === 'photo_upload_network' ||
-          (uploadWatch.receipt === 'photo_upload_unverified' && uploadWatch.directRequest)
-        )
-          throw new VintedListingReadError(uploadWatch.receipt, uploadWatch.httpStatus);
-        if (
-          !uploadWatch.directRequest &&
-          current.items.length === accepted.length + 1 &&
-          last?.ready &&
-          last.url
-        ) {
-          uploaded = { sourceImageId: original.id, previewUrl: last.url };
-          break;
-        }
-        // Firefox kann die Quittung liefern, bevor das Formular die vorläufige Vorschau ersetzt.
-        // Deshalb zählt erst eine Kachel, die nach der Quittung kurz unverändert bereitsteht.
-        if (!last?.ready || !last.localUrl || typeof uploadWatch.receipt !== 'object')
-          settling = undefined;
-        else if (settling?.localUrl !== last.localUrl)
-          settling = { localUrl: last.localUrl, since: Date.now() };
-        else if (Date.now() - settling.since >= previewSettleMs) {
-          uploaded = {
-            sourceImageId: original.id,
-            ...('url' in uploadWatch.receipt
-              ? { previewUrl: uploadWatch.receipt.url }
-              : { previewUrl: last.localUrl, directImageId: uploadWatch.receipt.directImageId }),
-            localUrl: last.localUrl,
-          };
-          break;
-        }
-        await setTimeout(100);
-      }
-      if (!uploaded) {
-        if (typeof uploadWatch.receipt === 'string')
-          throw new VintedListingReadError(uploadWatch.receipt, uploadWatch.httpStatus);
-        const tile = lastState?.items[accepted.length];
-        if (fieldError)
-          throw new VintedListingReadError('photo_form_error', uploadWatch.httpStatus);
-        if (!tile && uploadWatch.receipt)
-          throw new VintedListingReadError('photo_receipt_without_tile', uploadWatch.httpStatus);
-        if (uploadWatch.requests && !uploadWatch.receipt)
-          throw new VintedListingReadError('photo_upload_pending', uploadWatch.httpStatus);
-        if (uploadWatch.otherForms && !uploadWatch.requests)
-          throw new VintedListingReadError('photo_upload_other_form', uploadWatch.httpStatus);
-        if (tile?.localUrl) {
-          if (uploadWatch.receipt)
-            throw new VintedListingReadError(
-              'photo_preview_timeout_render',
-              uploadWatch.httpStatus,
-            );
-          throw new VintedListingReadError('photo_upload_unseen');
-        }
-        throw new VintedListingReadError(
-          classifyVintedPhotoPreviewTimeout(lastState, accepted.length),
-          uploadWatch.httpStatus,
-        );
-      }
-      const confirmed = await readVintedUploadGrid(page, [...accepted, uploaded]);
-      if (
-        (uploaded.localUrl && uploadWatch.requests !== 1) ||
-        (uploaded.directImageId &&
-          accepted.some(
-            (photo) =>
-              photo.directImageId === uploaded.directImageId ||
-              photo.localUrl === uploaded.localUrl,
-          )) ||
-        !matchesPrefix(confirmed, [...accepted, uploaded]) ||
-        confirmed.items.length !== accepted.length + 1
-      )
-        throw new VintedListingReadError('photo_preview_confirm');
-      accepted.push(Object.freeze(uploaded));
-    } finally {
-      hints.abort();
-      uploadWatch.close();
-    }
   }
   return Object.freeze(accepted);
 }
