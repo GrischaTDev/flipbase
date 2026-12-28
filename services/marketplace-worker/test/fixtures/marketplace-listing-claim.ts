@@ -1,4 +1,4 @@
-import type { CloudListingClaim } from '../../src/marketplace-listing-runner.ts';
+import type { CloudListingClaim } from '../../src/marketplace-listing-claim.ts';
 
 export const listingClaimFixture: CloudListingClaim = {
   kind: 'listing',

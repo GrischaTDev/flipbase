@@ -1,4 +1,4 @@
-import type { CloudListingClaim } from './marketplace-listing-runner.ts';
+import type { CloudListingClaim } from './marketplace-listing-claim.ts';
 import type { VintedListingDeletionReceipt } from './cloud-browser-contracts.ts';
 import type { MarketplaceListingResult } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import { isVintedListingResult, parseVintedListingSnapshot } from './vinted-listing-contracts.ts';

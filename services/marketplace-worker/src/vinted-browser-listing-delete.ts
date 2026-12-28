@@ -145,226 +145,289 @@ async function readWardrobeListingState(
   return 'unknown';
 }
 
-/**
- * Löscht genau einmal; nur ein danach gelesener 404 bestätigt die Entfernung.
- * Der übliche Weg kommt ohne die Artikelseite aus: Auf manchen Konten reagierte sie nicht mehr
- * und hielt den Auftrag bis zum Sitzungsende auf. Sie dient nur noch als Ausweichweg über die
- * Knöpfe, und jeder Schritt hat eine Zeitgrenze.
- */
-export async function deleteVintedListing(
-  openPage: () => Promise<Page>,
+/** Liest aus der Bearbeitungsantwort, ob das Inserat veröffentlicht ist oder schon fehlt. */
+function readPublishedSource(
+  page: Page,
   itemId: string,
-  accountId: string,
-  authorize: () => Promise<void>,
-  options: {
-    /** Bereits geladene Vinted-Seite desselben Kontos; sie wird weder verlassen noch geschlossen. */
-    sessionPage?: Page;
-    /** Ein nachweislich schon fehlendes Inserat gilt als gelöscht, etwa nach einem Abbruch. */
-    acceptsMissing?: boolean;
-    verifyTimeoutMs?: number;
-    stepLimitMs?: number;
-  } = {},
-): Promise<VintedListingDeleteResult> {
-  const verifyTimeoutMs = options.verifyTimeoutMs ?? 15_000;
-  const stepLimitMs = options.stepLimitMs ?? 20_000;
-  let attempted = false;
-  let step: VintedListingDeleteResult['step'] = 'authorize';
-  const opened: {
-    recorder?: ReturnType<typeof observeVintedDeleteRequests>;
-    page?: Page;
-  } = {};
-  let via: VintedListingDeleteResult['via'];
-  const limited = <T>(operation: Promise<T>) => withBrowserStepLimit(operation, stepLimitMs);
-  const observe = (page: Page) => {
-    // Die Messung bleibt aktiv, damit eine spätere Änderung an Vinteds Aufruf sichtbar wird.
-    opened.recorder?.close();
-    try {
-      opened.recorder = observeVintedDeleteRequests(page);
-    } catch {
-      // Die optionale Messung darf die Aktion nicht verhindern.
-      opened.recorder = undefined;
-    }
-  };
-  const reserve = async (): Promise<Page> => {
-    const page = await limited(openPage());
-    opened.page = page;
-    if (page.url() !== 'about:blank') throw new Error('Die Seite ist nicht neu reserviert.');
-    return page;
-  };
-  const measured = (result: VintedListingDeleteResult): VintedListingDeleteResult => {
-    const requestShapes = opened.recorder?.shapes() ?? [];
-    return {
-      ...result,
-      ...(requestShapes.length ? { requestShapes } : {}),
-      ...(via && result.status !== 'failed' ? { via } : {}),
-    };
-  };
-  const check = async (page: Page, isExpectedPath: (path: string) => boolean = () => true) => {
-    await authorize();
-    const url = new URL(page.url());
-    if (
-      url.origin !== 'https://www.vinted.de' ||
-      !isExpectedPath(url.pathname) ||
-      (await limited(readVintedAccountIdentity(page)))?.id !== accountId
-    )
-      throw new Error('Die Kontozuordnung hat sich geändert.');
-  };
-  try {
-    if (![itemId, accountId].every((id) => /^[1-9][0-9]{0,31}$/.test(id)))
-      return { status: 'failed', step };
-    await authorize();
-    let page = options.sessionPage;
-    if (!page) {
-      page = await reserve();
-      await page.goto('https://www.vinted.de/items/new', {
-        waitUntil: 'domcontentloaded',
-        timeout: 15_000,
-      });
-    }
-    const sessionPage = page;
-    await check(sessionPage);
-    step = 'source';
-    const source = await limited(
-      sessionPage.evaluate(async (itemId) => {
-        const path = '/api/v2/item_upload/items/' + itemId;
-        const response = await fetch(path, {
+): Promise<'published' | 'missing' | 'unknown'> {
+  return page.evaluate(async (itemId) => {
+    const path = '/api/v2/item_upload/items/' + itemId;
+    const response = await fetch(path, {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (response.url !== location.origin + path) return 'unknown';
+    if (response.status === 404) return 'missing';
+    if (!response.ok) return 'unknown';
+    const item = (await response.json())?.item;
+    return String(item?.id) === itemId && item?.is_draft === false ? 'published' : 'unknown';
+  }, itemId);
+}
+
+/**
+ * Derselbe Aufruf wie Vinteds eigener Löschdialog (am 23.11.2026 gemessen:
+ * POST /api/v2/items/<id>/delete ohne Inhalt, Antwort 200). Liefert den Status, 0 bei Unklarheit.
+ */
+function sendDirectDeletion(page: Page, itemId: string, csrf: string): Promise<number> {
+  return page.evaluate(
+    async ({ id, csrf }) => {
+      try {
+        const response = await fetch('/api/v2/items/' + id + '/delete', {
+          method: 'POST',
           credentials: 'include',
           cache: 'no-store',
-          headers: { Accept: 'application/json' },
-          signal: AbortSignal.timeout(8_000),
+          headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
+          signal: AbortSignal.timeout(15_000),
         });
-        if (response.url !== location.origin + path) return 'unknown';
-        if (response.status === 404) return 'missing';
-        if (!response.ok) return 'unknown';
-        const item = (await response.json())?.item;
-        return String(item?.id) === itemId && item?.is_draft === false ? 'published' : 'unknown';
-      }, itemId),
+        const url = new URL(response.url);
+        return url.origin === 'https://www.vinted.de' &&
+          url.pathname === '/api/v2/items/' + id + '/delete'
+          ? response.status
+          : 0;
+      } catch {
+        return 0;
+      }
+    },
+    { id: itemId, csrf },
+  );
+}
+
+/** Nur ein 404 von genau diesem Inserat belegt die Entfernung. */
+function isListingRemoved(page: Page, itemId: string): Promise<boolean> {
+  return page.evaluate(async (id) => {
+    const response = await fetch('/api/v2/item_upload/items/' + id, {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(8_000),
+    });
+    const url = new URL(response.url);
+    return (
+      response.status === 404 &&
+      url.origin === 'https://www.vinted.de' &&
+      url.pathname === '/api/v2/item_upload/items/' + id
     );
-    if (source === 'unknown' || (source === 'missing' && !options.acceptsMissing))
-      return { status: 'failed', step };
-    // Die Bearbeitungsantwort enthält keine Besitz-/Reservierungsfelder; der Kleiderschrank schon.
-    // Er schließt bei einem fehlenden Inserat auch einen Verkauf aus.
-    const state = await readWardrobeListingState(
-      sessionPage,
-      accountId,
-      itemId,
-      authorize,
-      stepLimitMs,
-    );
-    if (source === 'missing' && state === 'absent') return { status: 'confirmed', step: 'verify' };
-    if (source === 'missing' || state !== 'deletable') return { status: 'failed', step };
-    step = 'open';
-    const token = await limited(readVintedCsrfToken(sessionPage)).catch(() => null);
-    let direct: 'deleted' | 'rejected' | 'unclear' | null = null;
-    if (token) {
-      observe(sessionPage);
-      // Derselbe Aufruf wie Vinteds eigener Löschdialog (am 23.11.2026 gemessen:
-      // POST /api/v2/items/<id>/delete ohne Inhalt, Antwort 200).
-      await beforeVintedWrite(authorize);
-      attempted = true;
-      via = 'direct';
-      const status = await limited(
-        sessionPage.evaluate(
-          async ({ id, csrf }) => {
-            try {
-              const response = await fetch('/api/v2/items/' + id + '/delete', {
-                method: 'POST',
-                credentials: 'include',
-                cache: 'no-store',
-                headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
-                signal: AbortSignal.timeout(15_000),
-              });
-              const url = new URL(response.url);
-              return url.origin === 'https://www.vinted.de' &&
-                url.pathname === '/api/v2/items/' + id + '/delete'
-                ? response.status
-                : 0;
-            } catch {
-              return 0;
-            }
-          },
-          { id: itemId, csrf: token },
-        ),
-      ).catch(() => 0);
-      direct =
-        status >= 200 && status < 300
-          ? 'deleted'
-          : status >= 400 && status < 500
-            ? 'rejected'
-            : 'unclear';
+  }, itemId);
+}
+
+interface VintedListingDeleteOptions {
+  /** Bereits geladene Vinted-Seite desselben Kontos; sie wird weder verlassen noch geschlossen. */
+  sessionPage?: Page;
+  /** Ein nachweislich schon fehlendes Inserat gilt als gelöscht, etwa nach einem Abbruch. */
+  acceptsMissing?: boolean;
+  verifyTimeoutMs?: number;
+  stepLimitMs?: number;
+}
+
+/** Ein einzelner Löschversuch mit seinen selbst geöffneten Seiten und seinem letzten Schritt. */
+class VintedListingDeletion {
+  private readonly openPage: () => Promise<Page>;
+  private readonly itemId: string;
+  private readonly accountId: string;
+  private readonly authorize: () => Promise<void>;
+  private readonly options: VintedListingDeleteOptions;
+  private readonly stepLimitMs: number;
+  private step: VintedListingDeleteResult['step'] = 'authorize';
+  private via: VintedListingDeleteResult['via'];
+  /** Ab hier kann Vinted etwas gelöscht haben; ein Abbruch endet unklar statt fehlgeschlagen. */
+  private isAttempted = false;
+  private reservedPage: Page | undefined;
+  private recorder: ReturnType<typeof observeVintedDeleteRequests> | undefined;
+
+  constructor(
+    openPage: () => Promise<Page>,
+    itemId: string,
+    accountId: string,
+    authorize: () => Promise<void>,
+    options: VintedListingDeleteOptions,
+  ) {
+    this.openPage = openPage;
+    this.itemId = itemId;
+    this.accountId = accountId;
+    this.authorize = authorize;
+    this.options = options;
+    this.stepLimitMs = options.stepLimitMs ?? 20_000;
+  }
+
+  async run(): Promise<VintedListingDeleteResult> {
+    try {
+      if (![this.itemId, this.accountId].every((id) => /^[1-9][0-9]{0,31}$/.test(id)))
+        return this.failed();
+      await this.authorize();
+      const sessionPage = this.options.sessionPage ?? (await this.openSessionPage());
+      await this.check(sessionPage);
+      this.step = 'source';
+      const source = await this.limited(readPublishedSource(sessionPage, this.itemId));
+      if (source === 'unknown' || (source === 'missing' && !this.options.acceptsMissing))
+        return this.failed();
+      // Die Bearbeitungsantwort enthält keine Besitz-/Reservierungsfelder; der Kleiderschrank schon.
+      // Er schließt bei einem fehlenden Inserat auch einen Verkauf aus.
+      const state = await readWardrobeListingState(
+        sessionPage,
+        this.accountId,
+        this.itemId,
+        this.authorize,
+        this.stepLimitMs,
+      );
+      if (source === 'missing' && state === 'absent')
+        return { status: 'confirmed', step: 'verify' };
+      if (source === 'missing' || state !== 'deletable') return this.failed();
+      this.step = 'open';
+      if ((await this.deleteDirectly(sessionPage)) !== 'not_deleted')
+        return await this.verifyRemoval(sessionPage);
+      this.isAttempted = false;
+      const itemPage = this.reservedPage ?? (await this.reservePage());
+      return (await this.deleteThroughItemPage(itemPage)) ?? (await this.verifyRemoval(itemPage));
+    } catch {
+      return this.isAttempted
+        ? this.measured({ status: 'outcome_unknown', step: this.step })
+        : this.failed();
+    } finally {
+      this.recorder?.close();
+      // Eine nicht mehr reagierende Seite darf auch das Ergebnis nicht aufhalten.
+      if (this.reservedPage) await closeReservedListingPage(this.reservedPage);
     }
-    // Nur eine eindeutige Ablehnung erlaubt den Weg über die Knöpfe: Dann wurde nichts gelöscht.
-    // Bei unklarem Ausgang entscheidet allein das Nachlesen, ohne zweiten Löschversuch.
-    if (direct === null || direct === 'rejected') {
-      attempted = false;
-      const itemPage: Page = opened.page ?? (await reserve());
-      const itemPath = '/items/' + itemId;
-      const isItemPage = (path: string) => path === itemPath || path.startsWith(itemPath + '-');
-      await itemPage.goto('https://www.vinted.de' + itemPath, {
-        // Das sichtbare SSR-Markup reagiert vor dem vollständigen Laden noch nicht auf Löschen.
-        waitUntil: 'load',
-        timeout: 15_000,
-      });
-      await check(itemPage, isItemPage);
-      const open = itemPage.locator('#content').getByTestId('item-delete-button');
-      await open.waitFor({ state: 'visible', timeout: 5_000 });
-      if ((await limited(open.count())) !== 1) return { status: 'failed', step };
-      await check(itemPage, isItemPage);
-      observe(itemPage);
-      // Schon der erste Löschknopf kann bei verändertem Anbieteraufbau eine Wirkung haben.
-      await beforeVintedWrite(authorize);
-      attempted = true;
-      via = 'form';
-      await open.click({ timeout: 5_000 });
-      step = 'confirm';
-      const confirm = itemPage
-        .getByTestId('item-delete-modal')
-        .getByTestId('item-delete-confirmation-button');
-      await confirm.waitFor({ state: 'visible', timeout: 5_000 });
-      if ((await limited(confirm.count())) !== 1 || !(await limited(confirm.isEnabled())))
-        return measured({ status: 'outcome_unknown', step });
-      await check(itemPage, isItemPage);
-      await beforeVintedWrite(authorize);
-      await confirm.click({ timeout: 5_000 });
-      page = itemPage;
-    }
-    step = 'verify';
-    const verificationPage = page;
-    const deadline = Date.now() + verifyTimeoutMs;
+  }
+
+  /**
+   * Nur eine eindeutige Ablehnung erlaubt den Weg über die Knöpfe: Dann wurde nichts gelöscht.
+   * Bei unklarem Ausgang entscheidet allein das Nachlesen, ohne zweiten Löschversuch.
+   */
+  private async deleteDirectly(page: Page): Promise<'sent' | 'not_deleted'> {
+    const token = await this.limited(readVintedCsrfToken(page)).catch(() => null);
+    if (!token) return 'not_deleted';
+    this.observe(page);
+    await beforeVintedWrite(this.authorize);
+    this.isAttempted = true;
+    this.via = 'direct';
+    const status = await this.limited(sendDirectDeletion(page, this.itemId, token)).catch(() => 0);
+    return status >= 400 && status < 500 ? 'not_deleted' : 'sent';
+  }
+
+  /** Ausweichweg über die Löschknöpfe der Artikelseite; ein Ergebnis beendet den Versuch. */
+  private async deleteThroughItemPage(page: Page): Promise<VintedListingDeleteResult | null> {
+    const itemPath = '/items/' + this.itemId;
+    const isItemPage = (path: string) => path === itemPath || path.startsWith(itemPath + '-');
+    await page.goto('https://www.vinted.de' + itemPath, {
+      // Das sichtbare SSR-Markup reagiert vor dem vollständigen Laden noch nicht auf Löschen.
+      waitUntil: 'load',
+      timeout: 15_000,
+    });
+    await this.check(page, isItemPage);
+    const open = page.locator('#content').getByTestId('item-delete-button');
+    await open.waitFor({ state: 'visible', timeout: 5_000 });
+    if ((await this.limited(open.count())) !== 1) return this.failed();
+    await this.check(page, isItemPage);
+    this.observe(page);
+    // Schon der erste Löschknopf kann bei verändertem Anbieteraufbau eine Wirkung haben.
+    await beforeVintedWrite(this.authorize);
+    this.isAttempted = true;
+    this.via = 'form';
+    await open.click({ timeout: 5_000 });
+    this.step = 'confirm';
+    const confirm = page
+      .getByTestId('item-delete-modal')
+      .getByTestId('item-delete-confirmation-button');
+    await confirm.waitFor({ state: 'visible', timeout: 5_000 });
+    if ((await this.limited(confirm.count())) !== 1 || !(await this.limited(confirm.isEnabled())))
+      return this.measured({ status: 'outcome_unknown', step: this.step });
+    await this.check(page, isItemPage);
+    await beforeVintedWrite(this.authorize);
+    await confirm.click({ timeout: 5_000 });
+    return null;
+  }
+
+  private async verifyRemoval(page: Page): Promise<VintedListingDeleteResult> {
+    this.step = 'verify';
+    const deadline = Date.now() + (this.options.verifyTimeoutMs ?? 15_000);
     do {
       try {
-        const removed = await limited(
-          verificationPage.evaluate(async (id) => {
-            const response = await fetch('/api/v2/item_upload/items/' + id, {
-              credentials: 'include',
-              cache: 'no-store',
-              headers: { Accept: 'application/json' },
-              signal: AbortSignal.timeout(8_000),
-            });
-            const url = new URL(response.url);
-            return (
-              response.status === 404 &&
-              url.origin === 'https://www.vinted.de' &&
-              url.pathname === '/api/v2/item_upload/items/' + id
-            );
-          }, itemId),
-        );
         // Der Beleg zählt nur aus der weiterhin angemeldeten Sitzung dieses Kontos.
-        if (removed) {
-          await check(verificationPage);
-          return measured({ status: 'confirmed', step });
+        if (await this.limited(isListingRemoved(page, this.itemId))) {
+          await this.check(page);
+          return this.measured({ status: 'confirmed', step: this.step });
         }
       } catch {
         // Vinted wechselt nach der Löschung ins eigene Profil. Währenddessen ist noch kein Beleg lesbar.
       }
       await wait(300);
     } while (Date.now() < deadline);
-    return measured({ status: 'outcome_unknown', step });
-  } catch {
-    return attempted ? measured({ status: 'outcome_unknown', step }) : { status: 'failed', step };
-  } finally {
-    opened.recorder?.close();
-    // Eine nicht mehr reagierende Seite darf auch das Ergebnis nicht aufhalten.
-    if (opened.page) await closeReservedListingPage(opened.page);
+    return this.measured({ status: 'outcome_unknown', step: this.step });
   }
+
+  private async openSessionPage(): Promise<Page> {
+    const page = await this.reservePage();
+    await page.goto('https://www.vinted.de/items/new', {
+      waitUntil: 'domcontentloaded',
+      timeout: 15_000,
+    });
+    return page;
+  }
+
+  private async reservePage(): Promise<Page> {
+    const page = await this.limited(this.openPage());
+    this.reservedPage = page;
+    if (page.url() !== 'about:blank') throw new Error('Die Seite ist nicht neu reserviert.');
+    return page;
+  }
+
+  private async check(
+    page: Page,
+    isExpectedPath: (path: string) => boolean = () => true,
+  ): Promise<void> {
+    await this.authorize();
+    const url = new URL(page.url());
+    if (
+      url.origin !== 'https://www.vinted.de' ||
+      !isExpectedPath(url.pathname) ||
+      (await this.limited(readVintedAccountIdentity(page)))?.id !== this.accountId
+    )
+      throw new Error('Die Kontozuordnung hat sich geändert.');
+  }
+
+  /** Die Messung bleibt aktiv, damit eine spätere Änderung an Vinteds Aufruf sichtbar wird. */
+  private observe(page: Page): void {
+    this.recorder?.close();
+    try {
+      this.recorder = observeVintedDeleteRequests(page);
+    } catch {
+      // Die optionale Messung darf die Aktion nicht verhindern.
+      this.recorder = undefined;
+    }
+  }
+
+  private failed(): VintedListingDeleteResult {
+    return { status: 'failed', step: this.step };
+  }
+
+  private measured(result: VintedListingDeleteResult): VintedListingDeleteResult {
+    const requestShapes = this.recorder?.shapes() ?? [];
+    return {
+      ...result,
+      ...(requestShapes.length ? { requestShapes } : {}),
+      ...(this.via ? { via: this.via } : {}),
+    };
+  }
+
+  private limited<T>(operation: Promise<T>): Promise<T> {
+    return withBrowserStepLimit(operation, this.stepLimitMs);
+  }
+}
+
+/**
+ * Löscht genau einmal; nur ein danach gelesener 404 bestätigt die Entfernung.
+ * Der übliche Weg kommt ohne die Artikelseite aus: Auf manchen Konten reagierte sie nicht mehr
+ * und hielt den Auftrag bis zum Sitzungsende auf. Sie dient nur noch als Ausweichweg über die
+ * Knöpfe, und jeder Schritt hat eine Zeitgrenze.
+ */
+export function deleteVintedListing(
+  openPage: () => Promise<Page>,
+  itemId: string,
+  accountId: string,
+  authorize: () => Promise<void>,
+  options: VintedListingDeleteOptions = {},
+): Promise<VintedListingDeleteResult> {
+  return new VintedListingDeletion(openPage, itemId, accountId, authorize, options).run();
 }

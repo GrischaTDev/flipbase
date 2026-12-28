@@ -1,32 +1,22 @@
-import type {
-  MarketplaceListingResult,
-  MarketplaceListingSnapshot,
-} from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
-import type { BrowserInfo, VintedListingDeletionReceipt } from './cloud-browser-contracts.ts';
+import type { MarketplaceListingResult } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
+import type { BrowserInfo } from './cloud-browser-contracts.ts';
 import {
   isReleasedBrowserStartFailure,
   MarketplaceBrowserSessionEndedError,
   type BrowserSessionScope,
 } from './marketplace-browser-session-broker.ts';
-import { isVintedListingResult } from './vinted-listing-contracts.ts';
 import {
-  MarketplaceOriginalPhotoReadError,
-  type MarketplaceListingPhoto,
-} from './marketplace-listing-photo.ts';
+  logListingEvent,
+  MarketplaceListingAttempt,
+  type ListingAttemptStore,
+} from './marketplace-listing-attempt.ts';
+import { listingBinding, type CloudListingClaim } from './marketplace-listing-claim.ts';
+import { isVintedListingResult } from './vinted-listing-contracts.ts';
 import {
   isRetryableVintedListingStep,
   VintedListingReadError,
 } from './vinted-listing-read-error.ts';
 
-export interface CloudListingClaim {
-  readonly kind: 'listing';
-  readonly jobId: string;
-  readonly claimToken: string;
-  readonly scope: BrowserSessionScope;
-  readonly accountId: string;
-  readonly action: 'publish' | 'vinted_draft';
-  readonly snapshot: MarketplaceListingSnapshot;
-}
 interface ListingBroker {
   open(scope: BrowserSessionScope): Promise<string>;
   run<T>(
@@ -36,67 +26,12 @@ interface ListingBroker {
   ): Promise<T>;
   close(scope: BrowserSessionScope, id: string): Promise<void>;
 }
-interface ListingStore {
-  loadCategoryPath(claim: CloudListingClaim): Promise<readonly number[]>;
-  check(claim: CloudListingClaim): Promise<boolean>;
-  begin(claim: CloudListingClaim): Promise<void>;
-  /** Speichert den Löschbeleg; `true` heißt: Dieser Versuch darf sofort veröffentlichen. */
-  recordSourceDeletion(
-    claim: CloudListingClaim,
-    receipt: VintedListingDeletionReceipt,
-  ): Promise<boolean>;
+interface ListingStore extends ListingAttemptStore {
   finish(
     claim: CloudListingClaim,
     result: MarketplaceListingResult,
     details: { stage?: string; isRetryable: boolean },
   ): Promise<void>;
-  loadPhoto(claim: CloudListingClaim, imageId: string): Promise<MarketplaceListingPhoto>;
-}
-
-type AttemptStage =
-  | 'browser'
-  | 'authorization'
-  | 'category_path'
-  | 'photo_download'
-  | 'provider'
-  | 'session_timeout'
-  | 'begin'
-  | 'relisting_delete_record';
-
-/** Fortschritt eines Versuchs. Nur ein begonnener Veröffentlichungsklick kann unklar enden. */
-interface ListingAttempt {
-  stage: AttemptStage;
-  isDeletionPending: boolean;
-  isPublishStarted: boolean;
-  isPublishPostponed: boolean;
-  lastPhotoOrdinal?: number;
-  saveStep?: string;
-}
-
-/** So viel Sitzungszeit muss für Absenden und Bestätigen übrig sein. */
-const minimumWriteTimeMs = 60_000;
-
-function log(entry: Record<string, unknown>): void {
-  process.stderr.write(JSON.stringify(entry) + '\n');
-}
-
-function listingBinding(claim: CloudListingClaim) {
-  const { scope } = claim;
-  const binding = scope.listingWrite;
-  if (
-    !binding ||
-    binding.jobId !== claim.jobId ||
-    binding.claimToken !== claim.claimToken ||
-    scope.userAccessToken ||
-    scope.syncRead ||
-    scope.cloudSetup ||
-    scope.messageWrite ||
-    scope.favoriteWrite ||
-    scope.negotiationWrite ||
-    scope.connectionId !== claim.snapshot.connectionId
-  )
-    throw new Error('Inseratversuch ungültig');
-  return binding;
 }
 
 /** Schritt eines gemeldeten Fehlschlags, passend zur Spalte `stage`. */
@@ -120,12 +55,9 @@ export class MarketplaceListingRunner {
   async run(claim: CloudListingClaim): Promise<void> {
     const { scope } = claim;
     const binding = listingBinding(claim);
-    const attempt: ListingAttempt = {
-      stage: 'browser',
-      isDeletionPending: claim.snapshot.relistStage === 'delete',
-      isPublishStarted: false,
-      isPublishPostponed: false,
-    };
+    const attempt = new MarketplaceListingAttempt(claim, this.store, this.now, () =>
+      this.broker.run(scope, binding.sessionId, async () => undefined),
+    );
     let sessionId: string | undefined;
     let isSessionClosed = false;
     let isRecoveryRequired = false;
@@ -135,7 +67,7 @@ export class MarketplaceListingRunner {
       errorCode: 'authorization_expired',
     };
     const requireRecovery = (recoveryStage: 'finish' | 'cleanup') => {
-      log({
+      logListingEvent({
         event: 'marketplace_listing_recovery_required',
         jobId: claim.jobId,
         stage: recoveryStage,
@@ -148,9 +80,8 @@ export class MarketplaceListingRunner {
         if (sessionId !== binding.sessionId) throw new Error('Inseratversuch ungültig');
         attempt.stage = 'authorization';
         if (await this.store.check(claim)) {
-          const openSessionId = sessionId;
-          result = await this.broker.run(scope, openSessionId, (browser) =>
-            this.submit(claim, openSessionId, browser, attempt),
+          result = await this.broker.run(scope, sessionId, (browser) =>
+            this.submit(claim, browser, attempt),
           );
           if (result.outcome === 'failed' || result.outcome === 'outcome_unknown')
             stage = resultStage(result.errorCode, attempt.saveStep);
@@ -159,18 +90,7 @@ export class MarketplaceListingRunner {
         isSessionClosed =
           error instanceof MarketplaceBrowserSessionEndedError && error.isSessionClosed;
         stage = this.failedStage(error, attempt.stage, binding.absoluteExpiresAt);
-        log({
-          event: attempt.isPublishStarted
-            ? 'marketplace_listing_write_failed'
-            : 'marketplace_listing_preflight_failed',
-          jobId: claim.jobId,
-          stage,
-          ...(stage.startsWith('photo_') && { lastPhotoOrdinal: attempt.lastPhotoOrdinal }),
-          ...((error instanceof VintedListingReadError ||
-            error instanceof MarketplaceBrowserSessionEndedError) && {
-            httpStatus: error.httpStatus,
-          }),
-        });
+        this.logFailure(claim, attempt, stage, error);
         result = {
           outcome: attempt.isPublishStarted ? 'outcome_unknown' : 'failed',
           errorCode: stage === 'category_path' ? 'category_unavailable' : 'provider_unavailable',
@@ -200,105 +120,29 @@ export class MarketplaceListingRunner {
     if (isRecoveryRequired) throw new Error('Cloud-Inseratversuch verlangt Wiederherstellung');
   }
 
-  /** Bereitet das Inserat vor und lässt je Schreibschritt genau einen gespeicherten Beginn zu. */
+  /** Bereitet das Inserat vor und veröffentlicht es mit den Freigaben dieses Versuchs. */
   private async submit(
     claim: CloudListingClaim,
-    sessionId: string,
     browser: BrowserInfo,
-    attempt: ListingAttempt,
+    attempt: MarketplaceListingAttempt,
   ): Promise<MarketplaceListingResult> {
     if (!browser.submitListing) return { outcome: 'failed', errorCode: 'unsupported' };
-    const { scope, snapshot } = claim;
-    const absoluteExpiresAt = Date.parse(listingBinding(claim).absoluteExpiresAt);
-    let isActive = true;
-    let isLoadingPhoto = false;
-    let isBeginPending = false;
-    let isDeletionStarted = false;
-    /** Nach einem Fehler bleibt der laufende Schritt für das Protokoll stehen. */
-    const during = async <T>(stage: AttemptStage, operation: () => Promise<T>): Promise<T> => {
-      const previous = attempt.stage;
-      attempt.stage = stage;
-      const value = await operation();
-      attempt.stage = previous;
-      return value;
-    };
-    const authorize = () =>
-      during('authorization', async () => {
-        if (!isActive) throw new Error('Inseratadapter bereits geschlossen');
-        if (!(await this.store.check(claim))) throw new Error('Inseratfreigabe ungültig');
-        await this.broker.run(scope, sessionId, async () => undefined);
-      });
-    const loadPhoto = async (imageId: string) => {
-      const ordinal = snapshot.images.findIndex((image) => image.id === imageId) + 1;
-      if (!isActive || isLoadingPhoto || ordinal === 0) throw new Error('Fotoübergabe ungültig');
-      isLoadingPhoto = true;
-      try {
-        const photo = await during('photo_download', () => this.store.loadPhoto(claim, imageId));
-        attempt.lastPhotoOrdinal = ordinal;
-        // Das Laden kann dauern; danach die Sitzung verlängern und die Freigabe erneut prüfen.
-        await authorize();
-        return photo;
-      } catch (error) {
-        if (error instanceof MarketplaceOriginalPhotoReadError)
-          log({
-            event: 'marketplace_listing_original_photo_failed',
-            reason: error.reason,
-            ordinal,
-          });
-        throw error;
-      } finally {
-        isLoadingPhoto = false;
-      }
-    };
-    const beginWrite = async () => {
-      if (isBeginPending || attempt.isPublishStarted)
-        throw new Error('Inseratversuch bereits begonnen');
-      // Vor dem ersten await reservieren: Parallele Aufrufe dürfen keinen zweiten Beginn senden.
-      isBeginPending = true;
-      await during('session_timeout', async () => {
-        if (absoluteExpiresAt - this.now() < minimumWriteTimeMs)
-          throw new Error('Die Sitzungszeit reicht nicht mehr aus');
-      });
-      await authorize();
-      // Der Ausweichweg über die Löschknöpfe gehört zum selben, bereits begonnenen Schritt.
-      if (!isDeletionStarted) await during('begin', () => this.store.begin(claim));
-      if (attempt.isDeletionPending) isDeletionStarted = true;
-      else attempt.isPublishStarted = true;
-      isBeginPending = false;
-    };
-    const recordSourceDeletion = async (receipt: VintedListingDeletionReceipt) => {
-      if (
-        !isActive ||
-        !attempt.isDeletionPending ||
-        receipt.externalId !== snapshot.relistExternalId
-      )
-        throw new Error('Löschbeleg ungültig');
-      // War das alte Inserat schon weg, fehlt noch der gespeicherte Beginn zu diesem Beleg.
-      if (!isDeletionStarted) await beginWrite();
-      const isPublishDue = await during('relisting_delete_record', () =>
-        this.store.recordSourceDeletion(claim, receipt),
-      );
-      attempt.isDeletionPending = false;
-      attempt.isPublishPostponed = !isPublishDue;
-      isDeletionStarted = false;
-      return isPublishDue;
-    };
     try {
-      const categoryPath = await during('category_path', () => this.store.loadCategoryPath(claim));
+      const categoryPath = await attempt.loadCategoryPath();
       attempt.stage = 'provider';
       const provided = await browser.submitListing(
         claim.accountId,
         claim.action,
-        snapshot,
-        beginWrite,
-        authorize,
-        loadPhoto,
+        claim.snapshot,
+        attempt.beginWrite,
+        attempt.authorize,
+        attempt.loadPhoto,
         categoryPath,
         {
-          recordSourceDeletion,
+          recordSourceDeletion: attempt.recordSourceDeletion,
           onSaveDiagnostic: (diagnostic) => {
             if (/^[a-z_]{1,40}$/.test(diagnostic.step)) attempt.saveStep = diagnostic.step;
-            log({
+            logListingEvent({
               event: diagnostic.confirmed
                 ? 'marketplace_listing_save_unrecognized'
                 : 'marketplace_listing_save_unconfirmed',
@@ -319,8 +163,28 @@ export class MarketplaceListingRunner {
         errorCode: 'provider_result_invalid',
       };
     } finally {
-      isActive = false;
+      attempt.end();
     }
+  }
+
+  private logFailure(
+    claim: CloudListingClaim,
+    attempt: MarketplaceListingAttempt,
+    stage: string,
+    error: unknown,
+  ): void {
+    logListingEvent({
+      event: attempt.isPublishStarted
+        ? 'marketplace_listing_write_failed'
+        : 'marketplace_listing_preflight_failed',
+      jobId: claim.jobId,
+      stage,
+      ...(stage.startsWith('photo_') && { lastPhotoOrdinal: attempt.lastPhotoOrdinal }),
+      ...((error instanceof VintedListingReadError ||
+        error instanceof MarketplaceBrowserSessionEndedError) && {
+        httpStatus: error.httpStatus,
+      }),
+    });
   }
 
   private failedStage(error: unknown, attemptStage: string, absoluteExpiresAt: string): string {

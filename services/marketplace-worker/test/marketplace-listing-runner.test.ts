@@ -11,10 +11,8 @@ import {
   MarketplaceBrowserSessionEndedError,
 } from '../src/marketplace-browser-session-broker.ts';
 import { CloudBrowserStopUncertainError } from '../src/cloud-browser-contracts.ts';
-import {
-  MarketplaceListingRunner,
-  type CloudListingClaim,
-} from '../src/marketplace-listing-runner.ts';
+import type { CloudListingClaim } from '../src/marketplace-listing-claim.ts';
+import { MarketplaceListingRunner } from '../src/marketplace-listing-runner.ts';
 import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import type { VintedListingSaveDiagnostic } from '../src/vinted-browser-listing-save.ts';
 import type { MarketplaceListingResult } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
