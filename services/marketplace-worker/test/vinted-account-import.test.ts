@@ -4458,3 +4458,32 @@ test('ungelesene Vinted-Systemnachricht (portal_message) ohne read_by_current_us
     snapshot.entries.some((entry) => entry.kind === 'message' && entry.parentExternalId === '710'),
   );
 });
+
+test('nicht vertieft gelesene Gespräche behalten ihren bereits geprüften Kaufbeleg', () => {
+  const at = '2026-10-23T10:00:00Z';
+  const snapshot = parseVintedAccountImport(
+    { id: '123', username: 'test' },
+    { user: { id: 123 } },
+    [],
+    [51, 52, 53, 54].map((id) => ({ id, updated_at: at })),
+    [],
+    at,
+    [
+      {
+        externalId: '54',
+        sourceUpdatedAt: at,
+        detailCheckedAt: at,
+        occurredAt: at,
+        text: null,
+        saleTrackingVersion: 1,
+        saleTransactionId: '74',
+        saleSellerId: '123',
+      },
+    ],
+  );
+  const conversation = snapshot.entries.find(
+    (entry) => entry.kind === 'conversation' && entry.externalId === '54',
+  );
+  assert.equal(conversation?.body['saleTransactionId'], '74');
+  assert.equal(conversation?.body['saleSellerId'], '123');
+});
