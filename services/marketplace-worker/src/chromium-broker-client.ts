@@ -4,7 +4,8 @@ import {
   parseVintedDirectResponse,
   type VintedDirectResponse,
 } from './vinted-direct-allowed-addresses.ts';
-import { browserCommandLimit, isolatedBrowserActions } from './isolated-browser-actions.ts';
+import { browserCommandLimit } from './browser-action-contracts.ts';
+import { isolatedBrowserActions } from './isolated-browser-actions.ts';
 import { parseChromiumPoolMetrics, type ChromiumPoolMetrics } from './chromium-pool-metrics.ts';
 import {
   CloudBrowserStopUncertainError,

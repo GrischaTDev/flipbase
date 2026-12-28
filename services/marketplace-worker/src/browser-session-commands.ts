@@ -8,13 +8,10 @@ import {
   parseVintedLoginDiagnostic,
   vintedLoginDiagnosticLimit,
 } from './vinted-login-diagnostics.ts';
-import {
-  browserActionError,
-  browserCommandLimit,
-  commandRecord,
-  executeBrowserAction,
-  type BrowserActionEvent,
-} from './isolated-browser-actions.ts';
+import { browserActionError } from './browser-action-errors.ts';
+import { browserCommandLimit, type BrowserActionEvent } from './browser-action-contracts.ts';
+import { commandRecord } from './browser-action-input.ts';
+import { executeBrowserAction } from './isolated-browser-actions.ts';
 
 interface PendingAction {
   id: string;

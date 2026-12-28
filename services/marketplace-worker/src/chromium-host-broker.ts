@@ -2,7 +2,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { chmod, lstat, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { browserCommandLimit } from './isolated-browser-actions.ts';
+import { browserCommandLimit } from './browser-action-contracts.ts';
 import type {
   BrowserDesktop,
   BrowserDragPoint,

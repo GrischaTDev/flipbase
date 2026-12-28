@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { browserCommandLimit } from './isolated-browser-actions.ts';
+import { browserCommandLimit } from './browser-action-contracts.ts';
 
 /** Ein fester Docker-stdin-Kanal je laufendem Container statt Prozessstarts je Freigabe. */
 export class DockerSessionChannel {

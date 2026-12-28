@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import type { Page } from 'playwright';
-import {
-  browserActionError,
-  isolatedBrowserActions,
-  validateBrowserResult,
-} from '../src/isolated-browser-actions.ts';
+import { browserActionError } from '../src/browser-action-errors.ts';
+import { isolatedBrowserActions, validateBrowserResult } from '../src/isolated-browser-actions.ts';
 import { readVintedAccountImport } from '../src/vinted-account-import.ts';
 import {
   VintedImportReadError,
