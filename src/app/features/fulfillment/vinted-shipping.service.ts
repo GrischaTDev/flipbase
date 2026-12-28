@@ -169,19 +169,25 @@ export class VintedShippingService {
     const { PDFDocument } = await import('pdf-lib');
     const merged = await PDFDocument.create();
     for (const file of files) {
-      if (
-        file.workspaceId !== this.workspace.currentWorkspace()?.id ||
-        file.mimeType !== 'application/pdf' ||
-        file.labelType !== 'printable'
-      )
+      if (file.workspaceId !== this.workspace.currentWorkspace()?.id)
         throw new Error('Keine Druckdatei');
       const { data, error } = await this.db.storage
         .from('marketplace-shipping-labels')
         .download(file.storagePath);
-      if (error) throw error;
-      const source = await PDFDocument.load(await data.arrayBuffer());
-      const pages = await merged.copyPages(source, source.getPageIndices());
-      for (const page of pages) merged.addPage(page);
+      if (error || !data) throw error ?? new Error('Keine Druckdatei');
+      const bytes = await data.arrayBuffer();
+      if (file.mimeType === 'application/pdf') {
+        const source = await PDFDocument.load(bytes);
+        const pages = await merged.copyPages(source, source.getPageIndices());
+        for (const page of pages) merged.addPage(page);
+      } else {
+        const embedded =
+          file.mimeType === 'image/png'
+            ? await merged.embedPng(bytes)
+            : await merged.embedJpg(bytes);
+        const page = merged.addPage([embedded.width, embedded.height]);
+        page.drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height });
+      }
     }
     if (!merged.getPageCount() || files[0].workspaceId !== this.workspace.currentWorkspace()?.id)
       throw new Error('Keine Druckdatei');

@@ -204,41 +204,54 @@
                 </div>
               </div>
               <div
-                class="actions flex items-center justify-end gap-1"
+                class="actions flex items-center justify-end gap-1.5"
                 [appShippingLabelFormat]="o.label"
                 #labelInfo="shippingLabelFormat"
               >
-                @if (
-                  o.label &&
-                  labelInfo.format() !== 'QR-Code' &&
-                  o.label.mimeType === 'application/pdf'
-                ) {
+                @if (o.label; as file) {
+                  @let qrCode = labelInfo.format() === 'QR-Code';
+                  <app-button
+                    class="relative z-10"
+                    variant="primary"
+                    size="slim"
+                    [icon]="icons.printer"
+                    [ariaLabel]="(qrCode ? 'QR-Code' : 'Versandschein') + ' drucken · ' + o.number"
+                    (clicked)="openPrintPreview([file])"
+                    >Drucken</app-button
+                  >
                   <app-button
                     class="relative z-10"
                     variant="secondary"
                     size="slim"
-                    [icon]="icons.printer"
+                    [icon]="qrCode ? icons.qr : icons.document"
                     [iconOnly]="true"
-                    [ariaLabel]="'Versandschein drucken · ' + o.number"
-                    title="Etikett zuschneiden und drucken"
-                    (clicked)="openPrintPreview([o.label])"
+                    [ariaLabel]="(qrCode ? 'QR-Code' : 'Versandschein') + ' öffnen · ' + o.number"
+                    [title]="qrCode ? 'QR-Code öffnen' : 'Versandschein öffnen'"
+                    (clicked)="open(file, false)"
                   />
+                  <app-button
+                    class="relative z-10"
+                    variant="secondary"
+                    size="slim"
+                    [icon]="icons.download"
+                    [iconOnly]="true"
+                    [ariaLabel]="
+                      (qrCode ? 'QR-Code' : 'Versandschein') + ' herunterladen · ' + o.number
+                    "
+                    [title]="qrCode ? 'QR-Code herunterladen' : 'Versandschein herunterladen'"
+                    (clicked)="open(file, true)"
+                  />
+                } @else {
+                  <app-button
+                    class="relative z-10"
+                    size="slim"
+                    [icon]="o.pending ? icons.clock : icons.document"
+                    [ariaLabel]="action(o, labelInfo.format()) + ' · ' + o.number"
+                    [disabled]="!!o.pending || labels.requesting().has(o.id)"
+                    (clicked)="perform(o)"
+                    >{{ action(o, labelInfo.format()) }}</app-button
+                  >
                 }
-                <app-button
-                  class="relative z-10"
-                  size="slim"
-                  [icon]="
-                    o.pending
-                      ? icons.clock
-                      : labelInfo.format() === 'QR-Code'
-                        ? icons.qr
-                        : icons.document
-                  "
-                  [ariaLabel]="action(o, labelInfo.format()) + ' · ' + o.number"
-                  [disabled]="!!o.pending || labels.requesting().has(o.id)"
-                  (clicked)="perform(o)"
-                  >{{ action(o, labelInfo.format()) }}</app-button
-                >
                 <button
                   type="button"
                   data-shared-ui-exception="card-action"
@@ -305,19 +318,24 @@
             <div>Sendungsnummer · {{ o.tracking }}</div>
           }
           @if (o.label; as file) {
+            @let qrCode = labelInfo.format() === 'QR-Code';
             <div class="flex flex-wrap justify-between gap-2">
               Versandschein <strong>{{ labelInfo.format() }}</strong>
             </div>
             <div class="flex flex-wrap gap-2">
-              @if (labelInfo.format() !== 'QR-Code' && file.mimeType === 'application/pdf') {
-                <app-button
-                  variant="primary"
-                  [icon]="icons.printer"
-                  (clicked)="openPrintPreview([file])"
-                  >Etikett drucken</app-button
-                >
-              }
-              <app-button [icon]="icons.download" (clicked)="open(file, true)"
+              <app-button
+                variant="primary"
+                [icon]="icons.printer"
+                (clicked)="openPrintPreview([file])"
+                >Drucken</app-button
+              >
+              <app-button
+                variant="secondary"
+                [icon]="qrCode ? icons.qr : icons.document"
+                (clicked)="open(file, false)"
+                >Öffnen</app-button
+              >
+              <app-button variant="secondary" [icon]="icons.download" (clicked)="open(file, true)"
                 >Herunterladen</app-button
               >
             </div>
@@ -335,7 +353,11 @@
       </div>
       <div modal-footer class="flex flex-wrap gap-2 justify-end">
         <app-button (clicked)="active.set('')">Schließen</app-button>
-        @if (o.source && !o.action && !o.label) {
+        @if (o.label; as file) {
+          <app-button variant="primary" [icon]="icons.printer" (clicked)="openPrintPreview([file])"
+            >Drucken</app-button
+          >
+        } @else if (o.source && !o.action) {
           <app-button link="/marketplaces/vinted/sales">Vinted-Verkäufe</app-button>
         } @else {
           <app-button
@@ -351,13 +373,12 @@
   @if (batch()) {
     <app-modal-shell
       title="Versandscheine drucken"
-      subtitle="Druckfertige PDF-Dateien der aktuellen Auswahl"
+      subtitle="Gespeicherte Versandscheine der aktuellen Auswahl"
       size="md"
       (closed)="batch.set(false)"
     >
       <p class="text-sm text-fb-text-muted">
         Öffne die Druckvorschau mit automatischem Zuschnitt oder lade die gemeinsame PDF herunter.
-        Digitale QR-Codes bleiben bei der jeweiligen Bestellung.
       </p>
       <div class="divide-y divide-fb-line">
         @for (o of printable(); track o.id) {

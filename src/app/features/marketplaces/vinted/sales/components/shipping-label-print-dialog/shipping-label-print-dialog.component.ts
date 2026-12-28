@@ -60,7 +60,7 @@ import { VintedShippingLabelStore } from '../../services/vinted-shipping-label.s
 interface PreparedLabelPage {
   readonly key: string;
   readonly label: VintedShippingLabel;
-  readonly pdfBytes: Uint8Array;
+  readonly bytes: Uint8Array;
   readonly pageIndex: number;
   readonly pageWidthPt: number;
   readonly pageHeightPt: number;
@@ -319,13 +319,18 @@ export class ShippingLabelPrintDialogComponent {
         );
         const crop = this.autoCrop() ? page.detectedCrop : FULL_PAGE_CROP;
         const rotation = this.effectiveRotationFor(page);
-        const canvas = await this.renderer.renderCroppedPdfPage(page.pdfBytes, page.pageIndex, {
-          crop,
-          rotation,
-          targetWidthPx: widthDots,
-          targetHeightPx: heightDots,
-          marginPx: marginDots,
-        });
+        const canvas = await this.renderer.renderCroppedPage(
+          page.bytes,
+          page.label.mimeType,
+          page.pageIndex,
+          {
+            crop,
+            rotation,
+            targetWidthPx: widthDots,
+            targetHeightPx: heightDots,
+            marginPx: marginDots,
+          },
+        );
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) throw new Error('Etikettenbild konnte nicht gelesen werden.');
         const imageData = ctx.getImageData(0, 0, widthDots, heightDots);
@@ -379,13 +384,18 @@ export class ShippingLabelPrintDialogComponent {
         const crop = this.autoCrop() ? page.detectedCrop : FULL_PAGE_CROP;
         const rotation = this.effectiveRotationFor(page);
 
-        const canvas = await this.renderer.renderCroppedPdfPage(page.pdfBytes, page.pageIndex, {
-          crop,
-          rotation,
-          targetWidthPx: widthPx,
-          targetHeightPx: heightPx,
-          marginPx,
-        });
+        const canvas = await this.renderer.renderCroppedPage(
+          page.bytes,
+          page.label.mimeType,
+          page.pageIndex,
+          {
+            crop,
+            rotation,
+            targetWidthPx: widthPx,
+            targetHeightPx: heightPx,
+            marginPx,
+          },
+        );
         urls.push(await this.renderer.canvasToBlobUrl(canvas));
       }
 
@@ -411,22 +421,57 @@ export class ShippingLabelPrintDialogComponent {
     this.busyAction.set('pdf');
     this.statusMessage.set('Erstelle zugeschnittene PDF-Datei …');
     try {
-      const pdfBytes = await buildCroppedLabelsPdf(
-        list.map((page) => ({
-          pdfBytes: page.pdfBytes,
-          pageIndex: page.pageIndex,
-          crop: this.autoCrop() ? page.detectedCrop : FULL_PAGE_CROP,
-          rotation: this.effectiveRotationFor(page),
-        })),
-        this.formatId(),
-      );
+      const format = this.formatId();
+      const specs = [];
+      for (const page of list) {
+        const crop = this.autoCrop() ? page.detectedCrop : FULL_PAGE_CROP;
+        const rotation = this.effectiveRotationFor(page);
+        if (page.label.mimeType === 'application/pdf') {
+          specs.push({
+            kind: 'pdf' as const,
+            pdfBytes: page.bytes,
+            pageIndex: page.pageIndex,
+            crop,
+            rotation,
+          });
+        } else {
+          const targetMm = resolveLabelTargetSizeMm(format, page.pageWidthPt, page.pageHeightPt);
+          const widthPx = mmToPrinterDots(targetMm.widthMm, SYSTEM_PRINT_DPI);
+          const heightPx = mmToPrinterDots(targetMm.heightMm, SYSTEM_PRINT_DPI);
+          const marginPx =
+            format === 'original' ? 0 : Math.round((THERMAL_MARGIN_MM * SYSTEM_PRINT_DPI) / 25.4);
+          const canvas = await this.renderer.renderCroppedPage(
+            page.bytes,
+            page.label.mimeType,
+            page.pageIndex,
+            {
+              crop,
+              rotation,
+              targetWidthPx: widthPx,
+              targetHeightPx: heightPx,
+              marginPx,
+            },
+          );
+          specs.push({
+            kind: 'png-sheet' as const,
+            pngBytes: await this.renderer.canvasToPngBytes(canvas),
+            targetWidthMm: targetMm.widthMm,
+            targetHeightMm: targetMm.heightMm,
+          });
+        }
+      }
+
+      const pdfBytes = await buildCroppedLabelsPdf(specs, format);
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.download =
         list.length === 1
-          ? vintedShippingLabelFileName(list[0].label).replace(/\.pdf$/i, '-etikett.pdf')
+          ? vintedShippingLabelFileName(list[0].label).replace(
+              /\.(?:pdf|png|jpe?g)$/i,
+              '-etikett.pdf',
+            )
           : 'Flipbase-Versandscheine-Etiketten.pdf';
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -452,22 +497,21 @@ export class ShippingLabelPrintDialogComponent {
     this.revokePrintSheetUrls();
 
     try {
-      const pdfLabels = requested.filter((item) => item.mimeType === 'application/pdf');
-      if (!pdfLabels.length) {
-        throw new Error('Für diese Auswahl sind keine druckbaren PDF-Versandscheine vorhanden.');
+      if (!requested.length) {
+        throw new Error('Für diese Auswahl sind keine Versandscheine vorhanden.');
       }
 
       const prepared: PreparedLabelPage[] = [];
-      for (const label of pdfLabels) {
-        const pdfBytes = await this.labelStore.downloadBytes(label);
+      for (const label of requested) {
+        const bytes = await this.labelStore.downloadBytes(label);
         if (revision !== this.loadRevision) return;
-        const analyzed = await this.renderer.analyzePdfPages(pdfBytes);
+        const analyzed = await this.renderer.analyzeDocument(bytes, label.mimeType);
         if (revision !== this.loadRevision) return;
         for (const page of analyzed) {
           prepared.push({
             key: `${label.id}:${page.pageIndex}`,
             label,
-            pdfBytes,
+            bytes,
             pageIndex: page.pageIndex,
             pageWidthPt: page.pageWidthPt,
             pageHeightPt: page.pageHeightPt,
@@ -510,13 +554,18 @@ export class ShippingLabelPrintDialogComponent {
       const heightPx = mmToPrinterDots(targetMm.heightMm, PREVIEW_DPI);
       const marginPx =
         format === 'original' ? 0 : Math.round((THERMAL_MARGIN_MM * PREVIEW_DPI) / 25.4);
-      const canvas = await this.renderer.renderCroppedPdfPage(page.pdfBytes, page.pageIndex, {
-        crop,
-        rotation,
-        targetWidthPx: widthPx,
-        targetHeightPx: heightPx,
-        marginPx,
-      });
+      const canvas = await this.renderer.renderCroppedPage(
+        page.bytes,
+        page.label.mimeType,
+        page.pageIndex,
+        {
+          crop,
+          rotation,
+          targetWidthPx: widthPx,
+          targetHeightPx: heightPx,
+          marginPx,
+        },
+      );
       if (revision !== this.previewRevision) return;
       const url = await this.renderer.canvasToBlobUrl(canvas);
       if (revision !== this.previewRevision) {

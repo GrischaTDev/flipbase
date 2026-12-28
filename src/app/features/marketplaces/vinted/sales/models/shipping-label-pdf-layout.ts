@@ -8,14 +8,23 @@ import {
   type ShippingLabelFormatId,
 } from './shipping-label-formats';
 
-export interface ShippingLabelPdfPageLayout {
-  readonly pdfBytes: Uint8Array;
-  readonly pageIndex: number;
-  /** Zuschnitt bezogen auf die sichtbar (nach PDF-Seitenrotation) angezeigte Seite. */
-  readonly crop: NormalizedCropRect;
-  /** Zusätzliche Drehung im Uhrzeigersinn (0, 90, 180 oder 270 Grad). */
-  readonly rotation: LabelRotation;
-}
+export type ShippingLabelPdfPageLayout =
+  | {
+      readonly kind?: 'pdf';
+      readonly pdfBytes: Uint8Array;
+      readonly pageIndex: number;
+      /** Zuschnitt bezogen auf die sichtbar (nach PDF-Seitenrotation) angezeigte Seite. */
+      readonly crop: NormalizedCropRect;
+      /** Zusätzliche Drehung im Uhrzeigersinn (0, 90, 180 oder 270 Grad). */
+      readonly rotation: LabelRotation;
+    }
+  | {
+      readonly kind: 'png-sheet';
+      /** Bereits zugeschnittene und gedrehte PNG-Seite im Ziel-Seitenverhältnis. */
+      readonly pngBytes: Uint8Array;
+      readonly targetWidthMm: number;
+      readonly targetHeightMm: number;
+    };
 
 /** Sicherheitsrand in mm auf dem Ziel-Etikett, damit Rahmen und Barcodes nicht am Rand kleben. */
 const THERMAL_MARGIN_MM = 1.5;
@@ -97,6 +106,20 @@ export async function buildCroppedLabelsPdf(
   const loadedDocs = new Map<Uint8Array, PDFDocument>();
 
   for (const spec of pages) {
+    if (spec.kind === 'png-sheet') {
+      const image = await output.embedPng(spec.pngBytes);
+      const pageWidthPt = mmToPdfPoints(spec.targetWidthMm);
+      const pageHeightPt = mmToPdfPoints(spec.targetHeightMm);
+      const targetPage = output.addPage([pageWidthPt, pageHeightPt]);
+      targetPage.drawImage(image, {
+        x: 0,
+        y: 0,
+        width: pageWidthPt,
+        height: pageHeightPt,
+      });
+      continue;
+    }
+
     let sourceDoc = loadedDocs.get(spec.pdfBytes);
     if (!sourceDoc) {
       sourceDoc = await PDFDocument.load(spec.pdfBytes, { updateMetadata: false });

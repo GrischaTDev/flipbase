@@ -4,6 +4,14 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-28 - Juna - PDF-Worker gebündelt, QR-Codes druckbar und Aktionen vereinfacht
+
+- Anlass: Im Live-Betrieb scheiterte die neue Druckvorschau mit „Setting up fake worker failed / Failed to fetch dynamically imported module“, weil `/pdfjs/pdf.worker.min.mjs` als `.mjs` nicht über die statische Nginx-JS-Regel und das PWA-Inventar ausgeliefert wurde. Außerdem wirkten „Druck-PDF öffnen“ und „Etikett zuschneiden und drucken“ doppelt und QR-Codes konnten nicht gedruckt werden.
+- Neuer Angular-Worker (`shipping-label-pdf.worker.ts`) bündelt den PDF.js-Worker als reguläre gehashte `.js`-Datei im Root (automatisch Nginx-, CSP- und PWA-konform); der alte `.mjs`-Asset-Eintrag in `angular.json` entfällt.
+- `ShippingLabelRendererService`, `buildCroppedLabelsPdf`, `ShippingLabelPrintDialogComponent` und `VintedShippingService.downloadPdf` unterstützen jetzt neben PDFs auch PNG-/JPEG-Versandscheine (z. B. digitale QR-Codes).
+- Einheitlich drei klare Aktionen nebeneinander (**Drucken**, **Öffnen**, **Herunterladen**) für jeden gespeicherten Versandschein unter `Vinted → Versandscheine` und `Versand` (inkl. Detail-Drawer und Sammeldruck).
+- Geprüft: Format, Lint, Typen, Shared-UI, neue und angepasste Tests, `npm run preflight` sowie echter Bau- und Worker-Check.
+
 ## 2026-12-28 - Juna - Druckvorschau mit Zuschnitt und Bluetooth-Thermodruck für Versandscheine
 
 - Anlass: Vinted-Versandscheine kommen je nach Versanddienst häufig im A4-Format oder quer gedreht und mussten bisher umständlich über externe Editoren (z. B. Munbyn Editor) zugeschnitten und an Bluetooth-Etikettendrucker wie den Munbyn RW403B geschickt werden.
