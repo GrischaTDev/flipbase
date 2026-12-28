@@ -2,15 +2,7 @@ import {
   readVintedSellingTree,
   readVintedSellingTreeFromCurrentPage,
 } from './vinted-browser-selling-tree.ts';
-import { readVintedListingCatalog } from './vinted-browser-listing-catalog.ts';
-import {
-  readVintedListingItemWithExtras,
-  isVintedListingContentUnchanged,
-  matchesVintedListingContent,
-  mapVintedListingPhotoIds,
-} from './vinted-browser-listing-item.ts';
-import { vintedListingPhotoAssetKey } from './vinted-listing-contracts.ts';
-import { readVintedSoldListingSource } from './vinted-sold-listing-source.ts';
+import { isVintedListingContentUnchanged } from './vinted-browser-listing-item.ts';
 import type { Page } from 'playwright';
 import { setTimeout } from 'node:timers/promises';
 import type {
@@ -19,6 +11,7 @@ import type {
   BrowserDragPoint,
   BrowserDesktop,
 } from './cloud-browser-contracts.ts';
+import { vintedListingBrowserActions } from './vinted-browser-listing-actions.ts';
 import { readVintedAccountImport } from './vinted-account-import.ts';
 import { syncVintedListingDetails } from './vinted-listing-detail-sync.ts';
 import {
@@ -34,18 +27,7 @@ import { withBrowserStepLimit } from './browser-step-limit.ts';
 import { submitVintedRegistration } from './vinted-browser-registration.ts';
 import { submitVintedVerificationCode } from './vinted-browser-verification.ts';
 import { submitVintedRegistrationStep } from './vinted-browser-registration-steps.ts';
-import { readVintedListingEdit, updateVintedListing } from './vinted-browser-listing-edit.ts';
-import { submitVintedListing } from './vinted-browser-listing-submit.ts';
-import { readVintedListingNewCategory } from './vinted-browser-listing-category.ts';
-import { deleteVintedListing, readVintedListingPresence } from './vinted-browser-listing-delete.ts';
-import { readVintedListingPublicationState } from './vinted-browser-listing-state.ts';
 import { readVintedListingCurrentContent } from './vinted-browser-listing-content.ts';
-import {
-  updateVintedListingContent,
-  updateVintedListingPhotos,
-} from './vinted-browser-listing-update.ts';
-import { updateVintedListingPrice } from './vinted-browser-listing-price.ts';
-import { VintedListingReadError } from './vinted-listing-read-error.ts';
 import {
   openVintedUsernameChange,
   readVintedProfileAbout,
@@ -97,10 +79,10 @@ export async function replayBrowserDrag(page: Page, points: BrowserDragPoint[]):
   }
 }
 
-/** Feste Kurzbeschreibung für ein gescheitertes Laden der Startseite, nur aus Wörtern. */
 /** Feste Vinted-Seite zum Auszahlen; die Auszahlung selbst bestätigt der Nutzer dort. */
 export const vintedWalletPayoutUrl = 'https://www.vinted.de/wallet/payouts/new';
 
+/** Feste Kurzbeschreibung für ein gescheitertes Laden der Startseite, nur aus Wörtern. */
 export function startPageFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
   const network = /net::ERR_([A-Z]{2,24}(?:_[A-Z]{2,24}){0,5})\b/.exec(message)?.[1];
@@ -129,157 +111,7 @@ export function vintedBrowserActions(
       return action(...argumentsList);
     };
   return {
-    readListingCategory: afterSessionRenewal(
-      async (accountId, categoryId, categoryPath, authorize, categoryLabel) => {
-        try {
-          await authorize();
-        } catch {
-          throw new VintedListingReadError('authorize');
-        }
-        const contexts = connection.contexts?.();
-        if (!contexts || contexts.length !== 1) throw new VintedListingReadError('reserve');
-        let page: Page;
-        try {
-          page = await contexts[0]!.newPage();
-        } catch {
-          throw new VintedListingReadError('reserve');
-        }
-        return readVintedListingNewCategory(
-          page,
-          accountId,
-          categoryId,
-          categoryPath,
-          authorize,
-          categoryLabel,
-        );
-      },
-    ),
-    readListingPhotoUrls: afterSessionRenewal(
-      async (accountId, externalId, authorize, expected) => {
-        await authorize();
-        const page = currentPage();
-        if ((await readVintedAccountIdentity(page))?.id !== accountId)
-          throw new VintedListingReadError('identity');
-        const record = await readVintedListingItemWithExtras(page, externalId);
-        if (!record || !matchesVintedListingContent(record, expected, accountId)) return null;
-        const photos = record.item.photos;
-        if (!photos.length || photos.length > 20) return null;
-        const urls = photos.map(({ urls }) => {
-          const variants = urls.filter(vintedListingPhotoAssetKey);
-          return variants.find((url) => url.includes('/f800/')) ?? variants[0] ?? '';
-        });
-        await authorize();
-        return mapVintedListingPhotoIds(urls, photos) ? urls : null;
-      },
-    ),
-    readListingContent: afterSessionRenewal(async (accountId, externalId, authorize) => {
-      try {
-        await authorize();
-      } catch {
-        throw new VintedListingReadError('authorize');
-      }
-      const contexts = connection.contexts?.();
-      if (!contexts || contexts.length !== 1) throw new VintedListingReadError('reserve');
-      let page: Page;
-      try {
-        page = await contexts[0]!.newPage();
-      } catch {
-        throw new VintedListingReadError('reserve');
-      }
-      return readVintedListingCurrentContent(page, accountId, externalId, authorize);
-    }),
-    readSoldListingSource: afterSessionRenewal(
-      async (accountId, externalId, authorize, transactionId) => {
-        await authorize();
-        const contexts = connection.contexts?.();
-        if (!contexts || contexts.length !== 1) throw new VintedListingReadError('reserve');
-        const page = await contexts[0]!.newPage();
-        return readVintedSoldListingSource(page, accountId, externalId, authorize, transactionId);
-      },
-    ),
-    readListingPresence: afterSessionRenewal((accountId, externalId, authorize) =>
-      readVintedListingPresence(currentPage(), accountId, externalId, authorize),
-    ),
-    readListingPublicationState: afterSessionRenewal((accountId, externalId, title, authorize) =>
-      readVintedListingPublicationState(currentPage(), accountId, externalId, title, authorize),
-    ),
-    deleteListing: afterSessionRenewal(async (accountId, externalId, authorize) => {
-      await authorize();
-      const contexts = connection.contexts?.();
-      if (!contexts || contexts.length !== 1) throw new Error('Exklusiver Inseratbrowser fehlt');
-      return deleteVintedListing(() => contexts[0]!.newPage(), externalId, accountId, authorize);
-    }),
-    updateListingContent: afterSessionRenewal(
-      async (
-        accountId,
-        externalId,
-        base,
-        desired,
-        authorize,
-        photos,
-        replacements,
-        onSavedPhotos,
-        onPreparedPhotos,
-      ) => {
-        await authorize();
-        const contexts = connection.contexts?.();
-        if (!contexts || contexts.length !== 1) throw new Error('Exklusiver Inseratbrowser fehlt');
-        const page = await contexts[0]!.newPage();
-        return updateVintedListingContent(
-          page,
-          accountId,
-          externalId,
-          base,
-          desired,
-          authorize,
-          undefined,
-          photos,
-          undefined,
-          undefined,
-          replacements,
-          onSavedPhotos,
-          onPreparedPhotos,
-        );
-      },
-    ),
-    updateListingPhotos: afterSessionRenewal(
-      async (accountId, externalId, base, photos, authorize) => {
-        await authorize();
-        const contexts = connection.contexts?.();
-        if (!contexts || contexts.length !== 1) throw new Error('Exklusiver Inseratbrowser fehlt');
-        const page = await contexts[0]!.newPage();
-        return updateVintedListingPhotos(page, accountId, externalId, base, photos, authorize);
-      },
-    ),
-    submitListing: afterSessionRenewal(
-      async (
-        accountId,
-        action,
-        snapshot,
-        beginWrite,
-        authorize,
-        loadPhoto,
-        categoryPath,
-        reports,
-      ) => {
-        if (action !== 'publish') return { outcome: 'failed', errorCode: 'unsupported' };
-        await authorize();
-        const contexts = connection.contexts?.();
-        if (!contexts || contexts.length !== 1) throw new Error('Exklusiver Inseratbrowser fehlt');
-        const page = await contexts[0]!.newPage();
-        return submitVintedListing(
-          page,
-          accountId,
-          action,
-          snapshot,
-          beginWrite,
-          authorize,
-          loadPhoto,
-          categoryPath,
-          reports,
-        );
-      },
-    ),
+    ...vintedListingBrowserActions(connection, currentPage, afterSessionRenewal),
     sendNegotiation: afterSessionRenewal(
       (accountId, command, sourceOffer, confirmedOffer, authorize) =>
         sendVintedNegotiation(
@@ -294,12 +126,6 @@ export function vintedBrowserActions(
     readFavoriteEvents: afterSessionRenewal((accountId, authorize, options) =>
       readVintedFavoriteEvents(currentPage(), accountId, authorize, options),
     ),
-    readListingCatalog: afterSessionRenewal(async (accountId, request, authorize) => {
-      await authorize();
-      const context = connection.contexts?.()[0];
-      if (!context) throw new Error('Browserkontext für den Katalog fehlt');
-      return readVintedListingCatalog(await context.newPage(), accountId, request, authorize);
-    }),
     sendFavoriteMessage: afterSessionRenewal((accountId, command, authorize) =>
       sendVintedFavoriteMessage(currentPage(), accountId, command, authorize),
     ),
@@ -480,27 +306,6 @@ export function vintedBrowserActions(
     verify: (code, authorize) => submitVintedVerificationCode(currentPage(), code, authorize),
     registrationStep: (step, value, authorize) =>
       submitVintedRegistrationStep(currentPage(), step, value, authorize),
-    readListingEdit: afterSessionRenewal((itemId, accountId) =>
-      readVintedListingEdit(currentPage(), itemId, accountId),
-    ),
-    updateListingPrice: afterSessionRenewal(
-      async (itemId, accountId, expectedPriceCents, priceCents, authorize) => {
-        await authorize();
-        const contexts = connection.contexts?.();
-        if (!contexts || contexts.length !== 1) throw new Error('Exklusiver Inseratbrowser fehlt');
-        return updateVintedListingPrice(
-          await contexts[0]!.newPage(),
-          itemId,
-          accountId,
-          expectedPriceCents,
-          priceCents,
-          authorize,
-        );
-      },
-    ),
-    updateListing: afterSessionRenewal((itemId, accountId, fields, authorize) =>
-      updateVintedListing(currentPage(), itemId, accountId, fields, authorize),
-    ),
     readProfileAbout: afterSessionRenewal((accountId) =>
       readVintedProfileAbout(currentPage(), accountId),
     ),
