@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { firefox } from 'playwright';
+import { readVintedAccountImport } from '../../src/vinted-account-import.ts';
 import {
-  readVintedAccountImport,
   VintedImportReadError,
   VintedImportRequestError,
-} from '../../src/vinted-account-import.ts';
+} from '../../src/vinted-account-import-errors.ts';
 
 test('an aborted session reload retains its fixed diagnosis in an actual Firefox browser', async () => {
   const browser = await firefox.launch({ headless: true });

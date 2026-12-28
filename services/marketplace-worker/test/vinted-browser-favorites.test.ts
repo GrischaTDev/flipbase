@@ -8,7 +8,7 @@ import {
   favoriteOfferPriceCents,
   readVintedFavoriteEvents,
 } from '../src/vinted-browser-favorites.ts';
-import { VintedImportRequestError } from '../src/vinted-account-import.ts';
+import { VintedImportRequestError } from '../src/vinted-account-import-errors.ts';
 import { VintedDirectReader } from '../src/vinted-direct-reader.ts';
 import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
 import { isolatedBrowserActions } from '../src/isolated-browser-actions.ts';

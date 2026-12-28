@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import { validateAccountActionPayload } from '../src/marketplace-account-action-payload.ts';
 import { MarketplaceAccountActionRunner } from '../src/marketplace-account-action-runner.ts';
-import type { VintedAccountImport } from '../src/vinted-account-import.ts';
+import type { VintedAccountImport } from '../src/vinted-account-import-contracts.ts';
 import { beforeVintedWrite } from '../src/vinted-write-authorization.ts';
 import { accountActionFixture, entryId, sessionId } from './fixtures/marketplace-account-action.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';

@@ -19,7 +19,10 @@ import {
   type VintedListingCatalogWork,
 } from './supabase-vinted-listing-catalog.ts';
 import type { VintedListingCatalogRead } from './vinted-listing-catalog.ts';
-import type { VintedAccountImport, VintedConversationVersion } from './vinted-account-import.ts';
+import type {
+  VintedAccountImport,
+  VintedConversationVersion,
+} from './vinted-account-import-contracts.ts';
 import {
   parseVintedShippingCarrier,
   shippingCarrierFromSale,

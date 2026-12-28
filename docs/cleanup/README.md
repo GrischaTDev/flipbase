@@ -28,7 +28,7 @@ Freigabe, bevor die nächste beginnt.
 - **Phase 4** läuft in vier Blöcken mit je einem eigenen PR. Die Erweiterung wird dabei sonst nicht umgebaut.
   1. Toten Code entfernen: alter Direktweg für Bearbeitungen, ungenutzte App-Methoden, veraltete
      Vinted-Dokumente (umgesetzt).
-  2. Kontoabgleich in Profil, Inserate, Gespräche, Verkäufe und Auswertung aufteilen.
+  2. Kontoabgleich in Profil, Inserate, Gespräche, Verkäufe und Auswertung aufteilen (umgesetzt).
   3. Aktionen nach Thema trennen, doppelte Prüffunktionen von App und Dienst zusammenführen, Schemadatei
      `570_marketplace_account_actions.sql` aufteilen.
   4. Inserieren, Bearbeiten und Relist aufteilen, zuletzt und mit echtem Test am Testkonto.

@@ -6,10 +6,8 @@ import {
 } from './cloud-browser-contracts.ts';
 import type { VintedDirectReadSession } from './chromium-broker-client.ts';
 import type { VintedDirectBlockPause } from './vinted-direct-block-pause.ts';
-import {
-  readVintedAccountImport,
-  readVintedWardrobeListingState,
-} from './vinted-account-import.ts';
+import { readVintedAccountImport } from './vinted-account-import.ts';
+import { readVintedWardrobeListingState } from './vinted-wardrobe-listing-state.ts';
 import { readVintedFavoriteEvents } from './vinted-browser-favorites.ts';
 import { syncVintedListingDetails } from './vinted-listing-detail-sync.ts';
 import {

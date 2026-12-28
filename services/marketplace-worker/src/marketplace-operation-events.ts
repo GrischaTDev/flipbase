@@ -7,7 +7,7 @@ import {
   type VintedSourceReadFailure,
   type VintedRequestFailure,
   type VintedBrowserReadFailure,
-} from './vinted-account-import.ts';
+} from './vinted-account-import-errors.ts';
 import { vintedListingReadSteps, type VintedListingReadStep } from './vinted-listing-read-error.ts';
 
 export interface MarketplaceOperationEvent {

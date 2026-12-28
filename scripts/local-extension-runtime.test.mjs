@@ -4988,7 +4988,7 @@ test('Local photo sending is confirmed from the conversation when the direct rep
 
 test('local and cloud import read a temporary Vinted restriction with its end date', async () => {
   const { parseVintedAccountBan } =
-    await import('../services/marketplace-worker/src/vinted-account-import.ts');
+    await import('../services/marketplace-worker/src/vinted-account-ban.ts');
   const identity = { id: '123', username: 'testkonto' };
   const observedAt = '2026-12-17T16:00:00Z';
   const profile = (actionRestriction) => ({

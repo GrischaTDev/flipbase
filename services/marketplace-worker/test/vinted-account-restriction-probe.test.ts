@@ -6,12 +6,12 @@ import {
   isolatedBrowserActions,
   validateBrowserResult,
 } from '../src/isolated-browser-actions.ts';
+import { readVintedAccountImport } from '../src/vinted-account-import.ts';
 import {
-  readVintedAccountImport,
   VintedImportReadError,
   VintedImportRequestError,
-  type VintedAccountImport,
-} from '../src/vinted-account-import.ts';
+} from '../src/vinted-account-import-errors.ts';
+import type { VintedAccountImport } from '../src/vinted-account-import-contracts.ts';
 import {
   parseVintedAccountRestrictionProbe,
   readVintedAccountRestrictionFields,

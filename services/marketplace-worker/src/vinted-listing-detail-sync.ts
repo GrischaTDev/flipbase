@@ -1,4 +1,4 @@
-import type { VintedAccountImport } from './vinted-account-import.ts';
+import type { VintedAccountImport } from './vinted-account-import-contracts.ts';
 import type { VintedPublicationVersion } from './vinted-publication-age.ts';
 import { parseVintedListingCurrentContent } from './vinted-listing-contracts.ts';
 import { VintedListingReadError } from './vinted-listing-read-error.ts';

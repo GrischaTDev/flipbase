@@ -5,7 +5,7 @@ import {
   type BrowserInfo,
   type CloudBrowserHandle,
 } from '../src/cloud-browser-contracts.ts';
-import type { VintedAccountImport } from '../src/vinted-account-import.ts';
+import type { VintedAccountImport } from '../src/vinted-account-import-contracts.ts';
 import {
   openVintedSyncDirectOrBrowser,
   type VintedReadAttempt,

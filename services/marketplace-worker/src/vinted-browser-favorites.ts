@@ -7,11 +7,9 @@ import type {
 } from '../../../supabase/functions/_shared/marketplace-message-contracts.d.ts';
 import { readVintedCsrfToken } from './vinted-browser-messages.ts';
 import { isVintedSessionRenewal } from './vinted-session-renewal.ts';
-import {
-  hasLoggedOutVintedAccessCookie,
-  VintedImportRequestError,
-  type VintedReadSource,
-} from './vinted-account-import.ts';
+import { hasLoggedOutVintedAccessCookie } from './vinted-profile-import.ts';
+import { VintedImportRequestError } from './vinted-account-import-errors.ts';
+import type { VintedReadSource } from './vinted-source-read.ts';
 import { VintedDirectReader } from './vinted-direct-reader.ts';
 import {
   createInboxReader,

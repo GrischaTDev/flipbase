@@ -13,10 +13,12 @@ import {
 import {
   VintedImportReadError,
   VintedImportRequestError,
-  type VintedAccountImport,
-  type VintedConversationVersion,
   type VintedImportStage,
-} from './vinted-account-import.ts';
+} from './vinted-account-import-errors.ts';
+import type {
+  VintedAccountImport,
+  VintedConversationVersion,
+} from './vinted-account-import-contracts.ts';
 import type {
   MarketplaceSyncError,
   MarketplaceSyncOperation,

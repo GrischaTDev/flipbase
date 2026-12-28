@@ -5,7 +5,7 @@ import type {
   VintedAccountImport,
   VintedConversationVersion,
   VintedConversationReadTarget,
-} from './vinted-account-import.ts';
+} from './vinted-account-import-contracts.ts';
 import type { VintedAccountIdentity } from './vinted-browser-reader.ts';
 import type {
   VintedLoginCredentials,
