@@ -81,10 +81,10 @@ import type {
 import {
   VintedImportReadError,
   VintedImportRequestError,
-  isVintedAccountBanState,
   isVintedSourceReadFailure,
-  type VintedAccountImport,
-} from './vinted-account-import.ts';
+} from './vinted-account-import-errors.ts';
+import { isVintedAccountBanState } from './vinted-account-ban.ts';
+import type { VintedAccountImport } from './vinted-account-import-contracts.ts';
 import {
   VintedInteractionRequiredError,
   VintedLoginPendingError,

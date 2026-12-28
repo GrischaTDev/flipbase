@@ -3,10 +3,8 @@ import { test } from 'node:test';
 import type { Page } from 'playwright';
 import { messagingIdFor, messagingResponses } from './messaging-conversation-fixture.ts';
 import { vintedConversationSaleRead } from '../src/vinted-conversation-sale-read.ts';
-import {
-  readVintedAccountImport,
-  type VintedConversationVersion,
-} from '../src/vinted-account-import.ts';
+import { readVintedAccountImport } from '../src/vinted-account-import.ts';
+import type { VintedConversationVersion } from '../src/vinted-account-import-contracts.ts';
 
 const observedAt = '2026-11-03T12:00:00.000Z';
 const previousSale = { transactionId: '71', sellerId: '123' };

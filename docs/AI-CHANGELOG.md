@@ -12,6 +12,16 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Einheitlich drei klare Aktionen nebeneinander (**Drucken**, **Öffnen**, **Herunterladen**) für jeden gespeicherten Versandschein unter `Vinted → Versandscheine` und `Versand` (inkl. Detail-Drawer und Sammeldruck).
 - Geprüft: Format, Lint, Typen, Shared-UI, neue und angepasste Tests, `npm run preflight` sowie echter Bau- und Worker-Check.
 
+## 2026-12-28 - Juna - Vinted-Kontoabgleich nach Themen aufgeteilt
+
+- Block 2 von Phase 4 der Aufräumaktion, ohne gewollte Funktionsänderung.
+- `vinted-account-import.ts` hatte 2.459 Zeilen mit zwei sehr langen Funktionen zum Lesen und Auswerten. Profil, Inserate, Gespräche, Nachrichten und Verkäufe lesen und werten jetzt je in eigenen Dateien aus. Die Hauptdatei legt nur noch die Reihenfolge fest und hat 286 Zeilen, keine der neuen Dateien mehr als 389.
+- Hilfsfunktionen mit allgemeinen Namen wie `record`, `string` oder `pages` heißen jetzt nach ihrem Zweck.
+- Die Testdatei mit 4.489 Zeilen ist nach denselben Themen aufgeteilt, die Testfälle sind unverändert.
+- Umbenennen, Verschieben, Aufteilen und Tests liegen in getrennten Commits.
+- Geprüft: Typen, Lint und Bau des Diensts, alle Tests des Diensts (1.245 bestanden, 9 übersprungen), 194 Tests der Erweiterung und der Schnittstellenliste, `npm run preflight`. Zusätzlich lieferten alter und neuer Abgleich in rund 16.000 zufälligen Abläufen mit Störungen, entzogenem Zugriff und verändertem Postfach dieselben Abrufe und Ergebnisse.
+- Offen: Die Browserfälle des Diensts laufen erst in der CI. Kein Test mit einem echten Vinted-Konto.
+
 ## 2026-12-28 - Juna - Druckvorschau mit Zuschnitt und Bluetooth-Thermodruck für Versandscheine
 
 - Anlass: Vinted-Versandscheine kommen je nach Versanddienst häufig im A4-Format oder quer gedreht und mussten bisher umständlich über externe Editoren (z. B. Munbyn Editor) zugeschnitten und an Bluetooth-Etikettendrucker wie den Munbyn RW403B geschickt werden.

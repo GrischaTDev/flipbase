@@ -17,7 +17,10 @@ import {
   type BrowserInfo,
 } from '../src/cloud-browser-contracts.ts';
 import { SupabaseMarketplaceOperationStore } from '../src/supabase-marketplace-operation-store.ts';
-import { VintedImportReadError, VintedImportRequestError } from '../src/vinted-account-import.ts';
+import {
+  VintedImportReadError,
+  VintedImportRequestError,
+} from '../src/vinted-account-import-errors.ts';
 import type {
   CloudMessageClaim,
   MarketplaceCloudWriteDispatch,

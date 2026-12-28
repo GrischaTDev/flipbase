@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { syncVintedListingDetails } from '../src/vinted-listing-detail-sync.ts';
 import { VintedListingReadError } from '../src/vinted-listing-read-error.ts';
-import type { VintedAccountImport } from '../src/vinted-account-import.ts';
+import type { VintedAccountImport } from '../src/vinted-account-import-contracts.ts';
 import type { VintedPublicationVersion } from '../src/vinted-publication-age.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
 

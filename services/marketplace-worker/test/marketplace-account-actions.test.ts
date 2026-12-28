@@ -25,11 +25,11 @@ import {
   workerId,
   workspaceId,
 } from './fixtures/marketplace-account-action.ts';
-import {
-  VintedImportRequestError,
-  type VintedAccountImport,
-  type VintedImportEntry,
-} from '../src/vinted-account-import.ts';
+import { VintedImportRequestError } from '../src/vinted-account-import-errors.ts';
+import type {
+  VintedAccountImport,
+  VintedImportEntry,
+} from '../src/vinted-account-import-contracts.ts';
 
 for (const afterWrite of [false, true])
   test(`lost provider result retries only before durable write marker: ${afterWrite}`, async () => {

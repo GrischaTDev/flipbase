@@ -1,5 +1,6 @@
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
-import type { VintedImportAreas, VintedRequestFailure } from './vinted-account-import.ts';
+import type { VintedImportAreas } from './vinted-account-import-contracts.ts';
+import type { VintedRequestFailure } from './vinted-account-import-errors.ts';
 import type { VintedAccountBanSignal } from './vinted-account-restriction-probe.ts';
 
 export type MarketplaceSyncStage =

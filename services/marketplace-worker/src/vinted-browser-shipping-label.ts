@@ -9,7 +9,7 @@ import type {
 } from './chromium-broker-client.ts';
 import type { VintedDirectResponse } from './vinted-direct-allowed-addresses.ts';
 import { parseVintedAccountIdentity } from './vinted-browser-reader.ts';
-import { parseVintedAccountBan } from './vinted-account-import.ts';
+import { parseVintedAccountBan } from './vinted-account-ban.ts';
 import {
   isVintedShippingLabelUrl,
   vintedShippingCarrierName,

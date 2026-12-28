@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { firefox, type Page } from 'playwright';
+import { readVintedAccountImport } from '../../src/vinted-account-import.ts';
 import {
-  readVintedAccountImport,
   VintedImportReadError,
   VintedImportRequestError,
-} from '../../src/vinted-account-import.ts';
+} from '../../src/vinted-account-import-errors.ts';
 import { knownConversations, messagingIdFor } from '../messaging-conversation-fixture.ts';
 import { waitForOpenVintedSessionRenewals } from '../../src/vinted-session-renewal.ts';
 
