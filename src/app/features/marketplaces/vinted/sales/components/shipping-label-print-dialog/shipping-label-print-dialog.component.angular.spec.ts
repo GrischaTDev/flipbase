@@ -38,8 +38,10 @@ const canvasToPngBytes = vi.fn();
 const btConnect = vi.fn();
 const btDisconnect = vi.fn();
 const btSendRaw = vi.fn();
+const btPrintMunbynLabels = vi.fn();
 const btIsConnected = vi.fn();
 const btConnectedName = signal<string | null>(null);
+const btConnectedProtocol = signal<'munbyn-ble' | 'tspl' | null>(null);
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
 
@@ -86,6 +88,7 @@ beforeEach(async () => {
   TestBed.resetTestingModule();
   localStorage.removeItem('flipbase-shipping-label-format');
   btConnectedName.set(null);
+  btConnectedProtocol.set(null);
   for (const mock of [
     downloadBytes,
     analyzeDocument,
@@ -95,6 +98,7 @@ beforeEach(async () => {
     btConnect,
     btDisconnect,
     btSendRaw,
+    btPrintMunbynLabels,
     btIsConnected,
     toastSuccess,
     toastError,
@@ -125,10 +129,12 @@ beforeEach(async () => {
   btIsConnected.mockReturnValue(false);
   btConnect.mockImplementation(async () => {
     btConnectedName.set('RW403B-N289F');
+    btConnectedProtocol.set('munbyn-ble');
     btIsConnected.mockReturnValue(true);
-    return { status: 'connected', deviceName: 'RW403B-N289F' };
+    return { status: 'connected', deviceName: 'RW403B-N289F', protocol: 'munbyn-ble' };
   });
   btSendRaw.mockResolvedValue(undefined);
+  btPrintMunbynLabels.mockResolvedValue(undefined);
 
   await TestBed.configureTestingModule({
     imports: [ShippingLabelPrintDialogComponent],
@@ -143,6 +149,7 @@ beforeEach(async () => {
         useValue: {
           supported: true,
           connectedDeviceName: btConnectedName,
+          connectedProtocol: btConnectedProtocol,
           connecting: signal(false),
           printing: signal(false),
           progress: signal(0),
@@ -150,6 +157,7 @@ beforeEach(async () => {
           connect: btConnect,
           disconnect: btDisconnect,
           sendRaw: btSendRaw,
+          printMunbynLabels: btPrintMunbynLabels,
         },
       },
       {
@@ -196,13 +204,34 @@ describe('ShippingLabelPrintDialogComponent', () => {
     expect(fixture.componentInstance.activeRotation()).toBe(90);
   });
 
-  it('verbindet den Bluetooth-Drucker und sendet ein 203-DPI-TSPL-Etikett', async () => {
+  it('verbindet einen Munbyn RW403B und druckt über das Munbyn-BLE-Protokoll (832 Dots)', async () => {
     const fixture = await openDialog();
 
     await fixture.componentInstance.printViaBluetooth();
 
     expect(btConnect).toHaveBeenCalledOnce();
+    expect(btPrintMunbynLabels).toHaveBeenCalledOnce();
+    expect(btSendRaw).not.toHaveBeenCalled();
+    const rasters = btPrintMunbynLabels.mock.calls[0]?.[0] as { width: number; rowBytes: number }[];
+    expect(rasters).toHaveLength(1);
+    expect(rasters[0]?.width).toBe(832);
+    expect(rasters[0]?.rowBytes).toBe(104);
+    expect(toastSuccess).toHaveBeenCalledOnce();
+  });
+
+  it('sendet bei einem generischen TSPL-Drucker ein 203-DPI-TSPL-Etikett', async () => {
+    btConnect.mockImplementationOnce(async () => {
+      btConnectedName.set('ITPP130B');
+      btConnectedProtocol.set('tspl');
+      btIsConnected.mockReturnValue(true);
+      return { status: 'connected', deviceName: 'ITPP130B', protocol: 'tspl' };
+    });
+    const fixture = await openDialog();
+
+    await fixture.componentInstance.printViaBluetooth();
+
     expect(btSendRaw).toHaveBeenCalledOnce();
+    expect(btPrintMunbynLabels).not.toHaveBeenCalled();
     const sent = btSendRaw.mock.calls[0]?.[0] as Uint8Array;
     const header = new TextDecoder().decode(sent.slice(0, 80));
     expect(header).toContain('SIZE 100 mm,150 mm');
@@ -245,6 +274,6 @@ describe('ShippingLabelPrintDialogComponent', () => {
 
     expect(analyzeDocument).toHaveBeenCalledWith(expect.any(Uint8Array), 'image/png');
     await fixture.componentInstance.printViaBluetooth();
-    expect(btSendRaw).toHaveBeenCalledOnce();
+    expect(btPrintMunbynLabels).toHaveBeenCalledOnce();
   });
 });
