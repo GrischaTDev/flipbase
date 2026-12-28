@@ -4,7 +4,7 @@ import { type Server } from 'node:http';
 import { execFile } from 'node:child_process';
 import { vintedBrowserActions } from '../src/vinted-browser-actions.ts';
 import { ChromiumDesktopControls } from '../src/chromium-desktop-controls.ts';
-import { commandRecord } from '../src/isolated-browser-actions.ts';
+import { commandRecord } from '../src/browser-action-input.ts';
 import { startSessionCommands } from './session-command-server.ts';
 import { connect } from 'node:net';
 import { createProxyForwarder } from '../../../tools/cloud-browser-pilot/proxy-forwarder.mjs';

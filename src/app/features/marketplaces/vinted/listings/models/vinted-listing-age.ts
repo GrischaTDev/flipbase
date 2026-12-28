@@ -1,31 +1,10 @@
 import type { BadgeTone } from '../../../../../shared/components/badge/badge.component';
+import {
+  parseVintedPublicationAge,
+  type VintedPublicationAge,
+} from '../../../../../../../supabase/functions/_shared/vinted-publication-status.mjs';
 
-export interface VintedPublicationAge {
-  readonly value: number;
-  readonly unit: 'minute' | 'hour' | 'day' | 'week' | 'month' | 'year';
-  readonly observedAt: string;
-}
-
-export function parseVintedPublicationAge(value: unknown): VintedPublicationAge | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const age = value as Record<string, unknown>;
-  if (
-    typeof age['value'] !== 'number' ||
-    !Number.isSafeInteger(age['value']) ||
-    age['value'] < 0 ||
-    age['value'] > 10000 ||
-    !['minute', 'hour', 'day', 'week', 'month', 'year'].includes(String(age['unit'])) ||
-    typeof age['observedAt'] !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}T/.test(age['observedAt']) ||
-    !Number.isFinite(Date.parse(age['observedAt']))
-  )
-    return null;
-  return {
-    value: age['value'],
-    unit: age['unit'] as VintedPublicationAge['unit'],
-    observedAt: age['observedAt'],
-  };
-}
+export { parseVintedPublicationAge, type VintedPublicationAge };
 
 const hour = 3_600_000;
 export interface VintedListingAge {

@@ -30,7 +30,7 @@ Freigabe, bevor die nächste beginnt.
      Vinted-Dokumente (umgesetzt).
   2. Kontoabgleich in Profil, Inserate, Gespräche, Verkäufe und Auswertung aufteilen (umgesetzt).
   3. Aktionen nach Thema trennen, doppelte Prüffunktionen von App und Dienst zusammenführen, Schemadatei
-     `570_marketplace_account_actions.sql` aufteilen.
+     `570_marketplace_account_actions.sql` aufteilen (umgesetzt).
   4. Inserieren, Bearbeiten und Relist aufteilen, zuletzt und mit echtem Test am Testkonto.
 - Verschieben und Umbenennen kommt in eigene Commits ohne Logikänderung.
 

@@ -1065,7 +1065,7 @@ function conversationReadRunner(
       discardUnstartedAction: async () => undefined,
     },
   });
-  Reflect.set(runner, 'imports', {
+  Reflect.set(Reflect.get(runner, 'stores') as object, 'imports', {
     conversationVersions: async () => [],
     write: async (_scope: unknown, _session: string, snapshot: VintedAccountImport) => {
       written.push(snapshot);

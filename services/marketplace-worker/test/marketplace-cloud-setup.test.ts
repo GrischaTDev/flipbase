@@ -5,7 +5,7 @@ import { EventEmitter, once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MarketplaceCloudSetup } from '../src/marketplace-cloud-setup.ts';
 import { VintedLoginTrace, type LoginTraceEvent } from '../src/vinted-login-trace.ts';
-import type { CloudSetupView } from '../src/marketplace-cloud-setup-contracts.d.ts';
+import type { CloudSetupView } from '../../../supabase/functions/_shared/marketplace-cloud-setup-contracts.d.ts';
 import type { PrivateCloudSetup } from '../src/supabase-marketplace-cloud-setup-store.ts';
 import type { AccountActionClaim } from '../src/supabase-marketplace-account-action-store.ts';
 

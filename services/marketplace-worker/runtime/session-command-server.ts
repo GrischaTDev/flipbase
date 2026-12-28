@@ -2,7 +2,7 @@ import { createServer } from 'node:net';
 import { chmod } from 'node:fs/promises';
 import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
 import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
-import { browserCommandLimit } from '../src/isolated-browser-actions.ts';
+import { browserCommandLimit } from '../src/browser-action-contracts.ts';
 
 export async function startSessionCommands(browser: BrowserInfo) {
   const commands = new BrowserSessionCommands(browser);

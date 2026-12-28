@@ -5,6 +5,7 @@ import type {
   CloudSetupResumeResult,
 } from './marketplace-cloud-setup-contracts.d.ts';
 
+/** Prüft Antworten der Cloud-Einrichtung; App und Dienst nutzen dieselben Regeln. */
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const states: readonly CloudSetupState[] = [
   'reserved',

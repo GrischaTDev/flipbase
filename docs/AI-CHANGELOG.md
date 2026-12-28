@@ -4,6 +4,15 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-28 - Juna - Vinted-Aktionen nach Themen aufgeteilt
+
+- Block 3 von Phase 4 der Aufräumaktion, ohne gewollte Funktionsänderung.
+- Im Dienst standen alle Aktionen in zwei Dateien mit Funktionen von bis zu 710 Zeilen. Inserat, Nachrichten, Profil, Anmeldung, Kontoabgleich und Versand haben jetzt eigene Dateien. `isolated-browser-actions.ts` hat statt 2.076 noch rund 90 Zeilen, `marketplace-account-action-runner.ts` statt 1.121 noch rund 270.
+- Sieben Prüffunktionen für Antworten zu Cloud-Einrichtung, Profil und Inseratstatus gab es in App und Dienst doppelt. Sie stehen jetzt einmal unter `supabase/functions/_shared/`. Der Dienst lehnt unbekannte Felder weiterhin ab, die App weiterhin nicht.
+- `570_marketplace_account_actions.sql` ist nach Themen auf sechs Schemadateien verteilt. Rechte stehen direkt unter jeder Funktion statt in einer Schleife über Namensmuster. Die Migration `20261228120000_list_account_action_function_rights.sql` setzt dieselben Rechte noch einmal ausdrücklich und ändert nichts.
+- Geprüft: Datenbank aus den Dateien vor und nach der Aufteilung verglichen, 12.045 Einträge gleich. Alter und neuer Dienst verhielten sich in 400.000 zufälligen Aktionsaufrufen und 60.000 simulierten Aufträgen gleich, die Prüffunktionen in rund 6.000 Fällen je Funktion. Alle Tests des Diensts (1.245 bestanden, 9 übersprungen), 2.598 App-Tests der Marktplatzseiten, Typen, strenger Bau des Diensts und `npm run preflight`.
+- Offen: Datenbanktests, Imagebau und Browserfälle des Diensts laufen erst in der CI. Kein Test mit einem echten Vinted-Konto. `favoriteOfferPriceCents` steht weiterhin in App und Dienst.
+
 ## 2026-12-28 - Juna - Echtes Munbyn-BLE-Protokoll (0xabf0) für RW403B ergänzt
 
 - Anlass: Im Praxistest verband sich der Munbyn RW403B per Web Bluetooth und nahm die Daten entgegen, druckte aber nicht. Ursache: Über BLE ignoriert der RW403B rohes TSPL und erwartet das eigene gerahmte Protobuf-Protokoll auf Service `0xabf0` (Control `0xabf1`, Notify `0xabf3`, Data `0xabf4`, 832-Dot-Druckkopf mit `1 = schwarz`).

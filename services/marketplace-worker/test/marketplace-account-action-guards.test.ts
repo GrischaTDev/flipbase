@@ -67,7 +67,7 @@ async function runAction(
       discardUnstartedAction: async () => undefined,
     },
   });
-  Reflect.set(runner, 'imports', {
+  Reflect.set(Reflect.get(runner, 'stores') as object, 'imports', {
     conversationVersions: async () => [],
     write: async () => databaseWrites.push('import'),
   });

@@ -7,7 +7,7 @@ import {
   isBrowserDialogTarget,
   type MarketplaceBrowserDialog,
 } from './marketplace-browser-dialog.ts';
-import { accountActionRoutes } from './marketplace-account-action-runner.ts';
+import { accountActionRoutes } from './marketplace-account-action-routes.ts';
 import { validateAccountActionPayload } from './marketplace-account-action-payload.ts';
 import {
   AccountActionRequestError,
@@ -45,7 +45,7 @@ import {
   CloudSetupPresenceRequiredError,
   type MarketplaceCloudSetup,
 } from './marketplace-cloud-setup.ts';
-import type { CloudSetupRequest } from './marketplace-cloud-setup-contracts.d.ts';
+import type { CloudSetupRequest } from '../../../supabase/functions/_shared/marketplace-cloud-setup-contracts.d.ts';
 import {
   CloudNetworkUnavailableError,
   CloudSetupBlockedError,

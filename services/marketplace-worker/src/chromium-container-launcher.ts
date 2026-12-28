@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
-import { browserCommandLimit, commandRecord } from './isolated-browser-actions.ts';
+import { browserCommandLimit } from './browser-action-contracts.ts';
+import { commandRecord } from './browser-action-input.ts';
 import {
   type BrowserLaunchSettings,
   CloudBrowserStopUncertainError,

@@ -1,8 +1,24 @@
 # Vinted-Cloud: Warteschlange für Kontoaktionen
 
 Alle Cloud-Aktionen eines Vinted-Kontos werden zuerst gespeichert und dann vom Marktplatz-Dienst
-ausgeführt. Schema: `supabase/schemas/570_marketplace_account_actions.sql`, Ausführung:
-`services/marketplace-worker/src/marketplace-account-action-runner.ts`.
+ausgeführt.
+
+Dateien unter `services/marketplace-worker/src/`:
+
+- `marketplace-account-action-runner.ts`: Sitzung, Schreibfreigabe und Abschluss eines Auftrags
+- `listing-`, `profile-`, `conversation-` und `shipping-account-actions.ts`: Aktionen je Thema
+- `marketplace-account-action-reconciliation.ts`: lesende Nachprüfung unklarer Aktionen
+- `listing-`, `message-`, `profile-` und `login-browser-actions.ts` sowie `account-import-browser-action.ts`:
+  Argumente, Ausführung und Ergebnisprüfung in der Browsersitzung
+
+Schemadateien unter `supabase/schemas/`:
+
+- `566_marketplace_browser_dialogs.sql`: geöffnete Fenster für Einrichtung und Anmeldung
+- `567_marketplace_browser_queue.sql`: gemeinsame Reihenfolge und Übergabe an den Dienst
+- `570_marketplace_account_actions.sql`: Annahme, Rechte, Abruf und Abbruch
+- `571_marketplace_account_action_execution.sql`: Übernahme, Schreibfreigabe, Abschluss und Nachprüfung
+- `572_vinted_listing_state_checks.sql`: Statusprüfung frisch veröffentlichter Inserate
+- `574_marketplace_browser_pool.sql`: Browserplätze und Grenzen
 
 ## Regeln
 

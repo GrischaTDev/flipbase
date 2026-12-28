@@ -4,12 +4,12 @@ import type {
   CloudSetupResumeRequest,
   CloudSetupResumeResult,
   CloudSetupView,
-} from './marketplace-cloud-setup-contracts.d.ts';
+} from '../../../supabase/functions/_shared/marketplace-cloud-setup-contracts.d.ts';
 import {
   parseCloudSetupView,
   parseCloudSetupResult,
   parseCloudSetupResumeResult,
-} from './marketplace-cloud-setup-response.ts';
+} from '../../../supabase/functions/_shared/marketplace-cloud-setup-response.mts';
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
 import { chromiumAccountProfileIdPattern } from './chromium-account-profile-registry.ts';
 import { SupabaseMarketplaceAccountActionStore } from './supabase-marketplace-account-action-store.ts';

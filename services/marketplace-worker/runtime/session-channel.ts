@@ -1,5 +1,5 @@
 import { connect } from 'node:net';
-import { browserCommandLimit } from '../src/isolated-browser-actions.ts';
+import { browserCommandLimit } from '../src/browser-action-contracts.ts';
 
 process.stdin.setEncoding('utf8');
 let input = '';

@@ -266,7 +266,8 @@ revoke all on function public.marketplace_bind_relisting_entry(public.marketplac
 grant execute on function public.marketplace_bind_relisting_entry(public.marketplace_listing_jobs) to service_role;
 
 -- Ungeklärte frühere Kontoaktion auf demselben Vinted-Inserat, die eine wartende Veröffentlichung zurückhält.
--- PL/pgSQL, weil Kontoaktionen und Warteschlangenreihenfolge erst in 570_marketplace_account_actions.sql entstehen.
+-- PL/pgSQL, weil Warteschlangenreihenfolge und Kontoaktionen erst in 567_marketplace_browser_queue.sql und
+-- 570_marketplace_account_actions.sql entstehen.
 create or replace function public.marketplace_listing_job_blocker(p_job public.marketplace_listing_jobs)
 returns uuid language plpgsql stable security invoker set search_path='' as $$
 declare v_blocker uuid; v_external_id text:=coalesce(p_job.snapshot->>'relistExternalId',p_job.external_id);

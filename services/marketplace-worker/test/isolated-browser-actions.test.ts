@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { messagingIdFor } from './messaging-conversation-fixture.ts';
 import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
 import { SupabaseVintedImportWriter } from '../src/supabase-vinted-import-writer.ts';
+import { browserActionError } from '../src/browser-action-errors.ts';
 import {
-  browserActionError,
   executeBrowserAction,
   isolatedBrowserActions,
   validateBrowserResult,

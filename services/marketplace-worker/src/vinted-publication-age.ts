@@ -1,9 +1,12 @@
-/** Gerundete Anbieterangabe, getrennt von einem genauen Veröffentlichungszeitpunkt. */
-export interface VintedPublicationAge {
-  value: number;
-  unit: 'minute' | 'hour' | 'day' | 'week' | 'month' | 'year';
-  observedAt: string;
-}
+import {
+  parseVintedPublicationAge as parseSharedPublicationAge,
+  parseVintedPublicationState,
+  type VintedPublicationAge,
+  type VintedPublicationState,
+} from '../../../supabase/functions/_shared/vinted-publication-status.mts';
+
+export { parseVintedPublicationState, type VintedPublicationAge, type VintedPublicationState };
+
 export interface VintedPublicationVersion {
   externalId: string;
   description?: string;
@@ -21,36 +24,10 @@ export interface VintedPublicationVersion {
   checkedAt: string | null;
 }
 
-export type VintedPublicationState =
-  'active' | 'reserved' | 'draft' | 'hidden' | 'processing' | 'ended' | 'unknown';
-
-export function parseVintedPublicationState(value: unknown): VintedPublicationState {
-  return typeof value === 'string' &&
-    ['active', 'reserved', 'draft', 'hidden', 'processing', 'ended', 'unknown'].includes(value)
-    ? (value as VintedPublicationState)
-    : 'unknown';
-}
-
+/** Wie die gemeinsame Prüfung, verwirft aber Angaben mit unbekannten Feldern: Sie werden teils unverändert gespeichert. */
 export function parseVintedPublicationAge(value: unknown): VintedPublicationAge | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const age = value as Record<string, unknown>;
-  if (
-    Object.keys(age).some((key) => !['value', 'unit', 'observedAt'].includes(key)) ||
-    typeof age['value'] !== 'number' ||
-    !Number.isSafeInteger(age['value']) ||
-    age['value'] < 0 ||
-    age['value'] > 10000 ||
-    !['minute', 'hour', 'day', 'week', 'month', 'year'].includes(String(age['unit'])) ||
-    typeof age['observedAt'] !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}T/.test(age['observedAt']) ||
-    !Number.isFinite(Date.parse(age['observedAt']))
-  )
-    return null;
-  return {
-    value: age['value'],
-    unit: age['unit'] as VintedPublicationAge['unit'],
-    observedAt: age['observedAt'],
-  };
+  const age = parseSharedPublicationAge(value);
+  return age && Object.keys(value as object).every((key) => Object.hasOwn(age, key)) ? age : null;
 }
 
 export function vintedPublicationAgeLabel(
