@@ -1,7 +1,7 @@
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
 import type { CloudMessageClaim } from './marketplace-message-runner.ts';
 import type { CloudNegotiationClaim } from './marketplace-negotiation-runner.ts';
-import type { CloudListingClaim } from './marketplace-listing-runner.ts';
+import type { CloudListingClaim } from './marketplace-listing-claim.ts';
 import type { CloudFavoriteClaim } from './marketplace-favorite-message-runner.ts';
 import type { SupabaseMarketplaceMessageStore } from './supabase-marketplace-message-store.ts';
 import type { SupabaseMarketplaceNegotiationStore } from './supabase-marketplace-negotiation-store.ts';
