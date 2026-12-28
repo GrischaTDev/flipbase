@@ -3,19 +3,11 @@ import {
   isVintedRegistrationStep,
   isVintedRegistrationStepValue,
 } from './vinted-browser-registration-steps.ts';
-import type {
-  ShippingLabelSale,
-  SupabaseShippingLabelStore,
-} from './supabase-shipping-label-store.ts';
-import { parseVintedListingDeleteResult } from './vinted-browser-listing-delete.ts';
 import {
   isBrowserDialogTarget,
   type MarketplaceBrowserDialog,
 } from './marketplace-browser-dialog.ts';
-import {
-  accountActionRoutes,
-  restrictVintedImportToConversation,
-} from './marketplace-account-action-runner.ts';
+import { accountActionRoutes } from './marketplace-account-action-runner.ts';
 import { validateAccountActionPayload } from './marketplace-account-action-payload.ts';
 import {
   AccountActionRequestError,
@@ -24,7 +16,6 @@ import {
 } from './supabase-marketplace-account-action-store.ts';
 import type { VintedListingPhotoSource } from './vinted-listing-photo-source.ts';
 
-import type { VintedPublicationVersion } from './vinted-publication-age.ts';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { BrowserDragPoint, BrowserInfo } from './cloud-browser-contracts.ts';
@@ -38,13 +29,6 @@ import {
 import { parseVintedLoginDiagnostic } from './vinted-login-diagnostics.ts';
 import type { VintedLoginTrace } from './vinted-login-trace.ts';
 import {
-  VintedImportReadError,
-  type VintedAccountImport,
-  type VintedImportStage,
-  type VintedConversationVersion,
-  type VintedConversationReadTarget,
-} from './vinted-account-import.ts';
-import {
   MarketplaceBrowserSessionBusyError,
   MarketplaceBrowserSessionEndedError,
   type BrowserSessionScope,
@@ -56,19 +40,7 @@ import {
   VintedVerificationRequiredError,
   type VintedAccountIdentity,
 } from './vinted-browser-reader.ts';
-import { VintedRelistingEntryLockedError, type VintedEditAccess } from './vinted-edit-access.ts';
-import type { VintedListingEditFields } from './vinted-browser-listing-edit.ts';
 import type { MarketplaceSyncRunner } from './marketplace-sync-runner.ts';
-import type { SupabaseVintedListingCache } from './supabase-vinted-listing-cache.ts';
-import type { SupabaseVintedProfileCache } from './supabase-vinted-profile-cache.ts';
-import {
-  parseVintedProfileChanges,
-  parseVintedProfileDetails,
-} from './vinted-profile-contracts.ts';
-import type {
-  VintedProfileChanges,
-  VintedProfileDetails,
-} from '../../../supabase/functions/_shared/marketplace-profile-contracts.d.ts';
 import {
   CloudSetupPresenceRequiredError,
   type MarketplaceCloudSetup,
@@ -79,30 +51,10 @@ import {
   CloudSetupBlockedError,
   CloudSetupSubscriptionChangeError,
 } from './supabase-marketplace-cloud-setup-store.ts';
-import type { VintedListingCategoryAccess } from './vinted-listing-category-access.ts';
-import {
-  parseVintedListingCategoryFields,
-  parseVintedListingCurrentContent,
-  parseVintedListingEditContent,
-} from './vinted-listing-contracts.ts';
-import {
-  BrowserActionFailedError,
-  unexpectedFailureDetail,
-  VintedListingNotSavedError,
-  VintedListingReadError,
-} from './vinted-listing-read-error.ts';
-import { vintedListingUpdateStoppedBeforeSaving } from './vinted-browser-listing-update.ts';
-import type {
-  VintedListingCategoryFields,
-  VintedListingContent,
-} from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
-import {
-  parseVintedListingPhotoArrangement,
-  type VintedListingPhotoArrangement,
-} from './vinted-browser-listing-photo-order.ts';
+import { unexpectedFailureDetail } from './vinted-listing-read-error.ts';
 
 interface BrowserBroker {
-  open(scope: BrowserSessionScope, mode?: 'shipping'): Promise<string>;
+  open(scope: BrowserSessionScope): Promise<string>;
   run<T>(
     scope: BrowserSessionScope,
     sessionId: string,
@@ -110,8 +62,6 @@ interface BrowserBroker {
   ): Promise<T>;
   close(scope: BrowserSessionScope, sessionId: string): Promise<void>;
   reconcile?(): Promise<void>;
-  openAction?(scope: BrowserSessionScope): Promise<string>;
-  finishAction?(scope: BrowserSessionScope, sessionId: string): Promise<void>;
 }
 
 interface BrowserUserVerifier {
@@ -136,43 +86,8 @@ interface BrowserApiOptions {
       identity: VintedAccountIdentity,
     ): Promise<void>;
   };
-  imports?: {
-    freshSellingTreeAccountId?(
-      scope: BrowserSessionScope,
-      sessionId: string,
-    ): Promise<string | null>;
-    publicationVersions?(
-      scope: BrowserSessionScope,
-      sessionId: string,
-    ): Promise<VintedPublicationVersion[]>;
-    conversationVersions?(
-      scope: BrowserSessionScope,
-      sessionId: string,
-    ): Promise<VintedConversationVersion[]>;
-    write(
-      scope: BrowserSessionScope,
-      sessionId: string,
-      snapshot: VintedAccountImport,
-    ): Promise<Record<'profile' | 'publication' | 'conversation' | 'message' | 'sale', number>>;
-  };
-  edits?: VintedEditAccess;
-  listingReadAccess?: Pick<VintedEditAccess, 'entry'>;
   listingPhotos?: Pick<VintedListingPhotoSource, 'read'>;
-  listingCategories?: Pick<VintedListingCategoryAccess, 'read' | 'authorize'>;
-  conversationAccess?: VintedEditAccess;
-  /** Nur bei freigegebenen Cloud-Schreibaktionen: Versandscheine anfordern und ablegen. */
-  shippingLabels?: Pick<SupabaseShippingLabelStore, 'sale' | 'save'>;
   operations?: Pick<MarketplaceSyncRunner, 'start' | 'read'>;
-  listingCache?: Pick<SupabaseVintedListingCache, 'save'> &
-    Partial<
-      Pick<
-        SupabaseVintedListingCache,
-        'saveContent' | 'saveTransferSource' | 'remove' | 'saveCategoryFields'
-      >
-    >;
-
-  profileCache?: Pick<SupabaseVintedProfileCache, 'save'> &
-    Partial<Pick<SupabaseVintedProfileCache, 'saveDetails'>>;
   readOnly?: boolean;
   listingPublishingEnabled?: boolean;
   customerCloudAccounts?: (accountId?: string) => Promise<Record<string, unknown>>;
@@ -212,6 +127,7 @@ interface ActiveLoginAttempt {
 }
 
 const pathPrefix = '/marketplace-browser/sessions';
+const listingPhotoPath = '/marketplace-browser/listings/photo/read';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const frameLimit = 512 * 1024;
 const bodyLimit = 16 * 1024;
@@ -229,15 +145,6 @@ class RequestError extends Error {
   constructor(status: number) {
     super('Ungültige Browseranfrage');
     this.status = status;
-  }
-}
-
-class ImportError extends RequestError {
-  readonly stage: VintedImportStage | 'unknown';
-
-  constructor(stage: VintedImportStage | 'unknown') {
-    super(502);
-    this.stage = stage;
   }
 }
 
@@ -365,41 +272,13 @@ function inputOf(
   throw new RequestError(400);
 }
 
-/**
- * Einordnung eines unerwartet gescheiterten Inseratabrufs für das Protokoll: fester Abschnitt der
- * Route, Name der Fehlerklasse und höchstens eine eigene Meldung aus gewöhnlichen Wörtern.
- */
-export function listingFailureContext(
-  error: unknown,
-  phase: string | undefined,
-): { phase?: string; kind?: string; sessionEnd?: string; detail?: string } {
-  if (error instanceof VintedListingReadError || error instanceof RequestError)
-    return phase ? { phase } : {};
-  const kind = error instanceof Error ? error.constructor.name : '';
-  return {
-    ...(phase ? { phase } : {}),
-    ...(/^[A-Za-z]{1,60}$/.test(kind) ? { kind } : {}),
-    ...(error instanceof MarketplaceBrowserSessionEndedError ? { sessionEnd: error.reason } : {}),
-    detail:
-      error instanceof BrowserActionFailedError ? error.detail : unexpectedFailureDetail(error),
-  };
-}
-
 export class MarketplaceBrowserHttpApi {
   private readonly broker: BrowserBroker;
   private readonly users: BrowserUserVerifier;
   private readonly profiles?: BrowserApiOptions['profiles'];
   private readonly accounts?: BrowserApiOptions['accounts'];
-  private readonly imports?: BrowserApiOptions['imports'];
-  private readonly edits?: VintedEditAccess;
-  private readonly listingReadAccess?: Pick<VintedEditAccess, 'entry'>;
-  private readonly listingCategories?: BrowserApiOptions['listingCategories'];
-  private readonly conversationAccess?: VintedEditAccess;
-  private readonly shippingLabels?: BrowserApiOptions['shippingLabels'];
   private readonly operations?: BrowserApiOptions['operations'];
-  private readonly listingCache?: BrowserApiOptions['listingCache'];
   private readonly listingPhotos?: BrowserApiOptions['listingPhotos'];
-  private readonly profileCache?: BrowserApiOptions['profileCache'];
   private readonly readOnly: boolean;
   private readonly listingPublishingEnabled?: boolean;
   private readonly cloudSetups?: BrowserApiOptions['cloudSetups'];
@@ -413,8 +292,6 @@ export class MarketplaceBrowserHttpApi {
   private readonly accountActions?: SupabaseMarketplaceAccountActionStore;
   private readonly wakeAccountActions?: BrowserApiOptions['wakeAccountActions'];
   private readonly browserDialogs?: BrowserApiOptions['browserDialogs'];
-  /** Fester Abschnitt, in dem eine Inseratroute scheiterte; nur für das Protokoll. */
-  private readonly listingFailurePhases = new WeakMap<object, string>();
 
   constructor(options: BrowserApiOptions) {
     this.accountActions = options.accountActions;
@@ -424,16 +301,8 @@ export class MarketplaceBrowserHttpApi {
     this.users = options.users;
     this.profiles = options.profiles;
     this.accounts = options.accounts;
-    this.imports = options.imports;
-    this.edits = options.edits;
-    this.listingReadAccess = options.listingReadAccess;
-    this.listingCategories = options.listingCategories;
-    this.conversationAccess = options.conversationAccess;
-    this.shippingLabels = options.shippingLabels;
     this.operations = options.operations;
-    this.listingCache = options.listingCache;
     this.listingPhotos = options.listingPhotos;
-    this.profileCache = options.profileCache;
     this.scheduledSync = options.scheduledSync;
     this.onLoginDiagnostic = options.onLoginDiagnostic;
     this.readOnly = options.readOnly ?? false;
@@ -539,59 +408,6 @@ export class MarketplaceBrowserHttpApi {
       },
       this.onLoginDiagnostic,
     );
-  }
-
-  /**
-   * Der Sitzungsbroker ersetzt jeden Fehler einer Aktion. Die Einordnung des ursprünglichen
-   * Fehlers wird deshalb sofort protokolliert: Herkunft, Fehlerart und höchstens eine feste
-   * eigene Meldung ohne Ziffern oder Sonderzeichen.
-   */
-  /** Gelesene Auswahlwerte sind ein Nebenprodukt; ein Speicherfehler bricht den Abruf nicht ab. */
-  private async rememberCategoryFields(
-    scope: BrowserSessionScope,
-    externalAccountId: string,
-    fields: VintedListingCategoryFields,
-  ): Promise<void> {
-    if (!this.listingCache?.saveCategoryFields || !fields.fields.length) return;
-    try {
-      await this.listingCache.saveCategoryFields(scope, externalAccountId, fields);
-    } catch {
-      process.stderr.write('Vinted-Auswahlwerte konnten nicht gespeichert werden!\n');
-    }
-  }
-
-  private logListingReadDetail(
-    route: 'content/read' | 'edit/read' | 'content/save' | 'price/save',
-    error: unknown,
-  ): void {
-    try {
-      process.stderr.write(
-        `${JSON.stringify({
-          event: 'marketplace_listing_read_detail',
-          route,
-          origin: error instanceof BrowserActionFailedError ? 'browser' : 'worker',
-          detail:
-            error instanceof BrowserActionFailedError
-              ? error.detail
-              : unexpectedFailureDetail(error),
-        })}\n`,
-      );
-    } catch {
-      // Eine defekte Logausgabe verändert keine Antwort.
-    }
-  }
-
-  /**
-   * Aufräumen nach einem Abbruch. Scheitert eine Aktion, beendet der Sitzungsbroker die Sitzung
-   * selbst; ein weiteres Schließen wird dann abgelehnt. Diese Ablehnung darf die eigentliche
-   * Ursache nicht ersetzen, sonst gehen Schritt und Fehlerart der Aktion verloren.
-   */
-  private async closeAfterFailure(scope: BrowserSessionScope, sessionId: string): Promise<void> {
-    try {
-      await this.broker.close(scope, sessionId);
-    } catch {
-      // Der Broker hat die Sitzung bereits beendet oder bereinigt sie selbst weiter.
-    }
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -755,12 +571,6 @@ export class MarketplaceBrowserHttpApi {
         );
         return;
       }
-      if (this.accountActions && path === '/marketplace-browser/connections/sync') {
-        if (this.readOnly) throw new RequestError(403);
-        if (!this.operations) throw new RequestError(503);
-        json(response, 202, { id: await this.operations.start(scope) });
-        return;
-      }
       if (this.accountActions && path.startsWith('/marketplace-browser/actions/')) {
         const action = path.slice('/marketplace-browser/actions/'.length);
         const parameters: Record<string, unknown> = {
@@ -793,8 +603,9 @@ export class MarketplaceBrowserHttpApi {
         return;
       }
       const actionKind = accountActionRoutes[path];
-      if (this.accountActions && actionKind) {
+      if (actionKind) {
         if (this.readOnly) throw new RequestError(403);
+        if (!this.accountActions) throw new RequestError(503);
         if (typeof body.requestId !== 'string' || !uuidPattern.test(body.requestId))
           throw new RequestError(400);
         const input = Object.fromEntries(
@@ -871,269 +682,7 @@ export class MarketplaceBrowserHttpApi {
         json(response, 200, { ...operation });
         return;
       }
-      if (
-        [
-          '/marketplace-browser/profile/details/read',
-          '/marketplace-browser/profile/details/save',
-          '/marketplace-browser/profile/cities/read',
-        ].includes(path)
-      ) {
-        if (this.readOnly) throw new RequestError(403);
-        if (!this.edits) throw new RequestError(503);
-        const saving = path.endsWith('/save'),
-          searching = path.includes('/cities/');
-        const allowed = [
-          'workspaceId',
-          'connectionId',
-          ...(saving ? ['changes', 'expected'] : searching ? ['query'] : []),
-        ];
-        if (Object.keys(body).some((key) => !allowed.includes(key))) throw new RequestError(400);
-        let changes: VintedProfileChanges | undefined, expected: VintedProfileDetails | undefined;
-        try {
-          if (saving) {
-            changes = parseVintedProfileChanges(body.changes);
-            expected = parseVintedProfileDetails(body.expected);
-          }
-          if (
-            searching &&
-            (typeof body.query !== 'string' ||
-              body.query.trim().length < 2 ||
-              body.query.length > 80)
-          )
-            throw new Error('Stadtsuche');
-        } catch {
-          throw new RequestError(400);
-        }
-        const key = `${scope.workspaceId}:${scope.connectionId}:edit`;
-        if (this.inFlight.has(key)) throw new RequestError(429);
-        this.inFlight.add(key);
-        let sessionId: string | undefined;
-        try {
-          const edits = this.edits;
-          const entry = await edits.entry(scope, 'profile');
-          sessionId = await (this.broker.openAction?.(scope) ?? this.broker.open(scope));
-          const currentSessionId = sessionId;
-          const authorize = async () => {
-            const current = await edits.entry(scope, 'profile');
-            if (current.accountId !== entry.accountId) throw new Error('Kontozuordnung geändert');
-            await this.broker.run(scope, currentSessionId, async () => undefined);
-          };
-          const result = await this.broker.run(scope, currentSessionId, async (browser) => {
-            if (changes && expected) {
-              if (!browser.updateProfileDetails) throw new RequestError(503);
-              return browser.updateProfileDetails(entry.accountId, changes, expected, authorize);
-            }
-            if (searching && typeof body.query === 'string') {
-              if (!browser.searchProfileCities) throw new RequestError(503);
-              return { cities: await browser.searchProfileCities(entry.accountId, body.query) };
-            }
-            if (!browser.readProfileDetails) throw new RequestError(503);
-            return { profile: await browser.readProfileDetails(entry.accountId) };
-          });
-          let cachePending = false;
-          if ('status' in result && result.status === 'confirmed') {
-            cachePending = true;
-            try {
-              await authorize();
-              if (this.profileCache?.saveDetails)
-                cachePending = !(await this.profileCache.saveDetails(
-                  scope,
-                  entry.accountId,
-                  result.profile,
-                ));
-            } catch {
-              cachePending = true;
-            }
-          }
-          let cleanupPending = false;
-          try {
-            await (this.broker.finishAction?.(scope, currentSessionId) ??
-              this.broker.close(scope, currentSessionId));
-          } catch {
-            cleanupPending = true;
-          }
-          sessionId = undefined;
-          json(response, 200, {
-            ...result,
-            ...(cachePending ? { cache: 'pending' } : {}),
-            ...(cleanupPending ? { cleanup: 'pending' } : {}),
-          });
-        } finally {
-          try {
-            if (sessionId) await this.closeAfterFailure(scope, sessionId);
-          } finally {
-            this.inFlight.delete(key);
-          }
-        }
-        return;
-      }
-      if (
-        path === '/marketplace-browser/profile/edit/read' ||
-        path === '/marketplace-browser/profile/edit/save'
-      ) {
-        if (this.readOnly) throw new RequestError(403);
-        if (!this.edits) throw new RequestError(503);
-        const about = body['about'];
-        const expectedAbout = body['expectedAbout'];
-        const saving = path === '/marketplace-browser/profile/edit/save';
-        if (!saving && about !== undefined) throw new RequestError(400);
-        if (saving && (typeof about !== 'string' || about.length > 2000))
-          throw new RequestError(400);
-        if (
-          expectedAbout !== undefined &&
-          (!saving || typeof expectedAbout !== 'string' || expectedAbout.length > 2000)
-        )
-          throw new RequestError(400);
-        const key = `${scope.workspaceId}:${scope.connectionId}:edit`;
-        if (this.inFlight.has(key)) throw new RequestError(429);
-        this.inFlight.add(key);
-        let sessionId: string | undefined;
-        try {
-          const entry = await this.edits.entry(scope, 'profile');
-          sessionId = await (this.broker.openAction?.(scope) ?? this.broker.open(scope));
-          const currentSessionId = sessionId;
-          const result = await this.broker.run(scope, currentSessionId, async (browser) => {
-            if (saving && typeof about === 'string') {
-              if (!browser.updateProfileAbout) throw new RequestError(503);
-              return {
-                status: await browser.updateProfileAbout(
-                  entry.accountId,
-                  about,
-                  async () => {
-                    const current = await this.edits!.entry(scope, 'profile');
-                    if (current.accountId !== entry.accountId)
-                      throw new Error('Kontozuordnung geändert');
-                    await this.broker.run(scope, currentSessionId, async () => undefined);
-                  },
-                  typeof expectedAbout === 'string' ? expectedAbout : undefined,
-                ),
-              };
-            }
-            if (!browser.readProfileAbout) throw new RequestError(503);
-            return { about: await browser.readProfileAbout(entry.accountId) };
-          });
-          if (saving) {
-            let cachePending = false;
-            if (
-              'status' in result &&
-              result.status === 'confirmed' &&
-              typeof about === 'string' &&
-              this.profileCache
-            ) {
-              try {
-                const current = await this.edits.entry(scope, 'profile');
-                if (current.accountId !== entry.accountId)
-                  throw new Error('Kontozuordnung geändert');
-                await this.broker.run(scope, currentSessionId, async () => undefined);
-                cachePending = !(await this.profileCache.save(scope, entry.accountId, about));
-              } catch {
-                cachePending = true;
-              }
-            }
-            let cleanup: 'complete' | 'pending' = 'complete';
-            try {
-              await (this.broker.finishAction?.(scope, currentSessionId) ??
-                this.broker.close(scope, currentSessionId));
-            } catch {
-              cleanup = 'pending';
-            }
-            sessionId = undefined;
-            json(response, 200, {
-              ...result,
-              ...(cleanup === 'pending' ? { cleanup } : {}),
-              ...(cachePending ? { cache: 'pending' } : {}),
-            });
-          } else {
-            await (this.broker.finishAction?.(scope, currentSessionId) ??
-              this.broker.close(scope, currentSessionId));
-            sessionId = undefined;
-            json(response, 200, result);
-          }
-        } finally {
-          try {
-            if (sessionId) await this.closeAfterFailure(scope, sessionId);
-          } finally {
-            this.inFlight.delete(key);
-          }
-        }
-        return;
-      }
-      if (path === '/marketplace-browser/listings/category/read') {
-        if (this.readOnly) throw new RequestError(403);
-        const source = this.listingCategories;
-        if (!source) throw new RequestError(503);
-        const categoryId = body['categoryId'];
-        const categoryLabel = body['categoryLabel'];
-        if (
-          (categoryLabel !== undefined &&
-            (typeof categoryLabel !== 'string' ||
-              !categoryLabel.trim() ||
-              categoryLabel.length > 2000 ||
-              [...categoryLabel].some(
-                (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
-              ))) ||
-          Object.keys(body).some(
-            (key) => !['workspaceId', 'connectionId', 'categoryId', 'categoryLabel'].includes(key),
-          ) ||
-          typeof categoryId !== 'number' ||
-          !Number.isSafeInteger(categoryId) ||
-          categoryId < 1 ||
-          categoryId > 2147483647
-        )
-          throw new RequestError(400);
-        const key = `${scope.workspaceId}:${scope.connectionId}:listing_category`;
-        if (this.inFlight.has(key)) throw new RequestError(429);
-        this.inFlight.add(key);
-        let sessionId: string | undefined;
-        try {
-          sessionId = await (this.broker.openAction?.(scope) ?? this.broker.open(scope));
-          const currentSessionId = sessionId;
-          const checkBrowser = () =>
-            this.broker.run(scope, currentSessionId, async () => undefined);
-          const target = await source.read(scope, categoryId, checkBrowser);
-          const authorize = async () => {
-            await source.authorize(scope, target.accountId);
-            await checkBrowser();
-          };
-          let readFailure: VintedListingReadError | undefined;
-          const fields = await this.broker
-            .run(scope, currentSessionId, async (browser) => {
-              if (!browser.readListingCategory) throw new RequestError(503);
-              try {
-                return parseVintedListingCategoryFields(
-                  await browser.readListingCategory(
-                    target.accountId,
-                    categoryId,
-                    target.categoryPath,
-                    authorize,
-                    typeof categoryLabel === 'string' ? categoryLabel : undefined,
-                  ),
-                  categoryId,
-                );
-              } catch (error) {
-                if (error instanceof VintedListingReadError) readFailure = error;
-                throw error;
-              }
-            })
-            .catch((error: unknown) => {
-              throw readFailure ?? error;
-            });
-          await authorize();
-          await this.rememberCategoryFields(scope, target.accountId, fields);
-          await (this.broker.finishAction?.(scope, currentSessionId) ??
-            this.broker.close(scope, currentSessionId));
-          sessionId = undefined;
-          json(response, 200, { fields });
-        } finally {
-          try {
-            if (sessionId) await this.closeAfterFailure(scope, sessionId);
-          } finally {
-            this.inFlight.delete(key);
-          }
-        }
-        return;
-      }
-      if (path === '/marketplace-browser/listings/photo/read') {
+      if (path === listingPhotoPath) {
         if (!this.listingPhotos) throw new RequestError(503);
         const entryId = body['entryId'],
           photoUrl = body['photoUrl'],
@@ -1178,633 +727,6 @@ export class MarketplaceBrowserHttpApi {
           'Content-Length': String(photo.bytes.byteLength),
         });
         response.end(photo.bytes);
-        return;
-      }
-      if (path === '/marketplace-browser/listings/content/read') {
-        if (this.readOnly) throw new RequestError(403);
-        const edits = this.listingReadAccess ?? this.edits;
-        if (!edits) throw new RequestError(503);
-        const entryId = body['entryId'];
-        // Konto und Inserat bestimmt ausschließlich der eigene Kontoeintrag, nie die Anfrage.
-        if (
-          Object.keys(body).length !== 3 ||
-          Object.keys(body).some(
-            (key) => !['workspaceId', 'connectionId', 'entryId'].includes(key),
-          ) ||
-          typeof entryId !== 'string' ||
-          !uuidPattern.test(entryId)
-        )
-          throw new RequestError(400);
-        const key = `${scope.workspaceId}:${scope.connectionId}:listing_content`;
-        if (this.inFlight.has(key)) throw new RequestError(429);
-        this.inFlight.add(key);
-        let sessionId: string | undefined;
-        let phase: 'open' | 'entry' | 'read' | 'confirm' | 'close' = 'open';
-        try {
-          sessionId = await (this.broker.openAction?.(scope) ?? this.broker.open(scope));
-          const currentSessionId = sessionId;
-          phase = 'entry';
-          const entry = await edits.entry(scope, 'publication', entryId);
-          const authorize = async () => {
-            const current = await edits.entry(scope, 'publication', entryId);
-            if (current.accountId !== entry.accountId || current.externalId !== entry.externalId)
-              throw new Error('Kontozuordnung geändert');
-            await this.broker.run(scope, currentSessionId, async () => undefined);
-          };
-          // Der Sitzungsbroker ersetzt jeden Fehler durch „Sitzung unterbrochen“. Der feste
-          // Schritt des Lesers wird deshalb vorher festgehalten und danach wieder gemeldet.
-          let readFailure: VintedListingReadError | undefined;
-          phase = 'read';
-          const listing = await this.broker
-            .run(scope, currentSessionId, async (browser) => {
-              if (!browser.readListingContent) throw new RequestError(503);
-              try {
-                const read = await browser.readListingContent(
-                  entry.accountId,
-                  entry.externalId,
-                  authorize,
-                );
-                try {
-                  return parseVintedListingCurrentContent(read, entry.accountId, entry.externalId);
-                } catch {
-                  throw new VintedListingReadError('result');
-                }
-              } catch (error) {
-                if (error instanceof VintedListingReadError) readFailure = error;
-                else this.logListingReadDetail('content/read', error);
-                throw error;
-              }
-            })
-            .catch((error: unknown) => {
-              throw readFailure ?? error;
-            });
-          phase = 'confirm';
-          await authorize();
-          await this.listingCache?.saveTransferSource?.(scope, entryId, listing);
-          await this.rememberCategoryFields(scope, listing.externalAccountId, listing.schema);
-          await authorize();
-          phase = 'close';
-          await (this.broker.finishAction?.(scope, currentSessionId) ??
-            this.broker.close(scope, currentSessionId));
-          sessionId = undefined;
-          json(response, 200, { listing });
-        } catch (error) {
-          if (error && typeof error === 'object') this.listingFailurePhases.set(error, phase);
-          throw error;
-        } finally {
-          try {
-            if (sessionId) await this.closeAfterFailure(scope, sessionId);
-          } finally {
-            this.inFlight.delete(key);
-          }
-        }
-
-        return;
-      }
-
-      if (path === '/marketplace-browser/listings/delete') {
-        if (this.readOnly) throw new RequestError(403);
-        const edits = this.edits;
-        if (!edits || !this.listingCache?.remove) throw new RequestError(503);
-        const entryId = body['entryId'];
-        if (
-          Object.keys(body).length !== 3 ||
-          Object.keys(body).some(
-            (key) => !['workspaceId', 'connectionId', 'entryId'].includes(key),
-          ) ||
-          typeof entryId !== 'string' ||
-          !uuidPattern.test(entryId)
-        )
-          throw new RequestError(400);
-        const key = `${scope.workspaceId}:${scope.connectionId}:edit`;
-        if (this.inFlight.has(key)) throw new RequestError(429);
-        this.inFlight.add(key);
-        let sessionId: string | undefined;
-        try {
-          const entry = await edits.entry(scope, 'publication', entryId, 'write');
-          sessionId = await (this.broker.openAction?.(scope) ?? this.broker.open(scope));
-          const currentSessionId = sessionId;
-          let relistingLockFailure: VintedRelistingEntryLockedError | undefined;
-          const authorize = async () => {
-            const current = await edits
-              .entry(scope, 'publication', entryId, 'write')
-              .catch((error: unknown) => {
-                if (error instanceof VintedRelistingEntryLockedError) relistingLockFailure = error;
-                throw error;
-              });
-            if (current.accountId !== entry.accountId || current.externalId !== entry.externalId)
-              throw new Error('Kontozuordnung geändert');
-            await this.broker.run(scope, currentSessionId, async () => undefined);
-          };
-          const result = await this.broker
-            .run(scope, currentSessionId, async (browser) => {
-              if (!browser.deleteListing) throw new RequestError(503);
-              return parseVintedListingDeleteResult(
-                await browser.deleteListing(entry.accountId, entry.externalId, authorize),
-              );
-            })
-            .catch((error: unknown) => {
-              throw relistingLockFailure ?? error;
-            });
-          let cachePending = false;
-          if (result.status === 'confirmed') {
-            try {
-              await authorize();
-              await this.listingCache.remove(scope, entryId, entry.externalId);
-            } catch {
-              cachePending = true;
-            }
-          }
-          let cleanup: 'complete' | 'pending' = 'complete';
-          try {
-            await (this.broker.finishAction?.(scope, currentSessionId) ??
-              this.broker.close(scope, currentSessionId));
-          } catch {
-            cleanup = 'pending';
-          }
-          sessionId = undefined;
-          json(response, 200, {
-            status: result.status,
-            ...(cleanup === 'pending' ? { cleanup } : {}),
-            ...(cachePending ? { cache: 'pending' } : {}),
-          });
-        } finally {
-          try {
-            if (sessionId) await this.closeAfterFailure(scope, sessionId);
-          } finally {
-            this.inFlight.delete(key);
-          }
-        }
-        return;
-      }
-
-      if (path === '/marketplace-browser/listings/content/save') {
-        if (this.readOnly) throw new RequestError(403);
-        const edits = this.edits;
-        if (!edits) throw new RequestError(503);
-        const entryId = body['entryId'];
-        let base: VintedListingContent, desired: VintedListingContent;
-        let photos: VintedListingPhotoArrangement | undefined;
-        try {
-          if (
-            Object.keys(body).length !== (Object.hasOwn(body, 'photos') ? 6 : 5) ||
-            Object.keys(body).some(
-              (key) =>
-                !['workspaceId', 'connectionId', 'entryId', 'base', 'content', 'photos'].includes(
-                  key,
-                ),
-            ) ||
-            typeof entryId !== 'string' ||
-            !uuidPattern.test(entryId)
-          )
-            throw new Error();
-          base = parseVintedListingEditContent(body['base']);
-          desired = parseVintedListingEditContent(body['content']);
-          if (Object.hasOwn(body, 'photos'))
-            photos = parseVintedListingPhotoArrangement(body['photos']);
-        } catch {
-          throw new RequestError(400);
-        }
-        const key = `${scope.workspaceId}:${scope.connectionId}:edit`;
-        if (this.inFlight.has(key)) throw new RequestError(429);
-        this.inFlight.add(key);
-        let sessionId: string | undefined;
-        try {
-          const entry = await edits.entry(scope, 'publication', entryId, 'write');
-          sessionId = await (this.broker.openAction?.(scope) ?? this.broker.open(scope));
-          const currentSessionId = sessionId;
-          let relistingLockFailure: VintedRelistingEntryLockedError | undefined;
-          const authorize = async () => {
-            const current = await edits
-              .entry(scope, 'publication', entryId, 'write')
-              .catch((error: unknown) => {
-                if (error instanceof VintedRelistingEntryLockedError) relistingLockFailure = error;
-                throw error;
-              });
-            if (current.accountId !== entry.accountId || current.externalId !== entry.externalId)
-              throw new Error('Kontozuordnung geändert');
-            await this.broker.run(scope, currentSessionId, async () => undefined);
-          };
-          // Der Sitzungsbroker ersetzt jeden Fehler der Aktion; die Einordnung wird vorher festgehalten.
-          let stoppedBeforeSaving = false;
-          const status = await this.broker
-            .run(scope, currentSessionId, async (browser) => {
-              if (!browser.updateListingContent) throw new RequestError(503);
-              try {
-                return await browser.updateListingContent(
-                  entry.accountId,
-                  entry.externalId,
-                  base,
-                  desired,
-                  authorize,
-                  photos,
-                );
-              } catch (error) {
-                this.logListingReadDetail('content/save', error);
-                stoppedBeforeSaving = vintedListingUpdateStoppedBeforeSaving(
-                  error instanceof BrowserActionFailedError
-                    ? error.detail
-                    : unexpectedFailureDetail(error),
-                );
-                throw error;
-              }
-            })
-            .catch((error: unknown) => {
-              throw (
-                relistingLockFailure ??
-                (stoppedBeforeSaving ? new VintedListingNotSavedError() : error)
-              );
-            });
-          let cachePending = false;
-          if (status === 'confirmed' && this.listingCache) {
-            try {
-              await authorize();
-              cachePending = !(await (this.listingCache.saveContent
-                ? this.listingCache.saveContent(
-                    scope,
-                    entryId,
-                    entry.externalId,
-                    desired,
-                    photos?.desired,
-                  )
-                : this.listingCache.save(
-                    scope,
-                    entryId,
-                    entry.externalId,
-                    {
-                      title: desired.title,
-                      description: desired.description,
-                      price:
-                        Math.floor(desired.priceCents! / 100) +
-                        ',' +
-                        String(desired.priceCents! % 100).padStart(2, '0'),
-                    },
-                    true,
-                  )));
-            } catch {
-              cachePending = true;
-            }
-          }
-          let cleanup: 'complete' | 'pending' = 'complete';
-          try {
-            await (this.broker.finishAction?.(scope, currentSessionId) ??
-              this.broker.close(scope, currentSessionId));
-          } catch {
-            cleanup = 'pending';
-          }
-          sessionId = undefined;
-          json(response, 200, {
-            status,
-            ...(cleanup === 'pending' ? { cleanup } : {}),
-            ...(cachePending ? { cache: 'pending' } : {}),
-          });
-        } finally {
-          try {
-            if (sessionId) await this.closeAfterFailure(scope, sessionId);
-          } finally {
-            this.inFlight.delete(key);
-          }
-        }
-        return;
-      }
-      if (
-        path === '/marketplace-browser/listings/edit/read' ||
-        path === '/marketplace-browser/listings/edit/save' ||
-        path === '/marketplace-browser/listings/price/save'
-      ) {
-        if (this.readOnly) throw new RequestError(403);
-        if (!this.edits) throw new RequestError(503);
-        const entryId = body['entryId'];
-        if (typeof entryId !== 'string' || !uuidPattern.test(entryId)) throw new RequestError(400);
-        let fields: VintedListingEditFields | undefined;
-        const priceOnly = path === '/marketplace-browser/listings/price/save';
-        const entryMode = path.endsWith('/save') ? 'write' : 'read';
-        let priceChange: { expectedPriceCents: number; priceCents: number } | undefined;
-        if (priceOnly) {
-          const expected = body['expectedPriceCents'],
-            price = body['priceCents'];
-          if (
-            Object.keys(body).length !== 5 ||
-            Object.keys(body).some(
-              (key) =>
-                ![
-                  'workspaceId',
-                  'connectionId',
-                  'entryId',
-                  'expectedPriceCents',
-                  'priceCents',
-                ].includes(key),
-            ) ||
-            typeof expected !== 'number' ||
-            typeof price !== 'number' ||
-            ![expected, price].every(
-              (value) => Number.isSafeInteger(value) && value > 0 && value <= 99_999_999,
-            )
-          )
-            throw new RequestError(400);
-          priceChange = { expectedPriceCents: expected, priceCents: price };
-        } else if (path.endsWith('/save')) {
-          const value = body['fields'];
-          if (
-            !isRecord(value) ||
-            Object.keys(value).some((key) => !['title', 'description', 'price'].includes(key)) ||
-            typeof value['title'] !== 'string' ||
-            !value['title'].trim() ||
-            value['title'].length > 120 ||
-            typeof value['description'] !== 'string' ||
-            value['description'].length > 2000 ||
-            typeof value['price'] !== 'string' ||
-            !/^\d{1,6}(?:[,.]\d{1,2})?$/.test(value['price']) ||
-            Number(value['price'].replace(',', '.')) <= 0
-          )
-            throw new RequestError(400);
-          fields = {
-            title: value['title'].trim(),
-            description: value['description'],
-            price: value['price'],
-          };
-        }
-        const key = `${scope.workspaceId}:${scope.connectionId}:edit`;
-        if (this.inFlight.has(key)) throw new RequestError(429);
-        this.inFlight.add(key);
-        let sessionId: string | undefined;
-        try {
-          const entry = await this.edits.entry(scope, 'publication', entryId, entryMode);
-          sessionId = await (this.broker.openAction?.(scope) ?? this.broker.open(scope));
-          const currentSessionId = sessionId;
-          let editReadFailure: VintedListingReadError | undefined;
-          let relistingLockFailure: VintedRelistingEntryLockedError | undefined;
-          let stoppedBeforeSaving = false;
-          const authorizeWrite = async () => {
-            const current = await this.edits!.entry(scope, 'publication', entryId, 'write').catch(
-              (error: unknown) => {
-                if (error instanceof VintedRelistingEntryLockedError) relistingLockFailure = error;
-                throw error;
-              },
-            );
-            if (current.accountId !== entry.accountId || current.externalId !== entry.externalId)
-              throw new Error('Kontozuordnung geändert');
-            await this.broker.run(scope, currentSessionId, async () => undefined);
-          };
-          const result = await this.broker
-            .run(scope, currentSessionId, async (browser) => {
-              if (priceChange) {
-                if (!browser.updateListingPrice) throw new RequestError(503);
-                return browser
-                  .updateListingPrice(
-                    entry.externalId,
-                    entry.accountId,
-                    priceChange.expectedPriceCents,
-                    priceChange.priceCents,
-                    authorizeWrite,
-                  )
-                  .catch((error: unknown) => {
-                    this.logListingReadDetail('price/save', error);
-                    stoppedBeforeSaving = vintedListingUpdateStoppedBeforeSaving(
-                      error instanceof BrowserActionFailedError
-                        ? error.detail
-                        : unexpectedFailureDetail(error),
-                    );
-                    throw error;
-                  });
-              }
-              if (fields) {
-                if (!browser.updateListing) throw new RequestError(503);
-                return {
-                  status: await browser.updateListing(
-                    entry.externalId,
-                    entry.accountId,
-                    fields,
-                    authorizeWrite,
-                  ),
-                };
-              }
-              if (!browser.readListingEdit) throw new RequestError(503);
-              try {
-                return { fields: await browser.readListingEdit(entry.externalId, entry.accountId) };
-              } catch (error) {
-                if (error instanceof VintedListingReadError) editReadFailure = error;
-                else this.logListingReadDetail('edit/read', error);
-                throw error;
-              }
-            })
-            .catch((error: unknown) => {
-              throw (
-                relistingLockFailure ??
-                editReadFailure ??
-                (stoppedBeforeSaving ? new VintedListingNotSavedError() : error)
-              );
-            });
-          let cachePending = false;
-          const confirmedEdit = Boolean(
-            (fields || priceOnly) && 'status' in result && result.status === 'confirmed',
-          );
-          const cachedFields =
-            fields && confirmedEdit
-              ? fields
-              : 'fields' in result && (!priceOnly || confirmedEdit)
-                ? result.fields
-                : null;
-          if (cachedFields && this.listingCache) {
-            try {
-              const current = await this.edits.entry(scope, 'publication', entryId, entryMode);
-              if (current.externalId !== entry.externalId || current.accountId !== entry.accountId)
-                throw new Error('Kontozuordnung geändert');
-              await this.broker.run(scope, currentSessionId, async () => undefined);
-              cachePending = !(await this.listingCache.save(
-                scope,
-                entryId,
-                entry.externalId,
-                cachedFields,
-                Boolean(confirmedEdit),
-              ));
-            } catch {
-              cachePending = true;
-            }
-          }
-          if (fields || priceOnly) {
-            let cleanup: 'complete' | 'pending' = 'complete';
-            try {
-              await (this.broker.finishAction?.(scope, currentSessionId) ??
-                this.broker.close(scope, currentSessionId));
-            } catch {
-              cleanup = 'pending';
-            }
-            sessionId = undefined;
-            json(response, 200, {
-              ...result,
-              ...(cleanup === 'pending' ? { cleanup } : {}),
-              ...(cachePending ? { cache: 'pending' } : {}),
-            });
-          } else {
-            await (this.broker.finishAction?.(scope, currentSessionId) ??
-              this.broker.close(scope, currentSessionId));
-            sessionId = undefined;
-            json(response, 200, { ...result, ...(cachePending ? { cache: 'pending' } : {}) });
-          }
-        } finally {
-          try {
-            if (sessionId) await this.closeAfterFailure(scope, sessionId);
-          } finally {
-            this.inFlight.delete(key);
-          }
-        }
-        return;
-      }
-      if (
-        path === '/marketplace-browser/connections/sync' ||
-        path === '/marketplace-browser/conversations/read'
-      ) {
-        if (this.readOnly) throw new RequestError(403);
-        if (!this.imports) throw new RequestError(503);
-        let requestedConversation: VintedConversationReadTarget | undefined;
-        let conversationId: string | undefined;
-        if (path === '/marketplace-browser/conversations/read') {
-          if (
-            typeof body['conversationId'] !== 'string' ||
-            !uuidPattern.test(body['conversationId'])
-          )
-            throw new RequestError(400);
-          if (!this.conversationAccess) throw new RequestError(503);
-          conversationId = body['conversationId'];
-          try {
-            requestedConversation = await this.conversationAccess.entry(
-              scope,
-              'conversation',
-              conversationId,
-            );
-          } catch {
-            throw new RequestError(403);
-          }
-        }
-        const key = `${scope.workspaceId}:${scope.connectionId}:sync`;
-        if (this.inFlight.has(key)) throw new RequestError(429);
-        this.inFlight.add(key);
-        let sessionId: string | undefined;
-        try {
-          sessionId = await (this.broker.openAction?.(scope) ?? this.broker.open(scope));
-          const currentSessionId = sessionId;
-          const previousConversations =
-            (await this.imports.conversationVersions?.(scope, currentSessionId)) ?? [];
-          const previousPublications = requestedConversation
-            ? []
-            : ((await this.imports.publicationVersions?.(scope, currentSessionId)) ?? []);
-          const cachedSellingTreeAccountId = requestedConversation
-            ? undefined
-            : ((await this.imports.freshSellingTreeAccountId?.(scope, currentSessionId)) ??
-              undefined);
-          let failedStage: VintedImportStage | 'unknown' = 'unknown';
-          const result = await this.broker.run(scope, currentSessionId, async (browser) => {
-            if (!browser.importAccount) return null;
-            try {
-              return await browser.importAccount(
-                () => this.broker.run(scope, currentSessionId, async () => undefined),
-                undefined,
-                previousConversations,
-                requestedConversation,
-                previousPublications,
-                ...(cachedSellingTreeAccountId ? [{ cachedSellingTreeAccountId }] : []),
-              );
-            } catch (error) {
-              if (error instanceof VintedImportReadError) failedStage = error.stage;
-              return null;
-            }
-          });
-          if (!result) throw new ImportError(failedStage);
-          if (
-            requestedConversation &&
-            (result.identity.id !== requestedConversation.accountId ||
-              !result.entries.some(
-                (entry) =>
-                  entry.kind === 'conversation' &&
-                  entry.externalId === requestedConversation.externalId &&
-                  entry.body['detailCheckedAt'] === result.observedAt,
-              ))
-          )
-            throw new ImportError('messages');
-          await this.broker.run(scope, currentSessionId, async () => undefined);
-          const counts = await this.imports.write(
-            scope,
-            currentSessionId,
-            requestedConversation
-              ? restrictVintedImportToConversation(result, requestedConversation.externalId)
-              : result,
-          );
-          await (this.broker.finishAction?.(scope, currentSessionId) ??
-            this.broker.close(scope, currentSessionId));
-          sessionId = undefined;
-          json(
-            response,
-            200,
-            conversationId
-              ? { conversationId, observedAt: result.observedAt }
-              : {
-                  observedAt: result.observedAt,
-                  counts,
-                  sourceResults: result.areas,
-                },
-          );
-        } finally {
-          try {
-            if (sessionId) await this.closeAfterFailure(scope, sessionId);
-          } finally {
-            this.inFlight.delete(key);
-          }
-        }
-        return;
-      }
-      if (path === '/marketplace-browser/shipping-labels/request') {
-        if (this.readOnly) throw new RequestError(403);
-        if (!this.shippingLabels) throw new RequestError(503);
-        if (typeof body['saleId'] !== 'string' || !uuidPattern.test(body['saleId']))
-          throw new RequestError(400);
-        let sale: ShippingLabelSale;
-        try {
-          sale = await this.shippingLabels.sale(scope, body['saleId']);
-        } catch {
-          throw new RequestError(403);
-        }
-        // Auch ohne Browser bleibt das Konto für parallele Abgleiche gesperrt.
-        const key = `${scope.workspaceId}:${scope.connectionId}:sync`;
-        if (this.inFlight.has(key)) throw new RequestError(429);
-        this.inFlight.add(key);
-        let sessionId: string | undefined;
-        try {
-          sessionId = await this.broker.open(scope, 'shipping');
-          const currentSessionId = sessionId;
-          const result = await this.broker.run(scope, currentSessionId, async (browser) => {
-            if (!browser.requestShippingLabel) throw new RequestError(503);
-            return browser.requestShippingLabel(
-              sale.accountId,
-              sale.externalConversationId,
-              sale.transactionId,
-              async () => {
-                const current = await this.shippingLabels!.sale(scope, body['saleId'] as string);
-                if (current.accountId !== sale.accountId)
-                  throw new Error('Kontozuordnung geändert');
-                await this.broker.run(scope, currentSessionId, async () => undefined);
-              },
-            );
-          });
-          await this.broker.close(scope, currentSessionId);
-          sessionId = undefined;
-          if (result.outcome !== 'ready') {
-            json(response, 200, {
-              outcome: result.outcome,
-              requested: result.requested,
-              ...(result.errorCode ? { errorCode: result.errorCode } : {}),
-            });
-            return;
-          }
-          const label = await this.shippingLabels.save(scope, sale, result);
-          json(response, 200, { outcome: 'ready', requested: result.requested, label });
-        } finally {
-          try {
-            if (sessionId) await this.closeAfterFailure(scope, sessionId);
-          } finally {
-            this.inFlight.delete(key);
-          }
-        }
         return;
       }
       if (path === '/marketplace-browser/connections/delete') {
@@ -2255,40 +1177,18 @@ export class MarketplaceBrowserHttpApi {
       const failedPath = new URL(request.url ?? '/', 'http://localhost').pathname;
       if (failedPath.startsWith('/marketplace-browser/listings/')) {
         // Nur feste Kategorien protokollieren, keine Kennungen, Inhalte oder Anbieterantworten.
-        const route = [
-          'category/read',
-          'photo/read',
-          'delete',
-          'content/read',
-          'content/save',
-          'edit/read',
-          'edit/save',
-          'price/save',
-        ].find((name) => failedPath === '/marketplace-browser/listings/' + name);
+        const route =
+          failedPath === listingPhotoPath || accountActionRoutes[failedPath]
+            ? failedPath.slice('/marketplace-browser/listings/'.length)
+            : 'unknown';
         try {
           process.stderr.write(
             `${JSON.stringify({
               event: 'marketplace_listing_request_failed',
-              route: route ?? 'unknown',
-              reason:
-                error instanceof VintedListingReadError
-                  ? 'listing_read'
-                  : error instanceof VintedListingNotSavedError
-                    ? 'not_saved'
-                    : error instanceof RequestError
-                      ? 'request_' + error.status
-                      : error instanceof MarketplaceBrowserSessionBusyError
-                        ? 'session_busy'
-                        : error instanceof VintedInteractionRequiredError
-                          ? 'interaction_required'
-                          : 'failed',
-              ...(error instanceof VintedListingReadError ? { step: error.step } : {}),
-              ...listingFailureContext(
-                error,
-                error && typeof error === 'object'
-                  ? this.listingFailurePhases.get(error)
-                  : undefined,
-              ),
+              route,
+              ...(error instanceof RequestError
+                ? { reason: 'request_' + error.status }
+                : { reason: 'failed', detail: unexpectedFailureDetail(error) }),
             })}\n`,
           );
         } catch {
@@ -2297,26 +1197,6 @@ export class MarketplaceBrowserHttpApi {
       }
       if (response.headersSent) {
         response.destroy();
-        return;
-      }
-      if (error instanceof VintedRelistingEntryLockedError) {
-        json(response, 409, { code: 'vinted_listing_relisting_locked' });
-        return;
-      }
-      if (error instanceof VintedListingReadError) {
-        json(response, 409, { code: 'vinted_listing_read_failed', step: error.step });
-        return;
-      }
-      if (error instanceof VintedListingNotSavedError) {
-        json(response, 409, { code: 'vinted_listing_not_saved' });
-        return;
-      }
-      if (error instanceof ImportError) {
-        json(response, 502, {
-          code: 'vinted_import_failed',
-          stage: error.stage,
-          error: 'Vinted-Daten konnten nicht gelesen werden',
-        });
         return;
       }
       if (error instanceof VintedLoginRejectedError) {

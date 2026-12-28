@@ -181,13 +181,6 @@ export class BrowserActionFailedError extends Error {
   }
 }
 
-/** Das Ändern eines Inserats brach ab, bevor bei Vinted gespeichert wurde; dort ist nichts geändert. */
-export class VintedListingNotSavedError extends Error {
-  constructor() {
-    super('Das Vinted-Inserat wurde nicht geändert.');
-  }
-}
-
 /** Nur feste Schritte und ein optionaler HTTP-Status, keine Inhalte aus dem Browser. */
 export class VintedListingReadError extends Error {
   readonly step: VintedListingReadStep;

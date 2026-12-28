@@ -285,7 +285,6 @@ test('setup session cannot be reused through normal or another setup scope', asy
 function setup(
   options: {
     now?: () => number;
-    authorizeScope?: (scope: BrowserSessionScope) => Promise<void>;
     onSessionEvent?: (event: BrowserSessionTelemetryEvent) => void;
   } = {},
 ) {
@@ -295,7 +294,6 @@ function setup(
     now: options.now,
     onSessionEvent: options.onSessionEvent,
     leases: {
-      authorizeScope: options.authorizeScope ?? (async () => undefined),
       acquire: async (scope) => {
         if (
           [...leases.values()].some(
@@ -940,98 +938,14 @@ test('retries lease release without allowing actions after provider stop', async
   assert.equal(stops, 2);
 });
 
-test('short account action session keeps its lease until confirmed stop and reuses one browser', async () => {
-  const { broker, leases, stopped } = setup();
-  const first = await broker.openAction(scopeA);
-  await broker.finishAction(scopeA, first);
-  assert.equal(leases.get(first)?.active, true);
-  assert.deepEqual(stopped, []);
-  assert.equal(await broker.openAction({ ...scopeA, userAccessToken: 'renewed' }), first);
-  await broker.finishAction(scopeA, first);
-  const second = await broker.openAction(scopeB);
-  assert.notEqual(second, first);
-  assert.equal(leases.get(first)?.active, true);
-  assert.deepEqual(stopped, []);
-  await broker.close(scopeB, second);
-  await broker.close(scopeA, first);
-});
-
-test('idle reusable session yields to the existing queue only after confirmed cleanup', async () => {
-  const { broker, leases, stopped } = setup();
-  const id = await broker.openAction(scopeA);
-  await broker.prepareDispatch();
-  assert.deepEqual(stopped, []);
-  await broker.finishAction(scopeA, id);
-  await broker.prepareDispatch();
-  assert.deepEqual(stopped, ['provider-account-a']);
-  assert.equal(leases.get(id)?.active, false);
-});
-
-test('another action cannot borrow a held session even for the same account', async () => {
-  const { broker } = setup();
-  const id = await broker.openAction(scopeA);
-  await assert.rejects(broker.openAction(scopeA), /Browsersitzung/);
-  const other = await broker.openAction(scopeB);
-  await broker.close(scopeB, other);
-  await broker.close(scopeA, id);
-});
-
-test('reuse cannot bypass a revoked account lease', async () => {
-  const { broker, leases, stopped } = setup();
-  const id = await broker.openAction(scopeA);
-  await broker.finishAction(scopeA, id);
-  const lease = leases.get(id);
-  assert.ok(lease);
-  lease.active = false;
-  await assert.rejects(broker.openAction(scopeA), /abgelaufen/);
-  assert.deepEqual(stopped, ['provider-account-a']);
-});
-
-test('unauthorized replacement cannot stop an idle session belonging to another account', async () => {
-  const { broker, leases, stopped } = setup({
-    authorizeScope: async (scope) => {
-      if (scope.connectionId === scopeB.connectionId) throw new Error('Sitzungszugriff verweigert');
-    },
-  });
-  const id = await broker.openAction(scopeA);
-  await broker.finishAction(scopeA, id);
-  await assert.rejects(broker.openAction(scopeB), /verweigert/);
-  assert.deepEqual(stopped, []);
-  assert.equal(leases.get(id)?.active, true);
-  assert.equal(await broker.openAction(scopeA), id);
-  await broker.close(scopeA, id);
-});
-
-for (const age of [20000, 120000]) {
-  test(`account action cannot borrow a session beyond its reuse cutoff: ${age}`, async () => {
-    let now = Date.now();
-    const { broker, stopped } = setup({ now: () => now });
-    const first = await broker.openAction(scopeA);
-    if (age === 120000) {
-      for (let index = 0; index < 11; index++) {
-        await broker.finishAction(scopeA, first);
-        now += 10000;
-        assert.equal(await broker.openAction(scopeA), first);
-      }
-    }
-    await broker.finishAction(scopeA, first);
-    now += age === 120000 ? 10000 : age;
-    const next = await broker.openAction(scopeA);
-    assert.notEqual(next, first);
-    assert.deepEqual(stopped, ['provider-account-a']);
-    await broker.close(scopeA, next);
-  });
-}
-
-test('emits session telemetry for parallel browser sessions, warm reuse, and close duration', async () => {
+test('emits session telemetry for parallel browser sessions and close duration', async () => {
   let now = 1_700_000_000_000;
   const telemetry: BrowserSessionTelemetryEvent[] = [];
   const { broker } = setup({
     now: () => now,
     onSessionEvent: (event) => telemetry.push(event),
   });
-  const first = await broker.openAction(scopeA);
-  await broker.finishAction(scopeA, first);
+  const first = await broker.open(scopeA);
   now += 5_000;
   const second = await broker.open({
     ...scopeB,
@@ -1045,10 +959,7 @@ test('emits session telemetry for parallel browser sessions, warm reuse, and clo
       absoluteExpiresAt: new Date(now + 600_000).toISOString(),
     },
   });
-  now += 3_000;
-  assert.equal(await broker.openAction(scopeA), first);
-  await broker.finishAction(scopeA, first);
-  now += 4_000;
+  now += 7_000;
   await broker.close(
     {
       ...scopeB,
@@ -1073,7 +984,6 @@ test('emits session telemetry for parallel browser sessions, warm reuse, and clo
       kind: 'interactive',
       activeSessions: 1,
       peakConcurrentSessions: 1,
-      reusedCount: 0,
     },
     {
       event: 'marketplace_browser_session_telemetry',
@@ -1081,15 +991,6 @@ test('emits session telemetry for parallel browser sessions, warm reuse, and clo
       kind: 'sync',
       activeSessions: 2,
       peakConcurrentSessions: 2,
-      reusedCount: 0,
-    },
-    {
-      event: 'marketplace_browser_session_telemetry',
-      phase: 'reused',
-      kind: 'interactive',
-      activeSessions: 2,
-      peakConcurrentSessions: 2,
-      reusedCount: 1,
     },
     {
       event: 'marketplace_browser_session_telemetry',
@@ -1097,7 +998,6 @@ test('emits session telemetry for parallel browser sessions, warm reuse, and clo
       kind: 'sync',
       activeSessions: 1,
       peakConcurrentSessions: 2,
-      reusedCount: 0,
       durationMs: 7_000,
       uncleanStop: false,
     },
@@ -1107,7 +1007,6 @@ test('emits session telemetry for parallel browser sessions, warm reuse, and clo
       kind: 'interactive',
       activeSessions: 0,
       peakConcurrentSessions: 2,
-      reusedCount: 1,
       durationMs: 14_000,
       uncleanStop: false,
     },

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   shippingLabelMimeType,
-  ShippingLabelUnavailableError,
   SupabaseShippingLabelStore,
 } from '../src/supabase-shipping-label-store.ts';
 
@@ -12,32 +11,20 @@ const scope = {
   userId: '46800000-0000-4000-8000-000000000001',
   userAccessToken: 'user-token',
 };
-const saleId = '46800000-0000-4000-8000-000000000031';
+const sale = {
+  accountId: '46984021',
+  transactionId: '24052549356',
+  externalConversationId: '500969788562',
+  title: 'Carhartt WIP Teddy-Fleecejacke',
+};
 const labelUrl = 'https://svc-shipping-labels.s3.eu-central-1.amazonaws.com/abc?X-Amz-Signature=1';
 const pdf = new TextEncoder().encode('%PDF-1.4 Versandschein');
 
-function server(overrides: { sale?: Record<string, unknown>; file?: Uint8Array } = {}) {
+function server(overrides: { file?: Uint8Array } = {}) {
   const calls: { url: string; init?: RequestInit }[] = [];
   const request = (async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, init });
-    if (url.includes('/rest/v1/marketplace_connections'))
-      return Response.json([
-        { external_account_id: '46984021', status: 'connected', execution_mode: 'cloud' },
-      ]);
-    if (url.includes('/rest/v1/marketplace_account_entries'))
-      return Response.json([
-        {
-          external_id: '24052549356',
-          body: {
-            title: 'Carhartt WIP Teddy-Fleecejacke',
-            saleState: 'sold',
-            sellerId: '46984021',
-            externalConversationId: '500969788562',
-            ...overrides.sale,
-          },
-        },
-      ]);
     if (url === labelUrl) return new Response(new Blob([(overrides.file ?? pdf) as BlobPart]));
     if (url.includes('/storage/v1/object/')) return Response.json({ Key: 'ok' });
     if (url.includes('/rest/v1/marketplace_shipping_labels'))
@@ -56,7 +43,6 @@ function server(overrides: { sale?: Record<string, unknown>; file?: Uint8Array }
     calls,
     store: new SupabaseShippingLabelStore({
       url: 'https://flipbase.test',
-      publishableKey: 'public',
       serviceRoleKey: 'service',
       fetch: request,
     }),
@@ -73,18 +59,8 @@ const ready = {
   requested: true,
 };
 
-test('liest den Verkauf mit Nutzerrechten und legt die PDF privat mit dem Serverschlüssel ab', async () => {
+test('legt die PDF privat mit dem Serverschlüssel ab', async () => {
   const { store, calls } = server();
-  const sale = await store.sale(scope, saleId);
-  assert.deepEqual(sale, {
-    accountId: '46984021',
-    transactionId: '24052549356',
-    externalConversationId: '500969788562',
-    title: 'Carhartt WIP Teddy-Fleecejacke',
-  });
-  for (const call of calls)
-    assert.equal(new Headers(call.init?.headers).get('authorization'), 'Bearer user-token');
-  calls.length = 0;
   const saved = await store.save(scope, sale, ready);
   assert.equal(saved.storagePath, `${scope.workspaceId}/${scope.connectionId}/24052549356.pdf`);
   assert.equal(saved.mimeType, 'application/pdf');
@@ -103,7 +79,6 @@ test('liest den Verkauf mit Nutzerrechten und legt die PDF privat mit dem Server
 
 test('überschreibt beim späteren Abholen weder Anforderungsherkunft noch bekannte Angaben', async () => {
   const { store, calls } = server();
-  const sale = await store.sale(scope, saleId);
   await store.save(scope, sale, { ...ready, requested: false, labelType: null, carrierName: null });
   const row = calls.find((call) => call.url.includes('/rest/v1/marketplace_shipping_labels'));
   const body = JSON.parse(String(row?.init?.body)) as Record<string, unknown>;
@@ -113,10 +88,9 @@ test('überschreibt beim späteren Abholen weder Anforderungsherkunft noch bekan
 
 test('ergänzt einen gespeicherten Versanddienst nur für dieselbe Sendung', async () => {
   for (const shipmentId of [ready.shipmentId, '51458635364']) {
-    const { store, calls } = server({ sale: { shipmentId, shippingCarrierName: 'DHL' } });
-    const sale = await store.sale(scope, saleId);
-    assert.deepEqual(sale.shippingCarrier, { shipmentId, name: 'DHL' });
-    await store.save(scope, sale, { ...ready, requested: false, carrierName: null });
+    const { store, calls } = server();
+    const known = { ...sale, shippingCarrier: { shipmentId, name: 'DHL' } };
+    await store.save(scope, known, { ...ready, requested: false, carrierName: null });
     const row = calls.find((call) => call.url.includes('/rest/v1/marketplace_shipping_labels'));
     assert.equal(
       JSON.parse(String(row?.init?.body))['carrier_name'],
@@ -125,22 +99,9 @@ test('ergänzt einen gespeicherten Versanddienst nur für dieselbe Sendung', asy
   }
 });
 
-test('lehnt stornierte, fremde oder unvollständige Verkäufe ab', async () => {
-  for (const sale of [
-    { saleState: 'cancelled' },
-    { sellerId: '999' },
-    { externalConversationId: null },
-  ]) {
-    const { store } = server({ sale });
-    await assert.rejects(store.sale(scope, saleId), ShippingLabelUnavailableError);
-  }
-  await assert.rejects(server().store.sale(scope, 'kein-verkauf'), ShippingLabelUnavailableError);
-});
-
 test('speichert nur echte PDF- oder Bilddateien aus Vinteds Ablage', async () => {
   const html = new TextEncoder().encode('<html>Fehler</html>');
   const { store, calls } = server({ file: html });
-  const sale = await store.sale(scope, saleId);
   await assert.rejects(store.save(scope, sale, ready), /Unbekannte Versandscheindatei/);
   assert.equal(
     calls.some((call) => call.url.includes('/storage/')),
