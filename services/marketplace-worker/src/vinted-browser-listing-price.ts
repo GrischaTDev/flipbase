@@ -22,7 +22,7 @@ import { fillVintedListingPrice } from './vinted-browser-listing-price-input.ts'
 import {
   vintedListingUpdateFailure,
   type VintedListingUpdateStep,
-} from './vinted-browser-listing-update.ts';
+} from './vinted-listing-update-steps.ts';
 
 /** Fester Grund ohne Inhalte, warum ein Speicherklick nicht bestätigt werden konnte. */
 export type VintedListingPriceUnconfirmedReason =
