@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { SupabaseService } from '../../../../core/services/supabase.service';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { VintedCloudBrowserApiService } from '../../vinted/accounts/services/vinted-cloud-browser-api.service';
 import { VintedLocalExtensionBridge } from '../../vinted/accounts/services/vinted-local-extension-bridge';
 import { ListingTransferService } from './listing-transfer.service';
 const source = {
@@ -39,7 +38,6 @@ const full = {
 };
 describe('Gemeinsamer Vinted-Transferdienst', () => {
   const invoke = vi.fn();
-  const browser = { readListingContent: vi.fn() };
   const extension = {
     sourceDetailsAvailable: signal(true),
     request: vi.fn(),
@@ -55,7 +53,6 @@ describe('Gemeinsamer Vinted-Transferdienst', () => {
   };
   beforeEach(() => {
     invoke.mockReset().mockResolvedValue({ data: full, error: null });
-    browser.readListingContent.mockReset().mockResolvedValue({});
     extension.sourceDetailsAvailable.set(true);
     extension.request.mockReset().mockResolvedValue({
       workspaceId: source.workspaceId,
@@ -72,7 +69,6 @@ describe('Gemeinsamer Vinted-Transferdienst', () => {
         { provide: SupabaseService, useValue: { client: { functions: { invoke } } } },
         { provide: AuthService, useValue: auth },
         { provide: WorkspaceService, useValue: workspace },
-        { provide: VintedCloudBrowserApiService, useValue: browser },
         { provide: VintedLocalExtensionBridge, useValue: extension },
       ],
     });
@@ -85,7 +81,6 @@ describe('Gemeinsamer Vinted-Transferdienst', () => {
     expect(result.content.categoryId).toBeNull();
     expect(result.content.priceType).toBe('NEGOTIABLE');
     expect(result.content.shippingType).toBe('both');
-    expect(browser.readListingContent).not.toHaveBeenCalled();
   });
   it.each(['cloud', 'local'])(
     'startet bei fehlenden gespeicherten Angaben keinen stillen %s-Anbieterabruf',
@@ -103,7 +98,6 @@ describe('Gemeinsamer Vinted-Transferdienst', () => {
       await expect(
         TestBed.inject(ListingTransferService).prepare(source, target, requestId),
       ).rejects.toThrow('gespeicherten');
-      expect(browser.readListingContent).not.toHaveBeenCalled();
       expect(extension.request).not.toHaveBeenCalled();
       expect(invoke).toHaveBeenCalledTimes(1);
     },

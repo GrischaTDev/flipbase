@@ -191,15 +191,9 @@ function setup(
     .mockResolvedValue(
       options.favoriteDiscount ?? { enabled: false, defaultOffer: null, discountPercent: null },
     );
-  const readListingContent = vi.fn().mockRejectedValue(new Error('Anbieter nicht erreichbar'));
   const readPublication = vi
     .fn<MarketplaceApiService['readPublication']>()
     .mockResolvedValue(options.storedListing ?? null);
-  const readRelistingContent = vi.fn().mockResolvedValue({
-    ...listingCurrentContentFixture(),
-    aiPhoto: false,
-    photoUrls: listingCurrentContentFixture().photoUrls.slice(0, 1),
-  });
   const create = vi
     .fn<VintedListingDraftService['create']>()
     .mockImplementation(
@@ -287,7 +281,6 @@ function setup(
       {
         provide: VintedCloudBrowserApiService,
         useValue: {
-          readListingContent: readRelistingContent,
           available: vi.fn().mockResolvedValue({
             available: true,
             readOnly: false,
@@ -353,7 +346,6 @@ function setup(
           selectedConnection: signal(null),
           connections,
           snapshot,
-          readListingContent,
           cachedListingDescription: vi.fn().mockReturnValue(null),
           markBannedListingReposted: vi.fn().mockResolvedValue(undefined),
         },
@@ -451,10 +443,8 @@ function setup(
     snapshot,
     photoSources: TestBed.inject(VintedListingPhotoSourceService),
     maskService: TestBed.inject(VintedPhotoBackgroundMaskService),
-    readListingContent,
     readPublication,
     readListingDiscount,
-    readRelistingContent,
     create,
     save,
     workspace,
@@ -810,7 +800,6 @@ it('öffnet einen Verkauf als vollständig bearbeitbares neues Inserat und speic
   );
   expect(TestBed.inject(VintedListingDraftService).createRelisting).not.toHaveBeenCalled();
   expect(f.imageApi.upload).toHaveBeenCalledWith(expect.anything(), expect.any(File), undefined);
-  expect(f.readListingContent).not.toHaveBeenCalled();
 });
 
 it('zeigt Angaben und Fotoauswahl auch bei fehlenden Verkaufsfotos und speichert einen unabhängigen Entwurf', async () => {
@@ -968,7 +957,6 @@ it('befüllt die Erstellseite aus der Lesekopie und übernimmt das Foto erst bei
   );
   expect(f.component.fields.form.controls.aiPhoto.value).toBe(false);
   expect(f.component.photos.images()[0]).toMatchObject({ previewUrl: entry.imageUrl, file: null });
-  expect(f.readListingContent).not.toHaveBeenCalled();
   expect(f.readPublication).not.toHaveBeenCalled();
   expect(f.photoSources.read).not.toHaveBeenCalled();
   expect(f.create).not.toHaveBeenCalled();
@@ -1115,7 +1103,6 @@ it('liefert beim Neuladen die Vorlage aus dem gespeicherten Inserat ohne Anbiete
     { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
     entry.id,
   );
-  expect(f.readListingContent).not.toHaveBeenCalled();
   expect(f.component.fields.form.controls.title.value).toBe(entry.title);
   expect(f.component.photos.images()[0].previewUrl).toBe(entry.imageUrl);
 });

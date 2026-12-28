@@ -65,13 +65,9 @@ let browserApi: {
   syncConnection: ReturnType<typeof vi.fn>;
   deleteConnection: ReturnType<typeof vi.fn>;
   readListingData: ReturnType<typeof vi.fn>;
-  readListingEdit: ReturnType<typeof vi.fn>;
-  readListingContent: ReturnType<typeof vi.fn>;
   deleteListing: ReturnType<typeof vi.fn>;
-  saveListingEdit: ReturnType<typeof vi.fn>;
   saveListingIntent: ReturnType<typeof vi.fn>;
   saveListingPrice: ReturnType<typeof vi.fn>;
-  saveListingContent: ReturnType<typeof vi.fn>;
   readProfileDetails: ReturnType<typeof vi.fn>;
   searchProfileCities: ReturnType<typeof vi.fn>;
   saveProfileDetails: ReturnType<typeof vi.fn>;
@@ -123,13 +119,9 @@ beforeEach(() => {
     syncConnection: vi.fn().mockResolvedValue(undefined),
     deleteConnection: vi.fn().mockResolvedValue(undefined),
     readListingData: vi.fn(),
-    readListingEdit: vi.fn(),
     deleteListing: vi.fn().mockResolvedValue(undefined),
-    readListingContent: vi.fn().mockResolvedValue(listingCurrentContentFixture()),
-    saveListingEdit: vi.fn().mockResolvedValue(undefined),
     saveListingIntent: vi.fn().mockResolvedValue(undefined),
     saveListingPrice: vi.fn().mockResolvedValue(undefined),
-    saveListingContent: vi.fn().mockResolvedValue(undefined),
     readProfileDetails: vi.fn(),
     searchProfileCities: vi.fn(),
     saveProfileDetails: vi.fn(),
@@ -687,43 +679,6 @@ describe('Gespeicherte Vinted-Kontoauswahl', () => {
 });
 
 describe('Inseratbeschreibungen und Kennzahlen', () => {
-  it('snapshotReadStartedBeforeConfirmedSaveKeepsSessionDescription', async () => {
-    api.readSnapshot.mockResolvedValue(publication('Alter Text', 'loaded'));
-    await settle();
-    const pending = deferred<MarketplaceSnapshot>();
-    api.readSnapshot.mockReturnValueOnce(pending.promise);
-    const refreshing = store.refreshImportedSnapshot(accountA, '2026-10-01T13:00:00Z');
-    await store.saveListingEdit(accountA.connectionId, 'listing-a', {
-      title: 'Neuer Titel',
-      description: 'Bestätigter neuer Text',
-      price: '12',
-    });
-    // Listenimporte behalten zuvor geladenen Text, auch wenn nur Kennzahlen neu gelesen wurden.
-    pending.resolve(publication('Alter Text', 'loaded', 8, 3, '2099-10-01T13:00:00Z'));
-    await refreshing;
-    const entry = store.snapshot()!.publications.items[0];
-    expect(store.cachedListingDescription(accountA.connectionId, entry)).toEqual({
-      description: 'Bestätigter neuer Text',
-      cacheState: 'unconfirmed',
-    });
-    expect(browserApi.readListingData).not.toHaveBeenCalled();
-  });
-
-  it('teilt einen laufenden Inhaltsabruf beim Wiederöffnen und wartet ihn vor der Preisänderung ab', async () => {
-    await settle();
-    const pending = deferred<ReturnType<typeof listingCurrentContentFixture>>();
-    browserApi.readListingContent.mockReturnValueOnce(pending.promise);
-    const first = store.readListingContent(accountA.connectionId, 'listing-a');
-    const second = store.readListingContent(accountA.connectionId, 'listing-a');
-    await Promise.resolve();
-    expect(browserApi.readListingContent).toHaveBeenCalledOnce();
-    const saving = store.saveListingPrice(accountA.connectionId, 'listing-a', 2050, 1000);
-    await Promise.resolve();
-    expect(browserApi.saveListingPrice).not.toHaveBeenCalled();
-    pending.resolve(listingCurrentContentFixture());
-    await Promise.all([first, second, saving]);
-    expect(browserApi.saveListingPrice).toHaveBeenCalledOnce();
-  });
   it('entfernt ein Inserat erst nach bestätigter Löschung und erhält es bei unklarem Ausgang', async () => {
     api.readSnapshot.mockResolvedValue(
       publication('Vorhandener Text', 'loaded', 8, 3, '2099-10-01T13:00:00Z'),
@@ -840,70 +795,6 @@ describe('Inseratbeschreibungen und Kennzahlen', () => {
     expect(browserApi.readListingData).toHaveBeenCalledTimes(1);
   });
 
-  it('descriptionReadStartedBeforeConfirmedSaveReturnsConfirmedSessionText', async () => {
-    await settle();
-    const pending = deferred<{
-      fields: { title: string; description: string; price: string };
-      cacheState: 'pending';
-    }>();
-    browserApi.readListingData.mockReturnValueOnce(pending.promise);
-    const reading = store.readListingDescription(accountA.connectionId, 'listing-a');
-    await store.saveListingEdit(accountA.connectionId, 'listing-a', {
-      title: 'Bestätigter Titel',
-      description: 'Bestätigter neuer Text',
-      price: '12',
-    });
-    pending.resolve({
-      fields: { title: 'Alter Titel', description: 'Vor der Bearbeitung gelesen', price: '12' },
-      cacheState: 'pending',
-    });
-    expect(await reading).toEqual({
-      description: 'Bestätigter neuer Text',
-      cacheState: 'unconfirmed',
-    });
-    expect(await store.readListingDescription(accountA.connectionId, 'listing-a')).toEqual({
-      description: 'Bestätigter neuer Text',
-      cacheState: 'unconfirmed',
-    });
-    expect(browserApi.readListingData).toHaveBeenCalledTimes(1);
-    expect(browserApi.saveListingEdit).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([null, '2026-10-01T10:00:00Z', '2026-10-01T12:00:00Z', '2099-10-01T13:00:00Z'])(
-    'confirmedDescriptionSurvivesDatabaseReadRegardlessOfListingMetricsTime: %s',
-    async (observedAt) => {
-      await settle();
-      const entry = publication('Alter Text', 'loaded').publications.items[0];
-      api.readPublication.mockResolvedValue(entry);
-      await store.readPublication(accountA.connectionId, entry.id);
-      await store.saveListingEdit(accountA.connectionId, entry.id, {
-        title: 'Bestätigter Titel',
-        description: 'Bestätigter neuer Text',
-        price: '12',
-      });
-      api.readPublication.mockResolvedValue({
-        ...entry,
-        metrics: { ...entry.metrics, observedAt },
-      });
-      await store.readPublication(accountA.connectionId, entry.id);
-      expect(await store.readListingDescription(accountA.connectionId, entry.id)).toEqual({
-        description: 'Bestätigter neuer Text',
-        cacheState: 'unconfirmed',
-      });
-      api.readPublication.mockResolvedValue({
-        ...entry,
-        text: 'Datenbanktext mit späterer Kennzahlenzeit',
-        metrics: { ...entry.metrics, observedAt: '2099-10-01T14:00:00Z' },
-      });
-      await store.readPublication(accountA.connectionId, entry.id);
-      expect(await store.readListingDescription(accountA.connectionId, entry.id)).toEqual({
-        description: 'Bestätigter neuer Text',
-        cacheState: 'unconfirmed',
-      });
-      expect(browserApi.readListingData).not.toHaveBeenCalled();
-    },
-  );
-
   function publication(
     text: string | null = null,
     textState: 'loaded' | 'not_loaded' = 'not_loaded',
@@ -932,42 +823,6 @@ describe('Inseratbeschreibungen und Kennzahlen', () => {
       accountA,
     );
   }
-  it('behält nach dem Speichern ohne lesbare Größe die gespeicherte Größe', async () => {
-    const saved = { ...listingCurrentContentFixture().content, sizeId: 207, sizeLabel: 'M' };
-    api.readSnapshot.mockResolvedValue(
-      parseMarketplaceSnapshot(
-        {
-          ...snapshot(accountA),
-          publications: {
-            items: [
-              {
-                ...accountA,
-                id: 'listing-a',
-                title: saved.title,
-                text: saved.description,
-                textState: 'loaded',
-                size: 'M',
-                listingContent: saved,
-              },
-            ],
-            total: 1,
-            nextCursor: null,
-          },
-        },
-        accountA,
-      ),
-    );
-    await settle();
-    const withoutSize = { ...saved, sizeId: null, sizeLabel: '', title: 'Neu' };
-    await store.saveListingContent(accountA.connectionId, 'listing-a', withoutSize, withoutSize);
-    const entry = store.snapshot()!.publications.items[0];
-    expect(entry).toMatchObject({ title: 'Neu', size: 'M' });
-    expect(entry.listingContent).toMatchObject({ sizeId: 207, sizeLabel: 'M', title: 'Neu' });
-    // Eine echte Größenänderung überschreibt weiterhin.
-    const larger = { ...saved, sizeId: 208, sizeLabel: 'L' };
-    await store.saveListingContent(accountA.connectionId, 'listing-a', saved, larger);
-    expect(store.snapshot()!.publications.items[0]).toMatchObject({ size: 'L' });
-  });
   it('liest bereits gespeicherte Originalquellen-Beschreibungen ohne Anbieterabruf', async () => {
     await settle();
     const item = publication().publications.items[0];
@@ -1039,27 +894,6 @@ describe('Inseratbeschreibungen und Kennzahlen', () => {
       description: 'Aktueller Text',
       cacheState: 'unconfirmed',
     });
-  });
-  it('editReadsFreshFields / unconfirmedSaveKeepsPreviousSnapshot', async () => {
-    api.readSnapshot.mockResolvedValue(publication('Alter Text', 'loaded'));
-    await settle();
-    browserApi.readListingEdit.mockResolvedValue({
-      title: 'Frisch',
-      description: 'Frischer Text',
-      price: '24',
-    });
-    expect((await store.readListingEdit(accountA.connectionId, 'listing-a')).description).toBe(
-      'Frischer Text',
-    );
-    browserApi.saveListingEdit.mockRejectedValueOnce(new Error('unconfirmed'));
-    const fields = { title: 'Geändert', description: 'Neuer Text', price: '24' };
-    await expect(
-      store.saveListingEdit(accountA.connectionId, 'listing-a', fields),
-    ).rejects.toThrow();
-    expect(store.snapshot()?.publications.items[0].text).toBe('Alter Text');
-    await store.saveListingEdit(accountA.connectionId, 'listing-a', fields);
-    expect(store.snapshot()?.publications.items[0].text).toBe('Neuer Text');
-    expect(store.snapshot()?.publications.items[0].title).toBe('Geändert');
   });
   it('liest nach einer bestätigten Bildänderung nur das betroffene Inserat und teilt laufende Abrufe', async () => {
     const before = publication('Alter Text', 'loaded');
@@ -1187,18 +1021,6 @@ describe('Inseratbeschreibungen und Kennzahlen', () => {
     expect(store.consumeListingMetricChanges(['listing-a'])).toEqual({});
     await store.selectConnection(accountB.connectionId);
     expect(store.listingMetricChanges()).toEqual({});
-  });
-
-  it('verwirft verspätete frische Bearbeitungsfelder auch nach A → B → A', async () => {
-    await settle();
-    const read = deferred<{ title: string; description: string; price: string }>();
-    browserApi.readListingEdit.mockReturnValueOnce(read.promise);
-    const old = store.readListingEdit(accountA.connectionId, 'listing-a');
-    const rejected = expect(old).rejects.toThrow();
-    await store.selectConnection(accountB.connectionId);
-    await store.selectConnection(accountA.connectionId);
-    read.resolve({ title: 'Alt', description: 'Alter Rücklauf', price: '1' });
-    await rejected;
   });
 
   it('behält die Kennzahlenbasis beim Neuladen desselben Kontos', async () => {
@@ -1391,19 +1213,13 @@ describe('Kontogebundene Marktplatzansicht', () => {
     });
     await settle();
     expect(await store.syncSelectedConnection()).toBe(false);
-    await expect(store.readListingEdit(accountA.connectionId, 'publication-a')).rejects.toThrow();
     await expect(
-      store.saveListingEdit(accountA.connectionId, 'publication-a', {
-        title: 'Titel',
-        description: 'Text',
-        price: '10',
-      }),
+      store.saveListingPrice(accountA.connectionId, 'publication-a', 1000, 900),
     ).rejects.toThrow();
-    await expect(store.readProfileAbout(accountA.connectionId)).rejects.toThrow();
-    await expect(store.saveProfileAbout(accountA.connectionId, 'Text')).rejects.toThrow();
+    await expect(store.readProfileDetails(accountA.connectionId)).rejects.toThrow();
     expect(browserApi.syncConnection).not.toHaveBeenCalled();
-    expect(browserApi.readListingEdit).not.toHaveBeenCalled();
-    expect(browserApi.saveListingEdit).not.toHaveBeenCalled();
+    expect(browserApi.saveListingPrice).not.toHaveBeenCalled();
+    expect(browserApi.readProfileDetails).not.toHaveBeenCalled();
   });
   it('übernimmt auch einen manuellen Teilabruf ohne neuen Erfolgszeitpunkt still und ohne Gesprächsverlust', async () => {
     await settle();

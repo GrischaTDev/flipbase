@@ -21,20 +21,6 @@ export class MarketplaceAccountProfile {
 
   constructor(private readonly selection: MarketplaceAccountSelection) {}
 
-  async readProfileAbout(connectionId: string): Promise<string> {
-    const connection = this.selection.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    if (
-      !this.selection.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    return this.browserApi.readProfileAbout(this.selection.scope(connection), token);
-  }
-
   private profileAccess(connectionId: string) {
     const connection = this.selection.selectedConnection(),
       token = this.auth.session()?.access_token;
@@ -142,46 +128,5 @@ export class MarketplaceAccountProfile {
       return updated;
     });
     return result;
-  }
-
-  async saveProfileAbout(
-    connectionId: string,
-    about: string,
-    expectedAbout?: string,
-  ): Promise<void> {
-    const key = this.selection.contextKey(),
-      selection = this.selection.revision;
-    const connection = this.selection.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    if (
-      !this.selection.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    await this.browserApi.saveProfileAbout(
-      this.selection.scope(connection),
-      about,
-      token,
-      expectedAbout,
-    );
-    if (!key || !this.selection.isCurrent(key) || selection !== this.selection.revision) return;
-    this.selection.accountSnapshot.update((value) =>
-      value && value.connectionId === connectionId && value.profile
-        ? {
-            ...value,
-            profile: {
-              ...value.profile,
-              ...(value.profile.profileDetails
-                ? { profileDetails: { ...value.profile.profileDetails, about } }
-                : {}),
-              bio: about,
-              bioState: 'loaded',
-            },
-          }
-        : value,
-    );
   }
 }

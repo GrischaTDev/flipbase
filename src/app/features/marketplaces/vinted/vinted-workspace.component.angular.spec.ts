@@ -529,9 +529,6 @@ beforeEach(() => {
             fields: { title: 'Testschal', description: 'Ein Schal', price: '12,50' },
             cacheState: 'unconfirmed',
           }),
-          readListingEdit: vi
-            .fn()
-            .mockResolvedValue({ title: 'Testschal', description: 'Ein Schal', price: '12,50' }),
         },
       },
       { provide: MarketplaceCloudSetupApiService, useValue: cloudApi },

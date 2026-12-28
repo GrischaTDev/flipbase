@@ -60,20 +60,14 @@ export class VintedCloudBrowserApiService {
   private readonly supabase = inject(SupabaseService);
   private readonly edits = new MarketplaceBrowserEditsApi(this.post.bind(this));
   readonly saveListingIntent = this.edits.saveListingIntent.bind(this.edits);
-  readonly readListingEdit = this.edits.readListingEdit.bind(this.edits);
   readonly readListingCategory = this.edits.readListingCategory.bind(this.edits);
   readonly deleteListing = this.edits.deleteListing.bind(this.edits);
-  readonly readListingContent = this.edits.readListingContent.bind(this.edits);
   readonly readSoldListingSource = this.edits.readSoldListingSource.bind(this.edits);
   readonly readListingData = this.edits.readListingData.bind(this.edits);
   readonly saveListingPrice = this.edits.saveListingPrice.bind(this.edits);
-  readonly saveListingEdit = this.edits.saveListingEdit.bind(this.edits);
-  readonly saveListingContent = this.edits.saveListingContent.bind(this.edits);
-  readonly readProfileAbout = this.edits.readProfileAbout.bind(this.edits);
   readonly readProfileDetails = this.edits.readProfileDetails.bind(this.edits);
   readonly searchProfileCities = this.edits.searchProfileCities.bind(this.edits);
   readonly saveProfileDetails = this.edits.saveProfileDetails.bind(this.edits);
-  readonly saveProfileAbout = this.edits.saveProfileAbout.bind(this.edits);
 
   async openCloud(
     scope: CloudBrowserScope,

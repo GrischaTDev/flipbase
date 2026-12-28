@@ -41,12 +41,6 @@ export class VintedAccountBusyError extends Error {
   }
 }
 
-export class VintedListingRelistingLockedError extends Error {
-  constructor() {
-    super('Dieses Inserat wird gerade relistet. Warte, bis der Auftrag abgeschlossen ist.');
-  }
-}
-
 export class VintedListingPriceChangedError extends VintedListingChangedError {
   constructor(readonly priceCents: number) {
     super();
