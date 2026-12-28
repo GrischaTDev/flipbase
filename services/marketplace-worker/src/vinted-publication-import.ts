@@ -1,9 +1,27 @@
+import type { VintedImportEntry, VintedStageProgress } from './vinted-account-import-contracts.ts';
 import {
   parseVintedPublicationAge,
   type VintedPublicationState,
 } from './vinted-publication-age.ts';
-import { vintedWardrobePageSize } from './vinted-publication-import-limits.ts';
-import { decimalOrNull, pastTimestampOrNull, recordOrNull } from './vinted-response-values.ts';
+import {
+  vintedWardrobeMaxPages,
+  vintedWardrobePageSize,
+} from './vinted-publication-import-limits.ts';
+import {
+  countOrNull,
+  decimalOrNull,
+  identifierOrNull,
+  imageUrlOrNull,
+  pastTimestampOrNull,
+  recordOrNull,
+  textOrNull,
+} from './vinted-response-values.ts';
+import {
+  readListPages,
+  type SourceReadContext,
+  type VintedListRead,
+  type VintedReadSource,
+} from './vinted-source-read.ts';
 
 /** Vollständigen Anbietertext erhalten; fehlende oder ungültige Angaben bleiben unbekannt. */
 export function publicationDescription(value: unknown): string | null {
@@ -81,7 +99,7 @@ export function publicationSortTime(body: Record<string, unknown>, observedAt: s
   return createdAt ?? '1970-01-01T00:00:00.000Z';
 }
 
-export function publicationPrice(value: unknown): { amount: number | null; currency: string } {
+function publicationPrice(value: unknown): { amount: number | null; currency: string } {
   const money = recordOrNull(value);
   return {
     amount: decimalOrNull(money?.['amount']),
@@ -90,4 +108,85 @@ export function publicationPrice(value: unknown): { amount: number | null; curre
         ? money['currency_code']
         : 'EUR',
   };
+}
+
+/** Eigene Inserate seitenweise; eine fremde oder fehlende Zuordnung bleibt ein Teilstand. */
+export async function readVintedWardrobe(
+  source: VintedReadSource,
+  accountId: string,
+  reads: SourceReadContext,
+  onProgress: (progress: VintedStageProgress) => Promise<void>,
+): Promise<VintedListRead> {
+  const items = await readListPages(
+    source,
+    (number) => wardrobePath(accountId, number),
+    'items',
+    reads.authorize,
+    'publications',
+    reads,
+    undefined,
+    { maxPages: vintedWardrobeMaxPages, onProgress },
+  );
+  if (items.values.some((item) => identifierOrNull(recordOrNull(item)?.['user_id']) !== accountId))
+    items.result = { status: 'partial', failure: 'invalid_response' };
+  return items;
+}
+
+/** Offene eigene Inserate; beendete und fremde Artikel zählen nicht zum Bestand. */
+export function vintedPublicationEntries(
+  accountId: string,
+  itemValues: unknown[],
+  observedAt: string,
+): VintedImportEntry[] {
+  const entries: VintedImportEntry[] = [];
+  const publications = new Set<string>();
+  for (const raw of itemValues) {
+    const item = recordOrNull(raw);
+    const id = identifierOrNull(item?.['id']);
+    if (!id || publications.has(id) || identifierOrNull(item?.['user_id']) !== accountId) continue;
+    const state = publicationState(item!);
+    if (state === 'ended') continue;
+    publications.add(id);
+    const createdAt = itemCreationTime(item!, observedAt);
+    const money = publicationPrice(item?.['price']);
+    const description = publicationDescription(item?.['description']);
+    const photos = Array.isArray(item?.['photos']) ? item['photos'] : [];
+    const firstPhoto = recordOrNull(photos[0]);
+    const imageUrls = photos
+      .slice(0, 20)
+      .map((photo) => imageUrlOrNull(recordOrNull(photo)?.['url']))
+      .filter((url): url is string => url !== null);
+    entries.push({
+      kind: 'publication',
+      externalId: id,
+      sortAt: createdAt ?? '1970-01-01T00:00:00.000Z',
+      body: {
+        title: textOrNull(item?.['title']) ?? 'Inserat',
+        publicationState: state,
+        createdAt,
+        occurredAt: null,
+        text: description,
+        textState: description === null ? 'not_loaded' : 'loaded',
+        listingSourceUpdatedAt:
+          pastTimestampOrNull(item?.['updated_at_ts'], observedAt) ??
+          pastTimestampOrNull(item?.['updated_at'], observedAt),
+        price: money.amount,
+        currency: money.currency,
+        status: textOrNull(item?.['status']),
+        imageUrl: imageUrlOrNull(firstPhoto?.['url']),
+        imageUrls,
+        promoted: typeof item?.['promoted'] === 'boolean' ? item['promoted'] : null,
+        isClosed: typeof item?.['is_closed'] === 'boolean' ? item['is_closed'] : null,
+        isReserved: typeof item?.['is_reserved'] === 'boolean' ? item['is_reserved'] : null,
+        brand: textOrNull(item?.['brand']),
+        size: textOrNull(item?.['size']),
+        metrics: {
+          views: countOrNull(item?.['view_count']),
+          favorites: countOrNull(item?.['favourite_count']),
+          observedAt,
+        },
+      },
+    });
+  }
+  return entries;
 }

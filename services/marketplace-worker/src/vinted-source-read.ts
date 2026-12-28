@@ -299,6 +299,12 @@ function checkedVintedJson(result: unknown, context?: SourceReadContext): unknow
   return result;
 }
 
+/** Gelesene Zeilen einer Vinted-Liste und wie vollständig sie sind. */
+export interface VintedListRead {
+  values: unknown[];
+  result: VintedImportAreaResult;
+}
+
 export async function readListPages(
   page: VintedReadSource,
   path: (number: number) => string | Promise<Record<string, unknown> | null>,
@@ -312,7 +318,7 @@ export async function readListPages(
     treatLimitAsPartial?: boolean;
     onProgress?: (progress: VintedStageProgress) => Promise<void>;
   },
-): Promise<{ values: unknown[]; result: VintedImportAreaResult }> {
+): Promise<VintedListRead> {
   const values: unknown[] = [];
   const limit = options?.maxPages ?? 20;
   for (let number = 1; number <= limit; number++) {

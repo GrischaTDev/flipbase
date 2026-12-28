@@ -162,7 +162,7 @@ export const vintedInterfaces: readonly VintedInterface[] = [
     ],
     note: 'Belegt Verkauf, Versandstatus und mögliche nächste Schritte.',
     usedIn: [
-      `${worker}vinted-account-import.ts`,
+      `${worker}vinted-sale-import.ts`,
       `${worker}vinted-browser-shipping-label.ts`,
       `${worker}vinted-sold-listing-source.ts`,
       `${extension}vinted-local-core.js`,
@@ -209,7 +209,7 @@ export const vintedInterfaces: readonly VintedInterface[] = [
     fields: ['label_options.carrier.name', 'label_options.drop_offs', 'label_options.sender'],
     note: 'Liefert Versanddienst, Abgabewege und verfügbare Scheinformate.',
     usedIn: [
-      `${worker}vinted-account-import.ts`,
+      `${worker}vinted-sale-import.ts`,
       `${worker}vinted-browser-shipping-label.ts`,
       `${worker}vinted-direct-allowed-addresses.ts`,
     ],
@@ -281,7 +281,7 @@ export const vintedInterfaces: readonly VintedInterface[] = [
     fields: ['item.id', 'item.catalog_id', 'item.brand_dto', 'item.item_attributes'],
     note: 'Vollständige Angaben eines eigenen Inserats für Bearbeiten und Neu einstellen.',
     usedIn: [
-      `${worker}vinted-account-import.ts`,
+      `${worker}vinted-publication-detail-read.ts`,
       `${worker}vinted-browser-listing-content.ts`,
       `${worker}vinted-browser-listing-delete.ts`,
       `${worker}vinted-browser-listing-item.ts`,
@@ -435,6 +435,7 @@ export const vintedInterfaces: readonly VintedInterface[] = [
     note: 'Stellt vor Änderungen sicher, dass das richtige Konto angemeldet ist.',
     usedIn: [
       `${worker}vinted-account-import.ts`,
+      `${worker}vinted-profile-import.ts`,
       `${worker}vinted-browser-favorites.ts`,
       `${worker}vinted-browser-messages.ts`,
     ],
@@ -449,7 +450,7 @@ export const vintedInterfaces: readonly VintedInterface[] = [
     headers: readHeaders,
     fields: ['user_feedbacks[].feedback', 'user_feedbacks[].rating'],
     note: 'Erhaltene Bewertungen des Kontos.',
-    usedIn: [`${worker}vinted-account-import.ts`, `${worker}vinted-direct-allowed-addresses.ts`],
+    usedIn: [`${worker}vinted-profile-import.ts`, `${worker}vinted-direct-allowed-addresses.ts`],
   },
   {
     id: 'wallet-balance',

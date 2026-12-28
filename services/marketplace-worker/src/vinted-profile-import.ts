@@ -1,14 +1,17 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import type { Page } from 'playwright';
+import type { VintedImportEntry } from './vinted-account-import-contracts.ts';
 import {
   atImportStage,
   classifyBrowserReadFailure,
   VintedImportRequestError,
 } from './vinted-account-import-errors.ts';
+import type { VintedAccountIdentity } from './vinted-browser-reader.ts';
 import { VintedDirectReadRejectedError } from './vinted-direct-reader.ts';
 import { negotiationProviderTime } from './vinted-negotiation-contracts.ts';
 import {
   countOrNull,
+  decimalOrNull,
   identifierOrNull,
   imageUrlOrNull,
   recordOrNull,
@@ -20,8 +23,10 @@ import {
   waitForVintedSessionRenewal,
 } from './vinted-session-renewal.ts';
 import {
+  readListPages,
   readVintedJson,
   type SourceReadContext,
+  type VintedListRead,
   type VintedReadSource,
 } from './vinted-source-read.ts';
 import {
@@ -30,10 +35,7 @@ import {
   vintedWalletBalancePath,
 } from './vinted-wallet-balance.ts';
 
-export function parseFeedbacks(
-  rawFeedbacks: unknown[],
-  fallbackDate: string,
-): Record<string, unknown>[] {
+function parseFeedbacks(rawFeedbacks: unknown[], fallbackDate: string): Record<string, unknown>[] {
   const list: Record<string, unknown>[] = [];
   const ids = new Set<string>();
   for (const raw of rawFeedbacks) {
@@ -230,4 +232,53 @@ export async function readBrowserProfile(
     }
     throw error;
   }
+}
+
+/** Profilangaben des angemeldeten Kontos samt Bewertungen. */
+export function vintedProfileEntry(
+  identity: VintedAccountIdentity,
+  user: Record<string, unknown> | null,
+  feedbackValues: unknown[],
+  observedAt: string,
+): VintedImportEntry {
+  return {
+    kind: 'profile',
+    externalId: identity.id,
+    sortAt: observedAt,
+    body: {
+      username: identity.username,
+      displayName: textOrNull(user?.['name']) ?? identity.username,
+      location: textOrNull(user?.['city']),
+      bio:
+        typeof (user?.['about'] ?? user?.['bio']) === 'string'
+          ? (user?.['about'] ?? user?.['bio'])
+          : null,
+      bioState: typeof (user?.['about'] ?? user?.['bio']) === 'string' ? 'loaded' : 'not_loaded',
+      imageUrl: imageUrlOrNull(recordOrNull(user?.['photo'])?.['url']),
+      feedbackCount: countOrNull(user?.['feedback_count']),
+      feedbackReputation: decimalOrNull(user?.['feedback_reputation']),
+      positiveFeedbackCount: countOrNull(user?.['positive_feedback_count']),
+      neutralFeedbackCount: countOrNull(user?.['neutral_feedback_count']),
+      negativeFeedbackCount: countOrNull(user?.['negative_feedback_count']),
+      itemCount: countOrNull(user?.['item_count']),
+      feedbacks: parseFeedbacks(feedbackValues, observedAt),
+      observedAt,
+    },
+  };
+}
+
+/** Liest die Bewertungen des Kontos seitenweise. */
+export function readVintedFeedback(
+  source: VintedReadSource,
+  accountId: string,
+  reads: SourceReadContext,
+): Promise<VintedListRead> {
+  return readListPages(
+    source,
+    (number) => `/api/v2/feedbacks?user_id=${accountId}&page=${number}&per_page=20`,
+    'user_feedbacks',
+    reads.authorize,
+    'profile',
+    reads,
+  );
 }
