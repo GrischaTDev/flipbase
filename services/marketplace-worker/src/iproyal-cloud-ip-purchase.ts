@@ -1,4 +1,4 @@
-import type { CloudSetupRequest } from './marketplace-cloud-setup-contracts.d.ts';
+import type { CloudSetupRequest } from '../../../supabase/functions/_shared/marketplace-cloud-setup-contracts.d.ts';
 import { randomUUID } from 'node:crypto';
 
 export interface CloudIpPurchaseStore {

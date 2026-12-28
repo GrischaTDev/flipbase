@@ -40,6 +40,9 @@ supabase/functions/_shared/*
 !supabase/functions/_shared/kleinanzeigen-listing-contracts.ts
 !supabase/functions/_shared/kleinanzeigen-listing-validation.mts
 !supabase/functions/_shared/marketplace-cloud-setup-contracts.d.ts
+!supabase/functions/_shared/marketplace-cloud-setup-response.mts
+!supabase/functions/_shared/vinted-profile-details.mts
+!supabase/functions/_shared/vinted-publication-status.mts
 !supabase/functions/_shared/marketplace-local-extension-contracts.ts
 !supabase/functions/_shared/marketplace-message-contracts.d.ts
 !supabase/functions/_shared/marketplace-negotiation-contracts.d.ts

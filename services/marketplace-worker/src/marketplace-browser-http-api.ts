@@ -45,7 +45,7 @@ import {
   CloudSetupPresenceRequiredError,
   type MarketplaceCloudSetup,
 } from './marketplace-cloud-setup.ts';
-import type { CloudSetupRequest } from './marketplace-cloud-setup-contracts.d.ts';
+import type { CloudSetupRequest } from '../../../supabase/functions/_shared/marketplace-cloud-setup-contracts.d.ts';
 import {
   CloudNetworkUnavailableError,
   CloudSetupBlockedError,

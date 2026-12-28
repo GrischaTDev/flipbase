@@ -1,18 +1,10 @@
 import type { BadgeTone } from '../../../../../shared/components/badge/badge.component';
+import {
+  parseVintedPublicationState,
+  type VintedPublicationState,
+} from '../../../../../../../supabase/functions/_shared/vinted-publication-status.mjs';
 
-export type VintedPublicationState =
-  'active' | 'reserved' | 'draft' | 'hidden' | 'processing' | 'ended' | 'unknown';
-
-export function parseVintedPublicationState(value: unknown): VintedPublicationState {
-  return value === 'active' ||
-    value === 'reserved' ||
-    value === 'draft' ||
-    value === 'hidden' ||
-    value === 'processing' ||
-    value === 'ended'
-    ? value
-    : 'unknown';
-}
+export { parseVintedPublicationState, type VintedPublicationState };
 
 export function vintedPublicationIsOnline(state: VintedPublicationState | undefined): boolean {
   return state === 'active' || state === 'reserved';

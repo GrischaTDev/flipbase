@@ -4,6 +4,10 @@ import type {
   VintedProfileOption,
   VintedProfileSaveResult,
 } from '../../../supabase/functions/_shared/marketplace-profile-contracts.d.ts';
+import {
+  parseVintedProfileDetails as parseSharedProfileDetails,
+  parseVintedProfileOptions as parseSharedProfileOptions,
+} from '../../../supabase/functions/_shared/vinted-profile-details.mts';
 
 export const vintedProfilePhotoLimit = 256 * 1024;
 
@@ -35,23 +39,10 @@ function fields(input: Record<string, unknown>) {
   };
 }
 
+/** Wie die gemeinsame Prüfung, lehnt aber unbekannte Felder ab: Der Dienst reicht Daten teils unverändert weiter. */
 export function parseVintedProfileOptions(input: unknown, cities = false): VintedProfileOption[] {
-  if (!Array.isArray(input) || input.length > (cities ? 100 : 20))
-    throw new Error('Ungültige Profilauswahl');
-  const ids = new Set<string>();
-  return input.map((entry) => {
-    const option = record(entry, ['id', 'label']);
-    const id = text(option.id, 16),
-      label = text(option.label, 120);
-    if (
-      !(cities ? /^[1-9][0-9]{0,9}$/ : /^[a-z]{2}-[A-Z]{2}$/).test(id) ||
-      !label.trim() ||
-      ids.has(id)
-    )
-      throw new Error('Ungültige Profilauswahl');
-    ids.add(id);
-    return { id, label };
-  });
+  if (Array.isArray(input)) for (const option of input) record(option, ['id', 'label']);
+  return parseSharedProfileOptions(input, cities);
 }
 
 export function parseVintedProfileDetails(input: unknown): VintedProfileDetails {
@@ -65,32 +56,8 @@ export function parseVintedProfileDetails(input: unknown): VintedProfileDetails 
     'languages',
     'canUploadPhoto',
   ]);
-  const editable = fields(profile);
-  const languages = parseVintedProfileOptions(profile.languages);
-  if (
-    !languages.some((language) => language.id === editable.language) ||
-    typeof profile.canUploadPhoto !== 'boolean'
-  )
-    throw new Error('Profilformular nicht verfügbar');
-  const imageUrl = profile.imageUrl === null ? null : text(profile.imageUrl, 2048);
-  if (imageUrl !== null) {
-    const url = new URL(imageUrl);
-    if (
-      url.protocol !== 'https:' ||
-      !/^images[0-9]*\.vinted\.net$/.test(url.hostname) ||
-      url.username ||
-      url.password ||
-      url.port
-    )
-      throw new Error('Ungültiges Profilbild');
-  }
-  return {
-    ...editable,
-    country: text(profile.country, 120),
-    imageUrl,
-    languages,
-    canUploadPhoto: profile.canUploadPhoto,
-  };
+  parseVintedProfileOptions(profile.languages);
+  return parseSharedProfileDetails(profile);
 }
 
 export function parseVintedProfileChanges(input: unknown): VintedProfileChanges {

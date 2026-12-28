@@ -11,10 +11,11 @@ COPY tools/flipbase-extension/vinted-local-inbox-events.js /app/tools/flipbase-e
 COPY supabase/functions/_shared/marketplace-inbox-notification-kinds.mjs supabase/functions/_shared/marketplace-inbox-notification-kinds.d.mts /app/supabase/functions/_shared/
 COPY supabase/functions/_shared/vinted-selling-tree.mjs supabase/functions/_shared/vinted-selling-tree.d.mts /app/supabase/functions/_shared/
 COPY supabase/functions/_shared/marketplace-listing-contracts.d.ts supabase/functions/_shared/vinted-listing-photo-renderer.mts /app/supabase/functions/_shared/
-COPY supabase/functions/_shared/marketplace-profile-contracts.d.ts /app/supabase/functions/_shared/
+COPY supabase/functions/_shared/marketplace-profile-contracts.d.ts supabase/functions/_shared/vinted-profile-details.mts supabase/functions/_shared/vinted-publication-status.mts /app/supabase/functions/_shared/
 COPY supabase/functions/_shared/vinted-listing-edit-form.mjs supabase/functions/_shared/vinted-listing-edit-form.d.mts supabase/functions/_shared/vinted-listing-edit-intent.mjs supabase/functions/_shared/vinted-listing-edit-intent.d.mts /app/supabase/functions/_shared/
 COPY tools/flipbase-extension/vinted-listing-runtime.js /app/tools/flipbase-extension/
 COPY supabase/functions/_shared/kleinanzeigen-listing-validation.mts supabase/functions/_shared/kleinanzeigen-listing-contracts.ts /app/supabase/functions/_shared/
+COPY supabase/functions/_shared/marketplace-cloud-setup-contracts.d.ts supabase/functions/_shared/marketplace-cloud-setup-response.mts /app/supabase/functions/_shared/
 RUN npm run build
 
 FROM node:24.24.0-alpine3.24 AS dependencies
@@ -31,6 +32,7 @@ COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=build /app/services/marketplace-worker/dist/services/marketplace-worker/src ./dist
 COPY --from=build /app/services/marketplace-worker/dist/supabase/functions/_shared/kleinanzeigen-listing-validation.mjs /supabase/functions/_shared/
 COPY --from=build /app/services/marketplace-worker/dist/supabase/functions/_shared/vinted-listing-photo-renderer.mjs /supabase/functions/_shared/
+COPY --from=build /app/services/marketplace-worker/dist/supabase/functions/_shared/marketplace-cloud-setup-response.mjs /app/services/marketplace-worker/dist/supabase/functions/_shared/vinted-profile-details.mjs /app/services/marketplace-worker/dist/supabase/functions/_shared/vinted-publication-status.mjs /supabase/functions/_shared/
 COPY tools/flipbase-extension/vinted-negotiation-runtime.js /tools/flipbase-extension/
 COPY tools/flipbase-extension/vinted-local-inbox-events.js /tools/flipbase-extension/
 COPY supabase/functions/_shared/marketplace-inbox-notification-kinds.mjs /supabase/functions/_shared/
