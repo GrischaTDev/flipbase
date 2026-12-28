@@ -7,7 +7,7 @@ import {
 } from '../src/marketplace-browser-http-api.ts';
 import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import type { MarketplaceSyncRunner } from '../src/marketplace-sync-runner.ts';
-import { accountActionRoutes } from '../src/marketplace-account-action-runner.ts';
+import { accountActionRoutes } from '../src/marketplace-account-action-routes.ts';
 import type { SupabaseMarketplaceAccountActionStore } from '../src/supabase-marketplace-account-action-store.ts';
 import { CloudNetworkUnavailableError } from '../src/supabase-marketplace-cloud-setup-store.ts';
 import {

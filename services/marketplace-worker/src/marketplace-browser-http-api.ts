@@ -7,7 +7,7 @@ import {
   isBrowserDialogTarget,
   type MarketplaceBrowserDialog,
 } from './marketplace-browser-dialog.ts';
-import { accountActionRoutes } from './marketplace-account-action-runner.ts';
+import { accountActionRoutes } from './marketplace-account-action-routes.ts';
 import { validateAccountActionPayload } from './marketplace-account-action-payload.ts';
 import {
   AccountActionRequestError,
