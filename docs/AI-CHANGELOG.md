@@ -4,6 +4,13 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-28 - Juna - Echtes Munbyn-BLE-Protokoll (0xabf0) für RW403B ergänzt
+
+- Anlass: Im Praxistest verband sich der Munbyn RW403B per Web Bluetooth und nahm die Daten entgegen, druckte aber nicht. Ursache: Über BLE ignoriert der RW403B rohes TSPL und erwartet das eigene gerahmte Protobuf-Protokoll auf Service `0xabf0` (Control `0xabf1`, Notify `0xabf3`, Data `0xabf4`, 832-Dot-Druckkopf mit `1 = schwarz`).
+- Neues Protokollmodul (`munbyn-ble-protocol.ts`) für Status-Aufweckframe, Cancel, sektionsweise 400-Byte-Print-Frames, End-Frame, Report-Parser und deutsche Fehlertexte (Papier alle, Deckel offen, Stau, Überhitzung).
+- `BluetoothLabelPrinterService` erkennt Munbyn-Drucker automatisch an Service `0xabf0` (inkl. automatischem 20-Byte-MTU-Fallback) und nutzt für andere Bluetooth-Etikettendrucker weiterhin TSPL2. `ShippingLabelPrintDialogComponent` schaltet beim Drucken automatisch um.
+- Geprüft: Golden-FNV-32-Hash-Test (`0xff1c23d4`) und Report-Parser-Tests (`munbyn-ble-protocol.spec.ts`), vollständiger Munbyn-BLE-Transport-Test (`bluetooth-label-printer.service.dom.spec.ts`), Dialog-Tests und `npm run preflight`. Noch offen: erneuter Praxistest am echten RW403B nach dem Rollout.
+
 ## 2026-12-28 - Juna - PDF-Worker gebündelt, QR-Codes druckbar und Aktionen vereinfacht
 
 - Anlass: Im Live-Betrieb scheiterte die neue Druckvorschau mit „Setting up fake worker failed / Failed to fetch dynamically imported module“, weil `/pdfjs/pdf.worker.min.mjs` als `.mjs` nicht über die statische Nginx-JS-Regel und das PWA-Inventar ausgeliefert wurde. Außerdem wirkten „Druck-PDF öffnen“ und „Etikett zuschneiden und drucken“ doppelt und QR-Codes konnten nicht gedruckt werden.
