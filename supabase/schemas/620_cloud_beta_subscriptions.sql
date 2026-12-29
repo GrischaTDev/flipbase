@@ -17,6 +17,7 @@ comment on table public.cloud_beta_subscriptions is 'Private Zuordnung eines Str
 alter table public.cloud_beta_subscriptions enable row level security;
 revoke all on public.cloud_beta_subscriptions from public, anon, authenticated, service_role;
 grant select, insert, update on public.cloud_beta_subscriptions to service_role;
+revoke all on sequence public.cloud_beta_subscriptions_id_seq from public, anon, authenticated, service_role;
 grant usage, select on sequence public.cloud_beta_subscriptions_id_seq to service_role;
 create policy "Server reads cloud subscriptions" on public.cloud_beta_subscriptions for select to service_role using (true);
 create policy "Server creates cloud subscriptions" on public.cloud_beta_subscriptions for insert to service_role with check (true);

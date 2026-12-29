@@ -76,7 +76,7 @@ comment on table public.marketplace_favorite_message_settings is 'Explizite, kon
 alter table public.marketplace_favorite_message_settings enable row level security;
 revoke all on public.marketplace_favorite_message_settings from public,anon,authenticated,service_role;
 grant select,insert,update,delete on public.marketplace_favorite_message_settings to service_role;
-revoke all on sequence public.marketplace_favorite_message_settings_id_seq from public,anon,authenticated;
+revoke all on sequence public.marketplace_favorite_message_settings_id_seq from public,anon,authenticated,service_role;
 grant usage,select on sequence public.marketplace_favorite_message_settings_id_seq to service_role;
 create policy "Worker reads favorite message settings" on public.marketplace_favorite_message_settings for select to service_role using(true);
 create policy "Worker inserts favorite message settings" on public.marketplace_favorite_message_settings for insert to service_role with check(true);

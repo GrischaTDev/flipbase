@@ -34,7 +34,7 @@ alter table public.marketplace_feedback_notifications enable row level security;
 revoke all on public.marketplace_feedback_notifications from public, anon, authenticated;
 grant select on public.marketplace_feedback_notifications to authenticated;
 grant all on public.marketplace_feedback_notifications to service_role;
-revoke all on sequence public.marketplace_feedback_notifications_id_seq from public, anon, authenticated;
+revoke all on sequence public.marketplace_feedback_notifications_id_seq from public, anon, authenticated, service_role;
 grant usage, select on sequence public.marketplace_feedback_notifications_id_seq to service_role;
 create policy "Administrators read feedback notifications" on public.marketplace_feedback_notifications for select to authenticated using (public.marketplace_can_manage(workspace_id));
 create policy "Worker reads feedback notifications" on public.marketplace_feedback_notifications for select to service_role using (true);

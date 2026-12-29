@@ -20,6 +20,7 @@ begin
 end;
 $$;
 
+revoke all on function public.protect_workspace_archive_state() from public,anon,authenticated,service_role;
 create trigger protect_workspace_archive_state
 before insert or update on public.workspaces
 for each row execute function public.protect_workspace_archive_state();

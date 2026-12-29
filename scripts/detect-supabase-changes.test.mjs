@@ -69,6 +69,7 @@ test('Migrationsweg waehlt Datenbankpruefungen aus, reine UI-Aenderungen nicht',
     '.dockerignore',
     'scripts/release-migrations.test.mjs',
     'scripts/migration-backup.test.mjs',
+    'scripts/schema-functions.mjs',
   ]) {
     assert.equal(classifyChanges([path]).supabase, true, path);
   }
