@@ -22,10 +22,9 @@ Freigabe, bevor die nächste beginnt.
 - **Phase 3** hat 148 mehrfach definierte SQL-Funktionen zusammengeführt und sechs Blöcke entfernt, die
   Funktionstexte erst beim Aufbau umschrieben. Der Aufbau aus den Dateien ergibt dieselbe Datenbank wie vorher.
   Die Regel steht in `AGENTS.md`. Rechteregeln (`alter policy`) stehen teils noch in späteren Dateien.
-- **Phase 5** hat drei Prüfungen ergänzt, siehe „Schutz vor Rückfall“. Der Vergleich fand 24 Funktionen, deren
-  Rechte in der Datenbank anders waren als in den Schemadateien; sie sind angeglichen.
-- Noch offen sind 11 Tabellen und Zähler, deren Rechte abweichen. Dort ist je Tabelle zu klären, welche Seite
-  gilt, weil Serverdienste betroffen sein können. Tabellenrechte prüft der Vergleich deshalb noch nicht.
+- **Phase 5** hat drei Prüfungen ergänzt, siehe „Schutz vor Rückfall“. Der Vergleich fand 24 Funktionen sowie
+  7 Tabellen und 4 Sequenzen, deren Rechte in der Datenbank anders waren als in den Schemadateien; alle
+  Abweichungen sind angeglichen und werden künftig mitgeprüft.
 - Noch offen ist der Zweig `juna/super-admin-expenses`. Er stammt aus der Zeit vor dem Umzug.
 - **Phase 4** lief in vier Blöcken mit je einem eigenen PR. Die Erweiterung wurde dabei sonst nicht umgebaut.
   1. Toten Code entfernen: alter Direktweg für Bearbeitungen, ungenutzte App-Methoden, veraltete
@@ -53,11 +52,11 @@ das Startpaket verkleinert und Gestaltung, Shared Components und Fachdienste geo
 
 ## Schutz vor Rückfall
 
-| Prüfung            | Scheitert, wenn                                                                                              | Läuft in                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
-| Dateigröße         | eine neue Code-Datei über 800 Zeilen hat oder eine größere weiter wächst                                     | `cleanup:check`, Quality-Job und Vorabcheck  |
-| Doppelte Funktion  | eine SQL-Funktion zweimal in `supabase/schemas/` steht oder ihr Text beim Aufbau umgeschrieben wird          | `check-schema-registration.test.mjs`         |
-| Schema = Migration | Funktionen samt Rechten, Trigger, Zugriffsregeln oder RLS aus Schemadateien und Migrationen verschieden sind | `schema-migration-parity.mjs`, Datenbank-Job |
+| Prüfung            | Scheitert, wenn                                                                                                                                   | Läuft in                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Dateigröße         | eine neue Code-Datei über 800 Zeilen hat oder eine größere weiter wächst                                                                          | `cleanup:check`, Quality-Job und Vorabcheck  |
+| Doppelte Funktion  | eine SQL-Funktion zweimal in `supabase/schemas/` steht oder ihr Text beim Aufbau umgeschrieben wird                                               | `check-schema-registration.test.mjs`         |
+| Schema = Migration | Funktionen, Tabellen-, Spalten-, Ansichts- und Sequenzrechte, Trigger, Zugriffsregeln oder RLS aus Schemadateien und Migrationen verschieden sind | `schema-migration-parity.mjs`, Datenbank-Job |
 
 Die Größengrenze gilt für App, Dienste, Erweiterung, Edge Functions und Skripte, nicht für Tests, erzeugte Typen,
 SQL und die Landingpage. Verschobene Dateien behalten ihre bisherige Größe. Der Schemavergleich baut die

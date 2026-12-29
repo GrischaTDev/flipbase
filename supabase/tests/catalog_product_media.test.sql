@@ -222,8 +222,9 @@ select throws_ok($$insert into storage.objects(bucket_id,name) values ('item-med
 select throws_ok($$update storage.objects set metadata='{}' where name='ba400000-0000-4000-8000-000000000041/original.webp'$$,'55000',null,'Archiv blockiert kanonische Legacy-Updates');
 select throws_ok($$delete from storage.objects where name='ba400000-0000-4000-8000-000000000041/original.webp'$$,'55000',null,'Archiv blockiert kanonische Legacy-Löschung');
 reset role;
+select throws_ok($$update public.catalog_product_media set file_name='Bypass' where storage_path=(select path from media_fixture where label='a')$$,'55000',null,'Auch privilegierte Rollen umgehen Tabellenarchivschutz nicht');
 set local role service_role;
-select throws_ok($$update public.catalog_product_media set file_name='Bypass' where storage_path=(select path from media_fixture where label='a')$$,'55000',null,'Service-Rolle umgeht Tabellenarchivschutz nicht');
+select throws_ok($$update public.catalog_product_media set file_name='Bypass' where storage_path=(select path from media_fixture where label='a')$$,'42501',null,'Service-Rolle hat keinen direkten Schreibzugriff auf Produktmedien');
 select throws_ok($$update storage.objects set metadata='{}' where name='ba400000-0000-4000-8000-000000000041/original.webp'$$,'55000',null,'Service-Rolle umgeht Storage-Archivschutz nicht');
 reset role;
 set local role authenticated;

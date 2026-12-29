@@ -503,7 +503,8 @@ Statische Dateien: `public/images/` (bevorzugt `.svg`/`.webp`), `public/icons/`,
 - **Migrationen übernehmen den vollständigen Funktionstext aus der Schemadatei**, nicht
   aus einer älteren Migration. Sonst gehen spätere Rechteprüfungen verloren. Auch
   `revoke` und `grant` von Hand übernehmen, `db diff` lässt sie oft aus. Der Datenbank-Job
-  vergleicht Funktionen samt Rechten, Trigger und Zugriffsregeln beider Seiten.
+  vergleicht Funktionen, Tabellen-, Spalten-, Ansichts- und Sequenzrechte sowie Trigger
+  und Zugriffsregeln beider Seiten.
 - **Alle Tabellen bleiben im Postgres-Schema `public`.** Getrennte
   Postgres-Schemas (Namensräume) nicht anlegen — PostgREST, die generierten Typen
   und der Client gehen von `public` aus.

@@ -66,6 +66,7 @@ create index account_subscription_credit_grants_booking_idx on public.account_su
 alter table public.account_subscription_credit_grants enable row level security;
 revoke all on public.account_subscription_credit_grants from public,anon,authenticated;
 grant select,insert on public.account_subscription_credit_grants to service_role;
+revoke all on sequence public.account_subscription_credit_grants_id_seq from public,anon,authenticated,service_role;
 grant usage,select on sequence public.account_subscription_credit_grants_id_seq to service_role;
 create policy "Abo-Gutschriften serverseitig lesen" on public.account_subscription_credit_grants for select to service_role using (true);
 create policy "Abo-Gutschriften serverseitig buchen" on public.account_subscription_credit_grants for insert to service_role with check (true);

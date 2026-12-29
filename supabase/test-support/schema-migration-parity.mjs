@@ -1,5 +1,6 @@
 // Vergleicht den Stand aller Migrationen mit einem Aufbau aus supabase/schemas/: Funktionen samt
-// Eigentümer, Rechten und Beschreibung sowie Trigger, Zugriffsregeln und eingeschaltete RLS.
+// Eigentümer, Rechten und Beschreibung, Rechte an Tabellen, Spalten, Ansichten und Sequenzen sowie
+// Trigger, Zugriffsregeln und eingeschaltete RLS.
 // Baut das Schema in einer Transaktion neu auf und verwirft sie am Ende.
 import { spawnSync } from 'node:child_process';
 import { readSchemaFiles } from '../../scripts/schema-functions.mjs';
@@ -20,6 +21,10 @@ with functions as (
   from pg_catalog.pg_trigger t
   join pg_catalog.pg_class c on c.oid = t.tgrelid
   where not t.tgisinternal and c.relnamespace::regnamespace::text in ('public', 'auth', 'storage')
+), relations as (
+  select oid, oid::regclass::text as name, relkind, relowner, relacl
+  from pg_catalog.pg_class
+  where relnamespace = 'public'::regnamespace and relkind in ('r', 'p', 'v', 'm', 'S')
 )
 select 'Funktion' as kind, name,
   pg_catalog.regexp_replace(pg_catalog.replace(pg_catalog.pg_get_functiondef(oid), chr(13), ''),
@@ -30,6 +35,14 @@ union all select 'Rechte der Funktion', name, coalesce(
   (select pg_catalog.string_agg(entry::text, ' ' order by entry::text) from pg_catalog.unnest(proacl) entry),
   'Standardrechte') from functions
 union all select 'Beschreibung der Funktion', name, pg_catalog.obj_description(oid, 'pg_proc') from functions
+union all select case relkind when 'S' then 'Rechte der Sequenz' when 'v' then 'Rechte der Ansicht'
+  when 'm' then 'Rechte der Ansicht' else 'Rechte der Tabelle' end, name,
+  pg_catalog.pg_get_userbyid(relowner) || ': ' || coalesce(
+    (select pg_catalog.string_agg(entry::text, ' ' order by entry::text) from pg_catalog.unnest(relacl) entry),
+    'Standardrechte') from relations
+union all select 'Rechte der Spalte', relations.name || '.' || attname,
+  (select pg_catalog.string_agg(entry::text, ' ' order by entry::text) from pg_catalog.unnest(attacl) entry)
+  from relations join pg_catalog.pg_attribute on attrelid = relations.oid where attacl is not null
 union all select 'Trigger', name, pg_catalog.pg_get_triggerdef(oid) || ' ' || tgenabled::text from triggers
 union all select 'Zugriffsregel', schemaname || '.' || tablename || '.' || policyname,
   pg_catalog.concat_ws(' | ', permissive, roles::text, cmd, coalesce(qual, '-'), coalesce(with_check, '-'))
