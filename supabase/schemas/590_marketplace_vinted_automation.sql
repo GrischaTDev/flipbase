@@ -10,6 +10,7 @@ create table public.marketplace_vinted_automation_settings (
   check (case automation
     when 'favorite_messages' then public.marketplace_favorite_message_config_valid(config)
     when 'negotiation' then public.marketplace_negotiation_config_valid(config)
+    when 'automatic_messages' then public.marketplace_automatic_message_config_valid(config)
     else false
   end)
 );
@@ -93,6 +94,40 @@ begin
         update public.marketplace_favorite_message_events set offer_state = 'skipped',
           offer_error_code = 'configuration_changed', lease_expires_at = null, updated_at = clock_timestamp()
           where workspace_id = p_workspace_id and connection_id = p_connection_id and origin = 'automation' and offer_state in ('pending', 'claimed');
+      end if;
+    elsif v_rule.automation = 'automatic_messages' then
+      v_enabled := v_enabled and not coalesce(
+        (v_rule.config->'excludedConnectionIds') ? p_connection_id::text, false
+      );
+      if v_approver is null
+        or (v_connection.execution_mode = 'local' and not v_grant.messages_send) then
+        update public.marketplace_automatic_message_settings
+          set enabled = false, version = version + 1, updated_at = clock_timestamp()
+          where workspace_id = p_workspace_id and connection_id = p_connection_id and enabled;
+      else
+        v_config := v_rule.config - 'excludedConnectionIds';
+        insert into public.marketplace_automatic_message_settings as current (
+          workspace_id, connection_id, enabled, config, approved_by, execution_mode,
+          external_account_id, grant_generation, cloud_authorization_version
+        ) values (
+          p_workspace_id, p_connection_id, v_enabled, v_config, v_approver, v_connection.execution_mode,
+          v_connection.external_account_id, v_generation, v_authorization_version
+        )
+        on conflict (workspace_id, connection_id) do update set
+          enabled = excluded.enabled, config = excluded.config, version = current.version + 1,
+          activated_at = clock_timestamp(), updated_at = clock_timestamp(),
+          approved_by = excluded.approved_by, execution_mode = excluded.execution_mode,
+          external_account_id = excluded.external_account_id, grant_generation = excluded.grant_generation,
+          cloud_authorization_version = excluded.cloud_authorization_version
+        where (current.enabled, current.config, current.approved_by, current.execution_mode,
+          current.external_account_id, current.grant_generation, current.cloud_authorization_version)
+          is distinct from (excluded.enabled, excluded.config, excluded.approved_by, excluded.execution_mode,
+          excluded.external_account_id, excluded.grant_generation, excluded.cloud_authorization_version);
+      end if;
+      if found then
+        perform public.marketplace_automatic_messages_cancel_queued(
+          p_workspace_id, p_connection_id, null, 'settings_changed', null
+        );
       end if;
     else
       -- Verhandlungs- und Kaufautomatik behalten ihre eigene Freigabe.
@@ -250,13 +285,40 @@ begin
         from (select * from public.marketplace_negotiation_jobs where workspace_id = p_workspace_id order by created_at desc, id desc limit 50) job
         join public.marketplace_connections connection on (connection.workspace_id, connection.id) = (job.workspace_id, job.connection_id);
     end if;
+  elsif p_automation = 'automatic_messages' then
+    if p_include_history then
+      select exists(select 1 from public.marketplace_automatic_message_settings settings
+        where settings.workspace_id = p_workspace_id and settings.enabled
+          and (coalesce((settings.config->'triggers'->'sold'->>'enabled')::boolean, false)
+            or coalesce((settings.config->'triggers'->'shipment_sent'->>'enabled')::boolean, false)
+            or coalesce((settings.config->'triggers'->'order_completed'->>'enabled')::boolean, false)
+            or coalesce((settings.config->'triggers'->'feedback_received'->>'enabled')::boolean, false))
+          and public.marketplace_automatic_message_authorized(settings.workspace_id, settings.connection_id, settings.approved_by,
+            settings.execution_mode, settings.external_account_id, settings.grant_generation, settings.cloud_authorization_version)) into v_active;
+      select coalesce(jsonb_agg(jsonb_build_object(
+        'id', job.id, 'triggerEvent', job.trigger_event, 'accountName', connection.display_name,
+        'itemTitle', job.item_title, 'text', nullif(job.message_text, ''),
+        'createdAt', job.created_at, 'dueAt', job.due_at, 'errorCode', job.error_code,
+        'state', case
+          when job.state = 'sending' and outbox.lease_expires_at <= now() then 'outcome_unknown'
+          else job.state
+        end
+      ) order by job.created_at desc, job.id desc), '[]'::jsonb) into v_events
+        from (select * from public.marketplace_automatic_message_jobs where workspace_id = p_workspace_id order by created_at desc, id desc limit 50) job
+        join public.marketplace_connections connection on (connection.workspace_id, connection.id) = (job.workspace_id, job.connection_id)
+        left join public.marketplace_local_message_outbox outbox on outbox.id = job.outbox_message_id;
+    end if;
   else
     raise exception 'Unbekannte Vinted-Automatisierung' using errcode = '22023';
   end if;
   return jsonb_build_object(
     'ok', true, 'workspaceId', p_workspace_id, 'version', coalesce(v_rule.version, 0),
     'enabled', coalesce(v_rule.enabled, v_enabled, false), 'active', coalesce(v_active, false),
-    'config', coalesce(v_rule.config, v_config, case when p_automation = 'negotiation' then public.marketplace_negotiation_default_config() end),
+    'config', coalesce(v_rule.config, v_config,
+      case p_automation
+        when 'negotiation' then public.marketplace_negotiation_default_config()
+        when 'automatic_messages' then public.marketplace_automatic_message_default_config()
+      end),
     'legacy', v_rule.id is null and v_config is not null, 'legacyEnabledConnectionIds', v_legacy_connections,
     'lastCheckedAt', v_last_checked_at, 'events', v_events
   );
@@ -295,6 +357,7 @@ begin
     or not coalesce(case p_automation
       when 'favorite_messages' then public.marketplace_favorite_message_config_valid(p_config - 'excludedConnectionIds')
       when 'negotiation' then public.marketplace_negotiation_config_valid(p_config)
+      when 'automatic_messages' then public.marketplace_automatic_message_config_valid(p_config - 'excludedConnectionIds')
     end, false) then
     raise exception 'Ungültige Vinted-Automatisierung' using errcode = '22023';
   end if;
@@ -303,7 +366,7 @@ begin
   if coalesce(v_rule.version, 0) <> p_expected_version then
     raise exception 'Einstellung inzwischen geändert' using errcode = '40001';
   end if;
-  if p_automation = 'favorite_messages' then
+  if p_automation in ('favorite_messages', 'automatic_messages') then
     -- Alte Clients sehen die Ausnahmen nicht und dürfen sie beim Speichern nicht zurücksetzen.
     v_exclusions := coalesce(p_config->'excludedConnectionIds', v_rule.config->'excludedConnectionIds');
     if v_exclusions is not null then

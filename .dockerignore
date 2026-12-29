@@ -56,6 +56,7 @@ supabase/functions/_shared/*
 !supabase/functions/_shared/vinted-listing-edit-intent.d.mts
 !supabase/functions/_shared/marketplace-profile-contracts.d.ts
 !supabase/functions/_shared/negotiation-config.ts
+!supabase/functions/_shared/automatic-messages-config.ts
 !supabase/functions/_shared/marketplace-inbox-event-contracts.d.ts
 !supabase/functions/_shared/marketplace-inbox-notification-kinds.mjs
 !supabase/functions/_shared/marketplace-inbox-notification-kinds.d.mts

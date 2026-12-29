@@ -45,6 +45,7 @@ import {
 } from './listings/services/vinted-category-catalog';
 import { readVintedEditableDraft } from './listings/services/vinted-editable-draft';
 import { VintedFavoriteMessageApiService } from './messages/services/vinted-favorite-message-api.service';
+import { VintedAutomaticMessagesApiService } from './messages/services/vinted-automatic-messages-api.service';
 import {
   VintedListFirstPageCacheService,
   vintedAccountListVersion,
@@ -94,6 +95,7 @@ export type VintedPage =
   | 'connect'
   | 'automatic-negotiation'
   | 'favorite-messages'
+  | 'automatic-messages'
   | 'settings'
   | 'listing-editor'
   | 'relist-plan'
@@ -104,6 +106,7 @@ const PAGES_WITHOUT_ACCOUNT_HEADER: ReadonlySet<VintedPage> = new Set([
   'setup',
   'automatic-negotiation',
   'favorite-messages',
+  'automatic-messages',
   'settings',
   'listing-editor',
   'relist-plan',
@@ -171,6 +174,7 @@ export async function preloadVintedPage(
     connect: [preloadAccountCards],
     'automatic-negotiation': [preloadNegotiation],
     'favorite-messages': [preloadFavoriteMessages],
+    'automatic-messages': [preloadAutomaticMessages],
     settings: [preloadSettings],
     'listing-editor': [preloadPublicationCategories, preloadListingEditor],
     'listing-detail': [preloadListingDetail],
@@ -453,6 +457,13 @@ async function preloadFavoriteMessages(context: VintedPreload): Promise<void> {
   const { injector, workspaceId } = context;
   await prepareRead(context, vintedPreparedReadKeys.favoriteMessages(workspaceId), () =>
     injector.get(VintedFavoriteMessageApiService).read(workspaceId),
+  );
+}
+
+async function preloadAutomaticMessages(context: VintedPreload): Promise<void> {
+  const { injector, workspaceId } = context;
+  await prepareRead(context, vintedPreparedReadKeys.automaticMessages(workspaceId), () =>
+    injector.get(VintedAutomaticMessagesApiService).read(workspaceId),
   );
 }
 

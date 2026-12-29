@@ -254,7 +254,6 @@ export class VintedNegotiationComponent {
     { event: 'accepted', title: 'Angebot angenommen' },
     { event: 'after_final', title: 'Neues Angebot nach letztem Preis' },
     { event: 'after_acceptance', title: 'Neues Angebot nach Annahme' },
-    { event: 'purchased', title: 'Artikel gekauft' },
   ];
   readonly messageForms = {
     accepted: new FormArray<ReturnType<typeof stepForm>>([]),
@@ -582,7 +581,7 @@ export class VintedNegotiationComponent {
       stages: validForLegacy ? buildLegacyNegotiationStages(stepValues) : [100],
       delaySeconds: values.delaySeconds ?? -1,
       sendOrder: values.sendOrder,
-      purchaseEnabled: values.purchaseEnabled,
+      purchaseEnabled: false,
       messages: {
         accepted: this.steps('accepted'),
         counter: this.steps('counter'),
@@ -590,7 +589,7 @@ export class VintedNegotiationComponent {
         after_final: this.steps('after_final'),
         after_acceptance: this.steps('after_acceptance'),
         buyer_accepted: this.settings()?.config.messages.buyer_accepted ?? [],
-        purchased: this.steps('purchased'),
+        purchased: [],
       },
     };
   }
@@ -688,7 +687,7 @@ export class VintedNegotiationComponent {
       discountType: config.discountType,
       delaySeconds: config.delaySeconds,
       sendOrder: config.sendOrder,
-      purchaseEnabled: config.purchaseEnabled,
+      purchaseEnabled: false,
     });
     this.form.controls.steps.clear();
     for (const value of resolveNegotiationStepValues(config, config.stages)) {

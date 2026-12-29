@@ -112,7 +112,7 @@ begin
   update public.marketplace_local_message_outbox set state='outcome_unknown',error_code='timeout',updated_at=clock_timestamp()
     where workspace_id=p_workspace_id and connection_id=p_connection_id and execution_mode='cloud' and state='sending' and lease_expires_at<=clock_timestamp();
   select coalesce(jsonb_agg(public.marketplace_local_message_public(message) order by message.created_at desc,message.id desc),'[]'::jsonb) into v_messages
-    from (select * from public.marketplace_local_message_outbox where workspace_id=p_workspace_id and connection_id=p_connection_id and conversation_id=p_conversation_id order by created_at desc,id desc limit 50) message;
+    from (select * from public.marketplace_local_message_outbox where workspace_id=p_workspace_id and connection_id=p_connection_id and conversation_id=p_conversation_id and not is_automated order by created_at desc,id desc limit 50) message;
   return jsonb_build_object('ok',true,'workspaceId',p_workspace_id,'connectionId',p_connection_id,'messages',v_messages);
 end;
 $$;

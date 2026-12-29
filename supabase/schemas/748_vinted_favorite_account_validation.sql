@@ -27,6 +27,7 @@ alter table public.marketplace_vinted_automation_settings
     case automation
       when 'favorite_messages' then public.marketplace_favorite_account_selection_valid(config)
       when 'negotiation' then public.marketplace_negotiation_config_valid(config)
+      when 'automatic_messages' then public.marketplace_automatic_message_config_valid(config)
       else false
     end
   );

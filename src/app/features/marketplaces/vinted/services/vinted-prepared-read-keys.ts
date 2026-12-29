@@ -2,6 +2,7 @@
 export const vintedPreparedReadKeys = {
   negotiation: (workspaceId: string) => `vintedNegotiation:${workspaceId}`,
   favoriteMessages: (workspaceId: string) => `vintedFavoriteMessages:${workspaceId}`,
+  automaticMessages: (workspaceId: string) => `vintedAutomaticMessages:${workspaceId}`,
   shippingSettings: (workspaceId: string) => `vintedShippingSettings:${workspaceId}`,
   favoriteNotifications: (workspaceId: string) => `vintedFavoriteNotifications:${workspaceId}`,
   messageNotifications: (workspaceId: string) => `vintedMessageNotifications:${workspaceId}`,

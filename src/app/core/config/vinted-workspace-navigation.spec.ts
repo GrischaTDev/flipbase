@@ -17,7 +17,7 @@ describe('Vinted-Bereichsgrenzen', () => {
     ).toEqual([
       ['Inserate', 'Kleiderschrank', 'Entwürfe', 'Mediathek', 'Statistik'],
       ['Verkauf & Versand', 'Verkäufe', 'Versandscheine'],
-      ['Automatisierungen', 'Verhandlung', 'Favoritennachrichten'],
+      ['Automatisierungen', 'Verhandlung', 'Favoritennachrichten', 'Nachrichten'],
       ['Vinted Sniper', 'Live-Feeds', 'Favoriten'],
       ['Konto', 'Konten', 'Verlauf', 'Einstellungen'],
     ]);

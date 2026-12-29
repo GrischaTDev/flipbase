@@ -20,6 +20,7 @@ create table public.marketplace_local_message_outbox (
   attachment_name text,
   attachment_mime_type text,
   attachment_base64 text,
+  is_automated boolean not null default false,
   state text not null default 'queued' check (state in ('queued','claimed','sending','sent','failed','outcome_unknown','cancelled')),
   claim_token uuid,
   lease_expires_at timestamptz,
@@ -181,7 +182,7 @@ begin
   update public.marketplace_local_message_outbox set state='outcome_unknown',error_code='timeout',updated_at=clock_timestamp()
     where workspace_id=p_workspace_id and connection_id=p_connection_id and execution_mode='local' and state='sending' and lease_expires_at<=clock_timestamp();
   select coalesce(jsonb_agg(public.marketplace_local_message_public(m) order by m.created_at desc,m.id desc),'[]'::jsonb) into v_messages
-    from (select * from public.marketplace_local_message_outbox where workspace_id=p_workspace_id and connection_id=p_connection_id and execution_mode='local' and conversation_id=p_conversation_id order by created_at desc,id desc limit 50) m;
+    from (select * from public.marketplace_local_message_outbox where workspace_id=p_workspace_id and connection_id=p_connection_id and execution_mode='local' and conversation_id=p_conversation_id and not is_automated order by created_at desc,id desc limit 50) m;
   return jsonb_build_object('ok',true,'workspaceId',p_workspace_id,'connectionId',p_connection_id,'messages',v_messages);
 end;
 $function$;
@@ -224,6 +225,7 @@ begin
   v_grant:=public.marketplace_local_message_authorized(p_workspace_id,p_connection_id,p_token_hash);
   -- Betreiber-Not-Aus: keine neuen Aufträge, solange Vinted abgeschaltet ist.
   if not public.platform_feature_enabled('vinted') then return jsonb_build_object('ok',true,'command',null); end if;
+  perform public.marketplace_automatic_messages_dispatch_due(p_workspace_id,p_connection_id);
   update public.marketplace_local_message_outbox set state='outcome_unknown',error_code='timeout',updated_at=clock_timestamp()
     where workspace_id=p_workspace_id and connection_id=p_connection_id and execution_mode='local' and state='sending' and lease_expires_at<=clock_timestamp();
   update public.marketplace_local_message_outbox set state='queued',claim_token=null,lease_expires_at=null,updated_at=clock_timestamp()

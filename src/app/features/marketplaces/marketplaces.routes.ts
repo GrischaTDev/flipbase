@@ -275,6 +275,14 @@ export const MARKETPLACES_ROUTES: Routes = [
             (module) => module.VintedFavoriteMessagesComponent,
           ),
       },
+      {
+        path: 'automatic-messages',
+        resolve: vintedForm('automatic-messages'),
+        loadComponent: () =>
+          import('./vinted/messages/components/vinted-automatic-messages/vinted-automatic-messages.component').then(
+            (module) => module.VintedAutomaticMessagesComponent,
+          ),
+      },
       { path: '', redirectTo: 'accounts', pathMatch: 'full' },
       {
         path: 'setup',

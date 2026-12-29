@@ -413,22 +413,22 @@ for (const [width, theme] of [
     await expect(view.locator('[data-negotiation-preview]')).toContainText('44,00');
     await expect(view.locator('[data-negotiation-preview]')).toContainText('direkt annehmen');
     await view.getByRole('tab', { name: 'Nachrichten', exact: true }).click();
-    await view.getByRole('button', { name: /^Artikel gekauft/ }).click();
-    const purchase = view
+    await view.getByRole('button', { name: /^Angebot angenommen/ }).click();
+    const accepted = view
       .locator('app-card')
-      .filter({ has: page.getByText('Artikel gekauft', { exact: true }) })
+      .filter({ has: page.getByText('Angebot angenommen', { exact: true }) })
       .last();
-    await purchase.getByRole('button', { name: 'Nachricht hinzufügen', exact: true }).click();
-    await purchase.getByRole('textbox').fill('Danke für Deinen Kauf.');
-    await purchase.getByRole('button', { name: 'Weiterer Text', exact: true }).click();
-    await purchase.getByRole('textbox').nth(1).fill('Vielen Dank!');
-    await purchase.getByRole('button', { name: 'Weitere Nachricht', exact: true }).click();
-    await purchase.getByRole('textbox').nth(2).fill('Dein Paket folgt.');
-    await purchase
+    await accepted.getByRole('button', { name: 'Nachricht hinzufügen', exact: true }).click();
+    await accepted.getByRole('textbox').fill('Danke für Dein Angebot.');
+    await accepted.getByRole('button', { name: 'Weiterer Text', exact: true }).click();
+    await accepted.getByRole('textbox').nth(1).fill('Vielen Dank!');
+    await accepted.getByRole('button', { name: 'Weitere Nachricht', exact: true }).click();
+    await accepted.getByRole('textbox').nth(2).fill('Dein Paket folgt.');
+    await accepted
       .getByRole('combobox', { name: 'Zeiteinheit vor Nachricht 2', exact: true })
       .click();
     await page.getByRole('option', { name: 'Minuten', exact: true }).click();
-    await purchase.getByLabel('Wartezeit vor Nachricht 2', { exact: true }).fill('3');
+    await accepted.getByLabel('Wartezeit vor Nachricht 2', { exact: true }).fill('3');
     mocked.changeSettings();
     await view.getByRole('tab', { name: /^Verlauf/ }).click();
     await view.getByRole('button', { name: 'Aktualisieren', exact: true }).click();
@@ -437,7 +437,7 @@ for (const [width, theme] of [
     await expect(view.getByLabel('Letzter Preis, Nachlass', { exact: true })).toHaveValue('6');
     await expect(view.getByLabel('Eigene Wartezeit', { exact: true })).toHaveValue('7');
     await view.getByRole('tab', { name: 'Nachrichten', exact: true }).click();
-    await expect(purchase.getByRole('textbox').nth(2)).toHaveValue('Dein Paket folgt.');
+    await expect(accepted.getByRole('textbox').nth(2)).toHaveValue('Dein Paket folgt.');
     await saveButton.click();
     await expect(view.getByRole('status')).toContainText('gespeichert');
     expect(mocked.saves).toHaveLength(1);
@@ -452,19 +452,20 @@ for (const [width, theme] of [
       purchaseEnabled: false,
       delaySeconds: 420,
       messages: {
-        purchased: [
-          { templates: ['Danke für Deinen Kauf.', 'Vielen Dank!'], delaySeconds: 0 },
+        accepted: [
+          { templates: ['Danke für Dein Angebot.', 'Vielen Dank!'], delaySeconds: 0 },
           { templates: ['Dein Paket folgt.'], delaySeconds: 180 },
         ],
+        purchased: [],
       },
     });
     await expect(saveButton).toBeDisabled();
-    await expect(purchase.getByLabel('Wartezeit vor Nachricht 2', { exact: true })).toHaveValue(
+    await expect(accepted.getByLabel('Wartezeit vor Nachricht 2', { exact: true })).toHaveValue(
       '3',
     );
     await expect(
-      purchase.getByRole('textbox', {
-        name: 'Artikel gekauft: Text 2 für Nachricht 1',
+      accepted.getByRole('textbox', {
+        name: 'Angebot angenommen: Text 2 für Nachricht 1',
         exact: true,
       }),
     ).toBeVisible();
