@@ -4,9 +4,9 @@ import {
   maxMeasuredVintedWrites,
   measuredVintedWriteRequest,
 } from './vinted-write-request-shape.ts';
+import { vintedPageService } from './vinted-page-services.ts';
 
 const origin = 'https://www.vinted.de';
-const serviceOrigins: readonly string[] = [origin, 'https://api.vinted.de'];
 // Vinted veröffentlicht direkt oder über einen Entwurf. Dienst und Vorpfad können wechseln.
 const creationPath =
   /\/item[_-]upload(?:\/[a-z0-9_-]+)*?\/(?:items|drafts\/[1-9][0-9]{0,31}\/completion)$/;
@@ -260,8 +260,7 @@ export async function observeVintedListingCreation(
       writes.set(write, null);
     if (request.method() !== 'POST' || request.redirectedFrom()) return;
     const url = new URL(request.url());
-    if (!serviceOrigins.includes(url.origin) || url.hash || !creationPath.test(url.pathname))
-      return;
+    if (!vintedPageService(url) || url.hash || !creationPath.test(url.pathname)) return;
     requested = true;
     pendingCreations++;
     void settleCreation(request);

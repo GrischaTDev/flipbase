@@ -1,4 +1,5 @@
 import type { Page, Request, Response } from 'playwright';
+import { vintedMainApiPath } from './vinted-page-services.ts';
 
 /**
  * Vinteds eigene Antwort auf das Speichern eines bestehenden Inserats. `saved` enthält das
@@ -51,7 +52,7 @@ export async function observeVintedListingSave(
   timeoutMs: number,
 ): Promise<VintedListingSaveObserver> {
   if (!/^[1-9][0-9]{0,31}$/.test(itemId)) throw new Error('Ungültige Inseratkennung.');
-  const target = 'https://www.vinted.de/api/v2/item_upload/items/' + itemId;
+  const target = '/api/v2/item_upload/items/' + itemId;
   let finish: (value: VintedListingSaveResponse | null) => void = () => undefined;
   const result = new Promise<VintedListingSaveResponse | null>((resolve) => {
     finish = resolve;
@@ -61,7 +62,7 @@ export async function observeVintedListingSave(
     try {
       if (
         !writeMethods.has(request.method().toUpperCase()) ||
-        request.url().split('?')[0] !== target ||
+        vintedMainApiPath(request.url()) !== target ||
         request.redirectedFrom() ||
         request.serviceWorker() ||
         request.frame() !== page.mainFrame()
@@ -70,6 +71,8 @@ export async function observeVintedListingSave(
       const response = await request.response();
       if (!accepting || !response || response.fromServiceWorker()) return;
       const status = response.status();
+      // Vinteds Seite erneuert nach 401 die Anmeldung und sendet danach selbst noch einmal.
+      if (status === 401) return;
       if (status >= 400 && status < 500) {
         accepting = false;
         finish({ outcome: 'rejected', httpStatus: status });

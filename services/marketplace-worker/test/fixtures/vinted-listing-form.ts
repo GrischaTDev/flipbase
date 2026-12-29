@@ -42,8 +42,9 @@ export async function createVintedListingFormFixture(
     uploads = 0,
     saves = 0;
   let formGeneration = 0;
+  // Vinteds Skript lenkt die Formularaufrufe auf diesen Dienst um.
   const saveAddress = new URL(
-    options.saveAddress ?? '/api/v2/item_upload/items',
+    options.saveAddress ?? 'https://core.vinted.de/api/v2/item_upload/items',
     'https://www.vinted.de',
   ).href;
   const controlTestIds = {

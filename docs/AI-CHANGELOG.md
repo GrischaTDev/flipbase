@@ -4,6 +4,15 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-29 - Juna - Vinteds Speicherantwort kommt von einem anderen Dienst
+
+- Anlass: Alle zehn echten Aufträge 231–240 wurden erst über den Kleiderschrank bestätigt. Im Protokoll stand jedes Mal `requested:false`, als hätte Vinteds Seite nichts gesendet.
+- Ursache: Vinteds Skript lenkt seine Formularaufrufe im Browser auf `https://core.vinted.de/api/v2` um; auch `api.edge.vinted.de` kommt vor. Der Dienst kannte nur `www` und `api` und verwarf alles andere ohne Hinweis. Belegt an Vinteds öffentlich ausgelieferten Skripten (`create_item` läuft über genau diesen Client) und an den Aufrufen der offenen Startseite, ohne Anmeldung und ohne Schreibaktion. Ein Service Worker, ein anderer Frame oder der Browser waren es nicht: Firefox meldete im Versuch alle Aufrufarten, auch bei sofortiger Weiterleitung.
+- Änderung: `vinted-page-services.ts` nennt Vinteds Dienste an einer Stelle. Das Anlegen zählt jetzt über alle davon. Bearbeiten, Preis, die Messung der Schreibanfragen und der Kategoriebaum kennen zusätzlich `core`. Ein künftig neuer Vinted-Dienst erscheint im Protokoll als `other` statt gar nicht.
+- Beim Bearbeiten gilt eine 401 nicht mehr als Ablehnung, weil Vinteds Seite danach die Anmeldung erneuert und selbst noch einmal sendet. Unverändert bleiben der eine Speicherklick und der Kleiderschrank als Rückfall.
+- Geprüft: Mit dem alten Stand scheitern die neuen Fälle mit demselben Protokollbild wie im Betrieb. Die Testmaske sendet jetzt wie Vinted an `core`; alle 243 Browserfälle zum Inserieren und Bearbeiten sowie der Kategoriebaum bestehen, ebenso alle Tests des Diensts (1.246 bestanden, 9 übersprungen), Typen und Lint.
+- Offen: Nachweis im Betrieb nach dem Marketplace-Release. Ein direkt erkanntes Inserat schreibt keine Zeile `marketplace_listing_save_unrecognized` mehr. Steht dort weiter eine, nennt `writes` jetzt den tatsächlichen Dienst.
+
 ## 2026-12-28 - Juna - Verhandlungsseite auf direkte Prozent-/Euro-Schritte umgebaut und Annahme-Absicherung ergänzt
 
 - Anlass: Die Verhandlungsschritte als „Anteil am erlaubten Nachlass“ (z. B. `50 % = 5 % vom Preis`) waren unverständlich, ließen keine direkten Euro-Schritte zu und führten zu fehlerhaften Mini-Rabatten. Zudem blieben automatische Gegenangebote nach einer bereits erfolgten Angebotsannahme oder einem Kauf unter „Laufende Aktionen“ dauerhaft auf „Wartet“ hängen.

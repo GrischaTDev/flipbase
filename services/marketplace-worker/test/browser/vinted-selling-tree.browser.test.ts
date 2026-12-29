@@ -7,6 +7,8 @@ import {
 } from '../../src/vinted-browser-selling-tree.ts';
 for (const foreign of [false, true])
   test(`reads a native account tree without provider writes (foreign=${foreign})`, async () => {
+    // Vinteds Seite lädt ihren Kategoriebaum über diesen Dienst.
+    const catalogs = 'https://core.vinted.de/api/v2/item_upload/catalogs';
     const browser = await firefox.launch({ headless: true });
     try {
       const page = await browser.newPage();
@@ -20,6 +22,7 @@ for (const foreign of [false, true])
           });
         if (path === '/api/v2/item_upload/catalogs')
           return route.fulfill({
+            headers: { 'Access-Control-Allow-Origin': 'https://www.vinted.de' },
             json: {
               catalogs: [
                 {
@@ -33,7 +36,7 @@ for (const foreign of [false, true])
         if (path === '/items/new')
           return route.fulfill({
             contentType: 'text/html',
-            body: '<main></main><script>fetch("/api/v2/item_upload/catalogs")</script>',
+            body: `<main></main><script>fetch("${catalogs}")</script>`,
           });
         return route.abort();
       });

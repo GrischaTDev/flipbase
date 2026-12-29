@@ -116,3 +116,41 @@ test('HTTP-Erfolg allein bestätigt keinen Artikel, verspätete und fremde Antwo
     await browser.close();
   }
 });
+
+test('Die Antwort zählt auch vom umgelenkten Dienst; nach 401 gilt Vinteds eigene Wiederholung', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await browser.newPage();
+    const statuses = [401, 200, 422];
+    await page.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.hostname === 'www.vinted.de')
+        return route.fulfill({ contentType: 'text/html', body: '<main></main>' });
+      return route.fulfill({
+        status: statuses.shift()!,
+        headers: { 'Access-Control-Allow-Origin': 'https://www.vinted.de' },
+        json: { item: { id: 98765 } },
+      });
+    });
+    await page.goto('https://www.vinted.de/start');
+    const send = (service: string) =>
+      page.evaluate(
+        async (url) => {
+          const response = await fetch(url, { method: 'POST' });
+          await response.text();
+        },
+        'https://' + service + target,
+      );
+    const saved = await observeVintedListingSave(page, '98765', 5_000);
+    await send('core.vinted.de');
+    await send('core.vinted.de');
+    assert.deepEqual(await saved.result, { outcome: 'saved', item: { id: 98765 } });
+    await saved.close();
+    const rejected = await observeVintedListingSave(page, '98765', 5_000);
+    await send('core.vinted.de');
+    assert.deepEqual(await rejected.result, { outcome: 'rejected', httpStatus: 422 });
+    await rejected.close();
+  } finally {
+    await browser.close();
+  }
+});
