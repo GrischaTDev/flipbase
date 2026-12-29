@@ -185,7 +185,7 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
                     response: mode === 'lost' ? 'failed' : 'none',
                     writes: [
                       mode === 'lost'
-                        ? 'POST www/api/v2/item_upload/items'
+                        ? 'POST core/api/v2/item_upload/items'
                         : 'POST www/api/v2/listing_forms/:id/submissions 200',
                     ],
                   },
@@ -914,10 +914,12 @@ test('Die Speicherantwort zählt unabhängig von Dienst, Vorpfad und Veröffentl
   const browser = await firefox.launch();
   try {
     for (const saveAddress of [
+      'https://core.vinted.de/api/v2/item_upload/items',
       '/api/v2/item_upload/items',
       '/web/gateway/item-upload/public/api/v2/items',
       'https://api.vinted.de/item-upload/public/api/v2/items',
-      '/api/v2/item_upload/drafts/456/completion',
+      'https://api.edge.vinted.de/item-upload/public/api/v2/items',
+      'https://core.vinted.de/api/v2/item_upload/drafts/456/completion',
     ]) {
       const page = await browser.newPage();
       const form = await createVintedListingFormFixture(page, {
@@ -953,7 +955,11 @@ test('Eine abgelaufene Anmeldung ist keine Ablehnung; Vinteds eigene Wiederholun
       await page.route('**/api/v2/item_upload/items', (route) => {
         if (retries && denied) return route.fallback();
         denied++;
-        return route.fulfill({ status: 401, json: { code: 100 } });
+        return route.fulfill({
+          status: 401,
+          headers: { 'Access-Control-Allow-Origin': 'https://www.vinted.de' },
+          json: { code: 100 },
+        });
       });
       if (retries)
         await page.addInitScript(() => {
@@ -1438,7 +1444,7 @@ test('a missing or invalid creation response and a foreign landing never confirm
           response,
           status,
           writes: [
-            'POST www/api/v2/item_upload/items' + (status === null ? '' : ' ' + String(status)),
+            'POST core/api/v2/item_upload/items' + (status === null ? '' : ' ' + String(status)),
           ],
         },
         JSON.stringify(options),

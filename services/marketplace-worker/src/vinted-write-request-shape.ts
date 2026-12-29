@@ -1,4 +1,5 @@
 import type { Page, Request, Response } from 'playwright';
+import { vintedMainApiPath, vintedPageService } from './vinted-page-services.ts';
 
 /**
  * Aufbau einer Schreibanfrage, die Vinteds eigene Seite beim Speichern oder Löschen sendet.
@@ -24,16 +25,8 @@ const pathPattern = /^\/api\/v2(?:\/(?::id|:x|[a-z][a-z0-9_-]{0,59})){1,8}$/;
 
 /** Kennungen und unbekannte Abschnitte werden ersetzt, damit keine Daten im Muster landen. */
 export function vintedRequestPathTemplate(url: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  if (parsed.origin !== 'https://www.vinted.de' || !parsed.pathname.startsWith('/api/v2/'))
-    return null;
-  const path = parsed.pathname
-    .split('/')
+  const path = vintedMainApiPath(url)
+    ?.split('/')
     .map((part) =>
       part === ''
         ? part
@@ -44,32 +37,23 @@ export function vintedRequestPathTemplate(url: string): string | null {
             : ':x',
     )
     .join('/');
-  return pathPattern.test(path) ? path : null;
+  return path && pathPattern.test(path) ? path : null;
 }
 
-const vintedServices: Readonly<Record<string, string>> = {
-  'https://www.vinted.de': 'www',
-  'https://api.vinted.de': 'api',
-};
 const measuredRequestPattern =
-  /^(?:POST|PUT|PATCH|DELETE) (?:www|api)(?:\/(?::id|:x|[a-z]+[0-9]{0,2}(?:[_-][a-z]+)*)){0,12}(?: [1-5][0-9]{2})?$/;
+  /^(?:POST|PUT|PATCH|DELETE) (?:www|core|api|edge|other)(?:\/(?::id|:x|[a-z]+[0-9]{0,2}(?:[_-][a-z]+)*)){0,12}(?: [1-5][0-9]{2})?$/;
 // Vinteds Nutzungsmessung sagt nichts über das Speichern aus und würde die Messung füllen.
 const usageTrackingPath =
   /(?:^|[/_-])(?:track(?:ing)?|events?|analytics|metrics|relay|consent)(?:[/_-]|$)/;
 export const maxMeasuredVintedWrites = 8;
 
 /**
- * Methode, Dienst und Pfadmuster einer Schreibanfrage, etwa `POST www/api/v2/item_upload/items`.
+ * Methode, Dienst und Pfadmuster einer Schreibanfrage, etwa `POST core/api/v2/item_upload/items`.
  * Zeigt nach einem Klick, wohin Vinteds Seite wirklich speichert, ohne Kennungen oder Inhalte.
  */
 export function measuredVintedWriteRequest(method: string, address: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(address);
-  } catch {
-    return null;
-  }
-  const service = vintedServices[url.origin];
+  const url = URL.parse(address);
+  const service = url && vintedPageService(url);
   if (!service || !writeMethods.has(method) || usageTrackingPath.test(url.pathname)) return null;
   const path = url.pathname
     .split('/')

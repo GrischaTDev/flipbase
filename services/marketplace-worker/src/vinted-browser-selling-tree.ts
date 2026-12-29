@@ -1,6 +1,7 @@
 import type { Page } from 'playwright';
 import { flattenVintedSellingCatalogs } from '../../../supabase/functions/_shared/vinted-selling-tree.mjs';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
+import { vintedMainApiPath } from './vinted-page-services.ts';
 
 /** Liest den vollständigen Verkaufsbaum in einer eigenen Seite; speichert kein Inserat. */
 export async function readVintedSellingTree(
@@ -13,7 +14,8 @@ export async function readVintedSellingTree(
     await authorize();
     const responsePromise = page.waitForResponse(
       (response) =>
-        response.url().split('?')[0] === 'https://www.vinted.de/api/v2/item_upload/catalogs',
+        response.request().method() === 'GET' &&
+        vintedMainApiPath(response.url()) === '/api/v2/item_upload/catalogs',
       { timeout: 15000 },
     );
     // Ablehnung bereits behandeln, falls die Navigation vor der Antwort scheitert.

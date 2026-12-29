@@ -97,6 +97,10 @@ test('beschreibt Formulare und Löschaufrufe und ignoriert Lesen und fremde Adre
   assert.equal(vintedRequestPathTemplate('https://example.test/api/v2/items/1'), null);
   assert.equal(vintedRequestPathTemplate('https://www.vinted.de/items/1/edit'), null);
   assert.equal(
+    vintedRequestPathTemplate('https://core.vinted.de/api/v2/items/42/delete'),
+    '/api/v2/items/:id/delete',
+  );
+  assert.equal(
     vintedRequestPathTemplate('https://www.vinted.de/api/v2/users/77/Max.Mustermann'),
     '/api/v2/users/:id/:x',
   );
@@ -129,6 +133,15 @@ test('misst Dienst und Pfadmuster einer Schreibanfrage ohne Kennungen und Nutzun
       'https://www.vinted.de/api/v2/item_upload/items?x=1',
       'POST www/api/v2/item_upload/items',
     ],
+    [
+      'POST',
+      'https://core.vinted.de/api/v2/item_upload/items',
+      'POST core/api/v2/item_upload/items',
+    ],
+    ['POST', 'https://api.edge.vinted.de/vas/eligibility', 'POST edge/vas/eligibility'],
+    ['POST', 'https://neu.vinted.de/api/v2/items', 'POST other/api/v2/items'],
+    ['POST', 'https://vinted.de.example.com/api/v2/items', null],
+    ['POST', 'http://core.vinted.de/api/v2/items', null],
     [
       'POST',
       'https://api.vinted.de/item-upload/public/api/v2/items',
