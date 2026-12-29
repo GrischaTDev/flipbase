@@ -4,6 +4,25 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-29 - Juna - Tabellen- und Sequenzrechte mit Schemadateien abgeglichen
+
+- Anlass: Abschluss der offenen Rechteabweichungen aus Phase 5 im Zweig `juna/prevent-code-regressions`.
+- Änderung: `schema-migration-parity.mjs` vergleicht nun zusätzlich die Rechte an Tabellen, Spalten, Ansichten und Sequenzen im Schema `public`. Die Migration `20261229135500_align_table_rights_with_schema_files.sql` zieht die entzogenen Rechte für sieben Tabellen (`beta_discord_links`, `purchase_package_capture_requests`, `marketplace_user_settings`, `catalog_product_groups`, `marketplace_listing_favorite_discounts`, `listing_images`, `catalog_product_media`) und zwei Sequenzen nach; vier Schemadateien (`380`, `420`, `620`, `650`) schließen `service_role` bei Sequenz-`revoke` einheitlich mit ein.
+- Betroffene Tests: `kleinanzeigen-publication-execution.test.sql` nutzte unter `service_role` einmal direkt `public.listing_images` statt des vorhandenen `pg_temp.image_id()`, und `catalog_product_media.test.sql` erwartete für `service_role` den Archivtrigger (`55000`) statt fehlender Tabellenrechte (`42501`). Beide Tests sind angepasst; der Tabellenarchivschutz wird zusätzlich weiter unter privilegierter Rolle (`55000`) geprüft.
+- Geprüft: Paritätsvergleich grün (5.991 Einträge), Gegenproben mit veränderten Tabellen-, Spalten- und Sequenzrechten schlagen wie erwartet an, alle 205 SQL-Testdateien und alle 8 Datenbank-Nebenläufigkeits-/Paritätstests gegen den isolierten Testcontainer bestehen, ebenso Format, Lint, Typen, Bau und betroffene Skriptverträge.
+- Offen: Vollständiger CI-Datenbank- und Release-Lauf auf GitHub nach PR-Erstellung.
+
+## 2026-12-29 - Juna - Prüfungen gegen neue Altlasten
+
+- Phase 5 und damit Abschluss der Aufräumaktion.
+- `cleanup:check` lehnt neue Code-Dateien über 800 Zeilen ab, ebenso Wachstum bereits größerer Dateien. Es gilt für App, Dienste, Erweiterung, Edge Functions und Skripte.
+- Ein Skripttest lehnt doppelt definierte SQL-Funktionen und umgeschriebene Funktionstexte in `supabase/schemas/` ab.
+- Der Datenbank-Job vergleicht den Stand aller Migrationen mit einem Aufbau aus den Schemadateien: Funktionen samt Eigentümer, Rechten und Beschreibung, Trigger, Zugriffsregeln und RLS. Reine Kommentarzeilen zählen nicht.
+- Befund: 24 Funktionen hatten in der Datenbank andere Rechte als in den Schemadateien, weil erzeugte Migrationen das Entziehen nicht übernahmen. Die Migration `20261229133000_align_function_rights_with_schema_files.sql` entzieht 23 internen Funktionen überzählige Rechte; `protect_workspace_archive_state` war umgekehrt nur in der Schemadatei zu offen.
+- Der Test für offene Einkaufspreise rief eine dieser Hilfsfunktionen direkt als Nutzer auf. Er prüft jetzt, dass das gesperrt ist.
+- Geprüft: alle 205 SQL-Testdateien gegen eine eigene Datenbank mit der neuen Migration; Gegenproben mit geändertem Funktionstext, zusätzlicher Funktion und Regel, defekter Schemadatei, gewachsener und neuer großer Datei scheitern wie gewollt. Startwerte der Kennzahlen neu gespeichert.
+- Offen: Rechte von 11 Tabellen und Zählern weichen ebenfalls ab. Vorher ist je Tabelle zu klären, welche Seite gilt.
+
 ## 2026-12-29 - Juna - Vinteds Speicherantwort kommt von einem anderen Dienst
 
 - Anlass: Alle zehn echten Aufträge 231–240 wurden erst über den Kleiderschrank bestätigt. Im Protokoll stand jedes Mal `requested:false`, als hätte Vinteds Seite nichts gesendet.

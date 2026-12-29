@@ -121,6 +121,14 @@ select is(
   null::numeric,
   'Ein offener Positionspreis speichert keinen erfundenen Warenbetrag'
 );
+select throws_ok(
+  $$select public.purchase_has_open_prices(
+    '22000000-0000-4000-8000-000000000011', '22000000-0000-4000-8000-000000000011'
+  )$$,
+  '42501', null,
+  'Die interne Preisprüfung ist für Nutzer nicht direkt aufrufbar'
+);
+reset role;
 select ok(
   public.purchase_has_open_prices(
     '22000000-0000-4000-8000-000000000011',
@@ -128,6 +136,7 @@ select ok(
   ),
   'Der offene Preisstatus wird fachlich unabhängig von Mystery erkannt'
 );
+set local role authenticated;
 
 select lives_ok(
   $$select public.update_purchase_draft(
@@ -286,6 +295,7 @@ select is(
   0::numeric,
   'Ein ausdrücklicher Warenbetrag von 0,00 € bleibt gespeichert'
 );
+reset role;
 select ok(
   not public.purchase_has_open_prices(
     '22000000-0000-4000-8000-000000000011',
@@ -293,6 +303,7 @@ select ok(
   ),
   'Ein Preis von 0,00 € ist kein offener Preis'
 );
+set local role authenticated;
 select lives_ok(
   $$select public.update_purchase_workflow(
     (select purchase_id from open_price_results where name = 'zero'),

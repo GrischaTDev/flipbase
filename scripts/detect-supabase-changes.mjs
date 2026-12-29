@@ -213,7 +213,8 @@ export function classifyChanges(paths) {
         selectsPath(path, 'supabase/') ||
         migrationDeploymentPaths.has(path) ||
         path === 'scripts/db-test-fixture.test.mjs' ||
-        path === 'scripts/prepare-db-tests.mjs',
+        path === 'scripts/prepare-db-tests.mjs' ||
+        path === 'scripts/schema-functions.mjs',
     ),
     sniper: runtimePaths.some((path) => selectsPath(path, 'services/sniper/')),
     // Ein unbekannter Vergleich oder ein leerer Diff darf den Qualitätsjob nicht ersetzen.
