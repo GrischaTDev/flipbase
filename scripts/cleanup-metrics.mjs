@@ -1,12 +1,18 @@
 // Kennzahlen der Aufräumaktion (docs/cleanup/README.md).
-// Schuld-Kennzahlen dürfen nur sinken: `--check` vergleicht mit dem gespeicherten
-// Startwert und scheitert, sobald eine davon steigt. Info-Kennzahlen (Tests,
-// Arbeitsbereiche, Dateigrößen) werden nur berichtet.
+// `--check` scheitert, wenn ein Stand neue Altlasten hinzufügt oder eine übergroße
+// Datei anlegt oder vergrößert. Die übrigen Kennzahlen werden nur berichtet.
 import { execFile } from 'node:child_process';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  changedCodeFiles,
+  countLines,
+  grownLargeFiles,
+  hasLineLimit,
+  LARGE_FILE_LINES,
+} from './large-file-limit.mjs';
 
 export const BASELINE_PATH = 'docs/cleanup/cleanup-metrics-baseline.json';
 
@@ -67,7 +73,7 @@ export const METRIC_LABELS = {
   unusedSharedComponents: 'Shared Components ohne Verwender',
   globalStyleLines: 'Zeilen in globalen Stildateien (src/styles.css, src/styles/)',
   componentStyleFiles: 'Eigene Stildateien in src/app',
-  largeFiles: 'App-Dateien über 800 Zeilen',
+  largeFiles: `Code-Dateien über ${LARGE_FILE_LINES} Zeilen`,
   workspaceReferencesApp: 'Treffer „workspace“ in src/app',
   workspaceReferencesDatabase: 'Treffer „workspace“ in supabase/',
   workspaceReferencesServices: 'Treffer „workspace“ in services/ und tools/',
@@ -86,7 +92,6 @@ export const METRIC_LABELS = {
 
 const isSpec = (path) => /\.spec\.ts$/u.test(path);
 const count = (source, pattern) => source.match(pattern)?.length ?? 0;
-const lines = (source) => (source.length === 0 ? 0 : source.split('\n').length);
 
 async function listFiles(root, directory) {
   const absolute = join(root, directory);
@@ -229,10 +234,10 @@ export function collectMetrics(files) {
   const browserSpecs = files.filter(
     ({ path }) => path.startsWith('e2e/') && path.endsWith('.spec.ts'),
   );
-  const largeFiles = appCode
-    .filter(({ path }) => /\.(?:ts|html)$/u.test(path))
-    .map(({ path, source }) => ({ path, lines: lines(source) }))
-    .filter(({ lines: fileLines }) => fileLines > 800)
+  const largeFiles = files
+    .filter(({ path }) => hasLineLimit(path))
+    .map(({ path, source }) => ({ path, lines: countLines(source) }))
+    .filter(({ lines }) => lines > LARGE_FILE_LINES)
     .sort((a, b) => b.lines - a.lines);
   const unusedSharedComponents = findUnusedSharedComponents(files);
   const inArea = (prefixes) =>
@@ -250,7 +255,7 @@ export function collectMetrics(files) {
     unusedSharedComponents: unusedSharedComponents.length,
     globalStyleLines: files
       .filter(({ path }) => path === 'src/styles.css' || /^src\/styles\/[^/]+\.css$/u.test(path))
-      .reduce((total, { source }) => total + lines(source), 0),
+      .reduce((total, { source }) => total + countLines(source), 0),
     componentStyleFiles: componentStyles.length,
     largeFiles: largeFiles.length,
     workspaceReferencesApp: sum(appCode, workspacePattern),
@@ -269,10 +274,10 @@ export function collectMetrics(files) {
     serviceTestFiles: inArea(['services/']).filter(({ path }) =>
       /\.(?:test|spec)\.(?:[cm]?[jt]s)$/u.test(path),
     ).length,
-    testLines: unitSpecs.reduce((total, { source }) => total + lines(source), 0),
+    testLines: unitSpecs.reduce((total, { source }) => total + countLines(source), 0),
     appLines: srcTs
       .filter(({ path }) => !isSpec(path))
-      .reduce((total, { source }) => total + lines(source), 0),
+      .reduce((total, { source }) => total + countLines(source), 0),
   };
   return { metrics, details: { unusedSharedComponents, largeFiles } };
 }
@@ -373,8 +378,8 @@ function printReport({ metrics, details }, baseline) {
     console.log(`\nShared Components ohne Verwender: ${details.unusedSharedComponents.join(', ')}`);
   }
   if (details.largeFiles.length > 0) {
-    console.log('\nGrößte App-Dateien:');
-    for (const file of details.largeFiles.slice(0, 15)) {
+    console.log('\nGrößte Code-Dateien:');
+    for (const file of details.largeFiles) {
       console.log(`  ${String(file.lines).padStart(6)}  ${file.path}`);
     }
   }
@@ -415,8 +420,21 @@ async function main(argv) {
         console.error(
           'Neue Altlasten bitte vermeiden (docs/cleanup/README.md). Shared Components und Theme-Variablen nutzen.',
         );
-        return 1;
       }
+      const grownFiles = grownLargeFiles(await changedCodeFiles(root, base));
+      for (const { path, before, after } of grownFiles) {
+        console.error(
+          before === 0
+            ? `Neue Datei mit ${after} Zeilen: ${path}`
+            : `Zu große Datei gewachsen: ${path} von ${before} auf ${after} Zeilen`,
+        );
+      }
+      if (grownFiles.length > 0) {
+        console.error(
+          `Höchstens ${LARGE_FILE_LINES} Zeilen je Code-Datei. Nach Aufgaben aufteilen (docs/cleanup/README.md).`,
+        );
+      }
+      if (rising.length > 0 || grownFiles.length > 0) return 1;
       const falling = FILE_DEBT_METRICS.filter((key) => delta[key] < 0);
       console.log(
         falling.length

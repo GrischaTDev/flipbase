@@ -385,6 +385,8 @@ Statische Dateien: `public/images/` (bevorzugt `.svg`/`.webp`), `public/icons/`,
 - Lazy Loading für Feature-Routes.
 - Keine Globals wie `new Date()` und keine Arrow-Funktionen im Template.
 - Komponenten klein halten, eine Verantwortung je Komponente.
+- Handgeschriebener Code (App, Dienste, Erweiterung, Edge Functions, Skripte) hat höchstens
+  800 Zeilen je Datei. Größere Altbestände dürfen nicht wachsen; `cleanup:check` prüft das.
 
 ## TypeScript
 
@@ -497,9 +499,11 @@ Statische Dateien: `public/images/` (bevorzugt `.svg`/`.webp`), `public/icons/`,
   direkt darunter. Änderungen an dieser Stelle vornehmen, nicht in einer späteren Datei
   neu definieren. Sie darf Tabellen und Funktionen späterer Dateien nutzen. Kein
   `do`-Block darf Funktionstexte per `pg_get_functiondef` umschreiben: Der Text in der
-  Datei muss der gültige sein.
+  Datei muss der gültige sein. `check-schema-registration.test.mjs` prüft beides.
 - **Migrationen übernehmen den vollständigen Funktionstext aus der Schemadatei**, nicht
-  aus einer älteren Migration. Sonst gehen spätere Rechteprüfungen verloren.
+  aus einer älteren Migration. Sonst gehen spätere Rechteprüfungen verloren. Auch
+  `revoke` und `grant` von Hand übernehmen, `db diff` lässt sie oft aus. Der Datenbank-Job
+  vergleicht Funktionen samt Rechten, Trigger und Zugriffsregeln beider Seiten.
 - **Alle Tabellen bleiben im Postgres-Schema `public`.** Getrennte
   Postgres-Schemas (Namensräume) nicht anlegen — PostgREST, die generierten Typen
   und der Client gehen von `public` aus.

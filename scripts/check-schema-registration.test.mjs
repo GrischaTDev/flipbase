@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import { getCheckCommands } from './ci-checks.mjs';
+import {
+  duplicateFunctions,
+  filesRewritingFunctions,
+  functionSignatures,
+  readSchemaFiles,
+} from './schema-functions.mjs';
 import '../supabase/test-support/kleinanzeigen-rest-precision-response.test.mjs';
 
 test('registers every declarative schema exactly once', async () => {
@@ -30,6 +36,37 @@ test('registers every declarative schema exactly once', async () => {
     registeredPaths.indexOf('./schemas/99_platform_admin.sql') <
       registeredPaths.indexOf('./schemas/50_sniper.sql'),
     'Betreiberfunktionen müssen vor den Bot-Policies geladen werden',
+  );
+});
+
+test('defines every SQL function exactly once and never rewrites its text', async () => {
+  const files = await readSchemaFiles();
+
+  assert.deepEqual(duplicateFunctions(files), [], 'Funktion mehrfach in supabase/schemas/');
+  assert.deepEqual(
+    filesRewritingFunctions(files),
+    [],
+    'Funktionstext wird beim Aufbau umgeschrieben',
+  );
+});
+
+test('finds repeated definitions across files but accepts overloads', () => {
+  const first = `create or replace function public.price(p_id uuid, p_limit int default greatest(1, 2))
+returns integer language sql as $$ select 1 $$;`;
+  const repeated = 'CREATE FUNCTION "public"."price"(p_id uuid, p_limit integer) returns integer;';
+  const overload = 'create function public.price(p_id uuid) returns integer;';
+
+  assert.deepEqual(functionSignatures(first), ['price(p_id uuid, p_limit integer)']);
+  assert.deepEqual(
+    duplicateFunctions([
+      { path: 'a.sql', sql: first },
+      { path: 'b.sql', sql: `${overload}\n${repeated}` },
+    ]),
+    ['price(p_id uuid, p_limit integer): a.sql, b.sql'],
+  );
+  assert.deepEqual(
+    filesRewritingFunctions([{ path: 'c.sql', sql: 'select pg_get_functiondef(1);' }]),
+    ['c.sql'],
   );
 });
 
