@@ -1,12 +1,14 @@
 import { deepStrictEqual as assertEquals, throws as assertThrows } from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  buildLegacyNegotiationStages,
   calculateNegotiationPrices,
   createDefaultNegotiationConfig,
   isNegotiationConfig,
   isNegotiationEvent,
   isNegotiationOffer,
   parseNegotiationConfig,
+  resolveNegotiationStepValues,
 } from './negotiation-config.ts';
 
 test('Verhandlung: Euro, Prozente, Preisbereiche und Centrundung', () => {
@@ -145,4 +147,75 @@ test('Verhandlung: keine unbekannten oder unbeschränkten Konfigurationsfelder',
     }),
     true,
   );
+});
+
+test('Verhandlung: direkte Euro- und Prozentschritte rechnen exakt ohne Rundungsabweichung', () => {
+  const base = createDefaultNegotiationConfig();
+  // 2 € -> 4 € -> 6 € bei 50 € ohne Rundungsfehler durch ganzzahlige Prozentanteile (1,98 €).
+  const euroConfig = {
+    ...base,
+    discountType: 'amount' as const,
+    discountValue: 6,
+    stepValues: [2, 4, 6],
+    stages: buildLegacyNegotiationStages([2, 4, 6]),
+  };
+  assertEquals(isNegotiationConfig(euroConfig), true);
+  assertEquals(calculateNegotiationPrices(5000, euroConfig), {
+    minimumPriceCents: 4400,
+    stagePriceCents: [4800, 4600, 4400],
+  });
+
+  // Preisregel mit eigenen Euro-Schritten überschreibt Standardschritte sauber.
+  const bandConfig = {
+    ...base,
+    discountType: 'percentage' as const,
+    discountValue: 10,
+    stepValues: [5, 8, 10],
+    priceBands: [
+      {
+        upToCents: 2000,
+        discountType: 'amount' as const,
+        discountValue: 4,
+        stepValues: [2, 4],
+      },
+    ],
+  };
+  assertEquals(isNegotiationConfig(bandConfig), true);
+  assertEquals(calculateNegotiationPrices(1500, bandConfig), {
+    minimumPriceCents: 1100,
+    stagePriceCents: [1300, 1100],
+  });
+  assertEquals(calculateNegotiationPrices(5000, bandConfig), {
+    minimumPriceCents: 4500,
+    stagePriceCents: [4750, 4600, 4500],
+  });
+
+  // Bestehende gespeicherte Einstellungen ohne stepValues werden direkt lesbar umgerechnet.
+  assertEquals(resolveNegotiationStepValues(base, base.stages), [5, 8, 10]);
+  assertEquals(
+    resolveNegotiationStepValues({ discountType: 'amount', discountValue: 10 }, [50, 80, 100]),
+    [5, 8, 10],
+  );
+
+  // Ungültige direkte Schrittlisten werden strikt abgewiesen.
+  for (const invalid of [
+    { ...euroConfig, stepValues: [] },
+    { ...euroConfig, stepValues: [4, 2, 6] },
+    { ...euroConfig, stepValues: [2, 4] },
+    { ...euroConfig, stepValues: [2, 4, 6.001] },
+    { ...base, discountType: 'percentage' as const, discountValue: 51, stepValues: [10, 51] },
+    {
+      ...base,
+      priceBands: [
+        {
+          upToCents: 2000,
+          discountType: 'amount' as const,
+          discountValue: 4,
+          stepValues: [3, 3],
+        },
+      ],
+    },
+  ]) {
+    assertEquals(isNegotiationConfig(invalid), false);
+  }
 });

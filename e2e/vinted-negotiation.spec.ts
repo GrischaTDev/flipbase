@@ -390,9 +390,13 @@ for (const [width, theme] of [
     const view = page.locator('app-vinted-negotiation');
     const saveButton = view.getByRole('button', { name: 'Speichern', exact: true });
     await expect(saveButton).toBeDisabled();
-    await view.getByRole('combobox', { name: 'Art des Nachlasses', exact: true }).click();
-    await page.getByRole('option', { name: '€', exact: true }).click();
-    await view.getByLabel('Höchstens nachlassen', { exact: true }).fill('10');
+    await view
+      .getByRole('group', { name: 'Einheit für Nachlass', exact: true })
+      .getByRole('button', { name: '€', exact: true })
+      .click();
+    await view.getByLabel('1. Gegenangebot, Nachlass', { exact: true }).fill('2');
+    await view.getByLabel('2. Gegenangebot, Nachlass', { exact: true }).fill('4');
+    await view.getByLabel('Letzter Preis, Nachlass', { exact: true }).fill('6');
     await expect(saveButton).toBeEnabled();
     await view.getByRole('combobox', { name: 'Wartezeit', exact: true }).click();
     await page.getByRole('option', { name: '1 Minute', exact: true }).click();
@@ -404,14 +408,10 @@ for (const [width, theme] of [
     await expect(view.getByLabel('Eigene Wartezeit', { exact: true })).toHaveValue('1');
     await view.getByLabel('Eigene Wartezeit', { exact: true }).fill('7');
     await expect(view.getByLabel('Eigene Wartezeit', { exact: true })).toHaveValue('7');
-    await expect(view).toContainText('45,00');
-    await expect(view).toContainText('42,00');
-    await expect(view).toContainText('40,00');
-    await expect(view.locator('[data-stage-discount]')).toHaveText([
-      /^= 10 % bei 50,00\s€$/,
-      /^= 16 % bei 50,00\s€$/,
-      /^= 20 % bei 50,00\s€$/,
-    ]);
+    await expect(view.locator('[data-negotiation-preview]')).toContainText('48,00');
+    await expect(view.locator('[data-negotiation-preview]')).toContainText('46,00');
+    await expect(view.locator('[data-negotiation-preview]')).toContainText('44,00');
+    await expect(view.locator('[data-negotiation-preview]')).toContainText('direkt annehmen');
     await view.getByRole('tab', { name: 'Nachrichten', exact: true }).click();
     await view.getByRole('button', { name: /^Artikel gekauft/ }).click();
     const purchase = view
@@ -434,7 +434,7 @@ for (const [width, theme] of [
     await view.getByRole('button', { name: 'Aktualisieren', exact: true }).click();
     await expect(saveButton).toBeEnabled();
     await view.getByRole('tab', { name: 'Preise', exact: true }).click();
-    await expect(view.getByLabel('Höchstens nachlassen', { exact: true })).toHaveValue('10');
+    await expect(view.getByLabel('Letzter Preis, Nachlass', { exact: true })).toHaveValue('6');
     await expect(view.getByLabel('Eigene Wartezeit', { exact: true })).toHaveValue('7');
     await view.getByRole('tab', { name: 'Nachrichten', exact: true }).click();
     await expect(purchase.getByRole('textbox').nth(2)).toHaveValue('Dein Paket folgt.');
@@ -446,6 +446,9 @@ for (const [width, theme] of [
     expect(mocked.saves[0]).not.toHaveProperty('p_connection_id');
     expect(mocked.saves[0].p_expected_version).toBe(0);
     expect(mocked.saves[0].p_config).toMatchObject({
+      discountType: 'amount',
+      discountValue: 6,
+      stepValues: [2, 4, 6],
       purchaseEnabled: false,
       delaySeconds: 420,
       messages: {

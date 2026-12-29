@@ -1,12 +1,30 @@
 -- Kontobezogene Verhandlungen haben eigene Regeln und Aufträge, unabhängig von der Text-Outbox.
 create or replace function public.marketplace_negotiation_discount_valid(p_discount jsonb)
-returns boolean language sql immutable security invoker set search_path='' as $$
-  select coalesce(jsonb_typeof(p_discount->'discountValue')='number'
-    and (p_discount->>'discountValue')::numeric>0
-    and case p_discount->>'discountType'
-      when 'percentage' then (p_discount->>'discountValue')::numeric<=50 and trunc((p_discount->>'discountValue')::numeric*100)=(p_discount->>'discountValue')::numeric*100
-      when 'amount' then (p_discount->>'discountValue')::numeric<=500000 and trunc((p_discount->>'discountValue')::numeric*100)=(p_discount->>'discountValue')::numeric*100
-      else false end,false);
+returns boolean language plpgsql immutable security invoker set search_path='' as $$
+declare v_type text; v_limit numeric; v_value numeric; v_step jsonb; v_step_value numeric; v_previous numeric:=0;
+begin
+  if p_discount is null or jsonb_typeof(p_discount)<>'object' then return false; end if;
+  v_type:=p_discount->>'discountType';
+  if v_type='percentage' then v_limit:=50;
+  elsif v_type='amount' then v_limit:=500000;
+  else return false; end if;
+  if jsonb_typeof(p_discount->'discountValue') is distinct from 'number' then return false; end if;
+  v_value:=(p_discount->>'discountValue')::numeric;
+  if v_value<=0 or v_value>v_limit or trunc(v_value*100)<>v_value*100 then return false; end if;
+  if p_discount ? 'stepValues' then
+    if jsonb_typeof(p_discount->'stepValues') is distinct from 'array'
+      or jsonb_array_length(p_discount->'stepValues') not between 1 and 10 then return false; end if;
+    for v_step in select * from jsonb_array_elements(p_discount->'stepValues') loop
+      if jsonb_typeof(v_step) is distinct from 'number' then return false; end if;
+      v_step_value:=v_step::numeric;
+      if v_step_value<=v_previous or v_step_value>v_limit or trunc(v_step_value*100)<>v_step_value*100 then return false; end if;
+      v_previous:=v_step_value;
+    end loop;
+    if round(v_previous*100)<>round(v_value*100) then return false; end if;
+  end if;
+  return true;
+exception when invalid_text_representation or numeric_value_out_of_range then return false;
+end;
 $$;
 
 create or replace function public.marketplace_negotiation_config_valid(p_config jsonb)
@@ -14,8 +32,8 @@ returns boolean language plpgsql immutable security invoker set search_path='' a
 declare v_band jsonb; v_stage jsonb; v_event text; v_step jsonb; v_template jsonb; v_previous numeric:=0; v_limit numeric; v_index integer:=0;
 begin
   if p_config is null or jsonb_typeof(p_config)<>'object' then return false; end if;
-  if (select count(*) from jsonb_object_keys(p_config))<>8
-    or exists(select 1 from jsonb_object_keys(p_config) field where field<>all(array['discountType','discountValue','priceBands','stages','delaySeconds','sendOrder','purchaseEnabled','messages']))
+  if not (p_config ?& array['discountType','discountValue','priceBands','stages','delaySeconds','sendOrder','purchaseEnabled','messages'])
+    or exists(select 1 from jsonb_object_keys(p_config) field where field<>all(array['discountType','discountValue','priceBands','stages','delaySeconds','sendOrder','purchaseEnabled','messages','stepValues']))
     or not public.marketplace_negotiation_discount_valid(p_config)
     or jsonb_typeof(p_config->'delaySeconds') is distinct from 'number' or (p_config->>'delaySeconds')::numeric not between 0 and 604800
     or trunc((p_config->>'delaySeconds')::numeric)<>(p_config->>'delaySeconds')::numeric
@@ -25,8 +43,9 @@ begin
     or jsonb_typeof(p_config->'messages') is distinct from 'object' then return false; end if;
   for v_band in select * from jsonb_array_elements(p_config->'priceBands') loop
     v_index:=v_index+1;
-    if jsonb_typeof(v_band)<>'object' or (select count(*) from jsonb_object_keys(v_band))<>3
-      or exists(select 1 from jsonb_object_keys(v_band) field where field<>all(array['upToCents','discountType','discountValue']))
+    if jsonb_typeof(v_band)<>'object'
+      or not (v_band ?& array['upToCents','discountType','discountValue'])
+      or exists(select 1 from jsonb_object_keys(v_band) field where field<>all(array['upToCents','discountType','discountValue','stepValues']))
       or not public.marketplace_negotiation_discount_valid(v_band) then return false; end if;
     if v_band->'upToCents'='null'::jsonb then
       if v_index<>jsonb_array_length(p_config->'priceBands') then return false; end if;
@@ -483,13 +502,53 @@ CREATE OR REPLACE FUNCTION public.marketplace_record_negotiation_entry()
  LANGUAGE plpgsql
  SET search_path TO ''
 AS $function$
-declare v_settings public.marketplace_negotiation_settings; v_thread public.marketplace_negotiation_threads; v_offer jsonb:=new.body->'negotiationOffer'; v_event jsonb:=new.body->'negotiationEvent'; v_conversation uuid:=new.parent_id; v_item text; v_event_name text; v_action text; v_price bigint; v_original bigint; v_minimum bigint; v_event_offer jsonb;
+declare v_settings public.marketplace_negotiation_settings; v_thread public.marketplace_negotiation_threads; v_offer jsonb:=new.body->'negotiationOffer'; v_event jsonb:=new.body->'negotiationEvent'; v_conversation uuid:=new.parent_id; v_item text; v_event_name text; v_action text; v_price bigint; v_original bigint; v_minimum bigint; v_event_offer jsonb; v_rule jsonb; v_band jsonb; v_stage_count integer; v_step_discount bigint;
 begin
   perform pg_advisory_xact_lock(91731,1);
   if tg_op='UPDATE' and old.body->'negotiationOffer' is not null and new.body->'negotiationOffer' is distinct from old.body->'negotiationOffer' then
     update public.marketplace_negotiation_jobs job set state='cancelled',error_code='source_offer_changed',updated_at=clock_timestamp()
       where workspace_id=new.workspace_id and connection_id=new.connection_id and message_id=new.id and state in ('queued','claimed')
         and not (job.action='message' and exists(select 1 from public.marketplace_negotiation_jobs confirmed where confirmed.thread_id=job.thread_id and confirmed.source_key=job.source_key and confirmed.action in ('accept','counter') and confirmed.state='sent'));
+  end if;
+  -- Ein geschlossenes, reserviertes oder inaktives Inserat stoppt offene Gegenangebote sofort.
+  if new.kind='publication'
+    and (new.body->'isClosed'='true'::jsonb or new.body->'isReserved'='true'::jsonb
+      or (new.body ? 'publicationState' and new.body->>'publicationState' is distinct from 'active')) then
+    update public.marketplace_negotiation_jobs job set state='cancelled',error_code='inactive_item',updated_at=clock_timestamp()
+      where job.workspace_id=new.workspace_id and job.connection_id=new.connection_id and job.state in ('queued','claimed')
+        and job.event_name<>'purchased'
+        and (job.command->>'itemId'=new.external_id
+          or exists(select 1 from public.marketplace_negotiation_threads thread where thread.id=job.thread_id and thread.item_id=new.external_id))
+        and not (job.action='message' and exists(select 1 from public.marketplace_negotiation_jobs confirmed where confirmed.thread_id=job.thread_id and confirmed.source_key=job.source_key and confirmed.action='accept' and confirmed.state='sent'));
+    return null;
+  end if;
+  -- Ein als verkauft oder abgeschlossen gemeldetes Gespräch beendet offene Verhandlungen.
+  if new.kind='conversation'
+    and coalesce(new.body->>'transactionStatus','') in ('sold','completed','transaction_completed','Verkauft','Versendet','Transaktion erfolgreich beendet.') then
+    update public.marketplace_negotiation_threads set purchased=true
+      where workspace_id=new.workspace_id and connection_id=new.connection_id and conversation_id=new.id and not purchased;
+    update public.marketplace_negotiation_jobs job set state='cancelled',error_code='purchased',updated_at=clock_timestamp()
+      where job.workspace_id=new.workspace_id and job.connection_id=new.connection_id and job.conversation_id=new.id
+        and job.event_name<>'purchased' and job.state in ('queued','claimed');
+    return null;
+  end if;
+  -- Ein auf Vinted bereits angenommenes Angebot beendet jede laufende Gegenangebots-Warteschlange.
+  if new.kind='message'
+    and coalesce(new.body->>'messageType','') in ('offer_request_message','offer_message')
+    and new.body->>'offerStatus'='accepted' then
+    if v_conversation is null then
+      select id into v_conversation from public.marketplace_account_entries
+        where workspace_id=new.workspace_id and connection_id=new.connection_id and kind='conversation' and external_id=new.body->>'externalConversationId';
+    end if;
+    if v_conversation is not null then
+      update public.marketplace_negotiation_threads set accepted=true
+        where workspace_id=new.workspace_id and connection_id=new.connection_id and conversation_id=v_conversation and not accepted;
+      update public.marketplace_negotiation_jobs job set state='cancelled',error_code='offer_already_accepted',updated_at=clock_timestamp()
+        where job.workspace_id=new.workspace_id and job.connection_id=new.connection_id and job.conversation_id=v_conversation
+          and job.state in ('queued','claimed')
+          and job.event_name not in ('purchased','after_acceptance')
+          and not (job.action='message' and exists(select 1 from public.marketplace_negotiation_jobs confirmed where confirmed.thread_id=job.thread_id and confirmed.source_key=job.source_key and confirmed.action='accept' and confirmed.state='sent'));
+    end if;
   end if;
   if v_offer is null and v_event is null then return null; end if;
   if v_conversation is null then select id into v_conversation from public.marketplace_account_entries where workspace_id=new.workspace_id and connection_id=new.connection_id and kind='conversation' and external_id=new.body->>'externalConversationId'; end if;
@@ -536,6 +595,14 @@ begin
   if not v_settings.enabled or new.kind<>'message' or new.body->>'direction' is distinct from 'inbound' or not public.marketplace_negotiation_offer_valid(new.workspace_id,new.connection_id,v_conversation,v_offer) then return null; end if;
   insert into public.marketplace_negotiation_threads(workspace_id,connection_id,conversation_id,item_id,transaction_id) values(new.workspace_id,new.connection_id,v_conversation,v_offer->>'itemId',v_offer->>'transactionId') on conflict do nothing;
   select * into v_thread from public.marketplace_negotiation_threads where workspace_id=new.workspace_id and connection_id=new.connection_id and conversation_id=v_conversation and item_id=v_offer->>'itemId' for update;
+  if not v_thread.accepted and exists(select 1 from public.marketplace_account_entries accepted_entry
+    where accepted_entry.workspace_id=new.workspace_id and accepted_entry.connection_id=new.connection_id
+      and accepted_entry.parent_id=v_conversation and accepted_entry.kind='message'
+      and coalesce(accepted_entry.body->>'messageType','') in ('offer_request_message','offer_message')
+      and accepted_entry.body->>'offerStatus'='accepted') then
+    update public.marketplace_negotiation_threads set accepted=true where id=v_thread.id;
+    v_thread.accepted:=true;
+  end if;
   if v_thread.purchased or v_thread.transaction_id<>v_offer->>'transactionId' or v_thread.last_offer_id=v_offer->>'offerId' or new.sort_at<=v_thread.last_offer_at
     or exists(select 1 from public.marketplace_negotiation_jobs where thread_id=v_thread.id and source_key='offer:'||(v_offer->>'offerId')) then return null; end if;
   -- Neue Eingänge überspringen keine noch unbestätigte Stufe und lösen keine unbekannten Versuche erneut aus.
@@ -544,12 +611,25 @@ begin
   update public.marketplace_negotiation_threads set last_offer_at=new.sort_at,last_offer_id=v_offer->>'offerId' where id=v_thread.id;
   v_original:=(v_offer->>'originalPriceCents')::bigint;
   begin v_minimum:=public.marketplace_negotiation_minimum_price(v_original,v_settings.config); exception when sqlstate '22023' then return null; end;
+  v_rule:=v_settings.config;
+  for v_band in select * from jsonb_array_elements(v_settings.config->'priceBands') loop
+    if v_band->'upToCents'='null'::jsonb or v_original<=(v_band->>'upToCents')::bigint then v_rule:=v_band; exit; end if;
+  end loop;
+  v_stage_count:=case when v_rule ? 'stepValues' then jsonb_array_length(v_rule->'stepValues') else jsonb_array_length(v_settings.config->'stages') end;
   if v_thread.accepted then v_event_name:='after_acceptance';
   elsif (v_offer->>'offeredPriceCents')::bigint>=v_minimum then v_action:='accept'; v_event_name:='accepted';
-  elsif v_thread.completed_stages>=jsonb_array_length(v_settings.config->'stages') then v_event_name:='after_final';
+  elsif v_thread.completed_stages>=v_stage_count then v_event_name:='after_final';
   else
-    v_action:='counter'; v_price:=v_original-round((v_original-v_minimum)*(v_settings.config->'stages'->>v_thread.completed_stages)::numeric/100);
-    v_event_name:=case when v_thread.completed_stages+1=jsonb_array_length(v_settings.config->'stages') then 'final' else 'counter' end;
+    v_action:='counter';
+    if v_rule ? 'stepValues' then
+      v_step_discount:=round(case v_rule->>'discountType'
+        when 'amount' then (v_rule->'stepValues'->>v_thread.completed_stages)::numeric*100
+        else v_original*(v_rule->'stepValues'->>v_thread.completed_stages)::numeric/100 end);
+      v_price:=v_original-v_step_discount;
+    else
+      v_price:=v_original-round((v_original-v_minimum)*(v_settings.config->'stages'->>v_thread.completed_stages)::numeric/100);
+    end if;
+    v_event_name:=case when v_thread.completed_stages+1=v_stage_count then 'final' else 'counter' end;
   end if;
   perform public.marketplace_negotiation_plan(v_settings,v_thread,'offer:'||(v_offer->>'offerId'),v_offer,v_action,v_event_name,v_price,new.id);
   return null;
@@ -567,6 +647,13 @@ begin
       union all select job.id from public.marketplace_negotiation_jobs job join following on job.predecessor_id=following.id
     ) update public.marketplace_negotiation_jobs set state=case when new.execution_mode='cloud' then state else 'cancelled' end,
       error_code=case when new.execution_mode='cloud' then 'dependency_unresolved' else 'predecessor_not_sent' end,updated_at=clock_timestamp()
+      where id in(select id from following) and state in ('queued','claimed');
+  elsif new.state in ('cancelled','failed','skipped') and old.state is distinct from new.state then
+    -- Abgebrochene oder verworfene Vorgänger dürfen keine abhängigen Folgejobs als „Wartet“ zurücklassen.
+    with recursive following as (
+      select id from public.marketplace_negotiation_jobs where predecessor_id=new.id
+      union all select job.id from public.marketplace_negotiation_jobs job join following on job.predecessor_id=following.id
+    ) update public.marketplace_negotiation_jobs set state='cancelled',error_code='predecessor_not_sent',updated_at=clock_timestamp()
       where id in(select id from following) and state in ('queued','claimed');
   end if;
   return null;
@@ -601,8 +688,19 @@ begin
   if p_job.automated and exists(select 1 from public.marketplace_negotiation_jobs job where job.workspace_id=p_job.workspace_id and job.connection_id=p_job.connection_id
     and job.conversation_id=p_job.conversation_id and job.action='send_offer' and job.state in ('queued','claimed','sending','outcome_unknown')) then return false; end if;
   if exists(select 1 from public.marketplace_negotiation_threads where id=p_job.thread_id and purchased) and p_job.event_name<>'purchased' then return false; end if;
+  if p_job.event_name<>'purchased' and exists(select 1 from public.marketplace_account_entries conversation
+    where conversation.workspace_id=p_job.workspace_id and conversation.connection_id=p_job.connection_id
+      and conversation.id=p_job.conversation_id and conversation.kind='conversation'
+      and coalesce(conversation.body->>'transactionStatus','') in ('sold','completed','transaction_completed','Verkauft','Versendet','Transaktion erfolgreich beendet.')) then return false; end if;
   if exists(select 1 from public.marketplace_negotiation_threads where id=p_job.thread_id and accepted)
     and (p_job.action<>'message' or (p_job.automated and p_job.source_key like 'offer:%' and p_job.event_name in ('counter','final'))) then return false; end if;
+  if p_job.event_name not in ('purchased','after_acceptance')
+    and not (p_job.action='message' and exists(select 1 from public.marketplace_negotiation_jobs confirmed where confirmed.thread_id=p_job.thread_id and confirmed.source_key=p_job.source_key and confirmed.action='accept' and confirmed.state='sent'))
+    and exists(select 1 from public.marketplace_account_entries accepted_entry
+      where accepted_entry.workspace_id=p_job.workspace_id and accepted_entry.connection_id=p_job.connection_id
+        and accepted_entry.parent_id=p_job.conversation_id and accepted_entry.kind='message'
+        and coalesce(accepted_entry.body->>'messageType','') in ('offer_request_message','offer_message')
+        and accepted_entry.body->>'offerStatus'='accepted') then return false; end if;
   if p_job.automated then
     if not public.marketplace_automated_negotiation_authorized(
       p_job.workspace_id, p_job.connection_id, p_job.requested_by, p_job.execution_mode,

@@ -48,7 +48,7 @@
   />
 
   <form id="negotiation-settings" class="min-w-0" [formGroup]="form" (ngSubmit)="save()">
-    <fieldset class="min-w-0" [disabled]="busy() || loading() || !settings()">
+    <fieldset class="min-w-0" [disabled]="formDisabled()">
       <div
         role="tabpanel"
         id="negotiation-panel-prices"
@@ -57,60 +57,94 @@
         [hidden]="activeTab() !== 'prices'"
       >
         <div class="min-w-0 space-y-5">
-          <app-card title="Verhandlungsschritte" subtitle="Anteil am erlaubten Nachlass">
-            <div class="flex flex-wrap items-center gap-2">
-              @for (stage of form.controls.stages.controls; track stage; let index = $index) {
-                @if (index) {
-                  <span class="text-fb-text-secondary" aria-hidden="true">→</span>
-                }
-                <div class="flex items-center gap-0.5">
+          <app-card title="Verhandlungsschritte" subtitle="Direkter Nachlass je Gegenangebot">
+            <app-segmented-choice
+              card-header-actions
+              label="Einheit für Nachlass"
+              [options]="discountUnitChoices"
+              [value]="discountType()"
+              [disabled]="formDisabled()"
+              (valueChange)="chooseDiscountType($event)"
+            />
+
+            <div class="space-y-2.5" data-negotiation-steps>
+              @for (
+                step of form.controls.steps.controls;
+                track step;
+                let index = $index;
+                let count = $count;
+                let last = $last
+              ) {
+                <div
+                  class="flex flex-wrap items-center gap-2.5 rounded-lg border px-3 py-2"
+                  [class.border-fb-line]="!last"
+                  [class.border-fb-border]="last"
+                  [class.bg-fb-subtle]="last"
+                >
+                  <span
+                    class="grid size-6 shrink-0 place-items-center rounded-full text-caption font-semibold tabular-nums"
+                    [class.bg-fb-subtle]="!last"
+                    [class.text-fb-text-secondary]="!last"
+                    [class.bg-fb-primary]="last"
+                    [class.text-fb-on-accent]="last"
+                    aria-hidden="true"
+                    >{{ index + 1 }}</span
+                  >
+                  <span
+                    class="min-w-28 text-body"
+                    [class.font-semibold]="last"
+                    [class.text-fb-text-primary]="last"
+                    [class.text-fb-text-secondary]="!last"
+                    >{{ stepLabel(index, count) }}</span
+                  >
                   <app-number-input
-                    class="w-24"
-                    [ariaLabel]="'Schritt ' + (index + 1)"
-                    [formControl]="stage"
-                    [min]="1"
-                    [max]="100"
-                    unit="%"
+                    class="w-28"
+                    [ariaLabel]="stepLabel(index, count) + ', Nachlass'"
+                    [formControl]="step"
+                    [min]="0.01"
+                    [max]="discountMax()"
+                    [step]="0.01"
+                    [unit]="discountUnitSymbol()"
                   />
-                  @if (stageDiscountLabels()[index]; as discountLabel) {
+                  @if (
+                    !previewState().matchedBand &&
+                    defaultStepPreviewPrices()[index] !== null &&
+                    defaultStepPreviewPrices()[index] !== undefined
+                  ) {
                     <span
-                      class="px-1 text-xs whitespace-nowrap text-fb-text-secondary"
-                      data-stage-discount
-                      >= {{ discountLabel }}</span
+                      class="text-caption whitespace-nowrap text-fb-text-secondary tabular-nums"
+                      data-step-preview
+                      >→ {{ formatPrice(defaultStepPreviewPrices()[index]!) }}</span
                     >
                   }
-                  @if (form.controls.stages.length > 1) {
+                  @if (count > 1) {
                     <app-button
+                      class="ml-auto"
                       variant="table-action"
                       [icon]="removeIcon"
                       [iconOnly]="true"
-                      [ariaLabel]="'Schritt ' + (index + 1) + ' entfernen'"
+                      [ariaLabel]="stepLabel(index, count) + ' entfernen'"
                       (clicked)="removeStage(index)"
                     />
                   }
                 </div>
               }
+            </div>
+
+            <div class="mt-3">
               <app-button
                 size="slim"
-                [disabled]="form.controls.stages.length >= 10"
+                [icon]="addIcon"
+                [disabled]="form.controls.steps.length >= 10"
                 (clicked)="addStage()"
                 >Schritt hinzufügen</app-button
               >
             </div>
+
             <div
-              class="mt-3 flex h-1.5 overflow-hidden rounded-full bg-fb-subtle"
-              aria-hidden="true"
-            >
-              @for (width of stageWidths(); track $index) {
-                <span
-                  class="h-full border-r-2 border-fb-surface bg-fb-primary"
-                  [style.width.%]="width"
-                ></span>
-              }
-            </div>
-            <div
-              class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-fb-subtle px-3 py-2 text-xs text-fb-text-secondary"
+              class="mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-fb-subtle px-3 py-2.5 text-caption text-fb-text-secondary"
               aria-live="polite"
+              data-negotiation-preview
             >
               <span>Beispiel bei</span>
               <app-number-input
@@ -121,70 +155,134 @@
                 [step]="0.01"
                 unit="€"
               />
+              @if (previewState().matchedBand; as matchedBand) {
+                <app-badge tone="neutral">{{
+                  matchedBand.upToCents
+                    ? 'Regel bis ' + formatPrice(matchedBand.upToCents)
+                    : 'Regel übrige Preise'
+                }}</app-badge>
+              }
               @if (preview(); as preview) {
-                @for (price of preview.stagePriceCents; track $index) {
+                @for (price of preview.stagePriceCents; track $index; let last = $last) {
                   <span aria-hidden="true">→</span>
-                  <strong class="text-body font-semibold text-fb-text-primary">{{
-                    formatPrice(price)
-                  }}</strong>
+                  <strong
+                    class="text-body tabular-nums"
+                    [class.font-semibold]="last"
+                    [class.font-medium]="!last"
+                    [class.text-fb-text-primary]="true"
+                    >{{ formatPrice(price) }}</strong
+                  >
                 }
-                <span>letzter Preis</span>
-              } @else {
-                <span class="text-fb-critical"
-                  >Der Nachlass ist für diesen Preis nicht zulässig.</span
+                <span class="text-fb-text-secondary"
+                  >· ab {{ formatPrice(preview.minimumPriceCents) }} direkt annehmen</span
                 >
+              } @else if (previewState().reason; as reason) {
+                <span class="text-fb-critical">{{ reason }}</span>
               }
             </div>
           </app-card>
 
-          <app-card title="Grenzen nach Artikelpreis" subtitle="Die erste passende Grenze gilt">
+          <app-card
+            title="Regeln nach Artikelpreis"
+            subtitle="Ersetzt die Standardschritte für passende Artikelpreise"
+          >
             @if (form.controls.priceBands.length) {
-              <div
-                class="mb-1.5 grid grid-cols-[8rem_10rem_auto] gap-2 text-xs text-fb-text-secondary"
-                aria-hidden="true"
-              >
-                <span>Artikelpreis bis</span><span>Höchstens nachlassen</span>
+              <div class="space-y-3" data-negotiation-bands>
+                @for (band of form.controls.priceBands.controls; track band; let index = $index) {
+                  <div
+                    class="rounded-lg border border-fb-line p-3 space-y-2.5"
+                    [formGroup]="band"
+                    data-negotiation-band
+                  >
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-body font-medium text-fb-text-primary"
+                        >Artikelpreis bis</span
+                      >
+                      <app-number-input
+                        class="w-28"
+                        [ariaLabel]="'Artikelpreis bis, Regel ' + (index + 1)"
+                        formControlName="upTo"
+                        [min]="0.01"
+                        [step]="0.01"
+                        unit="€"
+                        placeholder="ohne"
+                      />
+                      <app-segmented-choice
+                        [label]="'Einheit für Regel ' + (index + 1)"
+                        [options]="discountUnitChoices"
+                        [value]="band.controls.discountType.value"
+                        [disabled]="formDisabled()"
+                        (valueChange)="chooseBandDiscountType(band, $event)"
+                      />
+                      <app-button
+                        class="ml-auto"
+                        variant="table-action"
+                        tone="critical"
+                        [icon]="removeIcon"
+                        [iconOnly]="true"
+                        [ariaLabel]="'Regel ' + (index + 1) + ' entfernen'"
+                        (clicked)="removeBand(index)"
+                      />
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                      @for (
+                        bandStep of band.controls.steps.controls;
+                        track bandStep;
+                        let stepIndex = $index;
+                        let stepCount = $count
+                      ) {
+                        @if (stepIndex) {
+                          <span class="text-fb-text-secondary" aria-hidden="true">→</span>
+                        }
+                        <div class="flex items-center gap-0.5">
+                          <app-number-input
+                            class="w-24"
+                            [ariaLabel]="
+                              'Regel ' + (index + 1) + ', ' + stepLabel(stepIndex, stepCount)
+                            "
+                            [formControl]="bandStep"
+                            [min]="0.01"
+                            [max]="band.controls.discountType.value === 'amount' ? 500000 : 50"
+                            [step]="0.01"
+                            [unit]="band.controls.discountType.value === 'amount' ? '€' : '%'"
+                          />
+                          @if (stepCount > 1) {
+                            <app-button
+                              variant="table-action"
+                              [icon]="removeIcon"
+                              [iconOnly]="true"
+                              [ariaLabel]="
+                                'Regel ' +
+                                (index + 1) +
+                                ', ' +
+                                stepLabel(stepIndex, stepCount) +
+                                ' entfernen'
+                              "
+                              (clicked)="removeBandStage(band, stepIndex)"
+                            />
+                          }
+                        </div>
+                      }
+                      <app-button
+                        size="slim"
+                        variant="ghost"
+                        [icon]="addIcon"
+                        [disabled]="band.controls.steps.length >= 10"
+                        (clicked)="addBandStage(band)"
+                        >Schritt</app-button
+                      >
+                    </div>
+                  </div>
+                }
               </div>
             }
-            <div class="space-y-2">
-              @for (band of form.controls.priceBands.controls; track band; let index = $index) {
-                <div class="grid grid-cols-[8rem_10rem_auto] items-center gap-2" [formGroup]="band">
-                  <app-number-input
-                    [ariaLabel]="'Artikelpreis bis, Grenze ' + (index + 1)"
-                    formControlName="upTo"
-                    [min]="0.01"
-                    [step]="0.01"
-                    unit="€"
-                    placeholder="ohne"
-                  />
-                  <div class="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-1.5">
-                    <app-number-input
-                      [ariaLabel]="'Höchstens nachlassen, Grenze ' + (index + 1)"
-                      formControlName="discountValue"
-                      [min]="0.01"
-                      [step]="0.01"
-                    />
-                    <app-custom-select
-                      [triggerId]="'negotiation-band-type-' + index"
-                      [ariaLabel]="'Art des Nachlasses, Grenze ' + (index + 1)"
-                      [options]="discountUnitOptions"
-                      formControlName="discountType"
-                    />
-                  </div>
-                  <app-button
-                    variant="table-action"
-                    tone="critical"
-                    [icon]="removeIcon"
-                    [iconOnly]="true"
-                    [ariaLabel]="'Grenze ' + (index + 1) + ' entfernen'"
-                    (clicked)="removeBand(index)"
-                  />
-                </div>
-              }
-            </div>
-            <div class="mt-3">
-              <app-button [disabled]="form.controls.priceBands.length >= 20" (clicked)="addBand()"
-                >Grenze hinzufügen</app-button
+            <div [class.mt-3]="form.controls.priceBands.length > 0">
+              <app-button
+                [icon]="addIcon"
+                [disabled]="form.controls.priceBands.length >= 20"
+                (clicked)="addBand()"
+                >Preisregel hinzufügen</app-button
               >
             </div>
           </app-card>
@@ -206,25 +304,6 @@
                 label="Nachricht nach Kauf"
               />
             </div>
-            <div class="flex items-center gap-2 py-2">
-              <label class="flex-1 text-body font-medium" for="negotiation-discount"
-                >Höchstens nachlassen</label
-              >
-              <app-number-input
-                class="w-16"
-                id="negotiation-discount"
-                formControlName="discountValue"
-                [min]="0.01"
-                [step]="0.01"
-              />
-              <app-custom-select
-                class="w-18"
-                triggerId="negotiation-discount-type"
-                ariaLabel="Art des Nachlasses"
-                [options]="discountUnitOptions"
-                formControlName="discountType"
-              />
-            </div>
             <div class="py-2">
               <div class="flex items-center gap-2">
                 <label class="flex-1 text-body font-medium" for="negotiation-delay-preset"
@@ -236,7 +315,7 @@
                   ariaLabel="Wartezeit"
                   [options]="delayOptions"
                   [value]="selectedDelay()"
-                  [disabled]="busy() || loading() || !settings()"
+                  [disabled]="formDisabled()"
                   (valueChange)="chooseDelay($event)"
                 />
               </div>

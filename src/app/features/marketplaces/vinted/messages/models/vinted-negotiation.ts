@@ -2,12 +2,16 @@ import { MarketplaceResponseError } from '../../../shared/models/marketplace-res
 import { isNegotiationConfig } from '../../../../../../../supabase/functions/_shared/negotiation-config';
 import type { VintedNegotiationConfig } from '../../../../../../../supabase/functions/_shared/marketplace-negotiation-contracts';
 export {
+  buildLegacyNegotiationStages,
   createDefaultNegotiationConfig,
   calculateNegotiationPrices,
   isNegotiationConfig,
+  matchNegotiationRule,
+  resolveNegotiationStepValues,
 } from '../../../../../../../supabase/functions/_shared/negotiation-config';
 export type {
   VintedNegotiationConfig,
+  VintedNegotiationPriceBand,
   NegotiationMessageEvent,
   NegotiationMessageStep,
 } from '../../../../../../../supabase/functions/_shared/marketplace-negotiation-contracts';

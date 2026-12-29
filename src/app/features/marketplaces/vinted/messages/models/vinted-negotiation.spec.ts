@@ -47,7 +47,7 @@ describe('Verhandlungsvertrag der Oberfläche', () => {
     });
     expect(() => parseNegotiationReceipt({ ok: true, id: 'job', state: 'accepted' })).toThrow();
   });
-  it('berechnet Anteile am Nachlass und prüft Preisbereiche', () => {
+  it('berechnet direkte Euro- und Prozentschritte sowie Preisbereiche', () => {
     const config = {
       ...createDefaultNegotiationConfig(),
       discountType: 'amount' as const,
@@ -60,9 +60,35 @@ describe('Verhandlungsvertrag der Oberfläche', () => {
     expect(
       calculateNegotiationPrices(5000, {
         ...config,
+        discountValue: 6,
+        stepValues: [2, 4, 6],
+      }),
+    ).toEqual({
+      minimumPriceCents: 4400,
+      stagePriceCents: [4800, 4600, 4400],
+    });
+    expect(
+      calculateNegotiationPrices(5000, {
+        ...config,
         priceBands: [{ upToCents: 5000, discountType: 'percentage', discountValue: 20 }],
       }).stagePriceCents,
     ).toEqual([4500, 4200, 4000]);
+    expect(
+      calculateNegotiationPrices(1500, {
+        ...config,
+        priceBands: [
+          {
+            upToCents: 2000,
+            discountType: 'amount',
+            discountValue: 4,
+            stepValues: [2, 4],
+          },
+        ],
+      }),
+    ).toEqual({
+      minimumPriceCents: 1100,
+      stagePriceCents: [1300, 1100],
+    });
     expect(() => calculateNegotiationPrices(1000, config)).toThrow();
   });
   it('weist falsche Gegenpreise und Bruchteile eines Cents zurück', () => {

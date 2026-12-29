@@ -9,6 +9,7 @@ import { TextFieldComponent } from '../../../../../../shared/components/text-fie
 import { NumberInputComponent } from '../../../../../../shared/components/number-input/number-input.component';
 import { CustomCheckboxComponent } from '../../../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { CustomSelectComponent } from '../../../../../../shared/components/custom-select/custom-select.component';
+import { SegmentedChoiceComponent } from '../../../../../../shared/components/segmented-choice/segmented-choice.component';
 import { AuthService } from '../../../../../../core/services/auth.service';
 import { PreparedReadService } from '../../../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../../../core/services/workspace.service';
@@ -49,6 +50,7 @@ beforeAll(async () => {
       { type: NumberInputComponent, name: 'number-input' },
       { type: CustomCheckboxComponent, name: 'custom-checkbox' },
       { type: CustomSelectComponent, name: 'custom-select' },
+      { type: SegmentedChoiceComponent, name: 'segmented-choice' },
     ].map(({ type, name }) => ({
       type,
       path: `src/app/shared/components/${name}/${name}.component.ts`,
@@ -121,9 +123,9 @@ describe('Verhandlungseinstellungen', () => {
     const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
     TestBed.tick();
     expect(component.settings()?.version).toBe(7);
-    component.form.controls.discountValue.setValue(15);
+    component.form.controls.steps.at(2).setValue(15);
     await settle();
-    expect(component.form.controls.discountValue.value).toBe(15);
+    expect(component.form.controls.steps.at(2).value).toBe(15);
     expect(api.read).not.toHaveBeenCalled();
     await component.save();
     expect(api.save.mock.calls[0][0].version).toBe(7);
@@ -132,7 +134,7 @@ describe('Verhandlungseinstellungen', () => {
   it('bewahrt beim manuellen Verlaufabruf dirty Felder, Struktur, Konflikt und Einstellungsrevision', async () => {
     const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
     await settle();
-    component.form.controls.discountValue.setValue(15);
+    component.form.controls.steps.at(2).setValue(15);
     component.addStep('accepted');
     component.messageForms.accepted.at(0).controls.templates.at(0).setValue('Mein Entwurf');
     api.save.mockRejectedValue(new Error('Versionskonflikt'));
@@ -140,7 +142,7 @@ describe('Verhandlungseinstellungen', () => {
     const events = [{ id: 'job', action: 'counter', state: 'sent' }];
     api.read.mockResolvedValue({ ...settings, version: 8, active: true, events });
     await component.reload();
-    expect(component.form.controls.discountValue.value).toBe(15);
+    expect(component.form.controls.steps.at(2).value).toBe(15);
     expect(component.messageForms.accepted.at(0).controls.templates.at(0).value).toBe(
       'Mein Entwurf',
     );
@@ -284,39 +286,92 @@ describe('Verhandlungseinstellungen', () => {
   it('sperrt doppelte Speicherung, meldet Konflikte und behält Formwerte', async () => {
     const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
     await settle();
-    component.form.controls.discountValue.setValue(15);
+    component.form.controls.steps.at(2).setValue(15);
     api.save.mockRejectedValue(new Error('Versionskonflikt'));
     await Promise.all([component.save(), component.save()]);
     expect(api.save).toHaveBeenCalledOnce();
     expect(component.error()).toBe('Versionskonflikt');
-    expect(component.form.controls.discountValue.value).toBe(15);
+    expect(component.form.controls.steps.at(2).value).toBe(15);
   });
-  it('validiert Stufen vor dem Speichern und deaktiviert ohne Kaufautomatik zu ändern', async () => {
+  it('validiert aufsteigende Schritte vor dem Speichern und deaktiviert ohne Kaufautomatik zu ändern', async () => {
     const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
     await settle();
-    component.form.controls.stages.at(2).setValue(80);
+    component.form.controls.steps.at(2).setValue(7);
     await component.save();
     expect(api.save).not.toHaveBeenCalled();
-    component.form.controls.stages.at(2).setValue(100);
+    component.form.controls.steps.at(2).setValue(12);
     component.form.controls.enabled.setValue(false);
     component.form.controls.purchaseEnabled.setValue(true);
     await component.save();
     expect(api.save.mock.calls[0][1]).toBe(false);
-    expect(api.save.mock.calls[0][2].purchaseEnabled).toBe(true);
+    expect(api.save.mock.calls[0][2]).toMatchObject({
+      purchaseEnabled: true,
+      discountValue: 12,
+      stepValues: [5, 8, 12],
+    });
   });
-  it('nennt je Schritt den tatsächlichen Rabatt statt des Anteils am Nachlass', async () => {
+  it('unterstützt direkte Euro-Schritte, Preisregeln und rechnet gespeicherte Altkonfiguration sauber um', async () => {
     const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
     await settle();
-    const labels = () => component.stageDiscountLabels().map((label) => label.replace(/\s/g, ' '));
-    component.form.controls.discountType.setValue('percentage');
-    component.form.controls.discountValue.setValue(10);
-    component.form.controls.stages.at(0).setValue(10);
-    expect(labels()).toEqual(['1 % vom Preis', '8 % vom Preis', '10 % vom Preis']);
-    component.previewPrice.setValue(40);
-    component.form.controls.discountType.setValue('amount');
-    expect(labels()).toEqual(['2,5 % bei 40,00 €', '20 % bei 40,00 €', '25 % bei 40,00 €']);
-    component.form.controls.stages.at(2).setValue(null);
-    expect(labels()).toEqual([]);
+    // Standardkonfiguration ohne stepValues (10 % mit [50, 80, 100]) wird direkt als 5 %, 8 %, 10 % angezeigt.
+    expect(component.form.controls.steps.getRawValue()).toEqual([5, 8, 10]);
+    expect(component.hasChanges()).toBe(false);
+    expect(component.preview()).toEqual({
+      minimumPriceCents: 4500,
+      stagePriceCents: [4750, 4600, 4500],
+    });
+
+    // Umstellung auf direkte Euro-Schritte: 2 € -> 4 € -> 6 €.
+    component.chooseDiscountType('amount');
+    component.form.controls.steps.at(0).setValue(2);
+    component.form.controls.steps.at(1).setValue(4);
+    component.form.controls.steps.at(2).setValue(6);
+    expect(component.preview()).toEqual({
+      minimumPriceCents: 4400,
+      stagePriceCents: [4800, 4600, 4400],
+    });
+    expect(component.config()).toMatchObject({
+      discountType: 'amount',
+      discountValue: 6,
+      stepValues: [2, 4, 6],
+    });
+
+    // Preisregel für günstige Artikel mit eigenen Euro-Schritten.
+    component.addBand();
+    const band = component.form.controls.priceBands.at(0);
+    band.controls.upTo.setValue(20);
+    expect(band.controls.discountType.value).toBe('amount');
+    expect(band.controls.steps.getRawValue()).toEqual([2, 4]);
+    component.previewPrice.setValue(15);
+    expect(component.previewState().matchedBand?.upToCents).toBe(2000);
+    expect(component.preview()).toEqual({
+      minimumPriceCents: 1100,
+      stagePriceCents: [1300, 1100],
+    });
+  });
+  it('zeigt im Verlauf verständliche Gründe für abgebrochene oder ausgelassene Aktionen', async () => {
+    const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
+    await settle();
+    expect(
+      component.historyReason({
+        id: '1',
+        action: 'counter',
+        accountName: 'Konto A',
+        state: 'cancelled',
+        errorCode: 'offer_already_accepted',
+        createdAt: '2026-12-28T10:00:00Z',
+      }),
+    ).toBe('Ein Angebot wurde bereits angenommen.');
+    expect(
+      component.historyReason({
+        id: '2',
+        action: 'counter',
+        accountName: 'Konto A',
+        state: 'skipped',
+        errorCode: 'inactive_item',
+        createdAt: '2026-12-28T10:00:00Z',
+      }),
+    ).toBe('Der Artikel ist verkauft, reserviert oder nicht mehr aktiv.');
   });
 });
 

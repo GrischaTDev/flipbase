@@ -193,6 +193,18 @@ begin
     where execution_mode='cloud' and state='sending' and (lease_expires_at<=clock_timestamp() or exists(select 1 from public.marketplace_browser_sessions where public_id=j.cloud_browser_session_id and state='closed'));
   update public.marketplace_negotiation_jobs j set state='queued',claim_token=null,lease_expires_at=null,cloud_browser_session_id=null,cloud_worker_id=null,cloud_worker_epoch=null,cloud_runner_id=null,updated_at=clock_timestamp()
     where execution_mode='cloud' and state='claimed' and exists(select 1 from public.marketplace_browser_sessions where public_id=j.cloud_browser_session_id and state='closed');
+  -- Ungültige wartende Verhandlungsaufträge (z. B. nach Angebotsannahme oder Verkauf) sofort beenden,
+  -- damit sie weder dauerhaft auf „Wartet“ stehen noch das Gespräch in der Warteschlange blockieren.
+  update public.marketplace_negotiation_jobs j set state='cancelled',
+    error_code=case when not public.marketplace_negotiation_authorized(j.workspace_id,j.connection_id,j.requested_by,j.execution_mode,j.external_account_id,j.grant_generation,j.cloud_authorization_version)
+      then 'authorization_expired' else coalesce(j.error_code,'offer_invalidated') end,
+    updated_at=clock_timestamp()
+    where j.execution_mode='cloud' and j.state in ('queued','claimed') and j.due_at is not null
+      and not public.marketplace_negotiation_job_valid(j)
+      and not exists(select 1 from public.marketplace_negotiation_jobs predecessor where predecessor.id=j.predecessor_id and predecessor.state='outcome_unknown');
+  update public.marketplace_negotiation_jobs j set state='cancelled',error_code='predecessor_not_sent',updated_at=clock_timestamp()
+    where j.execution_mode='cloud' and j.state in ('queued','claimed')
+      and exists(select 1 from public.marketplace_negotiation_jobs predecessor where predecessor.id=j.predecessor_id and predecessor.state in ('cancelled','failed','skipped'));
   update public.marketplace_favorite_message_events e set state='outcome_unknown',error_code='timeout',updated_at=clock_timestamp()
     where execution_mode='cloud' and state='sending' and (lease_expires_at<=clock_timestamp() or exists(select 1 from public.marketplace_browser_sessions where public_id=e.cloud_browser_session_id and state='closed'));
   update public.marketplace_favorite_message_events e set offer_state='outcome_unknown',offer_error_code='timeout',updated_at=clock_timestamp()

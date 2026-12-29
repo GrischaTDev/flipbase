@@ -15,10 +15,16 @@ export interface NegotiationMessageStep {
 export interface NegotiationDiscount {
   readonly discountType: 'amount' | 'percentage';
   readonly discountValue: number;
+  /** Direkte Rabattwerte je Schritt in der Einheit von `discountType` (letzter Wert = `discountValue`). */
+  readonly stepValues?: readonly number[];
+}
+
+export interface VintedNegotiationPriceBand extends NegotiationDiscount {
+  readonly upToCents: number | null;
 }
 
 export interface VintedNegotiationConfig extends NegotiationDiscount {
-  readonly priceBands: readonly (NegotiationDiscount & { readonly upToCents: number | null })[];
+  readonly priceBands: readonly VintedNegotiationPriceBand[];
   readonly stages: readonly number[];
   readonly delaySeconds: number;
   readonly sendOrder: 'offer_first' | 'message_first';

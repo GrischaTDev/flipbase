@@ -459,23 +459,37 @@
         proof.itemId !== expected.itemId
       )
         throw new NegotiationError('transaction_changed');
+      const transaction = record(conversation['transaction']);
+      if (
+        command.kind !== 'message' &&
+        ((transaction['debit_processed_at'] !== undefined &&
+          transaction['debit_processed_at'] !== null &&
+          transaction['debit_processed_at'] !== '') ||
+          ['Transaktion erfolgreich beendet.', 'Versendet', 'Verkauft'].includes(
+            transaction['status_title'],
+          ))
+      )
+        throw new NegotiationError('inactive_item');
       // Freie Verkäuferangebote haben noch kein Käuferangebot als Beleg. Die echte
       // Transaktion wird beim ersten Lesen gebunden und vor dem Schreiben erneut geprüft.
       if (command.kind === 'seller_offer') {
-        const transaction = record(conversation['transaction']);
-        if (
-          (transaction['debit_processed_at'] !== undefined &&
-            transaction['debit_processed_at'] !== null &&
-            transaction['debit_processed_at'] !== '') ||
-          ['Transaktion erfolgreich beendet.', 'Versendet', 'Verkauft'].includes(
-            transaction['status_title'],
-          )
-        )
-          throw new NegotiationError('inactive_item');
         if (sellerTransactionId !== null && sellerTransactionId !== proof.transactionId)
           throw new NegotiationError('transaction_changed');
         sellerTransactionId = proof.transactionId;
       }
+      const messages = conversation['messages'];
+      if (
+        (command.kind === 'seller_offer' || command.kind === 'offer' || sourceOffer !== null) &&
+        messages.some((message) => {
+          const current = record(message);
+          const entity = record(current['entity']);
+          return (
+            ['offer_request_message', 'offer_message'].includes(String(current['entity_type'])) &&
+            entity['status'] === 20
+          );
+        })
+      )
+        throw new NegotiationError('offer_already_accepted');
       let publication;
       for (let pageNumber = 1; pageNumber <= 25; pageNumber++) {
         const wardrobe = record(
@@ -514,7 +528,6 @@
           throw new NegotiationError('inactive_item');
         return conversation;
       }
-      const messages = conversation['messages'];
       if (confirmedOffer) {
         const own = messages.map(record).filter((message) => {
           const entity = record(message['entity']);

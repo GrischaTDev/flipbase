@@ -1,6 +1,6 @@
 # Flipbase Listing-Assistent
 
-## Aktuelle Version 1.14.24
+## Aktuelle Version 1.14.25
 
 Die Meldung bei einer pausierten Vinted-Sitzung zeigt Umlaute wieder richtig.
 
