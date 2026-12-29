@@ -114,15 +114,15 @@ function stepForm(step?: AutomaticMessageStep) {
 
 function timeRuleForm(rule?: AutomaticMessageTimeRule) {
   return new FormGroup({
-    name: textControl(rule?.name ?? 'Zeitregel'),
+    name: new FormControl(rule?.name ?? 'Zeitregel', { nonNullable: true }),
     days: new FormArray(
       WEEKDAY_LABELS.map(
         (_, index) =>
           new FormControl(rule?.days.includes(index + 1) ?? false, { nonNullable: true }),
       ),
     ),
-    startHour: numberControl(rule?.startHour ?? null),
-    endHour: numberControl(rule?.endHour ?? null),
+    startHour: new FormControl<number | null>(rule?.startHour ?? null),
+    endHour: new FormControl<number | null>(rule?.endHour ?? null),
     templates: new FormArray(
       (rule?.templates ?? ['']).map((text) =>
         textControl(showMessagePlaceholders(text, automaticMessagePlaceholders)),
@@ -241,9 +241,9 @@ export class VintedAutomaticMessagesComponent {
     absence: new FormGroup({
       enabled: new FormControl(false, { nonNullable: true }),
       startDate: new FormControl<string | null>(null),
-      startTime: textControl(''),
+      startTime: new FormControl('', { nonNullable: true }),
       endDate: new FormControl<string | null>(null),
-      endTime: textControl(''),
+      endTime: new FormControl('', { nonNullable: true }),
       mode: new FormControl<AutomaticMessageAbsenceMode>('message', { nonNullable: true }),
       templates: new FormArray<FormControl<string>>([]),
     }),
