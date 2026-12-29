@@ -372,7 +372,6 @@ select throws_ok($$select public.marketplace_read_negotiation('42600000-0000-400
 reset role;
 
 -- Direkte Euro-Schritte (ohne Rundungsverlust durch Prozentanteile) und Absicherung nach Angebotsannahme/Verkauf.
-savepoint direct_steps_and_accepted_guard;
 select ok(public.marketplace_negotiation_config_valid(pg_temp.config()||'{"discountType":"amount","discountValue":6,"stepValues":[2,4,6]}'),'Direct euro stepValues accepted');
 select ok(public.marketplace_negotiation_config_valid(pg_temp.config()||'{"priceBands":[{"upToCents":2000,"discountType":"amount","discountValue":4,"stepValues":[2,4]}]}'),'Band-specific euro stepValues accepted');
 select ok(not public.marketplace_negotiation_config_valid(pg_temp.config()||'{"discountType":"amount","discountValue":6,"stepValues":[4,2,6]}'),'Non-ascending stepValues rejected');
@@ -425,6 +424,5 @@ update public.marketplace_negotiation_threads set accepted=true where conversati
 select public.marketplace_browser_prepare_work('42600000-0000-4000-8000-000000000051',1,false);
 select is((select count(*) from public.marketplace_negotiation_jobs where source_key='offer:603' and state='queued'),0::bigint,'Prepare work cancels invalidated cloud negotiation jobs and followups');
 reset role;
-rollback to savepoint direct_steps_and_accepted_guard;
 select * from finish();
 rollback;
