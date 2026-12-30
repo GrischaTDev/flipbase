@@ -15,6 +15,18 @@ export interface CloudIpRenewalResult {
   disabled: number;
   failed: number;
 }
+export interface CloudIpCostSummary {
+  activeContracts: number;
+  renewingContracts: number;
+  totalCents: number | null;
+  nextRenewalCents: number | null;
+  incomplete: boolean;
+}
+export interface CloudIpCostRow {
+  readonly order_reference?: unknown;
+  readonly expires?: unknown;
+  readonly expires_at?: unknown;
+}
 function record(candidate: unknown): candidate is Record<string, unknown> {
   return typeof candidate === 'object' && candidate !== null && !Array.isArray(candidate);
 }
@@ -26,9 +38,60 @@ const orderPattern = /^[1-9][0-9]{0,15}$/;
  * bezahlten Zeit aus. Maßgeblich ist der Stand beim Anbieter, nicht eine eigene Kopie.
  */
 export class IpRoyalCloudIpRenewal {
-  private readonly observed = new Map<string, { renewal: boolean; paidUntil: string | null }>();
+  private readonly observed = new Map<
+    string,
+    { renewal: boolean; paidUntil: string | null; tariffCents: number | null; checkedAt: number }
+  >();
   status(order: string) {
-    return this.observed.get(order) ?? null;
+    const item = this.observed.get(order);
+    return item
+      ? { renewal: item.renewal, paidUntil: item.paidUntil, tariffCents: item.tariffCents }
+      : null;
+  }
+
+  costSummary(rows: readonly CloudIpCostRow[]): CloudIpCostSummary {
+    const today = new Date().toISOString().slice(0, 10);
+    let activeContracts = 0;
+    let renewingContracts = 0;
+    let totalCents: number | null = 0;
+    let nextRenewalCents: number | null = 0;
+    let incomplete = false;
+    for (const row of rows) {
+      const reference = row['order_reference'];
+      if (
+        typeof reference !== 'string' ||
+        !orderPattern.test(reference) ||
+        !Number.isSafeInteger(Number(reference))
+      )
+        continue;
+      const current = this.observed.get(reference);
+      if (!current?.paidUntil || Date.now() - current.checkedAt > 20 * 60_000) {
+        const expiry = Date.parse(String(row['expires'] ?? row['expires_at'] ?? ''));
+        if (
+          !Number.isFinite(expiry) ||
+          expiry + 86_400_000 > Date.now() ||
+          (current?.paidUntil && current.paidUntil > today)
+        )
+          incomplete = true;
+        continue;
+      }
+      if (current.paidUntil <= today) continue;
+      activeContracts++;
+      if (current.tariffCents === null) totalCents = null;
+      else if (totalCents !== null) totalCents += current.tariffCents;
+      if (current.renewal) {
+        renewingContracts++;
+        if (current.tariffCents === null) nextRenewalCents = null;
+        else if (nextRenewalCents !== null) nextRenewalCents += current.tariffCents;
+      }
+    }
+    return {
+      activeContracts,
+      renewingContracts,
+      totalCents: incomplete ? null : totalCents,
+      nextRenewalCents: incomplete ? null : nextRenewalCents,
+      incomplete,
+    };
   }
   private pending?: Promise<CloudIpRenewalResult>;
   private readonly options: RenewalOptions;
@@ -162,11 +225,34 @@ export class IpRoyalCloudIpRenewal {
             return undefined;
           }
           const expiry = order['expire_date'];
+          const date =
+            typeof expiry === 'string' && /^\d{4}-\d{2}-\d{2} /.test(expiry)
+              ? expiry.slice(0, 10)
+              : null;
+          const plan = settings['product_plan'];
+          const price =
+            record(plan) &&
+            plan['discount_percent'] === 0 &&
+            plan['name'] === '30 Days' &&
+            order['plan_name'] === '30 Days'
+              ? plan['price']
+              : null;
+          const cents = typeof price === 'number' ? Math.round(price * 100) : 0;
           this.observed.set(reference, {
+            checkedAt: Date.now(),
+            tariffCents:
+              typeof price === 'number' &&
+              Number.isSafeInteger(cents) &&
+              cents > 0 &&
+              Math.abs(cents - price * 100) < 0.000001
+                ? cents
+                : null,
             renewal: settings['is_enabled'],
             paidUntil:
-              typeof expiry === 'string' && /^\d{4}-\d{2}-\d{2} /.test(expiry)
-                ? expiry.slice(0, 10)
+              date &&
+              Number.isFinite(Date.parse(date)) &&
+              new Date(date).toISOString().slice(0, 10) === date
+                ? date
                 : null,
           });
           return settings['is_enabled'];

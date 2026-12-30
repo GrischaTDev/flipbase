@@ -42,8 +42,15 @@ function fixture(outcome: 'success' | 'purchase_pending' | 'purchase_failed' = '
       return Response.json({});
     },
     renewal: {
-      status: () => ({ renewal: true, paidUntil: null }),
+      status: () => ({ renewal: true, paidUntil: '2099-01-03', tariffCents: 400 }),
       reconcile: async () => ({ enabled: 0, disabled: 0, failed: 0 }),
+      costSummary: () => ({
+        activeContracts: 1,
+        renewingContracts: 1,
+        totalCents: 400,
+        nextRenewalCents: 400,
+        incomplete: false,
+      }),
     },
     purchase: {
       quote: async () => ({
@@ -65,6 +72,15 @@ test('only a verified address and renewal state leave the worker', async () => {
   const result = await proxyAdmin(options, actor, { action: 'list' });
   assert.doesNotMatch(JSON.stringify(result), /private|secret|887|fingerprint|network_id/);
   assert.match(JSON.stringify(result), /192\.0\.2\.21/);
+  assert.deepEqual(result['costs'], {
+    activeContracts: 1,
+    renewingContracts: 1,
+    totalCents: 400,
+    nextRenewalCents: 400,
+    incomplete: false,
+  });
+  const ips = result['ips'] as Record<string, unknown>[];
+  assert.equal(ips[0]?.['tariffCents'], 400);
 });
 test('price change, missing confirmation and internal operations never submit orders', async () => {
   const { options, calls } = fixture();

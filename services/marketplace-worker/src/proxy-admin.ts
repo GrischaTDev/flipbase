@@ -4,7 +4,8 @@ import type { IpRoyalCloudIpRenewal } from './iproyal-cloud-ip-renewal.ts';
 
 type Options = Parameters<typeof verifiedAddress>[0] & {
   purchase?: Pick<IpRoyalCloudIpPurchase, 'quote' | 'submit'>;
-  renewal?: Pick<IpRoyalCloudIpRenewal, 'status' | 'reconcile'>;
+  renewal?: Pick<IpRoyalCloudIpRenewal, 'status' | 'reconcile'> &
+    Partial<Pick<IpRoyalCloudIpRenewal, 'costSummary'>>;
   refresh?: () => Promise<void>;
 };
 const uuid = (v: unknown) =>
@@ -41,6 +42,7 @@ export async function proxyAdmin(
     return {
       canBuy: !!purchase && !!renewal,
       canManage: !!renewal,
+      costs: renewal?.costSummary?.(data.ips) ?? null,
       history: data.history,
       ips: data.ips.map((row: Record<string, unknown>) => ({
         id: row['id'],
@@ -54,7 +56,11 @@ export async function proxyAdmin(
         busy: row['busy'],
         accounts: row['accounts'],
         address: verifiedAddress(options, row),
-        ...(renewal?.status(String(row['order_reference'])) ?? { renewal: null, paidUntil: null }),
+        ...(renewal?.status(String(row['order_reference'])) ?? {
+          renewal: null,
+          paidUntil: null,
+          tariffCents: null,
+        }),
       })),
     };
   }

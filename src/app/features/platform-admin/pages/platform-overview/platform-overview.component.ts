@@ -1,6 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   LucideHouse,
   LucideUserPlus,
@@ -10,20 +17,39 @@ import {
   LucideDynamicIcon,
   LucideChevronRight,
   LucideCheckCheck,
+  LucideUsers,
+  LucideEuro,
+  LucideNetwork,
 } from '@lucide/angular';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { SummaryMetricComponent } from '../../../../shared/components/summary-metric/summary-metric.component';
 import { platformErrorSeverity, platformErrorSourceLabel } from '../../models/platform-error-log';
+import { CustomerCloudAccountsService } from '../../services/customer-cloud-accounts.service';
 import { PlatformDashboardService } from '../../services/platform-dashboard.service';
 import { PlatformHealthMonitor } from '../../services/platform-health-monitor.service';
 import { PlatformDashboardHeaderComponent } from '../../components/platform-dashboard/platform-dashboard-header.component';
 import { PlatformErrorAreasComponent } from '../../components/platform-dashboard/platform-error-areas.component';
+import type { ProxyCostSummary } from '../proxy-admin/proxy-admin.component';
+
+const eurFormat = new Intl.NumberFormat('de-DE', {
+  style: 'currency',
+  currency: 'EUR',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const usdFormat = new Intl.NumberFormat('de-DE', {
+  style: 'currency',
+  currency: 'USD',
+  currencyDisplay: 'code',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
 @Component({
   selector: 'app-platform-overview',
-  providers: [PlatformDashboardService, PlatformHealthMonitor],
+  providers: [PlatformDashboardService, PlatformHealthMonitor, CustomerCloudAccountsService],
   imports: [
     DatePipe,
     RouterLink,
@@ -39,6 +65,10 @@ import { PlatformErrorAreasComponent } from '../../components/platform-dashboard
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PlatformOverviewComponent {
+  private readonly cloud = inject(CustomerCloudAccountsService);
+  private readonly destroy = inject(DestroyRef);
+  private proxyAbort = new AbortController();
+
   readonly dashboard = inject(PlatformDashboardService);
   readonly monitor = inject(PlatformHealthMonitor);
   readonly overviewIcon = LucideHouse;
@@ -46,6 +76,94 @@ export class PlatformOverviewComponent {
   readonly read = LucideCheckCheck;
   readonly severity = platformErrorSeverity;
   readonly sourceLabel = platformErrorSourceLabel;
+  readonly proxyCosts = signal<ProxyCostSummary | null>(null);
+  readonly proxyCostsFailed = signal(false);
+
+  constructor() {
+    this.destroy.onDestroy(() => this.proxyAbort.abort());
+    void this.loadProxyCosts();
+  }
+
+  refreshOverview(): void {
+    void this.monitor.load();
+    void this.loadProxyCosts();
+  }
+
+  private async loadProxyCosts(): Promise<void> {
+    if (this.dashboard.revoked()) return;
+    this.proxyAbort.abort();
+    const controller = new AbortController();
+    this.proxyAbort = controller;
+    try {
+      const response = await this.cloud.proxy<{ costs?: ProxyCostSummary | null }>(
+        { action: 'list' },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      this.proxyCosts.set(response.costs ?? null);
+      this.proxyCostsFailed.set(false);
+    } catch {
+      if (controller.signal.aborted) return;
+      this.proxyCosts.set(null);
+      this.proxyCostsFailed.set(true);
+    }
+  }
+
+  readonly performanceMetrics = computed(() => {
+    const subs = this.dashboard.summary()?.subscriptions ?? null;
+    const costs = this.proxyCosts();
+    const subParts: string[] = [];
+    if (subs) {
+      if (subs.addonSeats > 0) {
+        subParts.push(subs.addonSeats === 1 ? '1 Zusatzplatz' : subs.addonSeats + ' Zusatzplätze');
+      }
+      if (subs.cancelingCount > 0) {
+        subParts.push(subs.cancelingCount + ' gekündigt');
+      }
+    }
+    const proxyExtra = costs
+      ? costs.incomplete
+        ? 'Anbieterabgleich läuft'
+        : costs.nextRenewalCents !== null
+          ? 'Nächste Verlängerung: ' +
+            usdFormat.format(costs.nextRenewalCents / 100) +
+            ' (' +
+            costs.renewingContracts +
+            '/' +
+            costs.activeContracts +
+            ')'
+          : costs.activeContracts + ' laufende Verträge'
+      : this.proxyCostsFailed()
+        ? 'Anbieterstand derzeit nicht verfügbar'
+        : 'Laufende IPRoyal-Verträge';
+    return [
+      {
+        key: 'active-subscriptions',
+        label: 'Aktive Abos',
+        value: subs ? String(subs.activeCount) : '–',
+        extra: subs ? (subParts.length ? subParts.join(' · ') : 'Keine Kündigungen') : null,
+        icon: LucideUsers,
+        path: '/admin/users',
+      },
+      {
+        key: 'monthly-revenue',
+        label: 'Abo-Umsatz / Monat',
+        value: subs ? eurFormat.format(subs.monthlyRevenueCents / 100) : '–',
+        extra: 'Laufende Tarife inkl. bezahlter Zusatzplätze',
+        icon: LucideEuro,
+        path: '/admin/users',
+      },
+      {
+        key: 'proxy-costs',
+        label: 'Proxy-Kosten / 30 Tage',
+        value: costs && costs.totalCents !== null ? usdFormat.format(costs.totalCents / 100) : '–',
+        extra: proxyExtra,
+        icon: LucideNetwork,
+        path: '/admin/proxy-ips',
+      },
+    ];
+  });
+
   readonly metrics = computed(() => {
     const counts = this.dashboard.summary();
     return [

@@ -411,7 +411,57 @@ begin
       'unseenIds',coalesce((select jsonb_agg(e.id order by e.occurred_at desc,e.id desc)
         from visible_events e
         where e.occurred_at>=v_start
-          and not exists (select 1 from public.platform_error_reads r where r.operator_id=auth.uid() and r.event_id=e.id)),'[]'::jsonb)));
+          and not exists (select 1 from public.platform_error_reads r where r.operator_id=auth.uid() and r.event_id=e.id)),'[]'::jsonb),
+      'subscriptions',(
+        with active_accounts as (
+          select s.id,
+            s.plan_key,
+            s.cancels_at,
+            coalesce(
+              s.addon_seats,
+              greatest(s.seats - coalesce((public.account_subscription_plan(s.plan_key)->>'includedSeats')::integer, 1), 0)
+            ) as bundled_addons,
+            coalesce((
+              select sum((c.details->>'additionalSeats')::integer)
+              from public.account_subscription_changes c
+              where c.booking_id = s.id
+                and c.details->>'subscriptionId' = s.subscription_id
+                and c.status = 'applied'
+                and c.addon_status in ('active', 'past_due')
+                and c.addon_paid_until > v_now
+                and (c.addon_cancels_at is null or c.addon_cancels_at > v_now)
+            ), 0)::integer as extra_paid_addons
+          from public.cloud_beta_subscriptions s
+          where s.account_id is not null
+            and s.subscription_status in ('active', 'past_due')
+            and s.paid_from <= v_now
+            and s.paid_until > v_now
+            and (s.cancels_at is null or s.cancels_at > v_now)
+        ),
+        active_pilots as (
+          select s.seats, s.cancels_at
+          from public.cloud_beta_subscriptions s
+          where s.workspace_id is not null
+            and s.account_id is null
+            and s.paid_until > v_now
+            and s.subscription_status in ('active', 'past_due')
+            and (s.cancels_at is null or s.cancels_at > v_now)
+            and public.workspace_access_is_valid(s.workspace_id)
+        )
+        select jsonb_build_object(
+          'activeCount', (select count(*)::integer from active_accounts) + (select count(*)::integer from active_pilots),
+          'cancelingCount', (select count(*)::integer from active_accounts where cancels_at is not null)
+            + (select count(*)::integer from active_pilots where cancels_at is not null),
+          'addonSeats', coalesce((select sum(bundled_addons + extra_paid_addons)::integer from active_accounts), 0),
+          'monthlyRevenueCents', coalesce((
+            select sum(
+              coalesce((public.account_subscription_plan(a.plan_key)->>'amountCents')::integer, 0)
+              + (a.bundled_addons + a.extra_paid_addons) * 999
+            )::integer
+            from active_accounts a
+          ), 0) + coalesce((select sum(p.seats * 999)::integer from active_pilots p), 0)
+        )
+      )));
 end;
 $$;
 

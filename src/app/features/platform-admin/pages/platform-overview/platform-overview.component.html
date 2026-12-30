@@ -4,7 +4,7 @@
     [icon]="overviewIcon"
     [busy]="monitor.loading()"
     [stale]="monitor.problem()"
-    (refresh)="monitor.load()"
+    (refresh)="refreshOverview()"
   />
   @if (dashboard.unavailable() || monitor.problem()) {
     <p
@@ -59,6 +59,39 @@
       </a>
     }
   </div>
+  <section
+    class="space-y-2.5"
+    aria-labelledby="platform-performance-heading"
+    data-platform-performance
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 id="platform-performance-heading" class="text-sm font-semibold text-fb-text-primary">
+          Plattform-Performance
+        </h2>
+        <app-badge tone="neutral">Betriebs-Vorschau</app-badge>
+      </div>
+      <span class="text-xs text-fb-text-secondary">
+        Tarife &amp; Proxy-Verträge · Buchhaltung in WF Clients
+      </span>
+    </div>
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      @for (item of performanceMetrics(); track item.key) {
+        <a
+          [routerLink]="item.path"
+          class="grid min-w-0 rounded-xl transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-fb-primary"
+        >
+          <app-card padding="none" rounded="xl" [attr.data-metric]="item.key">
+            <app-summary-metric [label]="item.label" [value]="item.value" [icon]="item.icon">
+              @if (item.extra) {
+                <p class="mt-1 text-label tabular-nums text-fb-text-secondary">{{ item.extra }}</p>
+              }
+            </app-summary-metric>
+          </app-card>
+        </a>
+      }
+    </div>
+  </section>
   <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(320px,1fr)]">
     <app-card variant="section" padding="none">
       <div card-header class="flex items-center gap-2">
