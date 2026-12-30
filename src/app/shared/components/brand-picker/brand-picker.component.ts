@@ -112,7 +112,8 @@ export class BrandPickerComponent implements ControlValueAccessor {
       if (suggestion) untracked(() => void this.applySuggestion(suggestion));
     });
     const closeOnViewportChange = (event: Event) => {
-      if (this.panel()?.nativeElement.contains(event.target as Node)) return;
+      if (event.target instanceof Node && this.panel()?.nativeElement.contains(event.target))
+        return;
       if (this.isOpen()) this.close();
     };
     document.addEventListener('scroll', closeOnViewportChange, true);

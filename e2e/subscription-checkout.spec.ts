@@ -32,7 +32,7 @@ async function expectSeatControlAlignment(container: Locator) {
   expect(bounds).toHaveLength(3);
   const [minus, field, plus] = bounds;
   expect(field.target).toBe(touch ? 44 : 28);
-  expect(field.visible).toBe(touch ? 34 : 28);
+  expect(field.visible).toBe(field.target);
   expect(minus).toEqual(field);
   expect(plus).toEqual(field);
 }

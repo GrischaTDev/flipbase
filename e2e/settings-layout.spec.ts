@@ -671,14 +671,11 @@ for (const { hasTouch, theme } of [
       await expect(primary).toHaveCSS('background-color', 'rgb(252, 198, 1)');
       await expect(primary).toHaveCSS('color', 'rgb(26, 26, 26)');
       for (const control of [filter, primary]) {
+        await expect(control).toHaveCSS('border-radius', '6px');
         if (hasTouch) {
-          // Der Außenradius berücksichtigt den transparenten Rand um die 6px gerundete Füllung.
-          await expect(control).toHaveCSS('border-radius', '7px / 11px');
-          await expect(control).toHaveCSS('border-width', '5px 1px');
-          await expect(control).toHaveCSS('background-clip', 'padding-box');
+          await expect(control).toHaveCSS('border-width', '1px');
+          await expect(control).toHaveCSS('background-clip', 'border-box');
           await expect(control).toHaveCSS('height', '44px');
-        } else {
-          await expect(control).toHaveCSS('border-radius', '6px');
         }
       }
       await filter.click();

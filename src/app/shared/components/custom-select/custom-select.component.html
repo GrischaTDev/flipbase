@@ -31,7 +31,7 @@
           (input)="onSearchInput($event)"
           (keydown)="onSearchKeydown($event)"
           (blur)="onTriggerBlur()"
-          class="linear-input fb-touch-surface min-h-7 w-full py-1 pl-2.5 pr-9 text-body font-medium outline-none disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11"
+          class="linear-input fb-select-trigger min-h-7 w-full py-1 pl-2.5 pr-9 text-body font-medium outline-none disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11"
         />
         @if (selectedOption()?.badge; as badge) {
           <span class="sr-only" [id]="resolvedTriggerId() + '-badge'">{{ badge.text }}</span>

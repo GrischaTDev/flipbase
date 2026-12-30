@@ -4,6 +4,14 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Mobile Formularfelder und Aktionen gleich hoch darstellen
+
+- Anlass: Im mobilen Inserat waren von 44 Pixeln bei Standardbuttons und Auswahlfeldern nur 34 sichtbar. Die Marke mit Löschsymbol belegte 50 Pixel, die Farbauswahl bis zu 56 Pixel in einer Zeile.
+- Änderung: Die gemeinsamen Bedienelemente nutzen die ganze Höhe von 44 CSS-Pixeln. Löschflächen passen in die Zeile und lassen den Eingabetext frei. Die Gestaltungsrichtlinie dokumentiert die Webmaße und Empfehlungen von Apple, Android und W3C.
+- Beim Breitenwechsel mit geöffnetem Menü behandelten drei Auswahlfelder das Browserfenster als DOM-Knoten. Die Prüfung auf interne Scrollereignisse berücksichtigt jetzt den tatsächlichen Ereignistyp.
+- Geprüft: Berechnete Höhen und Auswahl im Vinted-Entwurf, Profil, Einstellungen, Einkauf und Tarifauswahl in Chromium mit Maus und emulierter Touchbedienung. Die vollständigen Node-Tests für die gemeinsamen Stile bestanden.
+- Offen: Native Geräte und die GitHub-Prüfungen stehen aus. Die Änderung bleibt getrennt vom lokalen Entwurf der KI-Vorschau.
+
 ## 2026-12-30 - Juna - Zähler im offenen Aktionsverlauf aktualisieren
 
 - Nach „Verlauf leeren“ konnte „Vergangen“ weiterhin 20 anzeigen. In Chromium ließ sich das durch Ersetzen des Textknotens nachstellen, wie es bei einer Seitenübersetzung vorkommen kann. Der Auslöser im gemeldeten Browser bleibt offen.

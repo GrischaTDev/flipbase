@@ -162,6 +162,8 @@ describe('AttributePickerComponent', () => {
     fixture.detectChanges();
 
     expect(values).toEqual(['Rot', 'Rot · Blau']);
+    window.dispatchEvent(new Event('resize'));
+    expect(fixture.componentInstance.isOpen()).toBe(true);
     const dots = (fixture.nativeElement as HTMLElement).querySelectorAll(
       '.linear-input span span[aria-hidden="true"]',
     );

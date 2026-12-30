@@ -1454,9 +1454,9 @@ test('Inserataufträge erscheinen ausschließlich im zentralen Aktionsmenü @mar
 
 for (const width of [1440, 390])
   for (const dark of [false, true]) {
-    test(`Vinted-Artikelangaben auswählen bei ${width}px ${dark ? 'dunkel' : 'hell'} @marketplace-preview`, async ({
-      page,
-    }, testInfo) => {
+    const fieldTest = test.extend({ hasTouch: width === 390, isMobile: width === 390 });
+    const title = `Vinted-Artikelangaben auswählen bei ${width}px ${dark ? 'dunkel' : 'hell'} @marketplace-preview`;
+    fieldTest(title, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 1000 });
       const state = await mockDrafts(page, true);
       const requests: unknown[] = [];
@@ -1474,8 +1474,10 @@ for (const width of [1440, 390])
       await editor.getByRole('textbox', { name: 'Titel', exact: true }).fill('Meine Jacke');
       await editor.getByRole('textbox', { name: 'Verkaufspreis', exact: true }).fill('20,50');
       await editor.getByRole('button', { name: /^Kategorie (?!entfernen)/ }).click();
+      if (width === 390) await page.setViewportSize({ width: 320, height: 900 });
       await page.getByRole('combobox', { name: 'Kategorie suchen', exact: true }).fill('Jacken');
       await page.getByRole('option', { name: /Jacken/ }).click();
+      if (width === 390) await page.setViewportSize({ width, height: 1000 });
       await saveDraft(page);
       await expect.poll(() => state.draft().content.categoryId).toBe(2);
       await expect(
@@ -1494,9 +1496,45 @@ for (const width of [1440, 390])
       await editor.getByRole('combobox', { name: 'Paketgröße', exact: true }).click();
       await page.getByRole('option', { name: 'Mittel', exact: true }).click();
       const colors = editor.getByRole('combobox', { name: 'Farben', exact: true });
+      const colorField = editor.locator('[data-publication-field="color"] .linear-input');
+      if (width === 390) {
+        for (const field of [
+          editor.getByRole('textbox', { name: 'Titel', exact: true }),
+          size,
+          editor.getByRole('combobox', { name: 'Zustand', exact: true }),
+          colorField,
+        ]) {
+          await expect(field).toHaveCSS('height', '44px');
+          await expect(field).toHaveCSS('font-size', '16px');
+          await expect(field).toHaveCSS('background-clip', 'border-box');
+        }
+      }
       await colors.click();
       await page.getByRole('option', { name: 'Blau', exact: true }).click();
+      if (width === 390) {
+        const remove = editor.getByRole('button', { name: 'Blau entfernen', exact: true });
+        await expect(remove).toHaveCSS('height', '44px');
+        await expect(remove).toHaveCSS('width', '44px');
+        await expect(colorField).toHaveCSS('height', '44px');
+        await page.setViewportSize({ width: 320, height: 900 });
+        await expect(colorField).toHaveCSS('height', '44px');
+        const [clearBox, inputBox] = await Promise.all([
+          remove.boundingBox(),
+          colors.boundingBox(),
+        ]);
+        expect(clearBox!.x + clearBox!.width).toBeLessThanOrEqual(inputBox!.x);
+        await remove.tap();
+        await expect(remove).toHaveCount(0);
+        await expect(colorField).toHaveCSS('height', '44px');
+        await page.setViewportSize({ width, height: 1000 });
+        await colors.tap();
+        await page.getByRole('option', { name: 'Blau', exact: true }).tap();
+      }
       await page.getByRole('option', { name: 'Schwarz', exact: true }).click();
+      if (width === 390) {
+        await expect(editor.getByRole('button', { name: 'Schwarz entfernen' })).toBeVisible();
+        await expect(colorField).toHaveCSS('height', '44px');
+      }
       await expect(page.getByRole('option', { name: 'Weiß', exact: true })).toHaveAttribute(
         'aria-disabled',
         'true',
@@ -1526,6 +1564,12 @@ for (const width of [1440, 390])
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       ).toBe(true);
+      await editor
+        .locator('app-card')
+        .filter({ has: page.getByRole('combobox', { name: 'Farben', exact: true }) })
+        .screenshot({
+          path: testInfo.outputPath(`details-${width}-${dark ? 'dark' : 'light'}.png`),
+        });
       await page.screenshot({
         path: testInfo.outputPath(`fields-${width}-${dark ? 'dark' : 'light'}.png`),
         fullPage: false,
@@ -1558,9 +1602,9 @@ for (const width of [1440, 390])
 
 for (const width of [1440, 390])
   for (const dark of [false, true]) {
-    test(`Vinted-Marke auswählen bei ${width}px ${dark ? 'dunkel' : 'hell'} @marketplace-preview`, async ({
-      page,
-    }, testInfo) => {
+    const fieldTest = test.extend({ hasTouch: width === 390, isMobile: width === 390 });
+    const title = `Vinted-Marke auswählen bei ${width}px ${dark ? 'dunkel' : 'hell'} @marketplace-preview`;
+    fieldTest(title, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 1000 });
       const state = await mockDrafts(page, true);
       const searches: unknown[] = [];
@@ -1580,6 +1624,14 @@ for (const width of [1440, 390])
       const editor = page.locator('app-vinted-listing-editor');
       const brand = editor.getByRole('combobox', { name: 'Marke', exact: true });
       await brand.fill('Jako');
+      if (width === 390) {
+        const brandField = editor.locator('app-vinted-listing-brand-dialog .linear-input');
+        await expect(brandField.getByRole('button', { name: 'Marke entfernen' })).toHaveCSS(
+          'height',
+          '44px',
+        );
+        await expect(brandField).toHaveCSS('height', '44px');
+      }
       await expect(page.getByRole('option', { name: 'Jako', exact: true })).toBeVisible();
       expect(searches).toEqual([{ keyword: 'Jako', workspaceId }]);
       await page.getByRole('option', { name: 'Jako', exact: true }).click();

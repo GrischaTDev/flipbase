@@ -122,6 +122,16 @@ function key(fixture: ComponentFixture<BrandPickerComponent>, name: string): voi
 }
 
 describe('BrandPickerComponent', () => {
+  it('schließt beim Ändern der Fenstergröße die geöffnete Markenliste', async () => {
+    const { fixture } = create();
+    type(fixture, 'bos');
+    await settle(fixture);
+    expect(field(fixture).getAttribute('aria-expanded')).toBe('true');
+    window.dispatchEvent(new Event('resize'));
+    await settle(fixture);
+    expect(field(fixture).getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('filtert beim Tippen und wählt per Tastatur', async () => {
     const { fixture, changes } = create();
 

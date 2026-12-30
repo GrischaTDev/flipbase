@@ -64,6 +64,10 @@ select:focus-visible {
     font-size: var(--fb-control-touch-font-size);
     line-height: var(--fb-control-touch-line-height);
   }
+  input.fb-select-trigger:not([aria-invalid='true']) {
+    background-color: var(--fb-control-bg);
+    border-color: transparent;
+  }
   /* Filterchips einer Werkzeugleiste sind keine Formularfelder: gleiche Schrift wie die Knöpfe daneben. */
   .fb-select-trigger.fb-select-chip {
     font-size: var(--fb-control-font-size);
@@ -236,26 +240,5 @@ input[type='date'].linear-input::-webkit-datetime-edit-text {
 
   .fb-button-ai-action:hover:not(:disabled)::after {
     transform: translateX(110%);
-  }
-}
-
-/* Der transparente Rand gehört zum echten Bedienelement und belegt dessen eigenen Platz. */
-@media (pointer: coarse) {
-  .fb-touch-surface {
-    --fb-touch-surface-inset: 5px;
-    background-clip: padding-box;
-    border-block: var(--fb-touch-surface-inset) solid transparent;
-    /* Die Füllung beginnt seitlich 1px und vertikal 5px innen, ihr Radius beträgt 6px. */
-    border-radius: 7px / calc(6px + var(--fb-touch-surface-inset));
-  }
-
-  input.fb-touch-surface:not([aria-invalid='true']) {
-    background-color: var(--fb-control-bg);
-    border-inline-color: transparent;
-  }
-
-  .fb-touch-square {
-    border-inline: var(--fb-touch-surface-inset) solid transparent;
-    border-radius: calc(6px + var(--fb-touch-surface-inset));
   }
 }

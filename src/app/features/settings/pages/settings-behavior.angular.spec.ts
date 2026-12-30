@@ -142,8 +142,6 @@ const resourceFiles: Readonly<Record<string, string>> = {
   'text-field.component.scss': '../../../shared/components/text-field/text-field.component.scss',
   'number-input.component.html':
     '../../../shared/components/number-input/number-input.component.html',
-  'number-input.component.scss':
-    '../../../shared/components/number-input/number-input.component.scss',
   'button.component.html': '../../../shared/components/button/button.component.html',
   'button.component.scss': '../../../shared/components/button/button.component.scss',
   'modal-shell.component.html': '../../../shared/components/modal-shell/modal-shell.component.html',
