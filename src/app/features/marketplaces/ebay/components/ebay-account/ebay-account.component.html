@@ -481,7 +481,7 @@
         </div>
       </app-data-table>
       @if (shopActive() && selectedListing(); as listing) {
-        @if (store.connection(); as connection) {
+        @if (mappingAccount(); as connection) {
           <section
             #mappingPanel
             tabindex="-1"

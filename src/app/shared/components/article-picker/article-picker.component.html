@@ -33,7 +33,7 @@
       }
     </div>
     <div
-      class="max-h-[min(28rem,45dvh)] divide-y divide-fb-line overflow-y-auto overscroll-contain"
+      class="divide-y divide-fb-line sm:max-h-[min(28rem,45dvh)] sm:overflow-y-auto sm:overscroll-contain"
     >
       @for (entry of group.entries; track entry.id) {
         <button
@@ -137,7 +137,7 @@
       <p class="text-body text-fb-text-muted">Suche: {{ initialSearch() }}</p>
     }
     <div
-      class="max-h-[min(28rem,45dvh)] divide-y divide-fb-line overflow-y-auto overscroll-contain"
+      class="divide-y divide-fb-line sm:max-h-[min(28rem,45dvh)] sm:overflow-y-auto sm:overscroll-contain"
     >
       @for (group of filteredGroups(); track group.id) {
         @let entry = singleEntry(group);
@@ -196,7 +196,7 @@
           Produkt erstellen
         </app-button>
       }
-      <div class="ml-auto flex gap-2">
+      <div class="ml-auto flex flex-wrap justify-end gap-2">
         <app-button variant="secondary" (clicked)="closed.emit()">Abbrechen</app-button>
         <app-button variant="primary" [disabled]="!canConfirm()" (clicked)="confirm()">
           Hinzufügen ({{ selectedEntries().length }})

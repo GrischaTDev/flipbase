@@ -76,7 +76,7 @@
         [attr.aria-label]="passwordVisible() ? hidePasswordLabel() : showPasswordLabel()"
         [attr.aria-pressed]="passwordVisible()"
         (click)="togglePasswordVisibility()"
-        class="absolute inset-y-0 right-0 flex min-w-10 pointer-coarse:min-w-11 items-center justify-center rounded-r-lg text-fb-text-muted hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-fb-primary disabled:opacity-40"
+        class="fb-touch-surface fb-touch-square absolute inset-y-0 right-0 flex min-w-10 pointer-coarse:min-w-11 items-center justify-center rounded-r-lg text-fb-text-muted hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-fb-primary disabled:opacity-40"
       >
         <svg
           [lucideIcon]="passwordVisible() ? eyeOffIcon : eyeIcon"
@@ -88,7 +88,7 @@
       <button
         type="button"
         (click)="handleClear()"
-        class="absolute right-1 flex size-6 items-center justify-center pointer-coarse:size-11 rounded-full text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover transition-colors cursor-pointer"
+        class="fb-touch-surface fb-touch-square absolute right-1 flex size-6 items-center justify-center pointer-coarse:size-11 rounded-full text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover transition-colors cursor-pointer"
         aria-label="Eingabe leeren"
       >
         <svg [lucideIcon]="clearIcon" class="w-3.5 h-3.5" aria-hidden="true"></svg>

@@ -66,6 +66,21 @@ describe('ModalShellComponent', () => {
     expect(h2.textContent).toContain('Einkauf erfassen');
   });
 
+  it('wählt mobil die passende Fläche auch bei einem Schrittwechsel im offenen Dialog', () => {
+    const overlay = fixture.nativeElement.querySelector('[role="dialog"]');
+    expect(overlay.dataset.mobileLayout).toBe('fullscreen');
+    fixture.componentRef.setInput('size', 'sm');
+    fixture.detectChanges();
+    expect(overlay.dataset.mobileLayout).toBe('sheet');
+    fixture.componentRef.setInput('mobileLayout', 'center');
+    fixture.detectChanges();
+    expect(overlay.dataset.mobileLayout).toBe('center');
+    fixture.componentRef.setInput('mobileLayout', undefined);
+    fixture.componentRef.setInput('size', 'xl');
+    fixture.detectChanges();
+    expect(overlay.dataset.mobileLayout).toBe('fullscreen');
+  });
+
   it('uses the shared brand tone for branded modal icons', () => {
     fixture.componentRef.setInput('iconTone', 'brand');
     fixture.componentRef.setInput('icon', LucideInfo);

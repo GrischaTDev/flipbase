@@ -16,6 +16,7 @@ import { AuthService } from '../../../../../core/services/auth.service';
 import { PreparedReadService } from '../../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../../shared/components/button/button.component';
+import { MobileSaveBarComponent } from '../../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { CardComponent } from '../../../../../shared/components/card/card.component';
 import { PageHeaderComponent } from '../../../../../shared/components/page-header/page-header.component';
 import { TextFieldComponent } from '../../../../../shared/components/text-field/text-field.component';
@@ -40,6 +41,7 @@ import {
   imports: [
     ReactiveFormsModule,
     ButtonComponent,
+    MobileSaveBarComponent,
     CardComponent,
     PageHeaderComponent,
     TextFieldComponent,

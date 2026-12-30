@@ -162,7 +162,7 @@
           }
           @if (!disabled()) {
             <div
-              class="absolute right-2 top-2 z-10 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+              class="absolute right-2 top-2 z-10 flex items-center gap-1 pointer-coarse:left-1 pointer-coarse:right-1 pointer-coarse:top-1 pointer-coarse:flex-wrap pointer-coarse:justify-end pointer-coarse:gap-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
             >
               @if (canCrop()) {
                 <button
@@ -172,7 +172,7 @@
                   (click)="startCrop(image.key)"
                   title="Zuschneiden"
                   [attr.aria-label]="imageName(image, index) + ' zuschneiden'"
-                  class="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-fb-surface/95 text-fb-text-primary shadow-sm ring-1 ring-fb-border/60 transition-colors hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-fb-primary"
+                  class="fb-touch-surface fb-touch-square flex size-8 cursor-pointer items-center justify-center rounded-lg bg-fb-surface/95 text-fb-text-primary shadow-sm ring-1 ring-fb-border/60 transition-colors hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-fb-primary"
                 >
                   <svg [lucideIcon]="cropIcon" class="size-4" aria-hidden="true"></svg>
                 </button>
@@ -185,7 +185,7 @@
                   (click)="remove(image.key, $event)"
                   title="Bild löschen"
                   [attr.aria-label]="imageName(image, index) + ' entfernen'"
-                  class="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-fb-surface/95 text-fb-text-primary shadow-sm ring-1 ring-fb-border/60 transition-colors hover:bg-fb-critical hover:text-fb-on-accent focus-visible:outline-2 focus-visible:outline-fb-primary"
+                  class="fb-touch-surface fb-touch-square flex size-8 cursor-pointer items-center justify-center rounded-lg bg-fb-surface/95 text-fb-text-primary shadow-sm ring-1 ring-fb-border/60 transition-colors hover:bg-fb-critical hover:text-fb-on-accent focus-visible:outline-2 focus-visible:outline-fb-primary"
                 >
                   <svg [lucideIcon]="deleteIcon" class="size-4" aria-hidden="true"></svg>
                 </button>
@@ -203,7 +203,7 @@
                     imageName(image, index) +
                     ' verschieben'
                   "
-                  class="flex size-8 cursor-grab items-center justify-center rounded-lg bg-fb-surface/95 text-fb-text-primary shadow-sm ring-1 ring-fb-border/60 active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-fb-primary"
+                  class="fb-touch-surface fb-touch-square flex size-8 cursor-grab items-center justify-center rounded-lg bg-fb-surface/95 text-fb-text-primary shadow-sm ring-1 ring-fb-border/60 active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-fb-primary"
                 >
                   <svg [lucideIcon]="dragIcon" class="size-4" aria-hidden="true"></svg>
                 </button>

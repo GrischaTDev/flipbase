@@ -102,18 +102,20 @@
             [required]="true"
             [error]="fieldError(carrierForm.controls.senderHouseNumber, 'Hausnummer')"
           />
-          <app-text-field
-            formControlName="senderPostalCode"
-            label="Postleitzahl *"
-            [required]="true"
-            [error]="fieldError(carrierForm.controls.senderPostalCode, 'Postleitzahl')"
-          />
-          <app-text-field
-            formControlName="senderCity"
-            label="Ort *"
-            [required]="true"
-            [error]="fieldError(carrierForm.controls.senderCity, 'Ort')"
-          />
+          <div class="grid grid-cols-postal-city gap-3 sm:contents">
+            <app-text-field
+              formControlName="senderPostalCode"
+              label="Postleitzahl *"
+              [required]="true"
+              [error]="fieldError(carrierForm.controls.senderPostalCode, 'Postleitzahl')"
+            />
+            <app-text-field
+              formControlName="senderCity"
+              label="Ort *"
+              [required]="true"
+              [error]="fieldError(carrierForm.controls.senderCity, 'Ort')"
+            />
+          </div>
           <app-text-field
             formControlName="senderCountry"
             label="Land *"

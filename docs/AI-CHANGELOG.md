@@ -4,6 +4,67 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Mobile KI-Aktionen und Prüfung gespeicherter Einkäufe in PR #1115
+
+- Die GitHub-Prüfung meldete bei 320 Pixeln einen Überstand im KI-Band. Mit breiterer Schrift war der lange Aktionstext lokal ebenfalls zu breit. Unter 384 Pixeln erhält die erste Aktion fünf von neun Spalten. Beide behalten ihre bisherige Touchhöhe.
+- Der Einkaufstest erwartete mobil noch einen ausgeblendeten Speicherbutton. Er prüft jetzt nach dem Speichern die sichtbare, deaktivierte Aktion und weiterhin die gespeicherten Kosten nach dem Neuladen. Die Desktopprüfung bleibt unverändert.
+- Der Linux-Gegenvergleich mit Chromium zeigte bei 320 Pixeln zuvor einen Pixel Überstand. Bei 320, 360 und 390 Pixeln passen nach der Änderung beide Beschriftungen. Sechs Browserfälle sowie alle lokalen Vorabprüfungen mit aufgeteilten Windows-Dateilisten bestanden.
+- Ein weiterer GitHub-Lauf zeigte, dass die Installationsbestätigung die neue Breite für kurze Eingaben übernommen hatte. Sie verwendet wieder das mittige Bestätigungsfenster mit seitlichem Abstand.
+- Die Android-Bestätigung und fünf Breiten der KI-Fotovorschau bestanden lokal, die zuvor zeitüberschrittene Fotovorschau auch im nächsten GitHub-Lauf. Die Vinted-Prüfung wartet für beide Schaltzustände auf die Speicherantwort und den wieder bedienbaren Schalter. Sechs Browserfälle sowie eine verzögerte Antwort bestanden lokal.
+- Bei eBay konnte eine identische Kontobestätigung die Artikelauswahl schließen. Der Komponententest zeigte den Fehler vor der Korrektur. Mit der bereits nach Konto und Freigabe abgeglichenen Verbindung bleibt derselbe Dialog geöffnet. Ein Wechsel der Freigabe setzt die Zuordnung weiterhin zurück.
+
+## 2026-12-30 - Juna - Mobile Dialoge, Speicheraktionen und Schnellnavigation vereinheitlicht
+
+- Anlass: Die freigegebenen mobilen Layouts anwenden und die gesamte aktive Menüfläche markieren. Die Desktopansicht soll erhalten bleiben.
+- Änderung: Gemeinsame Dialoge zeigen umfangreiche Inhalte im Vollbild, kurze Eingaben am unteren Rand und Bestätigungen mittig. Aktionen umbrechen bei Bedarf. Kontoeinstellungen, Bildauswahl, Scanner und zusammengehörige Felder nutzen den verfügbaren Platz. Beim Scrollen langer Eingabeseiten bleibt die Speicheraktion erreichbar. Das aktive Navigationsziel umfasst Symbol und Text.
+- Geprüft: 18 Browserfälle einschließlich Bedienung, Fokus und Barrierefreiheit bestanden. In 60 mobilen Layoutmessungen bei 320, 390 und 448 Pixeln Breite gab es weder seitlichen Überstand noch abgeschnittene Dialogaktionen. Die 17 Desktopvergleiche bei 1.366 Pixeln ergaben unveränderte Maße. Vier Aufnahmen hatten geringe Farbabweichungen an jeweils höchstens 28 Pixeln.
+- Vorabcheck: Die Windows-Befehlsgrenze erforderte getrennte Dateilisten für Format und Lint. Typen, Testauswahl, gemeinsame UI, Skriptprüfungen, Node-, DOM- und Angular-Tests sowie der Bau bestanden, die geänderte Verkäuferprüfung im gezielten Nachlauf. Zusätzlich bestanden die PWA-Skripte mit UTF-8-Ausgabe und der vollständige Node-Testlauf. Der Bau warnt vor der Größe des Startpakets und dem CommonJS-Modul pako.
+- Offen: Physische Geräte, echte Bildschirmtastatur und GitHub-Prüfungen.
+
+## 2026-12-30 - Juna - Mobile Dialoge und lange Formulare verglichen
+
+- Anlass: Prüfen, wo Vollbild, kompakte Fenster und beim Scrollen erreichbare Aktionen die Bedienung erleichtern. Die Anwendung blieb unverändert.
+- Geprüft: 130 Verwendungen des gemeinsamen Dialogs gesichtet. Sechs Dialoge und zwei lange Seiten in Chromium mit lokalen Testdaten bei 390 × 844, 320 × 640 und 390 × 500 Pixeln mit Layoutentwürfen verglichen. Alle 24 Bildpaare und die mobile Umschaltung der separaten Vorschau geprüft.
+- Befund: In den Vinted-Kontoeinstellungen überdeckt der Status einen Teil von „Umbenennen“. Beim Hinzufügen eines Kontos ist „Abbrechen“ bei 320 Pixeln abgeschnitten. In der Mediathek scrollen auf kleinen Displays zwei Bereiche ineinander. Bei Inseraten und Einkäufen verschwindet die Speicheraktion beim Scrollen aus dem Blick.
+- Grenzen: Die Entwürfe sind reine Layoutproben. Die reduzierte Fensterhöhe ersetzt keinen Test mit einer Bildschirmtastatur auf einem echten Gerät.
+
+## 2026-12-30 - Juna - Weitere mobile Eingaben und Aktionen auf 40 sichtbare Pixel abgestimmt
+
+- Anlass: Die Prüfung zeigte abweichende Höhen bei KI-Aktionen, Reitern, Symbolen und im Shop.
+- Änderung: Auch diese Bedienelemente verwenden 40 sichtbare Pixel bei 44 Pixeln Trefferhöhe. Kalender, Tabellenmenü, Ansichtswechsel und geteilte Aktionen bekommen Platz für die einzelnen Trefferflächen. Das KI-Band bleibt zweispaltig. Shop-Kopf, Filter und Zahlungsfelder passen sich an schmale Bildschirme an. Uploadflächen, mehrzeilige Eingaben und anklickbare Karten behalten ihre eigenen Maße.
+- Geprüft: 395 Messungen an Standardfeldern und Aktionen in 37 Ansichten bei 390 Pixeln Breite, zusätzliche Kontrollen bei 320 und 448 Pixeln. Der neue Browserfall prüft auch den oberen Rand des Kalenderbuttons. 38 Browserfälle, die Node-Tests und der lokale Vorabcheck bestanden.
+- Testumgebung: Die vorhandene lokale Storage-API scheitert beim Speichern der Testfotos mit PostgreSQL 42P10. Beide Galeriefälle bestanden mit derselben Testdatei in einer getrennten lokalen Supabase mit den Projektmigrationen. Diese Umgebung wurde wieder entfernt.
+- Offen: Physische Geräte und die GitHub-Prüfungen.
+
+## 2026-12-30 - Juna - Ausnahmen bei mobilen Feldhöhen und Touchflächen geprüft
+
+- Anlass: Gilt die gewählte Höhe in allen Bereichen der Anwendung? Reine Prüfung ohne Änderung der Oberfläche.
+- Geprüft: 382 Angular-Vorlagen einschließlich der neuen Chatvorlagen aus dem Hauptzweig gesichtet. Im lokalen Bau des Aufgabenstands 37 Ansichten mit Testdaten in Chromium bei 390 CSS-Pixeln Breite und emulierter Touchbedienung gemessen. Alle 110 erfassten einzeiligen Standardfelder hatten 40 sichtbare und 44 bedienbare Pixel.
+- Befund: Beide KI-Aktionen im Inserat wachsen mit dem zweizeiligen Text auf 55 sichtbare Pixel. Einzelne Reiter und der Bestellbutton zeigen 44 Pixel. Der Shop verwendet Feldhöhen von 31 bis 42 Pixeln. Kalender, Zurück, Spaltenmenü und Ansichtswechsel haben zum Teil kleinere Trefferflächen. Uploadflächen und mehrzeilige Inhalte wachsen mit ihrem Inhalt.
+- Grenzen: KI-Aktionen, Kaufdatum und Shop zusätzlich bei 320 und 448 Pixeln geprüft. Keine vollständige Messung aller Dialoge, Kontozustände oder echter Geräte.
+
+## 2026-12-30 - Juna - Mobile Felder und Buttons mit 40 Pixeln sichtbarer Höhe
+
+- Anlass: Die mittlere Variante aus dem Vergleich soll für die mobile Ansicht gelten und die Trefferfläche von 44 CSS-Pixeln behalten.
+- Änderung: Gemeinsame einzeilige Felder, Auswahllisten und Standardbuttons auf Touchgeräten haben oben und unten jeweils 2 transparente, bedienbare Pixel. Farben und Materialien behalten einzeilig dieselbe Höhe wie leere Felder. Für weitere Zeilen bleibt Platz.
+- Geprüft: Sichtbare Höhe, Trefferflächen bis zum Rand und Auswahl in Chromium mit Maus und emulierter Touchbedienung. Die 2.975 Node-Tests bestanden.
+- Offen: Kein Test auf einem physischen Handy. Die GitHub-Prüfungen stehen aus.
+
+## 2026-12-30 - Juna - Mobile Feldhöhen direkt verglichen
+
+- Anlass: Die sichtbare Höhe der Eingaben und Aktionen soll vor einer weiteren Änderung nebeneinander beurteilt werden.
+- Vergleich: Ausschnitte der Artikeldetails und der Aktionen aus dem lokalen Vinted-Editor mit Schwarz, Blau und Baumwolle. 36 und 40 Pixel wurden nur im Testbrowser dargestellt. Die 44-Pixel-Ansicht entspricht dem lokalen Stand.
+- Geprüft: Chromium mit emulierter Touchbedienung bei 390 Pixeln Breite in Hell und Dunkel. Alle sechs Felder und beide Buttons erreichten die jeweilige Höhe. Die Eingabeschrift blieb bei 16 Pixeln. Einzelansicht, Vergleich und Farbwechsel funktionieren im lokalen Vergleich außerhalb des Projekts.
+- Offen: Reiner Sichtvergleich ohne Bewertung der Trefferflächen auf einem echten Handy. Die Anwendung blieb unverändert.
+
+## 2026-12-30 - Juna - Mobile Formularfelder und Aktionen gleich hoch darstellen
+
+- Anlass: Im mobilen Inserat waren von 44 Pixeln bei Standardbuttons und Auswahlfeldern nur 34 sichtbar. Die Marke mit Löschsymbol belegte 50 Pixel, die Farbauswahl bis zu 56 Pixel in einer Zeile.
+- Änderung: Die gemeinsamen Bedienelemente nutzen die ganze Höhe von 44 CSS-Pixeln. Löschflächen passen in die Zeile und lassen den Eingabetext frei. Die Gestaltungsrichtlinie dokumentiert die Webmaße und Empfehlungen von Apple, Android und W3C.
+- Beim Breitenwechsel mit geöffnetem Menü behandelten drei Auswahlfelder das Browserfenster als DOM-Knoten. Die Prüfung auf interne Scrollereignisse berücksichtigt jetzt den tatsächlichen Ereignistyp.
+- Geprüft: Berechnete Höhen und Auswahl im Vinted-Entwurf, Profil, Einstellungen, Einkauf und Tarifauswahl in Chromium mit Maus und emulierter Touchbedienung. Die vollständigen Node-Tests für die gemeinsamen Stile bestanden.
+- Offen: Native Geräte und die GitHub-Prüfungen stehen aus. Die Änderung bleibt getrennt vom lokalen Entwurf der KI-Vorschau.
+
 ## 2026-12-30 - Juna - Chrome-Cache des Snipers auf 256 MiB ausrichten
 
 - Chrome erhält beim Start des Sniper-Profils `--disk-cache-size=268435456`. So kann Chrome ältere Einträge im laufenden Betrieb verdrängen. Der Wert gilt als Richtwert, einzelne Cachebereiche können zusammen mehr belegen.

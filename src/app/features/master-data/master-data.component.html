@@ -200,7 +200,12 @@
 </div>
 
 @if (dialogMode()) {
-  <app-modal-shell [title]="dialogTitle()" size="sm" (closed)="requestClose()">
+  <app-modal-shell
+    [title]="dialogTitle()"
+    size="sm"
+    [mobileLayout]="askingDiscard() || dialogMode() === 'archive' ? 'center' : 'sheet'"
+    (closed)="requestClose()"
+  >
     @if (askingDiscard()) {
       <p class="text-sm text-fb-text-secondary">
         Deine noch nicht gespeicherten Änderungen gehen verloren.

@@ -1,4 +1,4 @@
-<app-modal-shell title="Bezugsquelle erstellen" (closed)="closeIfNotSaving()">
+<app-modal-shell mobileLayout="sheet" title="Bezugsquelle erstellen" (closed)="closeIfNotSaving()">
   <form id="purchase-source-form" [formGroup]="form" (ngSubmit)="save()">
     <app-text-field
       id="purchase-source-name"

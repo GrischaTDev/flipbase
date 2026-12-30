@@ -877,21 +877,14 @@ describe('Persönliche eBay-Oberfläche', () => {
     expect(element.textContent).toContain('Die Statistikantwort konnte nicht ausgewertet werden.');
     expect(element.textContent).toContain('Eigene Auktion');
   });
+  const mappingTrigger = '[aria-label="Mit Bestand verknüpfen: Eigene Auktion"]';
   it('bietet Zuordnung erst bei bestätigter Serverfähigkeit an', async () => {
     const disabled = await render();
-    expect(
-      (disabled.nativeElement as HTMLElement).querySelector(
-        '[aria-label="Mit Bestand verknüpfen: Eigene Auktion"]',
-      ),
-    ).toBeNull();
+    expect((disabled.nativeElement as HTMLElement).querySelector(mappingTrigger)).toBeNull();
     disabled.destroy();
     api.loadStatus.mockResolvedValueOnce({ configured: true, importAvailable: true, connection });
     const enabled = await render();
-    expect(
-      (enabled.nativeElement as HTMLElement).querySelector(
-        '[aria-label="Mit Bestand verknüpfen: Eigene Auktion"]',
-      ),
-    ).not.toBeNull();
+    expect((enabled.nativeElement as HTMLElement).querySelector(mappingTrigger)).not.toBeNull();
   });
   it('erhält eBay-Inserate ohne Einstieg in die Bestandszuordnung bei ausgeschaltetem Shop', async () => {
     workspace.set({
@@ -904,9 +897,7 @@ describe('Persönliche eBay-Oberfläche', () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.textContent).toContain('Eigene Auktion');
-    expect(
-      element.querySelector('[aria-label="Mit Bestand verknüpfen: Eigene Auktion"]'),
-    ).toBeNull();
+    expect(element.querySelector(mappingTrigger)).toBeNull();
   });
   it('bietet während fehlender Serverkonfiguration keinen scheinbaren Login an', async () => {
     api.loadStatus.mockResolvedValueOnce({ configured: false, connection: null });
@@ -922,12 +913,11 @@ describe('Persönliche eBay-Oberfläche', () => {
     expect(api.loadListings).not.toHaveBeenCalled();
   });
   it('führt den Fokus zur Artikelzuordnung und nach dem Schließen zurück zum Inserat', async () => {
-    api.loadStatus.mockResolvedValueOnce({ configured: true, importAvailable: true, connection });
+    const status = { configured: true, importAvailable: true, connection };
+    api.loadStatus.mockResolvedValueOnce(status);
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    const trigger = element.querySelector<HTMLButtonElement>(
-      '[aria-label="Mit Bestand verknüpfen: Eigene Auktion"]',
-    )!;
+    const trigger = element.querySelector<HTMLButtonElement>(mappingTrigger)!;
     trigger.focus();
     trigger.click();
     fixture.detectChanges();
@@ -936,6 +926,14 @@ describe('Persönliche eBay-Oberfläche', () => {
     const panel = element.querySelector<HTMLElement>('[aria-label="Artikelzuordnung"]');
     expect(panel).not.toBeNull();
     expect(document.activeElement).toBe(panel);
+    panel!.querySelector('button')!.click();
+    fixture.detectChanges();
+    const picker = panel!.querySelector('app-article-picker');
+    expect(picker).not.toBeNull();
+    api.loadStatus.mockResolvedValueOnce({ ...status, connection: { ...connection } });
+    await fixture.componentInstance.store.initialize(connection.workspaceId, true);
+    fixture.detectChanges();
+    expect(panel!.querySelector('app-article-picker')).toBe(picker);
     fixture.componentInstance.closeMapping();
     fixture.detectChanges();
     expect(document.activeElement).toBe(trigger);

@@ -85,18 +85,11 @@ export class ButtonComponent {
         : this.variant() === 'table-action'
           ? 'focus-visible:outline-fb-text-primary'
           : 'focus-visible:outline-[color:var(--fb-control-focus)]';
-    const compactImageAction =
-      this.variant() === 'thumbnail-remove' ||
-      (this.variant() === 'image-tool' && this.density() === 'compact');
     const base =
       'fb-button inline-flex items-center font-medium ' +
       (this.wrapLabel() ? 'leading-normal ' : 'leading-4 ') +
       'select-none cursor-pointer ' +
-      (compactImageAction
-        ? 'pointer-coarse:min-h-7 pointer-coarse:min-w-7 '
-        : this.size() === 'inset'
-          ? ''
-          : 'pointer-coarse:min-h-11 pointer-coarse:min-w-11 ') +
+      'pointer-coarse:min-h-11 pointer-coarse:min-w-11 ' +
       'focus-visible:outline-2 focus-visible:outline-offset-2 ' +
       'disabled:cursor-not-allowed disabled:opacity-40';
 
@@ -115,7 +108,8 @@ export class ButtonComponent {
           ? 'border border-transparent bg-fb-critical-surface text-fb-critical hover:bg-fb-critical-border'
           : 'linear-btn-secondary',
       // Füllt die Zeilenhöhe, damit nebeneinanderliegende KI-Aktionen gleich hoch bleiben.
-      'ai-feature': 'fb-button-ai-feature h-full font-semibold',
+      'ai-feature':
+        'fb-button-ai-feature h-full font-semibold pointer-coarse:px-0.5 pointer-coarse:gap-0.5 pointer-coarse:py-0.5 pointer-coarse:leading-4',
       'ai-action': 'fb-button-ai-action font-semibold',
       segment: this.ariaPressed()
         ? 'bg-fb-surface text-fb-text-primary shadow-sm font-medium'
@@ -190,8 +184,7 @@ export class ButtonComponent {
           search: 'h-9 w-9 px-0 text-body rounded-lg gap-0',
           comfortable: 'h-10 w-10 px-0 text-body rounded-lg gap-0',
           touch: 'h-11 w-11 px-0 text-sm rounded-lg gap-0',
-          inset:
-            'h-6 w-7 px-0 text-body rounded-[5px] gap-0 pointer-coarse:h-[30px] pointer-coarse:w-9',
+          inset: 'h-6 w-7 px-0 text-body rounded-[5px] gap-0',
         }
       : {
           slim: 'h-7 text-body rounded-lg gap-1.5',
@@ -200,7 +193,7 @@ export class ButtonComponent {
           search: 'h-9 text-body rounded-lg gap-1.5',
           comfortable: 'h-10 text-body rounded-lg gap-1.5',
           touch: 'h-11 text-sm rounded-lg gap-2',
-          inset: 'h-6 text-body rounded-[5px] gap-1.5 pointer-coarse:h-[30px]',
+          inset: 'h-6 text-body rounded-[5px] gap-1.5',
         };
     const voteTile = this.variant() === 'vote' && this.density() !== 'compact';
     const horizontalPadding =
@@ -243,11 +236,7 @@ export class ButtonComponent {
           ? wrapStyles
           : '',
       variantStyles[this.variant()],
-      (this.variant() === 'primary' ||
-        this.variant() === 'premium' ||
-        this.variant() === 'secondary') &&
-      (this.size() === 'slim' || this.size() === 'md') &&
-      this.shape() === 'default'
+      !voteTile && !['upload', 'list-row'].includes(this.variant())
         ? this.iconOnly()
           ? 'fb-touch-surface fb-touch-square'
           : 'fb-touch-surface'

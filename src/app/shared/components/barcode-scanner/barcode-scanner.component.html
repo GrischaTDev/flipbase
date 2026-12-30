@@ -1,18 +1,23 @@
 <div
-  class="fixed inset-0 fb-dialog-overlay flex items-center justify-center p-4 z-50 animate-fade-in"
+  class="fixed inset-0 fb-dialog-overlay max-sm:h-dvh flex items-center justify-center p-4 z-50 animate-fade-in"
+  data-mobile-layout="fullscreen"
   appModalDialog
   closesOnOutsideClick
   dialogTitle="Barcode scannen"
   (dialogClose)="closed.emit()"
 >
   <div
-    class="linear-surface fb-dialog-surface rounded-2xl shadow-2xl max-w-md w-full p-5 border border-fb-border flex flex-col space-y-4 animate-modal-card"
+    data-modal-surface
+    class="linear-surface fb-dialog-surface rounded-2xl shadow-2xl max-w-md w-full sm:p-5 border border-fb-border flex flex-col sm:space-y-4 animate-modal-card"
   >
     <!-- Header -->
-    <div class="flex items-center justify-between pb-3 border-b border-fb-border">
+    <header
+      role="presentation"
+      class="flex shrink-0 items-center justify-between pb-3 border-b border-fb-border"
+    >
       <div class="flex items-end gap-2">
         <div
-          class="w-8 h-8 rounded-lg bg-fb-success-strong/15 border border-fb-success-strong/30 text-media-success-400 flex items-center justify-center"
+          class="w-8 h-8 max-sm:shrink-0 rounded-lg bg-fb-success-strong/15 border border-fb-success-strong/30 text-media-success-400 flex items-center justify-center"
         >
           <svg [lucideIcon]="cameraIcon" class="w-4 h-4"></svg>
         </div>
@@ -24,100 +29,113 @@
 
       <button
         type="button"
+        aria-label="Scanner schließen"
         (click)="closed.emit()"
-        class="p-1 rounded-md text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover transition cursor-pointer"
+        class="fb-touch-surface fb-touch-square grid place-items-center shrink-0 p-1 rounded-md text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover transition cursor-pointer"
       >
         <svg [lucideIcon]="closeIcon" class="w-4 h-4"></svg>
       </button>
-    </div>
+    </header>
 
-    <!-- Error Banner -->
-    @if (errorMessage()) {
-      <div
-        class="p-3 rounded-lg bg-fb-brand-strong/15 border border-fb-brand-strong/30 text-fb-warning text-xs flex items-start gap-2"
-      >
-        <svg [lucideIcon]="alertIcon" class="w-4 h-4 shrink-0 mt-0.5"></svg>
-        <span>{{ errorMessage() }}</span>
-      </div>
-    }
-
-    <!-- Camera Viewfinder Container -->
     <div
-      class="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-media-scrim flex items-center justify-center border border-fb-border"
+      data-modal-content
+      class="sm:space-y-4 max-sm:relative max-sm:flex-1 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain"
     >
-      <video #videoElement playsinline autoplay muted class="w-full h-full object-cover"></video>
-
-      <!-- Viewfinder Overlay Elements -->
-      @if (isScanning()) {
-        <div class="absolute inset-0 pointer-events-none p-2">
-          <div
-            class="relative h-full w-full rounded-lg border-2 border-media-success-400/70 shadow-lg"
-          >
-            <!-- Animated Laser Scan line -->
-            <div
-              class="scan-laser absolute left-0 right-0 h-0.5 bg-media-success-400 shadow-md shadow-media-success-400"
-            ></div>
-
-            <!-- Corner brackets -->
-            <span
-              class="absolute -top-1 -left-1 w-3 h-3 border-t-2 border-l-2 border-media-success-400"
-            ></span>
-            <span
-              class="absolute -top-1 -right-1 w-3 h-3 border-t-2 border-r-2 border-media-success-400"
-            ></span>
-            <span
-              class="absolute -bottom-1 -left-1 w-3 h-3 border-b-2 border-l-2 border-media-success-400"
-            ></span>
-            <span
-              class="absolute -bottom-1 -right-1 w-3 h-3 border-b-2 border-r-2 border-media-success-400"
-            ></span>
-          </div>
-        </div>
-      }
-
-      <!-- Success Flash Overlay -->
-      @if (scannedResult()) {
+      <!-- Error Banner -->
+      @if (errorMessage()) {
         <div
-          class="absolute inset-0 bg-fb-success-strong/40 backdrop-blur-sm flex flex-col items-center justify-center gap-2 animate-fade-in text-fb-text-primary font-bold"
+          role="alert"
+          class="max-sm:absolute max-sm:inset-x-4 max-sm:top-4 max-sm:z-20 p-3 rounded-lg max-sm:bg-fb-surface sm:bg-fb-brand-strong/15 border border-fb-brand-strong/30 text-fb-warning text-xs flex items-start gap-2"
         >
-          <svg [lucideIcon]="checkIcon" class="w-10 h-10 text-fb-text-primary animate-bounce"></svg>
-          <span class="text-sm tabular-nums">{{ scannedResult() }}</span>
-          <span class="text-xs text-media-success-100 font-sans">Erfolgreich erkannt!</span>
+          <svg [lucideIcon]="alertIcon" class="w-4 h-4 shrink-0 mt-0.5"></svg>
+          <span>{{ errorMessage() }}</span>
         </div>
       }
 
-      <!-- Camera Controls (Torch & Switch) -->
-      <div class="absolute bottom-2 right-2 flex items-center gap-1.5 z-10">
-        @if (hasTorch()) {
-          <button
-            type="button"
-            (click)="toggleTorch()"
-            class="p-2 rounded-lg bg-media-scrim/60 backdrop-blur-sm text-fb-text-primary hover:bg-media-scrim/80 transition cursor-pointer"
-            title="Taschenlampe / Licht an"
-          >
-            <svg
-              [lucideIcon]="isTorchOn() ? torchOnIcon : torchOffIcon"
-              class="w-4 h-4 text-fb-warning"
-            ></svg>
-          </button>
+      <!-- Camera Viewfinder Container -->
+      <div
+        class="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-media-scrim flex items-center justify-center border border-fb-border"
+      >
+        <video #videoElement playsinline autoplay muted class="w-full h-full object-cover"></video>
+
+        <!-- Viewfinder Overlay Elements -->
+        @if (isScanning()) {
+          <div class="absolute inset-0 pointer-events-none p-2">
+            <div
+              class="relative h-full w-full rounded-lg border-2 border-media-success-400/70 shadow-lg"
+            >
+              <!-- Animated Laser Scan line -->
+              <div
+                class="scan-laser absolute left-0 right-0 h-0.5 bg-media-success-400 shadow-md shadow-media-success-400"
+              ></div>
+
+              <!-- Corner brackets -->
+              <span
+                class="absolute -top-1 -left-1 w-3 h-3 border-t-2 border-l-2 border-media-success-400"
+              ></span>
+              <span
+                class="absolute -top-1 -right-1 w-3 h-3 border-t-2 border-r-2 border-media-success-400"
+              ></span>
+              <span
+                class="absolute -bottom-1 -left-1 w-3 h-3 border-b-2 border-l-2 border-media-success-400"
+              ></span>
+              <span
+                class="absolute -bottom-1 -right-1 w-3 h-3 border-b-2 border-r-2 border-media-success-400"
+              ></span>
+            </div>
+          </div>
         }
 
-        <button
-          type="button"
-          (click)="toggleFacingMode()"
-          class="p-2 rounded-lg bg-media-scrim/60 backdrop-blur-sm text-fb-text-primary hover:bg-media-scrim/80 transition cursor-pointer"
-          title="Kamera wechseln"
-        >
-          <svg [lucideIcon]="switchIcon" class="w-4 h-4"></svg>
-        </button>
+        <!-- Success Flash Overlay -->
+        @if (scannedResult()) {
+          <div
+            class="absolute inset-0 bg-fb-success-strong/40 backdrop-blur-sm flex flex-col items-center justify-center gap-2 animate-fade-in text-fb-text-primary font-bold"
+          >
+            <svg
+              [lucideIcon]="checkIcon"
+              class="w-10 h-10 text-fb-text-primary animate-bounce"
+            ></svg>
+            <span class="text-sm tabular-nums">{{ scannedResult() }}</span>
+            <span class="text-xs text-media-success-100 font-sans">Erfolgreich erkannt!</span>
+          </div>
+        }
+
+        <!-- Camera Controls (Torch & Switch) -->
+        <div class="absolute bottom-2 right-2 flex items-center gap-1.5 max-sm:gap-2 z-10">
+          @if (hasTorch()) {
+            <button
+              type="button"
+              (click)="toggleTorch()"
+              class="fb-touch-surface fb-touch-square grid place-items-center p-2 rounded-lg bg-media-scrim/60 backdrop-blur-sm text-fb-text-primary hover:bg-media-scrim/80 transition cursor-pointer"
+              title="Taschenlampe / Licht an"
+            >
+              <svg
+                [lucideIcon]="isTorchOn() ? torchOnIcon : torchOffIcon"
+                class="w-4 h-4 max-sm:text-media-light sm:text-fb-warning"
+              ></svg>
+            </button>
+          }
+
+          <button
+            type="button"
+            (click)="toggleFacingMode()"
+            class="fb-touch-surface fb-touch-square grid place-items-center p-2 rounded-lg bg-media-scrim/60 backdrop-blur-sm max-sm:text-media-light sm:text-fb-text-primary hover:bg-media-scrim/80 transition cursor-pointer"
+            title="Kamera wechseln"
+          >
+            <svg [lucideIcon]="switchIcon" class="w-4 h-4"></svg>
+          </button>
+        </div>
       </div>
     </div>
 
     <!-- Manual Barcode Entry Fallback -->
-    <div class="space-y-1.5 pt-2 border-t border-fb-border">
-      <form (ngSubmit)="onManualSubmit()" class="flex items-center gap-2">
+    <footer role="presentation" class="shrink-0 pt-2 border-t border-fb-border">
+      <form
+        (ngSubmit)="onManualSubmit()"
+        class="flex max-sm:flex-col max-sm:items-end sm:items-center gap-2"
+      >
         <app-text-field
-          class="min-w-0 flex-1"
+          class="min-w-0 max-sm:w-full sm:flex-1"
           id="barcod-oder-ean-barcode-manuell"
           label="Oder EAN / Barcode manuell eingeben"
           [formControl]="manualEanControl"
@@ -133,6 +151,6 @@
           <span>Übernehmen</span>
         </app-button>
       </form>
-    </div>
+    </footer>
   </div>
 </div>

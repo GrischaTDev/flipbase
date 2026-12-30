@@ -455,16 +455,16 @@ for (const width of [1440, 390, 320]) {
       await expect(save).toBeEnabled();
       await request.click();
       await expect(save).toBeDisabled();
-      const settingsMessageSwitch = vintedSettings.getByRole('switch', {
-        name: 'Neue Nachrichten',
-        exact: true,
-      });
-      await expect(settingsMessageSwitch).toBeChecked();
-      await settingsMessageSwitch.click();
-      await expect(settingsMessageSwitch).not.toBeChecked();
-      await expect.poll(() => messagePreferences.categories.messages).toBe(false);
-      await settingsMessageSwitch.click();
-      await expect.poll(() => messagePreferences.categories.messages).toBe(true);
+      const messagesSwitch = vintedSettings.getByRole('switch', { name: /^Neue Nachrichten$/ });
+      await expect(messagesSwitch).toBeChecked();
+      for (const checked of [false, true]) {
+        const saved = page.waitForResponse('**/rpc/marketplace_set_vinted_notification_preference');
+        await messagesSwitch.click();
+        expect((await saved).ok()).toBe(true);
+        expect(messagePreferences.categories.messages).toBe(checked);
+        await expect(messagesSwitch).toBeEnabled();
+        await expect(messagesSwitch).toBeChecked({ checked });
+      }
       await checkSurface(page, 'app-vinted-settings');
       await openVintedSection(page, 'Übersicht', width);
       await expect(page.locator('app-vinted-overview')).toContainText('Frage zum Schal');

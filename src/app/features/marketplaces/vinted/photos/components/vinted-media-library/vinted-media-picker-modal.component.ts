@@ -53,7 +53,6 @@ export interface VintedMediaPickerResult {
     VintedMediaPreviewComponent,
   ],
   templateUrl: './vinted-media-picker-modal.component.html',
-  styleUrl: './vinted-media-picker-modal.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VintedMediaPickerModalComponent {

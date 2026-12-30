@@ -86,15 +86,19 @@
     <div entry-header-actions class="flex flex-wrap items-center gap-2">
       @if (!publication()) {
         @if (session.editingRelistPlan()) {
-          <app-button
-            variant="primary"
-            data-review-opener
-            [class.invisible]="session.plannedJob() && !relist.hasPlannedRelistingChanges()"
-            [disabled]="!checks.canStartPublication() || session.preparingPhotos()"
-            [loading]="session.saving() || session.preparingPhotos() || session.preparingSource()"
-            (clicked)="saveRelistPlan()"
-            >{{ session.plannedJob() ? 'Änderungen speichern' : 'Relisten' }}</app-button
-          >
+          <app-mobile-save-bar [label]="session.pageTitle()">
+            <app-button
+              variant="primary"
+              data-review-opener
+              [class]="
+                session.plannedJob() && !relist.hasPlannedRelistingChanges() ? 'md:invisible' : ''
+              "
+              [disabled]="!checks.canStartPublication() || session.preparingPhotos()"
+              [loading]="session.saving() || session.preparingPhotos() || session.preparingSource()"
+              (clicked)="saveRelistPlan()"
+              >{{ session.plannedJob() ? 'Änderungen speichern' : 'Relisten' }}</app-button
+            >
+          </app-mobile-save-bar>
         } @else {
           <span
             aria-live="polite"
@@ -109,17 +113,21 @@
               [class.w-36]="session.startedFromListing()"
               [class.contents]="!session.startedFromListing()"
             >
-              <app-button
-                variant="secondary"
-                [fullWidth]="session.startedFromListing()"
-                [class.invisible]="
-                  session.startedFromListing() && !session.dirty() && !session.saving()
-                "
-                [disabled]="!checks.canSave()"
-                [loading]="session.saving()"
-                (clicked)="drafts.save()"
-                >Entwurf speichern</app-button
-              >
+              <app-mobile-save-bar [label]="session.pageTitle()">
+                <app-button
+                  variant="secondary"
+                  [fullWidth]="session.startedFromListing()"
+                  [class]="
+                    session.startedFromListing() && !session.dirty() && !session.saving()
+                      ? 'md:invisible'
+                      : ''
+                  "
+                  [disabled]="!checks.canSave()"
+                  [loading]="session.saving()"
+                  (clicked)="drafts.save()"
+                  >Entwurf speichern</app-button
+                >
+              </app-mobile-save-bar>
             </div>
           }
           <app-button

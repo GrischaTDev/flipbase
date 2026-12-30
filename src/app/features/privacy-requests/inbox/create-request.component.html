@@ -1,4 +1,9 @@
-<app-modal-shell size="md" title="Neue Datenschutzanfrage" (closed)="!busy() && closed.emit()">
+<app-modal-shell
+  mobileLayout="sheet"
+  size="md"
+  title="Neue Datenschutzanfrage"
+  (closed)="!busy() && closed.emit()"
+>
   <form [formGroup]="form" id="privacy-create" (ngSubmit)="submit()">
     <fieldset class="grid min-w-0 gap-4" [disabled]="busy()">
       <app-custom-select

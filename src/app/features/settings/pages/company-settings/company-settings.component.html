@@ -133,8 +133,10 @@
       <div class="grid gap-3 sm:grid-cols-2">
         <app-text-field formControlName="street" label="Straße" [maxLength]="200" />
         <app-text-field formControlName="houseNumber" label="Hausnummer" [maxLength]="30" />
-        <app-text-field formControlName="postalCode" label="Postleitzahl" [maxLength]="20" />
-        <app-text-field formControlName="city" label="Ort" [maxLength]="120" />
+        <div class="grid grid-cols-postal-city gap-3 sm:contents">
+          <app-text-field formControlName="postalCode" label="Postleitzahl" [maxLength]="20" />
+          <app-text-field formControlName="city" label="Ort" [maxLength]="120" />
+        </div>
         <app-text-field
           formControlName="countryCode"
           label="Land (ISO-Code)"

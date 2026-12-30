@@ -1,6 +1,6 @@
 <app-modal-shell [title]="dialogTitle()" size="xl" (closed)="closeIfNotSaving()">
   <form id="seller-form" data-seller-form class="space-y-4" [formGroup]="form" (ngSubmit)="save()">
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
       <div>
         <span class="mb-1.5 block text-body font-semibold">Art</span>
         <app-custom-select
@@ -27,8 +27,10 @@
       <div data-seller-address-extra class="sm:col-span-2">
         <app-text-field label="Adresszusatz" formControlName="address_extra" />
       </div>
-      <app-text-field label="Postleitzahl" formControlName="postal_code" />
-      <app-text-field label="Ort" formControlName="city" />
+      <div class="grid grid-cols-postal-city gap-3 sm:contents">
+        <app-text-field label="Postleitzahl" formControlName="postal_code" />
+        <app-text-field label="Ort" formControlName="city" />
+      </div>
       <div>
         <span class="mb-1.5 block text-body font-semibold">Land/Region</span>
         <app-custom-select

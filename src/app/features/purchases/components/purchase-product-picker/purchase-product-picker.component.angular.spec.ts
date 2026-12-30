@@ -110,8 +110,6 @@ describe('PurchaseProductPickerComponent', () => {
         'src/app/shared/components/attribute-picker/attribute-picker.component.scss',
       './number-input.component.html':
         'src/app/shared/components/number-input/number-input.component.html',
-      './number-input.component.scss':
-        'src/app/shared/components/number-input/number-input.component.scss',
       './product-variant-create-form.component.html':
         'src/app/features/catalog/components/product-variant-create-form/product-variant-create-form.component.html',
       './product-media-editor.component.html':

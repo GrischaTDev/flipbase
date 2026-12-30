@@ -536,6 +536,7 @@
 @if (selected(); as p) {
   @if (dialog() === 'grant' || dialog() === 'note') {
     <app-modal-shell
+      mobileLayout="fullscreen"
       [title]="kind() === 'note' ? 'Interne Notiz' : 'Extra vergeben'"
       [subtitle]="p.user.fullName + ' · ' + p.user.email"
       size="sm"

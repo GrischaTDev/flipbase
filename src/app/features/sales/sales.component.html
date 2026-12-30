@@ -650,7 +650,7 @@
       (closed)="closeRecordHistory()"
     >
       <p class="mb-4 text-caption text-fb-text-muted">{{ sale.title }}</p>
-      <div class="max-h-[70vh] overflow-y-auto">
+      <div class="sm:max-h-[70vh] sm:overflow-y-auto">
         <app-record-history-container [entityType]="'sale'" [entityId]="sale.id" />
       </div>
     </app-modal-shell>

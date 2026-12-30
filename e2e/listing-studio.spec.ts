@@ -55,10 +55,14 @@ test('creates, publishes and completes the listing lifecycle on mobile @pr-smoke
   await page.getByRole('textbox', { name: 'Größe' }).fill('Kompakt');
   await page.getByRole('textbox', { name: 'Titel', exact: true }).fill('E2E Kamera Inserat');
   await page.getByRole('spinbutton', { name: 'Preis', exact: true }).fill('79.90');
-  await page
-    .locator('app-entry-page-layout header')
-    .getByRole('button', { name: 'Inserat vorbereiten', exact: true })
-    .click();
+  const header = page.locator('app-entry-page-layout header');
+  const prepare = header.getByRole('button', { name: 'Inserat vorbereiten', exact: true });
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }),
+  );
+  await expect(header.getByRole('heading', { level: 1 })).not.toBeInViewport();
+  await expect(prepare).toBeInViewport({ ratio: 1 });
+  await prepare.click();
 
   await expect(page).toHaveURL(/\/listings$/);
   await expect(page.getByText('E2E Kamera Inserat', { exact: true }).last()).toBeVisible();

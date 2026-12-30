@@ -19,6 +19,7 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { MobileSaveBarComponent } from '../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { BrandLabelAdminService, adminError } from '../../services/brand-label-admin.service';
@@ -124,6 +125,7 @@ const empty = (scope: string | null): EditorState => ({
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
+    MobileSaveBarComponent,
     TextFieldComponent,
     CustomSelectComponent,
     LabelImageComponent,

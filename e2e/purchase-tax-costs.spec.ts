@@ -62,7 +62,14 @@ for (const width of [1440, 390]) {
     const saveChanges = page.getByRole('button', { name: 'Änderungen speichern', exact: true });
     await expect(saveChanges).toBeEnabled();
     await saveChanges.click();
-    await expect(saveChanges).toBeHidden();
+    if (width === 390) {
+      await expect(page.getByRole('button', { name: 'Verwerfen', exact: true })).toBeHidden();
+      await expect(saveChanges).toBeVisible();
+      await expect(saveChanges).toBeDisabled();
+      await expect(saveChanges).not.toHaveAttribute('aria-busy', 'true');
+    } else {
+      await expect(saveChanges).toBeHidden();
+    }
     await page.reload();
     await expect(summary).toContainText('Versandkosten');
     await expect(summary).toContainText('112,00');

@@ -9,7 +9,7 @@
     }
     @for (platform of platforms(); track platform) {
       <div
-        class="inline-flex items-stretch overflow-hidden rounded-xl border"
+        class="fb-touch-group inline-flex items-stretch overflow-hidden rounded-xl border"
         [class.border-fb-brand-border]="selectedPlatforms().includes(platform)"
         [class.bg-fb-brand-surface]="selectedPlatforms().includes(platform)"
         [class.border-fb-border]="!selectedPlatforms().includes(platform)"
@@ -19,7 +19,7 @@
           [disabled]="disabled() || disabledPlatforms().includes(platform)"
           [attr.aria-pressed]="selectedPlatforms().includes(platform)"
           (click)="select(platform)"
-          class="inline-flex cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+          class="fb-touch-group-action inline-flex cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary disabled:cursor-not-allowed disabled:opacity-40"
         >
           @if (selectedPlatforms().includes(platform)) {
             <svg
@@ -39,7 +39,7 @@
             type="button"
             (click)="helpRequested.emit(platform)"
             [attr.aria-label]="'Hilfe zu ' + label(platform)"
-            class="grid w-8 cursor-pointer place-items-center border-l border-fb-border text-fb-text-muted hover:bg-fb-brand-surface hover:text-fb-text-primary focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-fb-primary"
+            class="fb-touch-group-action grid w-8 cursor-pointer place-items-center border-l border-fb-border text-fb-text-muted hover:bg-fb-brand-surface hover:text-fb-text-primary focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-fb-primary"
           >
             <svg [lucideIcon]="helpIcon" class="h-3.5 w-3.5" aria-hidden="true"></svg>
           </button>

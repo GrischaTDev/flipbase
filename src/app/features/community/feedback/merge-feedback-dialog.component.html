@@ -1,4 +1,9 @@
-<app-modal-shell title="Beiträge zusammenführen" size="md" (closed)="!busy() && closed.emit()">
+<app-modal-shell
+  mobileLayout="sheet"
+  title="Beiträge zusammenführen"
+  size="md"
+  (closed)="!busy() && closed.emit()"
+>
   <p class="text-sm break-words text-fb-text-primary">{{ post().title }}</p>
   <app-custom-select
     [searchable]="true"

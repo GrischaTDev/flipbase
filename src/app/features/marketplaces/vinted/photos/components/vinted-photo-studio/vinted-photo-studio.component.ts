@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { LucideCrop, LucideFlipHorizontal2, LucideRotateCw } from '@lucide/angular';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
+import { MobileSaveBarComponent } from '../../../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { CardComponent } from '../../../../../../shared/components/card/card.component';
 import { CustomSelectComponent } from '../../../../../../shared/components/custom-select/custom-select.component';
 import { EntryPageLayoutComponent } from '../../../../../../shared/components/entry-page-layout/entry-page-layout.component';
@@ -73,6 +74,7 @@ export interface VintedPhotoAdjustmentSliderSpec {
   imports: [
     SegmentedTabsComponent,
     ButtonComponent,
+    MobileSaveBarComponent,
     CardComponent,
     CustomSelectComponent,
     EntryPageLayoutComponent,

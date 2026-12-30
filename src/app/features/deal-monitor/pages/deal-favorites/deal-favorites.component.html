@@ -123,7 +123,12 @@
 }
 
 @if (confirmClear()) {
-  <app-modal-shell title="Alle Favoriten entfernen?" size="sm" (closed)="confirmClear.set(false)">
+  <app-modal-shell
+    mobileLayout="center"
+    title="Alle Favoriten entfernen?"
+    size="sm"
+    (closed)="confirmClear.set(false)"
+  >
     <p class="text-sm text-fb-text-secondary">
       Möchtest du wirklich alle gemerkten Artikel aus deinen Favoriten entfernen? Diese Aktion kann
       nicht rückgängig gemacht werden.

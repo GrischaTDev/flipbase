@@ -251,7 +251,7 @@ for (const [width, theme] of [
               clip: css.backgroundClip,
             };
           });
-          expect(size).toEqual({ height: 44, inset: 5, clip: 'padding-box' });
+          expect(size).toEqual({ height: 44, inset: 2, clip: 'padding-box' });
         }
       }
       await checkSurface(page, 'app-vinted-profile-editor');

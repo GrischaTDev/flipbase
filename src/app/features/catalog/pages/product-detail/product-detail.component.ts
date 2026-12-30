@@ -42,6 +42,7 @@ import { BrandService } from '../../../../core/services/brand.service';
 import { ProductCategoryService } from '../../../../core/services/product-category.service';
 import { BrandPickerComponent } from '../../../../shared/components/brand-picker/brand-picker.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { MobileSaveBarComponent } from '../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CategoryPickerComponent } from '../../../../shared/components/category-picker/category-picker.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
@@ -81,6 +82,7 @@ import { ProductLookup } from './product-lookup';
     DatePipe,
     ReactiveFormsModule,
     ButtonComponent,
+    MobileSaveBarComponent,
     BrandPickerComponent,
     CardComponent,
     CategoryPickerComponent,

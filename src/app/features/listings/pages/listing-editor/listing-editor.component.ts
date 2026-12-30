@@ -20,6 +20,7 @@ import { KleinanzeigenAccountService } from '../../../marketplaces/kleinanzeigen
 import { KleinanzeigenExtensionBridge } from '../../../marketplaces/kleinanzeigen/services/kleinanzeigen-extension-bridge';
 import { Location } from '@angular/common';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { MobileSaveBarComponent } from '../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
@@ -56,6 +57,7 @@ import type { InventoryItem } from '../../../../core/models/flipbase.models';
   selector: 'app-listing-editor',
   imports: [
     ButtonComponent,
+    MobileSaveBarComponent,
     CustomCheckboxComponent,
     CustomSelectComponent,
     EntryPageLayoutComponent,

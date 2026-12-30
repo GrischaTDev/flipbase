@@ -203,9 +203,9 @@ test.describe('Mobile Navigation mit Touch', () => {
 
     const activeLink = page.locator('app-bottom-nav a[aria-current="page"]');
     await expect(activeLink).toHaveText('Verkäufe');
-    const marker = activeLink.locator('.quick-icon');
-    await expect(marker).toHaveCSS('background-color', 'rgb(252, 198, 1)');
-    await expect(marker).toHaveCSS('color', 'rgb(26, 26, 26)');
+    await expect(activeLink).toHaveCSS('background-color', 'rgb(252, 198, 1)');
+    await expect(activeLink.locator('svg')).toHaveCSS('color', 'rgb(26, 26, 26)');
+    await expect(activeLink.getByText('Verkäufe')).toHaveCSS('color', 'rgb(26, 26, 26)');
 
     const sidebar = page.locator('app-sidebar > aside[aria-label="Hauptnavigation"]');
     const sidebarLinkHeight = await sidebar
@@ -235,6 +235,9 @@ test.describe('Mobile Navigation mit Touch', () => {
     );
     await page.setViewportSize({ width: 320, height: 844 });
     const wardrobe = vinted.getByRole('link', { name: 'Kleiderschrank', exact: true });
+    await expect
+      .poll(() => vinted.evaluate((nav) => [nav.clientWidth, nav.scrollWidth]))
+      .toEqual([320, 320]);
     expect(
       await wardrobe.evaluate(
         (link) =>

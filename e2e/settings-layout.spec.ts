@@ -671,17 +671,16 @@ for (const { hasTouch, theme } of [
       await expect(primary).toHaveCSS('background-color', 'rgb(252, 198, 1)');
       await expect(primary).toHaveCSS('color', 'rgb(26, 26, 26)');
       for (const control of [filter, primary]) {
+        await expect(control).toHaveCSS('border-radius', '6px');
         if (hasTouch) {
-          // Der Außenradius berücksichtigt den transparenten Rand um die 6px gerundete Füllung.
-          await expect(control).toHaveCSS('border-radius', '7px / 11px');
-          await expect(control).toHaveCSS('border-width', '5px 1px');
+          await expect(control).toHaveCSS('border-width', '2px 1px');
           await expect(control).toHaveCSS('background-clip', 'padding-box');
           await expect(control).toHaveCSS('height', '44px');
-        } else {
-          await expect(control).toHaveCSS('border-radius', '6px');
+          await expect(control).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
         }
       }
-      await filter.click();
+      if (hasTouch) await filter.tap({ position: { x: 24, y: 1 } });
+      else await filter.click();
       const filterMenu = page.getByRole('listbox', {
         name: 'Nach Verkäufer filtern',
         exact: true,
@@ -790,10 +789,12 @@ for (const { hasTouch, theme } of [
       const name = page.getByRole('textbox', { name: 'Name', exact: true });
       await expect(name).toBeVisible();
       expect(await readShell()).toEqual(shell);
-      await expect(name).toHaveCSS(
-        'border-color',
-        theme === 'light' ? 'rgb(129, 141, 160)' : 'rgb(106, 118, 137)',
-      );
+      const fieldBorder = theme === 'light' ? 'rgb(129, 141, 160)' : 'rgb(106, 118, 137)';
+      if (hasTouch) {
+        await expect(name).toHaveCSS('box-shadow', `${fieldBorder} 0px 0px 0px 1px inset`);
+      } else {
+        await expect(name).toHaveCSS('border-color', fieldBorder);
+      }
       await expect(name).toHaveCSS(
         'background-color',
         theme === 'light' ? 'rgb(243, 245, 248)' : 'rgb(40, 44, 54)',
@@ -836,6 +837,110 @@ for (const { hasTouch, theme } of [
     });
   });
 }
+
+test.describe('Mobile Feldhöhen', () => {
+  test.use({ viewport: { width: 320, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('hält bei wenig Platz Dialogaktionen und die Speicheraktion langer Seiten erreichbar', async ({
+    page,
+  }) => {
+    await settingsBackend(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 320, height: 500 });
+    await page.goto('/sellers');
+    const open = page.getByRole('button', { name: 'Verkäufer anlegen', exact: true });
+    await open.click();
+    const surface = page.locator('[data-modal-surface]');
+    await expect(surface).toBeVisible();
+    await expect.poll(() => surface.boundingBox()).toEqual({ x: 0, y: 0, width: 320, height: 500 });
+    const content = surface.locator('[data-modal-content]');
+    await content.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    expect(
+      await content.evaluate((el) => el.scrollTop > 0 && el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await expect(surface.getByRole('button', { name: 'Speichern' })).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(open).toBeFocused();
+
+    await page.goto('/master-data');
+    await page.getByRole('button', { name: 'Marke anlegen' }).click();
+    await expect(surface).toBeVisible();
+    await expect.poll(() => surface.evaluate((el) => el.getBoundingClientRect().bottom)).toBe(500);
+    expect((await surface.boundingBox())!.y).toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+
+    for (const route of ['/purchases/new', '/marketplaces/vinted/listings/new']) {
+      await page.goto(route);
+      const save = page.getByRole('button', { name: 'Entwurf speichern', exact: true });
+      await expect(save).toBeInViewport({ ratio: 1 });
+      const initialY = (await save.boundingBox())!.y;
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect
+        .poll(async () => (await save.boundingBox())?.y)
+        .toBe((await page.locator('[data-shell-header]').boundingBox())!.height + 4);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect.poll(async () => (await save.boundingBox())?.y).toBe(initialY);
+    }
+  });
+
+  test('behält 40 sichtbare und 44 bedienbare Pixel bei Kalender, Aktionen und Shop', async ({
+    page,
+  }) => {
+    await settingsBackend(page);
+    async function check(control: Locator) {
+      await expect(control).toBeVisible();
+      await expect
+        .poll(() =>
+          control.evaluate((element) => {
+            const css = getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+            const inset =
+              css.backgroundClip === 'padding-box'
+                ? parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth)
+                : 0;
+            return {
+              height: rect.height,
+              wideEnough: rect.width >= 44,
+              visible: rect.height - inset,
+            };
+          }),
+        )
+        .toEqual({ height: 44, wideEnough: true, visible: 40 });
+    }
+
+    await page.goto('/purchases');
+    await check(page.getByRole('button', { name: 'Spalten und Sortierung anpassen' }));
+    await page.goto('/purchases/new');
+    await check(page.getByRole('button', { name: 'Zurück zu Einkäufen' }));
+    const calendar = page.getByRole('button', { name: 'Kalender öffnen' });
+    await check(calendar);
+    await calendar.tap({ position: { x: 12, y: 1 } });
+    await check(page.getByRole('gridcell').first());
+    await page.keyboard.press('Escape');
+
+    await page.goto('/marketplaces/vinted/listings');
+    await check(page.getByRole('button', { name: 'Rasteransicht' }));
+    await check(page.getByRole('button', { name: 'Listenansicht' }));
+    await page.goto('/marketplaces/vinted/listings/new');
+    const actions = page.locator('[data-ai-feature-band] button');
+    await expect(actions).toHaveCount(2);
+    for (const action of await actions.all()) {
+      await check(action);
+      expect(
+        await action.evaluate(
+          (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+        ),
+      ).toBe(true);
+    }
+
+    await page.goto('/shop');
+    await check(page.getByRole('textbox', { name: 'Artikel, Marke oder Modell suchen' }));
+    await check(page.getByRole('combobox', { name: 'Zustand' }));
+    await check(page.getByRole('combobox', { name: 'Sortieren' }));
+    await check(page.getByRole('button', { name: 'Abonnieren' }));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+});
 
 test('Rechtliches öffnet Dokumente und Vertragsaktionen in der App @pwa-layout', async ({
   page,

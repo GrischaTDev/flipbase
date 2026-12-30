@@ -10,14 +10,16 @@
       <app-button [icon]="refreshIcon" [disabled]="saving() || loading()" (clicked)="reload()"
         >Neu laden</app-button
       >
-      <app-button
-        variant="primary"
-        [icon]="saveIcon"
-        [loading]="saving()"
-        [disabled]="loading() || !listing() || !dirty() || mustReload()"
-        (clicked)="save()"
-        >Bei eBay speichern</app-button
-      >
+      <app-mobile-save-bar label="eBay-Inserat">
+        <app-button
+          variant="primary"
+          [icon]="saveIcon"
+          [loading]="saving()"
+          [disabled]="loading() || !listing() || !dirty() || mustReload()"
+          (clicked)="save()"
+          >Bei eBay speichern</app-button
+        >
+      </app-mobile-save-bar>
     </div>
   </app-page-header>
   @if (loading()) {

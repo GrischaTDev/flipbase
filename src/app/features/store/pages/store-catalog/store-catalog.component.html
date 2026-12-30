@@ -34,8 +34,9 @@
           <input
             type="text"
             [formControl]="searchControl"
-            placeholder="Artikel, Marke oder Modell suchen..."
-            class="w-full pl-10 pr-4 py-3 rounded-2xl text-xs font-medium placeholder-shop-faint bg-shop-canvas text-shop-ink border border-shop-line shadow-xs focus:border-shop-faint focus:bg-shop-paper outline-none transition"
+            aria-label="Artikel, Marke oder Modell suchen"
+            placeholder="Artikel, Marke, Modell"
+            class="fb-touch-surface fb-shop-control w-full pl-10 pr-4 py-3 rounded-2xl text-xs font-medium placeholder-shop-faint bg-shop-canvas text-shop-ink border border-shop-line shadow-xs focus:border-shop-faint focus:bg-shop-paper outline-none transition"
           />
           <svg
             [lucideIcon]="searchIcon"
@@ -46,7 +47,7 @@
         <button
           type="button"
           (click)="scrollToCatalog()"
-          class="bg-shop-ink hover:bg-shop-ink-soft text-shop-paper px-6 py-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-sm shadow-shop-ink/20 transition shrink-0"
+          class="fb-touch-surface fb-shop-control bg-shop-ink hover:bg-shop-ink-soft text-shop-paper px-6 py-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-sm shadow-shop-ink/20 transition shrink-0"
         >
           <span>Alle Angebote</span>
           <svg [lucideIcon]="arrowRightIcon" class="w-4 h-4"></svg>
@@ -196,7 +197,7 @@
         <button
           type="button"
           (click)="sortBy.set('savings'); scrollToCatalog()"
-          class="text-xs font-bold text-shop-ink hover:text-shop-muted flex items-center gap-1 cursor-pointer"
+          class="fb-touch-surface fb-shop-control text-xs font-bold text-shop-ink hover:text-shop-muted flex items-center gap-1 cursor-pointer"
         >
           <span>Alle Deals</span>
           <svg [lucideIcon]="arrowRightIcon" class="w-3.5 h-3.5"></svg>
@@ -302,7 +303,7 @@
                 <button
                   type="button"
                   (click)="onAddToCart(item, $event)"
-                  class="p-2.5 rounded-xl bg-shop-ink hover:bg-shop-ink-soft text-shop-paper transition shadow-sm hover:scale-105 cursor-pointer"
+                  class="fb-touch-surface fb-touch-square fb-shop-control p-2.5 rounded-xl bg-shop-ink hover:bg-shop-ink-soft text-shop-paper transition shadow-sm hover:scale-105 cursor-pointer"
                   [title]="addedItemId() === item.id ? 'Im Warenkorb!' : 'In den Warenkorb'"
                 >
                   @if (addedItemId() === item.id) {
@@ -341,14 +342,15 @@
       </div>
 
       <!-- Filter Controls Toolbar -->
-      <div class="flex flex-wrap items-center gap-2.5">
+      <div class="flex flex-wrap items-center gap-2.5 pointer-coarse:max-sm:grid">
         <!-- Condition Filter -->
         <div class="flex items-center gap-1.5 text-xs">
           <span class="text-shop-subtle text-caption hidden sm:inline">Zustand:</span>
           <select
+            aria-label="Zustand"
             [value]="selectedCondition()"
             (change)="selectedCondition.set($any($event.target).value)"
-            class="px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer bg-shop-paper text-shop-ink-soft border border-shop-line-strong shadow-2xs focus:border-shop-faint outline-none"
+            class="fb-touch-surface fb-shop-control pointer-coarse:max-sm:w-full px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer bg-shop-paper text-shop-ink-soft border border-shop-line-strong shadow-2xs focus:border-shop-faint outline-none"
           >
             <option value="all">Alle Zustände</option>
             <option value="new">Neu & OVP</option>
@@ -362,9 +364,10 @@
         <div class="flex items-center gap-1.5 text-xs">
           <span class="text-shop-subtle text-caption hidden sm:inline">Sortieren:</span>
           <select
+            aria-label="Sortieren"
             [value]="sortBy()"
             (change)="sortBy.set($any($event.target).value)"
-            class="px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer bg-shop-paper text-shop-ink-soft border border-shop-line-strong shadow-2xs focus:border-shop-faint outline-none"
+            class="fb-touch-surface fb-shop-control pointer-coarse:max-sm:w-full px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer bg-shop-paper text-shop-ink-soft border border-shop-line-strong shadow-2xs focus:border-shop-faint outline-none"
           >
             <option value="newest">Neueste zuerst</option>
             <option value="savings">Höchste Ersparnis</option>
@@ -380,7 +383,7 @@
       <button
         type="button"
         (click)="selectedCategory.set('all')"
-        class="px-4 py-2 rounded-xl font-bold transition cursor-pointer shrink-0 border shadow-2xs"
+        class="fb-touch-surface fb-shop-control px-4 py-2 rounded-xl font-bold transition cursor-pointer shrink-0 border shadow-2xs"
         [class.bg-shop-ink]="selectedCategory() === 'all'"
         [class.text-shop-paper]="selectedCategory() === 'all'"
         [class.border-shop-ink]="selectedCategory() === 'all'"
@@ -396,7 +399,7 @@
         <button
           type="button"
           (click)="selectedCategory.set(cat)"
-          class="px-4 py-2 rounded-xl font-bold transition cursor-pointer shrink-0 border shadow-2xs"
+          class="fb-touch-surface fb-shop-control px-4 py-2 rounded-xl font-bold transition cursor-pointer shrink-0 border shadow-2xs"
           [class.bg-shop-ink]="selectedCategory() === cat"
           [class.text-shop-paper]="selectedCategory() === cat"
           [class.border-shop-ink]="selectedCategory() === cat"
@@ -428,7 +431,7 @@
         <button
           type="button"
           (click)="selectedCategory.set('all'); selectedCondition.set('all'); searchControl.reset()"
-          class="px-4 py-2 rounded-xl text-xs font-bold bg-shop-fill hover:bg-shop-line text-shop-ink-soft transition cursor-pointer border border-shop-line"
+          class="fb-touch-surface fb-shop-control px-4 py-2 rounded-xl text-xs font-bold bg-shop-fill hover:bg-shop-line text-shop-ink-soft transition cursor-pointer border border-shop-line"
         >
           Filter zurücksetzen
         </button>
@@ -534,7 +537,7 @@
                 <button
                   type="button"
                   (click)="onAddToCart(item, $event)"
-                  class="bg-shop-ink hover:bg-shop-ink-soft text-shop-paper px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm hover:scale-105 transition"
+                  class="fb-touch-surface fb-shop-control bg-shop-ink hover:bg-shop-ink-soft text-shop-paper px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm hover:scale-105 transition"
                   [title]="addedItemId() === item.id ? 'Im Warenkorb!' : 'In den Warenkorb'"
                 >
                   @if (addedItemId() === item.id) {
@@ -727,12 +730,12 @@
           type="email"
           [formControl]="newsletterEmail"
           placeholder="Deine E-Mail-Adresse..."
-          class="w-full px-4 py-3 rounded-xl text-xs font-medium bg-shop-ink-soft text-shop-paper placeholder-shop-faint outline-none border border-shop-body focus:border-shop-subtle"
+          class="fb-touch-surface fb-shop-control w-full px-4 py-3 rounded-xl text-xs font-medium bg-shop-ink-soft text-shop-paper placeholder-shop-faint outline-none border border-shop-body focus:border-shop-subtle"
         />
         <button
           type="button"
           (click)="onSubscribeNewsletter()"
-          class="bg-shop-paper hover:bg-shop-fill text-shop-ink px-5 py-3 rounded-xl text-xs font-bold shrink-0 cursor-pointer shadow-md w-full sm:w-auto transition"
+          class="fb-touch-surface fb-shop-control bg-shop-paper hover:bg-shop-fill text-shop-ink px-5 py-3 rounded-xl text-xs font-bold shrink-0 cursor-pointer shadow-md w-full sm:w-auto transition"
         >
           Abonnieren
         </button>

@@ -15,6 +15,7 @@ import type { SaleTargetRouteState } from '../../../../core/models/sale-target.m
 import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { MobileSaveBarComponent } from '../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { EntryPageLayoutComponent } from '../../../../shared/components/entry-page-layout/entry-page-layout.component';
 import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import { SaleCreateModalComponent } from '../../components/sale-create-modal/sale-create-modal.component';
@@ -26,6 +27,7 @@ import { SaleDraftService } from '../../services/sale-draft.service';
   imports: [
     EntryPageLayoutComponent,
     ButtonComponent,
+    MobileSaveBarComponent,
     LoadingIndicatorComponent,
     SaleCreateModalComponent,
   ],

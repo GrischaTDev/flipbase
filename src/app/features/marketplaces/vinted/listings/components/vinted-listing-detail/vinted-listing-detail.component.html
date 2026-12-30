@@ -41,9 +41,11 @@
         >{{ editStatus() }}</span
       >
       <app-button [disabled]="busy()" (clicked)="cancelEdit()">Abbrechen</app-button>
-      <app-button variant="primary" [disabled]="!canSave()" [loading]="busy()" (clicked)="save()"
-        >Speichern</app-button
-      >
+      <app-mobile-save-bar label="Inserat bearbeiten">
+        <app-button variant="primary" [disabled]="!canSave()" [loading]="busy()" (clicked)="save()"
+          >Speichern</app-button
+        >
+      </app-mobile-save-bar>
     </div>
     <form [formGroup]="fields.form" [attr.inert]="busy() ? '' : null" (ngSubmit)="save()">
       <app-two-column-layout ratio="2-1">

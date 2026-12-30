@@ -49,7 +49,7 @@ Die folgenden Zahlen sind **F**, bewusst festgelegte Webmaße und keine universe
 
 | Rolle                          | Maus/Desktop             | Touch                              |
 | ------------------------------ | ------------------------ | ---------------------------------- |
-| Standardfeld                   | mindestens 28px          | mindestens 44px                    |
+| Standardfeld                   | mindestens 28px          | 40px sichtbar, 44px Touchfläche    |
 | Eingabetext, Select-Auslöser   | 13px / 16px Zeile        | 16px / 20px Zeile                  |
 | Feldlabel                      | 13px / 20px, Gewicht 500 | gleich                             |
 | Label zum Feld                 | 6px                      | gleich                             |
@@ -57,16 +57,26 @@ Die folgenden Zahlen sind **F**, bewusst festgelegte Webmaße und keine universe
 | Abschnitte                     | 20px                     | gleich                             |
 | Regulärer Innenabstand im Feld | 12px horizontal          | gleich; Icon-/Löschraum zusätzlich |
 | Feldradius                     | 7px                      | gleich                             |
-| Inhaltsbutton                  | 6px Radius, regulär 28px | Trefferfläche mindestens 44px      |
+| Inhaltsbutton                  | 6px Radius, regulär 28px | 40px sichtbar, 44px Touchfläche    |
 | Aktionsgruppe                  | 8px Abstand              | bei Bedarf umbrechen               |
 
 Mehrzeilige Felder und Mehrfachwerte dürfen mit dem Inhalt wachsen. Größere ausdrücklich unterstützte Rollen für Anmeldung, Suche oder besondere Aktionen bleiben möglich. Tablets bekommen ihre Touchgrößen über den Eingabemodus, nicht durch versehentlich globale Desktopvergrößerung.
 
-### Standardaktionen auf Handy und Tablet (08.12.2026)
+### Standardfelder und Aktionen auf Handy und Tablet (30.12.2026)
 
-Bei primärer Touchbedienung haben normale primäre und sekundäre Buttons sowie normale Select-Auslöser in Flipbase eine mindestens 44 CSS-Pixel hohe Trefferfläche. Bei 44 Pixeln Höhe sind davon 34 Pixel farbig gefüllt. Der transparente Rand gehört zum bedienbaren Element. Dadurch bleiben benachbarte Aktionen getrennt. Eingabefelder behalten 16 Pixel Schrift, mehrzeilige Texte bekommen Platz entsprechend ihrer Zeilenzahl. Die Größenwahl richtet sich auf Handy und Tablet nach der Eingabeart. Diese sichtbaren Maße sind Flipbase-Webwerte.
+Bei primärer Touchbedienung sind normale einzeilige Text-, Zahlen- und Auswahlfelder sowie einzeilige Standardbuttons in Flipbase sichtbar 40 CSS-Pixel hoch. Oben und unten bleiben jeweils 2 transparente CSS-Pixel Teil des Bedienelements. So bleiben im Layout 44 CSS-Pixel für die Touchfläche reserviert. Benachbarte Aktionen trennt ein Abstand von 8 CSS-Pixeln. Eingaben und ausgewählte Feldwerte haben 16 CSS-Pixel Schriftgröße. Die Größe richtet sich auf Handy und Tablet nach der primären Eingabeart.
 
-Apple empfiehlt für Buttons eine Trefferfläche von 44 × 44 pt. Android empfiehlt 48 × 48 dp und beschreibt ausdrücklich kleinere sichtbare Elemente innerhalb dieser Fläche. WCAG 2.2 AA nennt 24 × 24 CSS-Pixel mit definierten Ausnahmen, unter anderem für ausreichende Abstände. [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/buttons) · [Android Accessibility](https://support.google.com/accessibility/android/answer/7101858) · [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum)
+Das Maß gilt auch für Shop und Kasse, Reiter, Filter, Symbolbuttons, Kalender und die KI-Aktionen im Inserat. Bei geteilten Bedienelementen hat jede Aktion eine eigene Trefferfläche. Uploadflächen, mehrzeilige Textfelder und anklickbare Karten behalten ihre eigenen Maße.
+
+Das Löschen einer Marke, Farbe oder eines Materials hat eine eigene Trefferfläche von mindestens 44 × 44 CSS-Pixeln innerhalb der Feldzeile. Die Fläche darf den Eingabetext nicht überdecken. Leere und gefüllte Felder bleiben gleich hoch, solange alle Werte und die Eingabe in eine Zeile passen. Zusätzliche Zeilen bei mehreren Werten, längeren Beschriftungen oder vergrößerter Schrift bekommen den benötigten Platz.
+
+Für Trefferflächen empfiehlt [Apple](https://developer.apple.com/design/human-interface-guidelines/buttons) allgemein 44 × 44 pt. [Android](https://support.google.com/accessibility/android/answer/7101858?hl=de) empfiehlt 48 × 48 dp mit 8 dp Abstand. Im Web verlangt [WCAG 2.2 AA](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) grundsätzlich 24 × 24 CSS-Pixel mit definierten Ausnahmen. Flipbase orientiert sich für Standardfelder am erweiterten Ziel von [44 × 44 CSS-Pixeln](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html). Die sichtbare Höhe ist eine eigene Entscheidung für Flipbase.
+
+### Mobile Dialoge und Navigation (30.12.2026)
+
+Unter 40 rem öffnet `app-modal-shell` lange Formulare, Bildauswahlen und mehrstufige Abläufe im Vollbild. Kleine Dialoge der Größe `sm` öffnen von unten. Für abweichende Inhalte legt `mobileLayout` die mobile Rolle fest. Kurze Eingaben und Filter verwenden `sheet`, Bestätigungen `center` und umfangreiche Inhalte `fullscreen`. Kopf und Aktionen behalten ihren Platz, der Inhalt scrollt. Bei Platzmangel dürfen die Aktionen umbrechen. Der seitliche Aktionsverlauf bleibt ein eigener Bereich.
+
+Unter 48 rem hält `app-mobile-save-bar` auf langen Bearbeitungsseiten die vorhandene Speicheraktion beim Scrollen unter dem App-Kopf erreichbar. Aktionen einzelner Abschnitte bleiben ihrem Formular zugeordnet. In der unteren Schnellnavigation teilen sich Symbol und Beschriftung des aktiven Ziels eine gelbe Fläche mit dunkler Schrift.
 
 ## Schriftskala (13.12.2026)
 

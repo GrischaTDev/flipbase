@@ -24,6 +24,7 @@ import type { EbayOrderAssignment } from '../../../../../../supabase/functions/_
 import { MarketplacePlatformIdentityComponent } from '../../../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { EntryPageLayoutComponent } from '../../../../shared/components/entry-page-layout/entry-page-layout.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { MobileSaveBarComponent } from '../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
@@ -42,6 +43,7 @@ import { marketplacePlatformLabel } from '../../../../shared/models/marketplace-
     ReactiveFormsModule,
     EntryPageLayoutComponent,
     ButtonComponent,
+    MobileSaveBarComponent,
     CardComponent,
     ModalShellComponent,
     TextFieldComponent,

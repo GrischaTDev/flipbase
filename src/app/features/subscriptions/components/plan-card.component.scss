@@ -164,7 +164,7 @@ li {
   border-radius: 6px;
 }
 .feature:is(:hover, :focus-visible) {
-  background: var(--wash);
+  background-color: var(--wash);
 }
 button {
   cursor: pointer;
@@ -198,7 +198,10 @@ button:focus-visible {
   .markets button,
   .feature,
   .cloud {
-    min-height: 44px;
+    min-height: var(--fb-control-touch-height);
+    min-width: var(--fb-control-touch-height);
+    border-block: var(--fb-control-touch-inset) solid transparent;
+    background-clip: padding-box;
   }
 }
 @media (max-width: 530px) {

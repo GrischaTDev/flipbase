@@ -141,7 +141,8 @@ export class AttributePickerComponent implements ControlValueAccessor {
       if (this.isOpen()) afterNextRender(() => this.positionPanel(), { injector: this.injector });
     });
     const updateOnViewportChange = (event: Event) => {
-      if (this.panel()?.nativeElement.contains(event.target as Node)) return;
+      if (event.target instanceof Node && this.panel()?.nativeElement.contains(event.target))
+        return;
       if (this.isOpen()) this.positionPanel();
     };
     document.addEventListener('scroll', updateOnViewportChange, true);

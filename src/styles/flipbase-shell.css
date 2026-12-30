@@ -35,7 +35,7 @@ app-shell.fb-admin {
     padding: 8px 15px;
     border: 0;
     border-radius: 10px;
-    background: transparent;
+    background-color: transparent;
     box-shadow: none;
     color: var(--fb-text-secondary);
     font-size: 14px;
@@ -44,12 +44,12 @@ app-shell.fb-admin {
     outline-offset: -2px;
 
     &:hover:where(:not(:disabled)) {
-      background: color-mix(in srgb, var(--fb-bg-surface) 57%, transparent);
+      background-color: color-mix(in srgb, var(--fb-bg-surface) 57%, transparent);
       color: var(--fb-text-primary);
     }
 
     &:is([aria-current='page'], [aria-selected='true'], [aria-pressed='true']) {
-      background: var(--fb-bg-surface);
+      background-color: var(--fb-bg-surface);
       color: var(--fb-text-primary);
       font-weight: 600;
       box-shadow:
@@ -73,7 +73,7 @@ app-shell.fb-admin {
     font-size: 13px;
 
     &[aria-pressed='true'] {
-      background: var(--fb-sidebar-current);
+      background-color: var(--fb-sidebar-current);
       box-shadow: none;
     }
   }
@@ -108,7 +108,15 @@ app-shell.fb-admin {
     }
   }
   @media (pointer: coarse) {
-    --fb-touch-target: 44px;
+    --fb-touch-target: var(--fb-control-touch-height);
+
+    & > :is(a, button),
+    & > app-button > .fb-button {
+      min-width: var(--fb-touch-target);
+      background-clip: padding-box;
+      border-block: var(--fb-control-touch-inset) solid transparent;
+      padding-block: 0;
+    }
   }
 }
 
@@ -118,12 +126,19 @@ app-shell.fb-admin app-header > header {
   border-bottom: 1px solid var(--fb-border-subtle);
   box-shadow: none;
 }
+@media (width < 768px) {
+  /* Bei Tastaturfokus und Sprungmarken Platz für beide Kopfzeilen lassen. */
+  html:has(app-mobile-save-bar) {
+    scroll-padding-top: calc(7.5rem + var(--fb-safe-top));
+    scroll-padding-bottom: calc(var(--fb-bottom-navigation-height) + 0.5rem);
+  }
+}
 app-shell.fb-admin app-header [aria-controls='header-user-menu'] {
   min-height: 36px;
   border: 0;
   border-radius: 8px;
   box-shadow: none;
-  background: transparent;
+  background-color: transparent;
 }
 app-shell.fb-admin
   app-header
@@ -136,7 +151,7 @@ app-shell.fb-admin
   height: 36px;
   border-radius: 50%;
   border-color: transparent;
-  background: transparent;
+  background-color: transparent;
 }
 app-shell.fb-admin app-header button:not([aria-pressed='true']):hover {
   background-color: var(--fb-control-bg);
@@ -168,8 +183,10 @@ app-shell.fb-admin app-dashboard app-card h2:not([id^='metric-']) {
       [aria-label='Helles Design aktivieren'],
       [aria-label='Dunkles Design aktivieren']
     ) {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: var(--fb-control-touch-height);
+    min-width: var(--fb-control-touch-height);
+    background-clip: padding-box;
+    border: var(--fb-control-touch-inset) solid transparent;
   }
 }
 

@@ -33,6 +33,21 @@ export class ModalShellComponent {
   readonly size = input<ModalSize>('lg');
   /** `adaptive`: auf dem Handy als Blatt von unten, ab `sm` mittig wie `center`. */
   readonly presentation = input<'center' | 'drawer' | 'sheet' | 'adaptive'>('center');
+  /** Auf kleinen Bildschirmen folgen kurze Eingaben der Unterkante, lange Formulare nutzen die ganze Fläche. */
+  readonly mobileLayout = input<'fullscreen' | 'sheet' | 'center'>();
+  protected readonly resolvedMobileLayout = computed(() => {
+    if (this.mobileLayout()) return this.mobileLayout();
+    if (this.centered()) return 'center';
+    switch (this.presentation()) {
+      case 'sheet':
+      case 'adaptive':
+        return 'sheet';
+      case 'drawer':
+        return this.drawerStyle() === 'flush-right' ? 'drawer' : 'fullscreen';
+      default:
+        return this.size() === 'sm' ? 'sheet' : 'fullscreen';
+    }
+  });
   readonly drawerWidth = input<'default' | 'wide'>('default');
   readonly drawerStyle = input<'default' | 'flush-right'>('default');
   readonly closeOnBackdrop = input<boolean>(false);

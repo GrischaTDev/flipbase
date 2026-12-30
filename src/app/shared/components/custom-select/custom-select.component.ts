@@ -118,19 +118,12 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
     if (this.variant() === 'chip') {
       return (
         base +
-        ' fb-touch-surface fb-select-chip min-h-7 rounded-md border-transparent bg-[var(--fb-control-bg)] pl-2.5 hover:bg-[var(--fb-control-hover)]'
-      );
-    }
-    if (this.variant() === 'filter' || this.variant() === 'toolbar') {
-      return (
-        base +
-        ' fb-touch-surface min-h-7 rounded-md border-transparent bg-[var(--fb-control-bg)] pl-3 hover:bg-[var(--fb-control-hover)]'
+        ' fb-select-chip min-h-7 rounded-md border-transparent bg-[var(--fb-control-bg)] pl-2.5 hover:bg-[var(--fb-control-hover)]'
       );
     }
     return (
       base +
-      ' fb-touch-surface rounded-md border-transparent bg-[var(--fb-control-bg)] pl-3 hover:bg-[var(--fb-control-hover)] ' +
-      'min-h-7'
+      ' min-h-7 rounded-md border-transparent bg-[var(--fb-control-bg)] pl-3 hover:bg-[var(--fb-control-hover)]'
     );
   });
   readonly label = input('');

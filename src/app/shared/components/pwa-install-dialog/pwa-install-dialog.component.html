@@ -2,6 +2,7 @@
   <app-modal-shell
     title="Flipbase installieren"
     size="sm"
+    mobileLayout="center"
     (closed)="pwa.installDialogOpen.set(false)"
   >
     <p class="text-sm text-fb-text-secondary">{{ pwa.installationHelp() }}</p>

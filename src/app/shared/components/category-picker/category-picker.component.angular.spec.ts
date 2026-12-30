@@ -221,6 +221,7 @@ describe('CategoryPickerComponent', () => {
     expect(leaf.querySelector('svg')?.classList.contains('group-hover:opacity-100')).toBe(true);
     expect(leaf.querySelector('span.flex.size-4')).not.toBeNull();
     document.dispatchEvent(new Event('scroll', { bubbles: true }));
+    window.dispatchEvent(new Event('resize'));
     await settle(fixture);
 
     expect(element(fixture).querySelector('[role="dialog"]')).not.toBeNull();

@@ -57,6 +57,7 @@ import { PurchaseEntryFormComponent } from '../../components/purchase-entry-form
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { MobileSaveBarComponent } from '../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { TwoColumnLayoutComponent } from '../../../../shared/components/two-column-layout/two-column-layout.component';
 import { getPurchaseStatusPresentation } from '../../utils/purchase-status-presentation';
@@ -91,6 +92,7 @@ import { PurchaseDelivery } from './purchase-delivery';
     BadgeComponent,
     NoticeBannerComponent,
     ButtonComponent,
+    MobileSaveBarComponent,
     CardComponent,
     TwoColumnLayoutComponent,
     NumberInputComponent,

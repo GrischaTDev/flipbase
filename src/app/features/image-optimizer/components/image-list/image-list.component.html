@@ -95,7 +95,7 @@
 
       <div
         data-testid="image-tools"
-        class="pointer-events-none absolute right-1.5 top-1.5 flex items-center gap-1 rounded-lg bg-media-scrim/75 p-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+        class="pointer-events-none absolute right-1.5 top-1.5 flex items-center gap-1 pointer-coarse:right-0.5 pointer-coarse:gap-0 pointer-coarse:p-0.5 rounded-lg bg-media-scrim/75 p-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
         [class.opacity-100]="image.id === activeId()"
         [class.pointer-events-auto]="image.id === activeId()"
       >
@@ -148,7 +148,7 @@
               ? 'Bild ' + (i + 1) + ' als nicht durchgesehen markieren'
               : 'Bild ' + (i + 1) + ' als durchgesehen markieren'
           "
-          class="ml-auto inline-flex min-h-6 min-w-6 cursor-pointer items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40"
+          class="fb-touch-surface ml-auto inline-flex min-h-6 min-w-6 cursor-pointer items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40"
         >
           <app-badge shape="pill" size="compact" [tone]="image.reviewed ? 'success' : 'neutral'">
             {{ image.reviewed ? '✓' : 'Offen' }}

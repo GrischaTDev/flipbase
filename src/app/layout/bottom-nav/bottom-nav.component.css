@@ -1,5 +1,7 @@
 nav {
   grid-auto-columns: minmax(min-content, 1fr);
+  column-gap: 4px;
+  overflow-x: auto;
 }
 .quick-link {
   display: grid;
@@ -8,6 +10,8 @@ nav {
   align-content: center;
   gap: 2px;
   min-height: 48px;
+  padding-inline: clamp(4px, 5vw - 12px, 8px);
+  border-radius: 10px;
   color: var(--fb-text-muted);
   font-size: clamp(0.6875rem, 3vw, 0.75rem);
   font-weight: 550;
@@ -20,9 +24,7 @@ nav {
 .quick-icon {
   display: grid;
   place-items: center;
-  width: 40px;
   height: 24px;
-  border-radius: 9px;
 }
 
 .quick-icon svg {
@@ -32,17 +34,16 @@ nav {
 }
 
 .quick-link[aria-current='page'] {
-  color: var(--fb-text-primary);
-  font-weight: 700;
-}
-
-.quick-link[aria-current='page'] .quick-icon {
   background: var(--fb-color-brand);
   color: var(--fb-text-on-accent);
+  font-weight: 700;
 }
 
 .quick-link:focus-visible {
   outline: 2px solid var(--fb-control-focus);
   outline-offset: -2px;
-  border-radius: 8px;
+}
+
+.quick-link[aria-current='page']:focus-visible {
+  outline-color: currentColor;
 }
