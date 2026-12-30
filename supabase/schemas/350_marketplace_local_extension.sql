@@ -292,7 +292,7 @@ begin
       or jsonb_typeof(v_entry->'externalId') is distinct from 'string' or v_entry->>'externalId' !~ '^(?:[1-9][0-9]{0,31}|event:[0-9a-f]{64})$'
       or jsonb_typeof(v_entry->'sortAt') is distinct from 'string'
       or exists(select 1 from jsonb_object_keys(v_entry) field where field<>all(array['kind','externalId','parentExternalId','sortAt','body']))
-      or exists(select 1 from jsonb_object_keys(v_entry->'body') field where field<>all(case when v_entry->>'kind'='conversation' then array['title','text','occurredAt','sourceUpdatedAt','detailCheckedAt','unread','imageUrl','itemId','itemTitle','itemImageUrl','itemPrice','itemCurrency','partnerId','lastActiveAt','transactionStatus'] else array['title','text','occurredAt','direction','messageType','priceLabel','imageUrls','eventType','eventGroup','offerStatus'] end))
+      or exists(select 1 from jsonb_object_keys(v_entry->'body') field where field<>all(case when v_entry->>'kind'='conversation' then array['title','text','occurredAt','sourceUpdatedAt','detailCheckedAt','unread','imageUrl','itemId','itemTitle','itemImageUrl','itemPrice','itemCurrency','partnerId','lastActiveAt','partnerFeedbackCount','partnerFeedbackReputation','transactionStatus'] else array['title','text','occurredAt','direction','messageType','priceLabel','imageUrls','eventType','eventGroup','offerStatus'] end))
       or jsonb_typeof(v_entry->'body'->'title') is distinct from 'string' or char_length(v_entry->'body'->>'title') not between 1 and 500
       or jsonb_typeof(v_entry->'body'->'text') is distinct from 'string' and jsonb_typeof(v_entry->'body'->'text') is distinct from 'null'
       or char_length(v_entry->'body'->>'text')>10000
@@ -303,7 +303,7 @@ begin
     if v_entry->>'kind'='conversation' then
       v_conversations:=v_conversations+1;
       if v_conversations>20 or v_entry ? 'parentExternalId' or v_entry->>'externalId' !~ '^[1-9][0-9]{0,31}$'
-        or (select count(*) from jsonb_object_keys(v_entry->'body')) not between 7 and 15
+        or (select count(*) from jsonb_object_keys(v_entry->'body')) not between 7 and 17
         or jsonb_typeof(v_entry->'body'->'sourceUpdatedAt') is distinct from 'string'
         or jsonb_typeof(v_entry->'body'->'detailCheckedAt') not in ('string','null')
         or jsonb_typeof(v_entry->'body'->'unread') not in ('boolean','null')
@@ -314,6 +314,8 @@ begin
           or (field.key in ('itemImageUrl','imageUrl') and field.value <> 'null'::jsonb and (jsonb_typeof(field.value)<>'string' or field.value#>>'{}' !~ '^https://'))
           or (field.key='itemCurrency' and field.value <> 'null'::jsonb and (jsonb_typeof(field.value)<>'string' or field.value#>>'{}' !~ '^[A-Z]{3}$'))
           or (field.key='itemPrice' and field.value <> 'null'::jsonb and (jsonb_typeof(field.value)<>'number' or (field.value#>>'{}')::numeric<0 or (field.value#>>'{}')::numeric>1000000000000))
+          or (field.key='partnerFeedbackCount' and (jsonb_typeof(field.value)<>'number' or field.value#>>'{}' !~ '^[0-9]{1,9}$'))
+          or (field.key='partnerFeedbackReputation' and (jsonb_typeof(field.value)<>'number' or (field.value#>>'{}')::numeric not between 0 and 1))
           or (field.key='lastActiveAt' and field.value <> 'null'::jsonb and jsonb_typeof(field.value)<>'string')
         ) then raise exception 'Ungültiges Gespräch' using errcode='22023'; end if;
       begin
@@ -326,7 +328,9 @@ begin
         values(p_workspace_id,p_connection_id,'conversation',v_entry->>'externalId',
           v_entry->'body' || coalesce((
               select jsonb_object_agg(field.key,field.value) from jsonb_each(v_existing.body) field
-              where field.key=any(array['itemId','itemTitle','itemImageUrl','itemPrice','itemCurrency','partnerId','lastActiveAt','transactionStatus'])
+              where field.key=any(array['itemId','itemTitle','itemImageUrl','itemPrice','itemCurrency','partnerId','lastActiveAt','partnerFeedbackCount','partnerFeedbackReputation','transactionStatus'])
+                and (field.key not in ('lastActiveAt','partnerFeedbackCount','partnerFeedbackReputation')
+                  or v_entry->'body'->>'partnerId' is null or v_entry->'body'->>'partnerId'=v_existing.body->>'partnerId')
                 and (v_entry->'body'->field.key is null or v_entry->'body'->field.key='null'::jsonb)
             ),'{}'::jsonb) || case when v_existing.id is not null and v_existing.body->>'sourceUpdatedAt'=v_entry->'body'->>'sourceUpdatedAt' and v_entry->'body'->>'detailCheckedAt' is null
             -- Ein mitgelieferter Nachrichtenausschnitt belegt Vorschau und Zeit auch

@@ -11,6 +11,7 @@ import {
 import { isSalePreview, isUnavailableItemText } from './vinted-conversation-import.ts';
 import type { VintedConversationList } from './vinted-conversation-list-read.ts';
 import {
+  completePartnerProfile,
   createInboxReader,
   isMessagingId,
   parseVintedInboxEvents,
@@ -169,6 +170,23 @@ export async function readVintedConversationDetails(
       observedAt,
       canReadDetail,
     });
+    const partner = recordOrNull(relation?.['opposite_user']);
+    if (
+      requestedConversation &&
+      !reads.blocked &&
+      partnerId &&
+      identifierOrNull(partner?.['id']) === partnerId
+    ) {
+      await completePartnerProfile(partner, accountId, async (path) => {
+        await atImportStage('messages', reads.authorize);
+        try {
+          return await readVintedJson(source, path, reads);
+        } catch (error) {
+          if (error instanceof VintedImportRequestError) return null;
+          throw error;
+        }
+      });
+    }
     details.push({ ...recordOrNull(conversation), ...sale });
   }
   if (missingConversations.size)

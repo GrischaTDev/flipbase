@@ -79,6 +79,8 @@ export interface MarketplaceEntry extends AccountScope {
   readonly itemCurrency?: string | null;
   readonly partnerId?: string | null;
   readonly lastActiveAt?: string | null;
+  readonly partnerFeedbackCount?: number | null;
+  readonly partnerFeedbackReputation?: number | null;
   readonly detailCheckedAt?: string | null;
   readonly transactionStatus?: string | null;
   readonly eventType?: string | null;

@@ -898,13 +898,6 @@
     const price = item.price;
     const photos = item.photos ?? conversation.item_photos;
     const photo = Array.isArray(photos) ? photos[0] : null;
-    let lastActiveAt = null;
-    try {
-      if (other.last_logged_in_at ?? other.last_loged_on_ts)
-        lastActiveAt = inboxDate(other.last_logged_in_at ?? other.last_loged_on_ts);
-    } catch {
-      /* Unbekannte Aktivitätsangaben bleiben leer. */
-    }
     return {
       itemId: identifier(
         conversation.item_id ??
@@ -925,7 +918,7 @@
       itemPrice: decimal(record(price) ? price.amount : price),
       itemCurrency: text(record(price) ? price.currency_code : null),
       partnerId: identifier(other.id),
-      lastActiveAt,
+      ...root.FlipbaseVintedInboxEvents.partnerMetadata(other),
       transactionStatus: text(transaction.status_title),
     };
   }
@@ -940,6 +933,11 @@
           detail = await readJson(`conversation:${externalId}`);
           if (identifier(detail?.conversation?.id) !== externalId)
             throw new Error('Das Gespräch wurde gewechselt.');
+          await root.FlipbaseVintedInboxEvents.completePartnerProfile(
+            detail.conversation.opposite_user,
+            expectedId,
+            (path) => readJson(path).catch(() => null),
+          );
           // Details enthalten nicht immer updated_at. Keine Abrufzeit erfinden:
           // die neueste echte Nachrichtenzeit bzw. bekannte Listenrevision verwenden.
           const messageDates = Array.isArray(detail.conversation.messages)

@@ -216,7 +216,54 @@
     typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
   function partner(row) {
     const user = row.opposite_users?.length === 1 ? row.opposite_users[0]?.data : null;
-    return identifier(user?.id) ? { id: user.id, login: user.login_name, photo: user.photo } : null;
+    if (!identifier(user?.id)) return null;
+    return {
+      id: user.id,
+      login: user.login_name,
+      photo: user.photo,
+      last_logged_in_at: user.last_logged_in_at ?? user.last_loged_on_ts,
+      feedback_count: user.feedback_count,
+      feedback_reputation: user.feedback_reputation,
+    };
+  }
+  function partnerMetadata(user) {
+    const raw = user?.last_logged_in_at ?? user?.last_loged_on_ts;
+    const time =
+      (typeof raw === 'number' || typeof raw === 'string') && /^\d{10}(?:\d{3})?$/.test(String(raw))
+        ? new Date(Number(raw) * (String(raw).length === 10 ? 1000 : 1)).toISOString()
+        : timestamp(raw);
+    const count = user?.feedback_count;
+    const reputation = user?.feedback_reputation;
+    return {
+      ...(time && Date.parse(time) > 0 && Date.parse(time) <= Date.now()
+        ? { lastActiveAt: time }
+        : {}),
+      ...(Number.isSafeInteger(count) && count >= 0 && count < 1e9
+        ? { partnerFeedbackCount: count }
+        : {}),
+      ...(Number.isFinite(reputation) && reputation >= 0 && reputation <= 1
+        ? { partnerFeedbackReputation: reputation }
+        : {}),
+    };
+  }
+  // Nur beim Einzelabruf des bestätigten Gesprächs, nie für die gesamte Postfachliste.
+  async function completePartnerProfile(user, accountId, read) {
+    const id = identifier(user?.id);
+    if (!id || id === accountId) return;
+    const known = partnerMetadata(user);
+    if (
+      known.lastActiveAt &&
+      (known.partnerFeedbackCount === 0 ||
+        (known.partnerFeedbackCount != null && known.partnerFeedbackReputation != null))
+    )
+      return;
+    const profile = (await read('/api/v2/users/' + id))?.user;
+    if (identifier(profile?.id) !== id) return;
+    const details = partnerMetadata(profile);
+    if (details.lastActiveAt) user.last_logged_in_at = details.lastActiveAt;
+    if (details.partnerFeedbackCount != null) user.feedback_count = details.partnerFeedbackCount;
+    if (details.partnerFeedbackReputation != null)
+      user.feedback_reputation = details.partnerFeedbackReputation;
   }
   function normalizeInboxConversation(row) {
     if (!messagingId(row?.id) || typeof row.is_unread_by_current_user !== 'boolean') return null;
@@ -451,6 +498,8 @@
   const api = {
     parse,
     notificationKind,
+    partnerMetadata,
+    completePartnerProfile,
     createInboxReader,
     readMessagingConversation,
     findMessagingConversation,

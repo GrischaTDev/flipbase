@@ -304,6 +304,8 @@ const conversationFields = [
   'itemCurrency',
   'partnerId',
   'lastActiveAt',
+  'partnerFeedbackCount',
+  'partnerFeedbackReputation',
   'transactionStatus',
 ];
 const messageFields = [
@@ -720,9 +722,15 @@ function parseInboxBatch(input: unknown): input is LocalExtensionInboxBatch {
     const body = entry['body'];
     if (entry['kind'] === 'conversation') {
       conversations++;
+      const count = body['partnerFeedbackCount'];
+      const reputation = body['partnerFeedbackReputation'];
       if (
         Object.hasOwn(entry, 'parentExternalId') ||
         !keys(body, conversationFields) ||
+        (count !== undefined &&
+          !(typeof count === 'number' && /^[0-9]{1,9}$/.test(String(count)))) ||
+        (reputation !== undefined &&
+          (typeof reputation !== 'number' || !(reputation >= 0 && reputation <= 1))) ||
         !text(body['title'], 500) ||
         !body['title'] ||
         (body['text'] !== null && !text(body['text'], 10000)) ||
@@ -731,31 +739,21 @@ function parseInboxBatch(input: unknown): input is LocalExtensionInboxBatch {
         (body['detailCheckedAt'] !== null && !date(body['detailCheckedAt'])) ||
         (body['unread'] !== null && typeof body['unread'] !== 'boolean') ||
         !image(body['imageUrl']) ||
-        (body['itemId'] !== undefined &&
-          body['itemId'] !== null &&
+        (body['itemId'] != null &&
           (typeof body['itemId'] !== 'string' || !accountId.test(body['itemId']))) ||
-        (body['partnerId'] !== undefined &&
-          body['partnerId'] !== null &&
+        (body['partnerId'] != null &&
           (typeof body['partnerId'] !== 'string' || !accountId.test(body['partnerId']))) ||
-        (body['itemTitle'] !== undefined &&
-          body['itemTitle'] !== null &&
-          !text(body['itemTitle'], 500)) ||
+        (body['itemTitle'] != null && !text(body['itemTitle'], 500)) ||
         (body['itemImageUrl'] !== undefined && !image(body['itemImageUrl'])) ||
-        (body['itemPrice'] !== undefined &&
-          body['itemPrice'] !== null &&
+        (body['itemPrice'] != null &&
           (typeof body['itemPrice'] !== 'number' ||
             !Number.isFinite(body['itemPrice']) ||
             body['itemPrice'] < 0 ||
             body['itemPrice'] > 1e12)) ||
-        (body['itemCurrency'] !== undefined &&
-          body['itemCurrency'] !== null &&
+        (body['itemCurrency'] != null &&
           (typeof body['itemCurrency'] !== 'string' || !/^[A-Z]{3}$/.test(body['itemCurrency']))) ||
-        (body['lastActiveAt'] !== undefined &&
-          body['lastActiveAt'] !== null &&
-          !date(body['lastActiveAt'])) ||
-        (body['transactionStatus'] !== undefined &&
-          body['transactionStatus'] !== null &&
-          !text(body['transactionStatus'], 500))
+        (body['lastActiveAt'] != null && !date(body['lastActiveAt'])) ||
+        (body['transactionStatus'] != null && !text(body['transactionStatus'], 500))
       )
         return false;
       parents.add(entry['externalId']);
