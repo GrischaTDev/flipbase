@@ -243,6 +243,24 @@ export class ButtonComponent {
           ? wrapStyles
           : '',
       variantStyles[this.variant()],
+      this.size() !== 'inset' &&
+      [
+        'primary',
+        'premium',
+        'secondary',
+        'destructive',
+        'discord',
+        'ai-action',
+        'ai-feature',
+        'ghost',
+        'toggle',
+        'brand-hover',
+        'favorite',
+      ].includes(this.variant())
+        ? this.iconOnly()
+          ? 'fb-touch-surface fb-touch-square'
+          : 'fb-touch-surface'
+        : '',
       this.variant() === 'table-action' ? tableActionToneStyles[this.tone()] : '',
       voteTile
         ? 'h-16 w-14 flex-col justify-center gap-0.5 rounded-xl text-title leading-5'

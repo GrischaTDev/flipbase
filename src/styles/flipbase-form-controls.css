@@ -242,3 +242,30 @@ input[type='date'].linear-input::-webkit-datetime-edit-text {
     transform: translateX(110%);
   }
 }
+
+/* Der transparente Rand bleibt Teil des Trefferziels und belegt seinen eigenen Platz. */
+@media (pointer: coarse) {
+  :is(
+    input.linear-input,
+    button.linear-input,
+    .fb-attribute-field,
+    .fb-select-trigger,
+    .fb-touch-surface
+  ) {
+    background-clip: padding-box;
+    border-block: var(--fb-control-touch-inset) solid transparent;
+    border-inline-color: transparent;
+  }
+  .fb-touch-square {
+    border-inline-width: var(--fb-control-touch-inset);
+  }
+  :is(input.linear-input, .fb-attribute-field):not(.fb-select-trigger, :focus-within) {
+    box-shadow: inset 0 0 0 1px var(--fb-field-border);
+  }
+  input.linear-input[aria-invalid='true'] {
+    border-color: transparent;
+    &:not(:focus) {
+      box-shadow: inset 0 0 0 1px var(--fb-field-error);
+    }
+  }
+}

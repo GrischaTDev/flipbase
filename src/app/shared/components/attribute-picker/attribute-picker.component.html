@@ -7,7 +7,7 @@
   <div class="relative">
     <div
       #fieldContainer
-      class="linear-input flex w-full items-center gap-1 px-2 py-0.5 transition-colors pointer-coarse:py-0"
+      class="linear-input fb-attribute-field flex w-full items-center gap-1 px-2 py-0.5 transition-colors pointer-coarse:py-0 pointer-coarse:gap-y-1.5"
       [class.flex-wrap]="multiple()"
       [class.pointer-coarse:flex-nowrap]="selected().length === 1"
       [class.opacity-40]="isDisabled()"
@@ -15,7 +15,7 @@
       @if (multiple()) {
         @for (item of selected(); track item) {
           <span
-            class="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-transparent bg-[var(--fb-field-chip)] px-1.5 py-0.5 text-body text-fb-text-primary pointer-coarse:my-1 pointer-coarse:text-base"
+            class="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-transparent bg-[var(--fb-field-chip)] px-1.5 py-0.5 text-body text-fb-text-primary pointer-coarse:my-1 pointer-coarse:text-base pointer-coarse:leading-5"
           >
             @if (swatches()[item]) {
               <span
@@ -30,7 +30,7 @@
               [attr.aria-label]="item + ' entfernen'"
               [disabled]="isDisabled()"
               (click)="remove(item)"
-              class="flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded p-0.5 pointer-coarse:-my-2 pointer-coarse:-mr-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
+              class="flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded p-0.5 pointer-coarse:-my-2.5 pointer-coarse:-mr-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
             >
               <svg [lucideIcon]="removeIcon" class="size-3.5" aria-hidden="true"></svg>
             </button>
@@ -64,7 +64,7 @@
         (click)="open()"
         (input)="onInput($event)"
         (keydown)="onKeydown($event)"
-        class="flex-1 bg-transparent px-1 py-0.5 [font-size:inherit] [line-height:inherit] text-fb-text-primary outline-none disabled:cursor-not-allowed pointer-coarse:-my-px pointer-coarse:min-h-11"
+        class="flex-1 bg-transparent px-1 py-0.5 [font-size:inherit] [line-height:inherit] text-fb-text-primary outline-none disabled:cursor-not-allowed pointer-coarse:-my-0.5 pointer-coarse:min-h-11"
         [class.min-w-24]="multiple()"
         [class.pointer-coarse:min-w-11]="multiple()"
         [class.min-w-0]="!multiple()"
@@ -74,7 +74,7 @@
           type="button"
           (click)="clear()"
           [attr.aria-label]="label() + ' entfernen'"
-          class="flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded-md p-0.5 pointer-coarse:-my-px pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-fb-text-muted transition-colors hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
+          class="flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded-md p-0.5 pointer-coarse:-my-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-fb-text-muted transition-colors hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
         >
           <svg [lucideIcon]="removeIcon" class="size-3.5" aria-hidden="true"></svg>
         </button>

@@ -1506,13 +1506,27 @@ for (const width of [1440, 390])
         ]) {
           await expect(field).toHaveCSS('height', '44px');
           await expect(field).toHaveCSS('font-size', '16px');
-          await expect(field).toHaveCSS('background-clip', 'border-box');
+          await expect(field).toHaveCSS('background-clip', 'padding-box');
+          const surface = await field.evaluate((element) => {
+            element.scrollIntoView({ block: 'center', behavior: 'instant' });
+            const rect = element.getBoundingClientRect();
+            const css = getComputedStyle(element);
+            return {
+              visible:
+                rect.height - parseFloat(css.borderTopWidth) - parseFloat(css.borderBottomWidth),
+              edges: [rect.top + 1, rect.bottom - 1].every((y) =>
+                element.contains(document.elementFromPoint(rect.left + rect.width / 2, y)),
+              ),
+            };
+          });
+          expect(surface).toEqual({ visible: 40, edges: true });
         }
       }
       await colors.click();
       await page.getByRole('option', { name: 'Blau', exact: true }).click();
       if (width === 390) {
         const remove = editor.getByRole('button', { name: 'Blau entfernen', exact: true });
+        await expect(remove.locator('..')).toHaveCSS('height', '30px');
         await expect(remove).toHaveCSS('height', '44px');
         await expect(remove).toHaveCSS('width', '44px');
         await expect(colorField).toHaveCSS('height', '44px');

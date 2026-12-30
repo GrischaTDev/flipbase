@@ -49,7 +49,7 @@ Die folgenden Zahlen sind **F**, bewusst festgelegte Webmaße und keine universe
 
 | Rolle                          | Maus/Desktop             | Touch                              |
 | ------------------------------ | ------------------------ | ---------------------------------- |
-| Standardfeld                   | mindestens 28px          | mindestens 44px                    |
+| Standardfeld                   | mindestens 28px          | 40px sichtbar, 44px Touchfläche    |
 | Eingabetext, Select-Auslöser   | 13px / 16px Zeile        | 16px / 20px Zeile                  |
 | Feldlabel                      | 13px / 20px, Gewicht 500 | gleich                             |
 | Label zum Feld                 | 6px                      | gleich                             |
@@ -57,14 +57,14 @@ Die folgenden Zahlen sind **F**, bewusst festgelegte Webmaße und keine universe
 | Abschnitte                     | 20px                     | gleich                             |
 | Regulärer Innenabstand im Feld | 12px horizontal          | gleich; Icon-/Löschraum zusätzlich |
 | Feldradius                     | 7px                      | gleich                             |
-| Inhaltsbutton                  | 6px Radius, regulär 28px | sichtbar mindestens 44px hoch      |
+| Inhaltsbutton                  | 6px Radius, regulär 28px | 40px sichtbar, 44px Touchfläche    |
 | Aktionsgruppe                  | 8px Abstand              | bei Bedarf umbrechen               |
 
 Mehrzeilige Felder und Mehrfachwerte dürfen mit dem Inhalt wachsen. Größere ausdrücklich unterstützte Rollen für Anmeldung, Suche oder besondere Aktionen bleiben möglich. Tablets bekommen ihre Touchgrößen über den Eingabemodus, nicht durch versehentlich globale Desktopvergrößerung.
 
 ### Standardfelder und Aktionen auf Handy und Tablet (30.12.2026)
 
-Bei primärer Touchbedienung sind normale einzeilige Text-, Zahlen- und Auswahlfelder sowie einzeilige Standardbuttons in Flipbase 44 CSS-Pixel hoch. Die sichtbare Fläche reicht über die gesamte Höhe. Benachbarte Aktionen trennt ein Abstand von 8 CSS-Pixeln. Eingaben und ausgewählte Feldwerte haben 16 CSS-Pixel Schriftgröße. Die Größe richtet sich auf Handy und Tablet nach der primären Eingabeart.
+Bei primärer Touchbedienung sind normale einzeilige Text-, Zahlen- und Auswahlfelder sowie einzeilige Standardbuttons in Flipbase sichtbar 40 CSS-Pixel hoch. Oben und unten bleiben jeweils 2 transparente CSS-Pixel Teil des Bedienelements. So bleiben im Layout 44 CSS-Pixel für die Touchfläche reserviert. Benachbarte Aktionen trennt ein Abstand von 8 CSS-Pixeln. Eingaben und ausgewählte Feldwerte haben 16 CSS-Pixel Schriftgröße. Die Größe richtet sich auf Handy und Tablet nach der primären Eingabeart.
 
 Das Löschen einer Marke, Farbe oder eines Materials hat eine eigene Trefferfläche von mindestens 44 × 44 CSS-Pixeln innerhalb der Feldzeile. Die Fläche darf den Eingabetext nicht überdecken. Leere und gefüllte Felder bleiben gleich hoch, solange alle Werte und die Eingabe in eine Zeile passen. Zusätzliche Zeilen bei mehreren Werten, längeren Beschriftungen oder vergrößerter Schrift bekommen den benötigten Platz.
 

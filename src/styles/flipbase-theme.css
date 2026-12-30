@@ -13,6 +13,10 @@
   /* F: Flipbase-Webmaße, keine unveränderten nativen Apple-Punktwerte. */
   --fb-control-height: 28px;
   --fb-control-touch-height: 44px;
+  --fb-control-touch-visible-height: 40px;
+  --fb-control-touch-inset: calc(
+    (var(--fb-control-touch-height) - var(--fb-control-touch-visible-height)) / 2
+  );
   --fb-control-font-size: 13px;
   --fb-control-line-height: 16px;
   --fb-control-touch-font-size: 16px;

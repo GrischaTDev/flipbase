@@ -673,12 +673,14 @@ for (const { hasTouch, theme } of [
       for (const control of [filter, primary]) {
         await expect(control).toHaveCSS('border-radius', '6px');
         if (hasTouch) {
-          await expect(control).toHaveCSS('border-width', '1px');
-          await expect(control).toHaveCSS('background-clip', 'border-box');
+          await expect(control).toHaveCSS('border-width', '2px 1px');
+          await expect(control).toHaveCSS('background-clip', 'padding-box');
           await expect(control).toHaveCSS('height', '44px');
+          await expect(control).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
         }
       }
-      await filter.click();
+      if (hasTouch) await filter.tap({ position: { x: 24, y: 1 } });
+      else await filter.click();
       const filterMenu = page.getByRole('listbox', {
         name: 'Nach Verkäufer filtern',
         exact: true,
@@ -787,10 +789,12 @@ for (const { hasTouch, theme } of [
       const name = page.getByRole('textbox', { name: 'Name', exact: true });
       await expect(name).toBeVisible();
       expect(await readShell()).toEqual(shell);
-      await expect(name).toHaveCSS(
-        'border-color',
-        theme === 'light' ? 'rgb(129, 141, 160)' : 'rgb(106, 118, 137)',
-      );
+      const fieldBorder = theme === 'light' ? 'rgb(129, 141, 160)' : 'rgb(106, 118, 137)';
+      if (hasTouch) {
+        await expect(name).toHaveCSS('box-shadow', `${fieldBorder} 0px 0px 0px 1px inset`);
+      } else {
+        await expect(name).toHaveCSS('border-color', fieldBorder);
+      }
       await expect(name).toHaveCSS(
         'background-color',
         theme === 'light' ? 'rgb(243, 245, 248)' : 'rgb(40, 44, 54)',

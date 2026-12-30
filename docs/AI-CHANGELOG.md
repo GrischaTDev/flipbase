@@ -4,6 +4,20 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Mobile Felder und Buttons mit 40 Pixeln sichtbarer Höhe
+
+- Anlass: Die mittlere Variante aus dem Vergleich soll für die mobile Ansicht gelten und die Trefferfläche von 44 CSS-Pixeln behalten.
+- Änderung: Gemeinsame einzeilige Felder, Auswahllisten und Standardbuttons auf Touchgeräten haben oben und unten jeweils 2 transparente, bedienbare Pixel. Farben und Materialien behalten einzeilig dieselbe Höhe wie leere Felder. Für weitere Zeilen bleibt Platz.
+- Geprüft: Sichtbare Höhe, Trefferflächen bis zum Rand und Auswahl in Chromium mit Maus und emulierter Touchbedienung. Die 2.975 Node-Tests bestanden.
+- Offen: Kein Test auf einem physischen Handy. Die GitHub-Prüfungen stehen aus.
+
+## 2026-12-30 - Juna - Mobile Feldhöhen direkt verglichen
+
+- Anlass: Die sichtbare Höhe der Eingaben und Aktionen soll vor einer weiteren Änderung nebeneinander beurteilt werden.
+- Vergleich: Ausschnitte der Artikeldetails und der Aktionen aus dem lokalen Vinted-Editor mit Schwarz, Blau und Baumwolle. 36 und 40 Pixel wurden nur im Testbrowser dargestellt. Die 44-Pixel-Ansicht entspricht dem lokalen Stand.
+- Geprüft: Chromium mit emulierter Touchbedienung bei 390 Pixeln Breite in Hell und Dunkel. Alle sechs Felder und beide Buttons erreichten die jeweilige Höhe. Die Eingabeschrift blieb bei 16 Pixeln. Einzelansicht, Vergleich und Farbwechsel funktionieren im lokalen Vergleich außerhalb des Projekts.
+- Offen: Reiner Sichtvergleich ohne Bewertung der Trefferflächen auf einem echten Handy. Die Anwendung blieb unverändert.
+
 ## 2026-12-30 - Juna - Mobile Formularfelder und Aktionen gleich hoch darstellen
 
 - Anlass: Im mobilen Inserat waren von 44 Pixeln bei Standardbuttons und Auswahlfeldern nur 34 sichtbar. Die Marke mit Löschsymbol belegte 50 Pixel, die Farbauswahl bis zu 56 Pixel in einer Zeile.
