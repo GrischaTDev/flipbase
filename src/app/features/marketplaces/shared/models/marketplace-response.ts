@@ -293,6 +293,8 @@ export function parseMarketplacePage(
           : null,
       partnerId: text(item['partnerId']),
       lastActiveAt: timestamp(item['lastActiveAt']),
+      partnerFeedbackCount: counter(item['partnerFeedbackCount']),
+      partnerFeedbackReputation: nonnegative(item['partnerFeedbackReputation']),
       detailCheckedAt: timestamp(item['detailCheckedAt']),
       transactionStatus: text(item['transactionStatus']),
       eventType: text(item['eventType']),

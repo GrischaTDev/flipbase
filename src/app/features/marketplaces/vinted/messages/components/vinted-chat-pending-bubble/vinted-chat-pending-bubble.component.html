@@ -1,34 +1,40 @@
 <div
   data-chat-pending-bubble
-  class="relative rounded-2xl rounded-br-sm px-3 py-2 text-body"
-  [class.min-h-16]="pending()"
-  [class.bg-fb-brand-strong/25]="pending()"
-  [class.text-fb-text-primary]="pending()"
-  [class.bg-fb-brand-strong]="!pending()"
-  [class.text-fb-on-accent]="!pending()"
+  class="relative rounded-2xl rounded-br-sm bg-fb-brand-surface px-3 py-2 text-body wrap-anywhere text-fb-on-accent dark:bg-fb-brand-strong"
   [attr.aria-busy]="pending() ? 'true' : null"
 >
-  <div
-    data-chat-pending-content
-    class="flex items-start justify-between gap-2"
-    [class.opacity-40]="pending()"
-    [class.grayscale]="pending()"
-  >
+  <div data-chat-pending-content class="flex items-start justify-between gap-2">
     <div class="min-w-0"><ng-content /></div>
     <ng-content select="[bubble-action]" />
   </div>
-  @if (pending()) {
+  <div
+    class="flex flex-wrap items-center justify-end gap-1 text-label"
+    [class.mt-3]="pending() || sent()"
+    [class.mt-1]="!pending() && !sent()"
+  >
+    <ng-content select="time" />
     <div
       data-chat-pending-status
       role="status"
-      class="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-fb-text-primary"
+      class="flex min-w-0 items-center"
+      [class]="
+        pending()
+          ? 'sending-overlay absolute inset-0 justify-center rounded-2xl rounded-br-sm bg-white/35'
+          : ''
+      "
+      [attr.title]="sent() || pending() ? statusLabel() : null"
     >
-      <app-loading-indicator size="md" />
-      <app-badge [tone]="statusTone()">{{ statusLabel() }}</app-badge>
+      @if (pending()) {
+        <app-loading-indicator size="md" />
+        <span class="sr-only">{{ statusLabel() }}</span>
+      } @else if (sent()) {
+        <svg lucideCheck class="size-3.5" aria-hidden="true"></svg>
+        <span class="sr-only">{{ statusLabel() }}</span>
+      } @else {
+        <app-badge size="compact" [tone]="statusTone()"
+          ><span class="text-label">{{ statusLabel() }}</span></app-badge
+        >
+      }
     </div>
-  } @else {
-    <div data-chat-pending-status role="status" class="mt-1">
-      <app-badge [tone]="statusTone()">{{ statusLabel() }}</app-badge>
-    </div>
-  }
+  </div>
 </div>

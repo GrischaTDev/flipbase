@@ -54,17 +54,8 @@ export class VintedMessagePresentation {
   );
   readonly lastActiveLabel = computed(() => {
     const timestamp = this.chat.conversation()?.lastActiveAt;
-    if (!timestamp) return 'Letzte Aktivität unbekannt';
-    const seconds = Math.max(0, (this.now() - Date.parse(timestamp)) / 1000);
-    if (!Number.isFinite(seconds)) return 'Letzte Aktivität unbekannt';
-    if (seconds < 60) return 'Zuletzt aktiv gerade eben';
-    const [amount, unit]: [number, Intl.RelativeTimeFormatUnit] =
-      seconds < 3600
-        ? [Math.floor(seconds / 60), 'minute']
-        : seconds < 86400
-          ? [Math.floor(seconds / 3600), 'hour']
-          : [Math.floor(seconds / 86400), 'day'];
-    return `Zuletzt aktiv ${new Intl.RelativeTimeFormat('de', { numeric: 'always' }).format(-amount, unit)}`;
+    if (!timestamp || !Number.isFinite(Date.parse(timestamp))) return null;
+    return 'Zuletzt aktiv ' + formatConversationTime(timestamp, this.now());
   });
 
   messageKind(entry: MarketplaceEntry): 'system' | 'offer' | 'text' {

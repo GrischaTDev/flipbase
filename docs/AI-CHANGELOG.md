@@ -33,6 +33,25 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Geprüft: Berechnete Höhen und Auswahl im Vinted-Entwurf, Profil, Einstellungen, Einkauf und Tarifauswahl in Chromium mit Maus und emulierter Touchbedienung. Die vollständigen Node-Tests für die gemeinsamen Stile bestanden.
 - Offen: Native Geräte und die GitHub-Prüfungen stehen aus. Die Änderung bleibt getrennt vom lokalen Entwurf der KI-Vorschau.
 
+## 2026-12-30 - Juna - Gleiche Grundfarbe während des Nachrichtenversands
+
+- Wartende und sendende Nachrichten behalten das Gelb gesendeter Nachrichten. Eine halbtransparente Fläche schwächt Text und Uhrzeit ab und zeichnet beides leicht weich. Der Ladekreis bleibt scharf. Bei Erfolg oder Fehler verschwindet die Fläche.
+- Mobil am gespeicherten Gespräch in Hell und Dunkel mit lokal nachgestelltem Versand geprüft. Die Rundung der Fläche folgt jetzt auch in den Ecken der Sprechblase. Produktionsbau und 13 Postfachfälle mit AXE bestanden, davon zwei nach Korrektur der Farbprüfung für die Browserausgabe in OKLab. Kein Live-Versand.
+
+## 2026-12-30 - Juna - Dezenteres Gelb im hellen Vinted-Chat
+
+- Eigene Nachrichten verwenden im hellen Design die dezente Flipbase-Markenfläche. Im dunklen Design bleibt das kräftige Gelb erhalten. Während des Versands hebt sich der mittige Ladekreis auch bei mehrzeiligem Text vom grauen Hintergrund ab.
+- Beide Farben in den vorhandenen Browserfällen abgesichert. Alle 13 Postfachfälle einschließlich AXE und der Produktionsbau bestanden. Den mobilen Chatausschnitt mit gespeicherten Nachrichten und Bildern lokal vor und nach der Anpassung geprüft. Nur den Versandzustand nachgestellt, keine Nachricht verschickt und keine Gesprächsdaten ins Repository übernommen.
+
+## 2026-12-30 - Juna - Vinted-Chat mit mittigem Ladekreis, Aktivität und Bewertung
+
+- Der Warteschlangenhinweis ragte bei „OK“ über die Blase. Wartende und sendende Nachrichten sind nun grau mit mittigem Ladekreis. Screenreader erhalten den Status, Fehler bleiben ausgeschrieben. Im Gesprächskopf entfällt der eigene Kontoname, die Liste behält die Zuordnung.
+- Beim Umwandeln der Vinted-Antwort gingen Aktivität und Bewertungen verloren. Cloud und Erweiterung übernehmen die verfügbaren Werte. Beim gezielten Einzelabruf können sie fehlende Angaben aus dem Profil derselben Nutzer-ID ergänzen. Die Postfachliste erhält gespeicherte Werte. Der Kopf zeigt nur bekannte Angaben.
+- Fehler vor der Änderung bei 390 und 1440 Pixeln nachgestellt. 43 Chromium-Fälle im ersten Durchlauf nach der Korrektur bestanden. Der Touch-Test wartet nach einem AXE-Befund auf die Endfarben beim Designwechsel. Zwei ResizeObserver-Meldungen wurden getrennt auf der Verhandlungseinstellungsseite reproduziert.
+- Migration per Supabase-Diff erzeugt, auf die beiden Importfunktionen begrenzt und mit allen Migrationen isoliert eingespielt. Schemaabgleich mit 6.058 Einträgen und 633 pgTAP-Prüfungen bestanden. Im Relist-Test desselben Imports liegt der simulierte Beobachtungszeitpunkt jetzt bei Anweisungsbeginn. Die bisherige zufällige Abweichung gegenüber der Zeitprüfung wurde auch auf dem Hauptzweig reproduziert und mit künstlicher Verzögerung gegengeprüft. Typen neu erzeugt, beide Funktionssignaturen unverändert.
+- Endstand im Browser mit 11 betroffenen Chromium-Fällen einschließlich AXE bei kurzen Nachrichten, normalen und reduzierten Bewegungen sowie bei Fehlversand geprüft. Worker-Typprüfung und Bau, 1.254 Worker-Tests (9 übersprungen), 196 Erweiterungstests und 587 Deno-Tests bestanden. Für den Windows-Migrationsvertrag war Git Bash nötig, für Deno der eigene Modulcache und die Auflösung endungsloser Testimporte.
+- Offen bleiben GitHub-Prüfungen, Marketplace-Release, Bereitstellung der Edge Function und Verteilung der Erweiterung 1.14.26. Kein Live-Versand.
+
 ## 2026-12-30 - Juna - Zähler im offenen Aktionsverlauf aktualisieren
 
 - Nach „Verlauf leeren“ konnte „Vergangen“ weiterhin 20 anzeigen. In Chromium ließ sich das durch Ersetzen des Textknotens nachstellen, wie es bei einer Seitenübersetzung vorkommen kann. Der Auslöser im gemeldeten Browser bleibt offen.

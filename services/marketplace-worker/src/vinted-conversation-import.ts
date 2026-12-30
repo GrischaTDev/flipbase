@@ -2,7 +2,7 @@ import type {
   VintedConversationVersion,
   VintedImportEntry,
 } from './vinted-account-import-contracts.ts';
-import { isMessagingId } from './vinted-inbox-events.ts';
+import { isMessagingId, partnerMetadata } from './vinted-inbox-events.ts';
 import {
   dateOrFallback,
   decimalOrNull,
@@ -122,6 +122,7 @@ export function vintedConversationEntries(
         unread: typeof conversation?.['unread'] === 'boolean' ? conversation['unread'] : null,
         imageUrl: imageUrlOrNull(recordOrNull(other?.['photo'])?.['url']),
         partnerId: identifierOrNull(other?.['id']),
+        ...partnerMetadata(other),
         itemId: item.itemId ?? (reusable ? identifierOrNull(previous.itemId) : null),
         itemTitle: item.itemTitle ?? (reusable ? textOrNull(previous.itemTitle) : null),
         itemImageUrl:
@@ -157,6 +158,7 @@ export function applyConversationDetail(
     identifierOrNull(recordOrNull(conversation?.['opposite_user'])?.['id']) ??
     conversationEntry.body['partnerId'];
   conversationEntry.body['detailCheckedAt'] = observedAt;
+  Object.assign(conversationEntry.body, partnerMetadata(conversation?.['opposite_user']));
   for (const [field, value] of Object.entries(parseConversationItem(conversation))) {
     if (value !== null) conversationEntry.body[field] = value;
   }

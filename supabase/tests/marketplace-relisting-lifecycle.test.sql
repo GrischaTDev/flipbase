@@ -39,7 +39,8 @@ reset role;
 
 create function pg_temp.relist_import(p_entries jsonb,p_publication_status text default 'complete') returns jsonb language sql as $$
   select public.marketplace_apply_vinted_import('46900000-0000-4000-8000-000000000011','46900000-0000-4000-8000-000000000021','46900000-0000-4000-8000-000000000031','46900000-0000-4000-8000-000000000001',
-    jsonb_build_object('identity',jsonb_build_object('id','46901'),'observedAt',clock_timestamp(),
+    -- Der Anbieterstand liegt bereits zu Beginn der Importanweisung vor.
+    jsonb_build_object('identity',jsonb_build_object('id','46901'),'observedAt',statement_timestamp(),
       'entries',jsonb_build_array(jsonb_build_object('kind','profile','externalId','46901','sortAt',clock_timestamp(),'body',jsonb_build_object('feedbacks','[]'::jsonb)))||p_entries,
       'areas',jsonb_set('{"profile":{"status":"complete"},"publications":{},"conversations":{"status":"complete"},"messages":{"status":"complete"},"sales":{"status":"complete"},"feedback":{"status":"complete"}}'::jsonb,
         '{publications,status}',to_jsonb(p_publication_status))));

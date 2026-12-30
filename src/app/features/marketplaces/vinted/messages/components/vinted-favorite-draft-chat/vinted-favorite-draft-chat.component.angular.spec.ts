@@ -1,3 +1,4 @@
+import { VintedRatingComponent } from '../../../accounts/components/vinted-rating/vinted-rating.component';
 import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
 import { TestBed } from '@angular/core/testing';
@@ -55,6 +56,10 @@ let api: { read: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn> };
 beforeEach(async () => {
   registerLocaleData(localeDe);
   restoreBindings = await prepareMarketplaceRendering([
+    {
+      type: VintedRatingComponent,
+      path: 'src/app/features/marketplaces/vinted/accounts/components/vinted-rating/vinted-rating.component.ts',
+    },
     {
       type: VintedFavoriteDraftChatComponent,
       path: 'src/app/features/marketplaces/vinted/messages/components/vinted-favorite-draft-chat/vinted-favorite-draft-chat.component.ts',

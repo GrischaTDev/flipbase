@@ -8,6 +8,7 @@ import { JSDOM } from 'jsdom';
 import { parseLocalExtensionRequest } from '../supabase/functions/_shared/marketplace-local-extension-contracts.ts';
 
 const require = createRequire(import.meta.url);
+require('../tools/flipbase-extension/vinted-local-inbox-events.js');
 const core = require('../tools/flipbase-extension/vinted-local-core.js');
 
 test('publication creation dates agree in local and cloud import without guessing from photo or edit times', async () => {
@@ -863,6 +864,7 @@ function inboxReader(conversations, details, pages = 1) {
 
 test('Opening a detail without updated_at uses the dated messages and imports its article and activity', async () => {
   const reader = inboxReader([], {
+    '/api/v2/users/456': { user: { id: 456, feedback_count: 14, feedback_reputation: 0.96 } },
     'conversation:51': {
       conversation: {
         id: 51,
@@ -897,6 +899,20 @@ test('Opening a detail without updated_at uses the dated messages and imports it
   const conversation = batch.entries.find((entry) => entry.kind === 'conversation');
   assert.equal(conversation.body.itemTitle, 'Jacke');
   assert.equal(conversation.body.lastActiveAt, '2026-10-04T08:00:00.000Z');
+  assert.equal(conversation.body.partnerFeedbackCount, 14);
+  assert.equal(conversation.body.partnerFeedbackReputation, 0.96);
+  assert.equal(
+    parseLocalExtensionRequest({
+      ...scope,
+      action: 'inbox_detail_import',
+      conversationId: anotherId,
+      batch: {
+        ...batch,
+        entries: [{ ...conversation, body: { ...conversation.body, partnerFeedbackCount: -1 } }],
+      },
+    }),
+    null,
+  );
   assert.equal(batch.entries.filter((entry) => entry.kind === 'message').length, 2);
   assert.ok(
     parseLocalExtensionRequest({
@@ -1784,7 +1800,7 @@ test('Website bridge checks source and origin, preserves request correlation and
   assert.equal(replies.at(-1).origin, appOrigin);
   assert.ok(!JSON.stringify(replies).includes(secret));
   const announcement = replies.findLast(({ reply }) => reply.type === 'FLIPBASE_EXTENSION_STATUS');
-  assert.equal(announcement.reply.version, '1.14.25');
+  assert.equal(announcement.reply.version, '1.14.26');
   assert.equal(announcement.reply.localAccount.boundUsername, 'maike');
   assert.equal(announcement.reply.localAccount.boundConnectionId, connectionId);
 });
@@ -2007,7 +2023,7 @@ test('Manifest narrows application and provider access and keeps Kleinanzeigen a
     script.matches.includes('https://www.vinted.de/*'),
   );
   assert.equal(vintedContent.js.at(-1), 'vinted-local-account.js');
-  assert.equal(manifest.version, '1.14.25');
+  assert.equal(manifest.version, '1.14.26');
   assert.ok(
     manifest.content_scripts.some(
       (script) =>

@@ -1,3 +1,4 @@
+import { VintedRatingComponent } from '../../../accounts/components/vinted-rating/vinted-rating.component';
 import { ElementRef, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -163,6 +164,10 @@ let dialog: { ask: ReturnType<typeof vi.fn>; showNotice: ReturnType<typeof vi.fn
 beforeAll(async () => {
   registerLocaleData(localeDe, 'de');
   restore = await prepareMarketplaceRendering([
+    {
+      type: VintedRatingComponent,
+      path: 'src/app/features/marketplaces/vinted/accounts/components/vinted-rating/vinted-rating.component.ts',
+    },
     {
       type: ActionStatusIndicatorComponent,
       path: 'src/app/features/marketplaces/shared/components/action-status-indicator/action-status-indicator.component.ts',
@@ -1188,7 +1193,7 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     expect(root.querySelector('del')?.textContent).toBe('14,00 €');
     expect(root.textContent).toContain('Angebot erhalten');
     expect(root.textContent).toContain('Abgelehnt');
-    expect(root.textContent).toContain('Letzte Aktivität unbekannt');
+    expect(root.querySelector('[data-partner-activity]')).toBeNull();
   });
 
   it('zeigt den Produktbezug und Nachrichtbilder und sortiert nur nach vorhandenen Zeitangaben', async () => {
@@ -1207,6 +1212,7 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
               itemCurrency: 'EUR',
               itemImageUrl: 'https://images.example.org/scarf.jpg',
               lastActiveAt: '2026-10-01T11:00:00Z',
+              partnerFeedbackCount: 0,
             },
             {
               ...current.conversations.items[0],
@@ -1253,6 +1259,9 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     expect(fixture.nativeElement.textContent).toContain('Seidenschal');
     expect(fixture.nativeElement.textContent).toContain('12,00');
     expect(fixture.nativeElement.textContent).toContain('Zuletzt aktiv');
+    expect(fixture.nativeElement.querySelector('[data-partner-activity]').textContent).toContain(
+      '0 Bewertungen',
+    );
     expect(
       fixture.nativeElement.querySelector('img[src="https://images.example.org/message.jpg"]'),
     ).not.toBeNull();
@@ -2106,6 +2115,11 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
       expect(store.selectedConnection()?.connectionId).toBe(accounts[1].connectionId);
       expect(store.selectedConversationId()).toBe(target.id);
       expect(accountView.showAllAccounts()).toBe(true);
+      expect(
+        fixture.nativeElement
+          .querySelector('[data-conversation-heading]')
+          ?.parentElement.querySelector('app-badge'),
+      ).toBeNull();
       expect(fixture.nativeElement.querySelector('[role="log"]')?.textContent).toContain('23,39 €');
       expect(fixture.componentInstance.visibleConversations()).toHaveLength(1);
 

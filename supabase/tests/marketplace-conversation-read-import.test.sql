@@ -15,7 +15,7 @@ insert into public.marketplace_browser_profiles(workspace_id,connection_id,provi
  ('58000000-0000-4000-8000-000000000011','58000000-0000-4000-8000-000000000021','chat-read-profile');
 insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body,sort_at,observed_at) values
  ('58000000-0000-4000-8000-000000000031','58000000-0000-4000-8000-000000000011','58000000-0000-4000-8000-000000000021','profile','5801','{}','2026-11-01T10:00:00Z','2026-11-01T10:00:00Z'),
- ('58000000-0000-4000-8000-000000000032','58000000-0000-4000-8000-000000000011','58000000-0000-4000-8000-000000000021','conversation','58011','{"title":"Ziel"}','2026-11-01T10:00:00Z','2026-11-01T10:00:00Z'),
+ ('58000000-0000-4000-8000-000000000032','58000000-0000-4000-8000-000000000011','58000000-0000-4000-8000-000000000021','conversation','58011','{"title":"Ziel","partnerId":"42","partnerFeedbackCount":18,"lastActiveAt":"2026-10-30T10:00:00Z"}','2026-11-01T10:00:00Z','2026-11-01T10:00:00Z'),
  ('58000000-0000-4000-8000-000000000033','58000000-0000-4000-8000-000000000011','58000000-0000-4000-8000-000000000021','conversation','58012','{"title":"Anderes"}','2026-11-01T10:00:00Z','2026-11-01T10:00:00Z'),
  ('58000000-0000-4000-8000-000000000034','58000000-0000-4000-8000-000000000011','58000000-0000-4000-8000-000000000021','sale','58021','{"sellerId":"5801","externalConversationId":"58011","saleState":"completed","saleStateAt":"2026-11-01T10:00:00Z","itemIds":["58031"],"itemCount":1,"brand":"Burberry"}','2026-11-01T10:00:00Z','2026-11-01T10:00:00Z');
 create temporary table read_context(name text primary key,body jsonb);
@@ -48,12 +48,12 @@ create function pg_temp.apply(p_snapshot jsonb) returns jsonb language sql as $$
     (select (body->>'sessionId')::uuid from read_context where name='claim'),'58000000-0000-4000-8000-000000000001',p_snapshot);
 $$;
 insert into read_context values('profile','{"kind":"profile","externalId":"5801","sortAt":"2026-11-16T00:00:00Z","body":{"feedbacks":[]}}');
-insert into read_context values('target','{"kind":"conversation","externalId":"58011","sortAt":"2026-11-16T00:00:00Z","body":{"title":"Ziel neu"}}');
+insert into read_context values('target','{"kind":"conversation","externalId":"58011","sortAt":"2026-11-16T00:00:00Z","body":{"title":"Ziel neu","partnerId":"42"}}');
 insert into read_context values('message','{"kind":"message","externalId":"580111","parentExternalId":"58011","sortAt":"2026-11-16T00:00:00Z","body":{"text":"Hallo"}}');
 insert into read_context values('foreign','{"kind":"conversation","externalId":"58012","sortAt":"2026-11-16T00:00:00Z","body":{"title":"Anderes neu"}}');
 insert into read_context values('sale','{"kind":"sale","externalId":"58021","sortAt":"2026-11-16T00:00:00Z","body":{"sellerId":"5801","externalConversationId":"58011","saleState":"sold","saleStateAt":"2026-11-01T10:00:00Z","status":"Verkauft","itemIds":["58031"],"itemCount":1,"shippingLabelAction":"order"}}');
 insert into read_context values('confirmed',
-  jsonb_set((select body from read_context where name='target'),'{body}','{"title":"Ziel neu","saleTrackingVersion":3,"saleTransactionId":"58021","saleSellerId":"5801"}'));
+  jsonb_set((select body from read_context where name='target'),'{body}','{"title":"Ziel neu","partnerId":"42","saleTrackingVersion":3,"saleTransactionId":"58021","saleSellerId":"5801"}'));
 
 select throws_ok($$select pg_temp.apply(pg_temp.snapshot(jsonb_build_array(
   (select body from read_context where name='profile'),(select body from read_context where name='target'),
@@ -88,6 +88,7 @@ select is((select body->>'saleState' from public.marketplace_account_entries whe
 select is((select body->>'brand' from public.marketplace_account_entries where kind='sale' and external_id='58021'),
   'Burberry','Die Datenbank bewahrt die gesicherte Artikelmarke beim Teilimport');
 select is((select body->>'title' from public.marketplace_account_entries where external_id='58011' and kind='conversation'),'Ziel neu','Zielgespräch ist aktualisiert');
+select ok((select body @> '{"partnerFeedbackCount":18,"lastActiveAt":"2026-10-30T10:00:00Z"}'::jsonb from public.marketplace_account_entries where external_id='58011' and kind='conversation'),'Gleicher Gesprächspartner behält die Profildaten');
 select is((select count(*)::integer from public.marketplace_account_entries where kind='message' and external_id='580111'),1,'Nachricht des Zielgesprächs ist gespeichert');
 select is((select body->>'title' from public.marketplace_account_entries where external_id='58012' and kind='conversation'),'Anderes','Teilstand löscht und ändert andere Gespräche nicht');
 

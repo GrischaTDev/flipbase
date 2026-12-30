@@ -183,11 +183,6 @@
       @if (favoriteDraft(); as draftScope) {
         <app-vinted-favorite-draft-chat
           [scope]="draftScope"
-          [accountLabel]="
-            accountList.showAllAccounts()
-              ? (accountList.labels().get(draftScope.connectionId) ?? null)
-              : null
-          "
           [accountBanned]="presentation.isAccountBanned(draftScope.connectionId)"
           (conversationReady)="openFavoriteConversation(draftScope.connectionId, $event)"
           (back)="closeFavoriteDraft()"
@@ -220,28 +215,33 @@
                     >
                       {{ conversation.title }}
                     </h2>
-                    @if (
-                      accountList.showAllAccounts() ||
-                      presentation.isAccountBanned(conversation.connectionId)
-                    ) {
-                      <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                        @if (accountList.showAllAccounts()) {
-                          <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
-                            {{ accountList.labels().get(conversation.connectionId) }}
-                          </app-badge>
+                    @if (presentation.isAccountBanned(conversation.connectionId)) {
+                      <app-badge tone="critical">Konto gesperrt</app-badge>
+                    }
+                    @let count = conversation.partnerFeedbackCount ?? null;
+                    @let activity = presentation.lastActiveLabel();
+                    @if (activity || count !== null) {
+                      <div
+                        data-partner-activity
+                        class="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-fb-text-secondary"
+                      >
+                        @if (activity) {
+                          <span
+                            [attr.title]="conversation.lastActiveAt | date: 'dd.MM.yyyy, HH:mm'"
+                            >{{ activity }}</span
+                          >
                         }
-                        @if (presentation.isAccountBanned(conversation.connectionId)) {
-                          <app-badge tone="critical">Konto gesperrt</app-badge>
+                        @if (count !== null) {
+                          <app-vinted-rating
+                            [compact]="true"
+                            [count]="count"
+                            [reputation]="
+                              count ? (conversation.partnerFeedbackReputation ?? null) : null
+                            "
+                          />
                         }
                       </div>
                     }
-                    <p
-                      data-partner-activity
-                      class="mt-0.5 text-xs text-fb-text-secondary"
-                      [attr.title]="conversation.lastActiveAt | date: 'dd.MM.yyyy, HH:mm'"
-                    >
-                      {{ presentation.lastActiveLabel() }}
-                    </p>
                   </div>
                   @if (conversation.unread) {
                     <app-badge tone="brand">Ungelesen</app-badge>
@@ -449,7 +449,8 @@
                       [attr.data-message-direction]="entry.direction"
                       [class.rounded-br-sm]="entry.direction === 'outbound'"
                       [class.rounded-bl-sm]="entry.direction === 'inbound'"
-                      [class.bg-fb-brand-strong]="entry.direction === 'outbound'"
+                      [class.bg-fb-brand-surface]="entry.direction === 'outbound'"
+                      [class.dark:bg-fb-brand-strong]="entry.direction === 'outbound'"
                       [class.text-fb-on-accent]="entry.direction === 'outbound'"
                       [class.bg-fb-well]="entry.direction !== 'outbound'"
                       [class.text-fb-text-primary]="entry.direction !== 'outbound'"
@@ -582,6 +583,7 @@
               @for (queued of outbox.queuedMessages(); track queued.id) {
                 <app-vinted-chat-pending-bubble
                   [attr.data-queue-state]="queued.state"
+                  [sent]="queued.state === 'sent'"
                   [pending]="outbox.isQueuePending(queued)"
                   [statusLabel]="outbox.queueStatus(queued)"
                   [statusTone]="outbox.queueTone(queued)"
@@ -592,13 +594,12 @@
                   @if (queued.attachment) {
                     <p class="text-xs">Bild: {{ queued.attachment.name }}</p>
                   }
-                  <p class="mt-1 text-right text-xs">
-                    <time
-                      [attr.datetime]="queued.createdAt"
-                      [attr.title]="queued.createdAt | date: 'dd.MM.yyyy, HH:mm'"
-                      >{{ queued.createdAt | date: 'HH:mm' }} Uhr</time
-                    >
-                  </p>
+                  <time
+                    class="whitespace-nowrap tabular-nums"
+                    [attr.datetime]="queued.createdAt"
+                    [attr.title]="queued.createdAt | date: 'dd.MM.yyyy, HH:mm'"
+                    >{{ queued.createdAt | date: 'HH:mm' }} Uhr</time
+                  >
                   @if (queued.attachment || outbox.canRetryMessage(queued)) {
                     <div bubble-action class="flex shrink-0 gap-1">
                       <app-button

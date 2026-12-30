@@ -8,6 +8,7 @@ import {
   accountIds,
   emptyPage,
 } from './support/marketplace-account-fixture';
+import { waitForThemeTransition } from './support/theme-transition';
 import type { VintedAccountAction } from '../src/app/features/marketplaces/vinted/actions/models/vinted-account-action';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
@@ -59,6 +60,8 @@ async function inboxFixture(
       itemCurrency: 'EUR',
       partnerId: '991',
       lastActiveAt: now,
+      partnerFeedbackCount: 126,
+      partnerFeedbackReputation: 0.96,
       detailCheckedAt: null as string | null,
       transactionStatus: 'Offen',
     },
@@ -777,6 +780,7 @@ test.describe('Unklarer Bildversand auf Touch-Geräten', () => {
     await expect(conversation.getByText('Message', { exact: true })).toHaveCount(0);
     await expect(conversation.getByText('Hier ist das zweite Bild.')).toBeVisible();
     await expect(unclear).toHaveCount(2);
+    await waitForThemeTransition(page);
     await checkAxe(page);
     const dialog = page.getByRole('dialog');
     await unclear.first().getByRole('button', { name: 'Versand prüfen und wiederholen' }).tap();
@@ -910,18 +914,36 @@ for (const width of [1440, 390]) {
         path: join(screenshotDirectory, `vinted-message-avatar-conversation-${width}.png`),
       });
     }
-    await conversation
-      .getByRole('textbox', { name: 'Deine Nachricht', exact: true })
-      .fill('Danke für Dein Interesse.');
+    await conversation.getByRole('textbox', { name: 'Deine Nachricht', exact: true }).fill('OK');
     await conversation.getByRole('button', { name: 'Senden', exact: true }).click();
-    await expect(conversation.locator('[data-queue-state="queued"]')).toContainText(
-      'Danke für Dein Interesse.',
+    const queued = conversation.locator('[data-queue-state="queued"]');
+    await expect(queued).toContainText('OK');
+    await expect(queued.getByRole('status')).toContainText('In der Warteschlange');
+    const spinner = queued.getByRole('status').locator('app-loading-indicator svg');
+    await expect(spinner).toBeVisible();
+    await expect(spinner).toHaveCSS('animation-name', 'spin');
+    const bubble = await queued.boundingBox();
+    const status = await spinner.boundingBox();
+    expect(Math.abs(status!.x + status!.width / 2 - bubble!.x - bubble!.width / 2)).toBeLessThan(1);
+    expect(Math.abs(status!.y + status!.height / 2 - bubble!.y - bubble!.height / 2)).toBeLessThan(
+      1,
     );
+    await expect(queued.locator('app-badge')).toHaveCount(0);
+    const header = conversation.locator('[data-conversation-heading]').locator('..');
+    await expect(header).not.toContainText('Cloud-Testkonto');
+    await expect(header.locator('app-vinted-rating')).toContainText('126 Bewertungen');
+    await expect(header.locator('app-vinted-rating')).toContainText(/4[.,]8/);
+    if (screenshotDirectory) {
+      await conversation.screenshot({
+        path: join(screenshotDirectory, `vinted-message-queued-${width}.png`),
+      });
+    }
     expect(fixture.enqueues).toHaveLength(1);
     expect(fixture.enqueues[0]).toMatchObject({
       p_workspace_id: workspaceId,
       p_connection_id: connectionId,
       p_conversation_id: conversationId,
+      p_text: 'OK',
     });
     expect(marks).toHaveLength(1);
     expect(marks[0]).toMatchObject({ p_workspace_id: workspaceId, p_notification_id: '7' });
@@ -1158,6 +1180,11 @@ for (const { width, theme } of [
       'border-radius',
       '16px',
     );
+    const sentBubble = conversation.locator('[data-message-direction="outbound"]').last();
+    await expect(sentBubble).toHaveCSS(
+      'background-color',
+      theme === 'dark' ? 'rgb(252, 198, 1)' : /^rgba\(252, 198, 1, 0\./,
+    );
     if (theme === 'dark') {
       const log = page.getByRole('log');
       expect(await log.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
@@ -1178,6 +1205,22 @@ for (const { width, theme } of [
     await conversation.getByRole('button', { name: 'Senden', exact: true }).click();
     const pendingMessage = conversation.locator('[data-queue-state="queued"]');
     await expect(pendingMessage).toContainText('Testantwort');
+    const pendingBubble = pendingMessage.locator('[data-chat-pending-bubble]');
+    await expect(pendingBubble).toHaveCSS(
+      'background-color',
+      await sentBubble.evaluate((bubble) => getComputedStyle(bubble).backgroundColor),
+    );
+    const overlay = pendingMessage.getByRole('status');
+    await expect(overlay).toHaveCSS('background-color', /(?:,|\/) 0\.35\)$/);
+    await expect(overlay).toHaveCSS('backdrop-filter', 'blur(1px)');
+    await expect(overlay).toHaveCSS(
+      'border-radius',
+      await pendingBubble.evaluate((bubble) => getComputedStyle(bubble).borderRadius),
+    );
+    await expect(pendingMessage.locator('app-loading-indicator svg')).toHaveCSS(
+      'animation-name',
+      'none',
+    );
     await expect(pendingMessage.locator('time')).toHaveText(/^\d{2}:\d{2} Uhr$/u);
     expect(
       await page
