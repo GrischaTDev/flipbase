@@ -89,6 +89,25 @@ export class PlatformErrorLogService {
         history.warnings[i] = Number(h['warnings']);
       }
     const ids = data['unseenIds'];
+    const rawSubs =
+      data['subscriptions'] &&
+      typeof data['subscriptions'] === 'object' &&
+      !Array.isArray(data['subscriptions'])
+        ? (data['subscriptions'] as Record<string, unknown>)
+        : null;
+    const subscriptions =
+      rawSubs &&
+      typeof rawSubs['activeCount'] === 'number' &&
+      typeof rawSubs['cancelingCount'] === 'number' &&
+      typeof rawSubs['addonSeats'] === 'number' &&
+      typeof rawSubs['monthlyRevenueCents'] === 'number'
+        ? {
+            activeCount: rawSubs['activeCount'],
+            cancelingCount: rawSubs['cancelingCount'],
+            addonSeats: rawSubs['addonSeats'],
+            monthlyRevenueCents: rawSubs['monthlyRevenueCents'],
+          }
+        : null;
     return {
       areas,
       history,
@@ -100,6 +119,7 @@ export class PlatformErrorLogService {
       tickets: typeof data['openTickets'] === 'number' ? data['openTickets'] : null,
       errors: areas.reduce((sum, area) => sum + area.errors, 0),
       warnings: areas.reduce((sum, area) => sum + area.warnings, 0),
+      subscriptions,
     };
   }
 

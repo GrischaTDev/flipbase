@@ -49,6 +49,50 @@
       }
     </div>
   </app-card>
+  @if (data().costs; as costs) {
+    <app-card variant="section" padding="none" rounded="xl" data-proxy-costs>
+      <div
+        class="flex flex-wrap items-center justify-between gap-2 border-b border-fb-line px-4 py-3"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm font-semibold">Laufende IPRoyal-Verträge</h2>
+          <app-badge tone="neutral">Vorschau · USD</app-badge>
+        </div>
+        <span class="text-xs text-fb-text-secondary">Echte Euro-Buchungen über WF Clients</span>
+      </div>
+      <dl class="grid gap-4 p-4 sm:grid-cols-2">
+        <div>
+          <dt class="text-xs text-fb-text-secondary">
+            Laufende Verträge ({{ costs.activeContracts }}) · je 30 Tage
+          </dt>
+          <dd class="mt-1 text-lg font-semibold tabular-nums" data-proxy-costs-total>
+            {{
+              costs.totalCents === null
+                ? '–'
+                : (costs.totalCents / 100 | currency: 'USD' : 'code' : '1.2-2')
+            }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-fb-text-secondary">
+            Nächste Verlängerungen ({{ costs.renewingContracts }})
+          </dt>
+          <dd class="mt-1 text-lg font-semibold tabular-nums" data-proxy-costs-next>
+            {{
+              costs.nextRenewalCents === null
+                ? '–'
+                : (costs.nextRenewalCents / 100 | currency: 'USD' : 'code' : '1.2-2')
+            }}
+          </dd>
+        </div>
+      </dl>
+      @if (costs.incomplete) {
+        <p class="border-t border-fb-line px-4 py-2.5 text-xs text-fb-text-secondary">
+          Der Anbieterabgleich ist noch unvollständig – Summen folgen nach dem nächsten Abgleich.
+        </p>
+      }
+    </app-card>
+  }
   <div class="grid items-start gap-5 inventory-layout">
     <div #inventory tabindex="-1" class="min-w-0 scroll-mt-24 outline-none">
       <app-card variant="section" padding="none" rounded="xl">
@@ -64,9 +108,11 @@
               >Filter zurücksetzen</app-button
             >
           </div>
-          <div class="grid grid-cols-2 gap-2 @xl:grid-cols-4">
+          <div class="grid grid-cols-2 items-center gap-2 @xl:grid-cols-4">
             <app-custom-search-input
               class="col-span-2"
+              variant="toolbar"
+              size="sm"
               ariaLabel="IP, Kunde oder Konto"
               placeholder="IP, Kunde oder Konto"
               [(value)]="query"
@@ -224,6 +270,12 @@
                       : 'Aus'
                 }}
               </dd>
+              @if (ip.tariffCents !== null && ip.tariffCents !== undefined) {
+                <dt class="text-fb-text-secondary">30-Tage-Tarif</dt>
+                <dd class="text-right tabular-nums">
+                  {{ ip.tariffCents / 100 | currency: 'USD' : 'code' : '1.2-2' }}
+                </dd>
+              }
             </dl>
           </div>
           <section class="space-y-3 border-y border-fb-line p-5">

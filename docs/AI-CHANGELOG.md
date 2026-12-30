@@ -4,6 +4,16 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Plattform-Performance im Admin-Bereich und einheitliche IP-Filterhöhe
+
+- Anlass: Im Plattform-Admin fehlte eine kompakte Betreiber-Übersicht über laufende Abo-Einnahmen und IPRoyal-Proxy-Kosten; unter _Proxy-IPs → IP-Bestand_ war das Suchfeld höher als die beiden Select-Boxen daneben. Zudem wurde der alte Zweig `juna/super-admin-expenses` abgelöst (echte Plattform-Buchhaltung läuft künftig über WF Clients, nicht unter Reselling-Ausgaben).
+- Worker (`iproyal-cloud-ip-renewal.ts`, `proxy-admin.ts`): `IpRoyalCloudIpRenewal` merkt sich pro beobachteter 30-Tage-Bestellung zusätzlich den USD-Tarif (`tariffCents`) und berechnet über `costSummary(...)` die laufenden Vertragskosten und anstehenden Verlängerungen. `proxyAdmin` liefert `costs` und `tariffCents` direkt in `action: 'list'` mit aus.
+- Datenbank (`560_platform_error_log.sql`, Migration `20261230120000_add_platform_overview_subscription_metrics.sql`): `platform_error_events_summary()` ergänzt `subscriptions` (`activeCount`, `cancelingCount`, `addonSeats`, `monthlyRevenueCents`) aus aktiven Abos und bezahlten Zusatzplätzen (ohne geschenkte Addons oder abgelaufene Abos).
+- Admin-UI (`ProxyAdminComponent`, `PlatformOverviewComponent`): Suchfeld im IP-Bestand auf `variant="toolbar" size="sm"` (`h-7`) angeglichen; neue Karte „Laufende IPRoyal-Verträge“ (USD-Vorschau) und 30-Tage-Tarif im Detailpanel unter _Proxy-IPs_; kompakter Abschnitt „Plattform-Performance“ (Betriebs-Vorschau) auf der Admin-Übersicht mit aktiven Abos, laufendem Abo-Umsatz (EUR) und Proxy-Kosten (USD).
+- Aufgeräumt: `juna/super-admin-expenses` (nach Patch-Sicherung), der alte `.claude`-Worktree sowie elf bereits in `master` enthaltene lokale Zweige entfernt.
+- Geprüft: Worker-Typcheck, 14 Worker-Tests und Worker-Bau, 12 Schema-/Migrations-Vertragstests sowie `npm run preflight` (Format, Lint, Typen, Suite-Audit, `cleanup:check`, Shared-UI, 17 Angular-Testdateien mit 97 Tests inkl. `PlatformOverviewComponent` und `ProxyAdminComponent`, Produktionsbau und PWA-Inventar).
+- Offen: Datenbank-pgTAP (`platform-error-log.test.sql`), Schema-Migrations-Parität (Docker Desktop lokal nicht gestartet) sowie Browser- und Marketplace-Image-Jobs in der CI auf GitHub.
+
 ## 2026-12-29 - Juna - Eigener Automatisierungsbereich „Nachrichten“ für Vinted mit Zeitregeln und Abwesenheitsmodus
 
 - Anlass: Kaufnachrichten („Nachricht nach Kauf“ / „Artikel gekauft“) lagen bisher im Bereich Verhandlung, obwohl sie auch für Direktkäufe gelten und allgemeine Nachrichten rund um Versand, Abschluss und Bewertung fehlten.
