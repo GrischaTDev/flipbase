@@ -1,19 +1,17 @@
 @if (publicationState() !== 'draft' && publicationState() !== 'processing') {
-  @if (appearance() === 'overlay') {
+  <app-badge
+    [tone]="age().tone"
+    [size]="appearance() === 'overlay' ? 'md' : 'sm'"
+    [shape]="appearance() === 'overlay' ? 'pill' : 'default'"
+    [class.rounded-full]="appearance() === 'overlay'"
+    [class.shadow-xs]="appearance() === 'overlay'"
+    [attr.title]="dateTitle()"
+  >
     <span
-      class="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-fb-border-subtle bg-fb-surface/88 px-2 text-caption font-semibold whitespace-nowrap text-fb-text-primary shadow-xs tabular-nums backdrop-blur-md select-none"
-      [attr.title]="dateTitle()"
+      class="whitespace-nowrap tabular-nums"
+      [attr.translate]="compact() ? 'no' : null"
+      [attr.aria-label]="label()"
+      >{{ compact() ? age().compact : age().text }}</span
     >
-      <span
-        aria-hidden="true"
-        class="size-1.5 shrink-0 rounded-full"
-        [class]="overlayDotClass()"
-      ></span>
-      <span [attr.aria-label]="label()">{{ compact() ? age().compact : age().text }}</span>
-    </span>
-  } @else {
-    <app-badge [tone]="age().tone" [attr.title]="dateTitle()">
-      <span [attr.aria-label]="label()">{{ compact() ? age().compact : age().text }}</span>
-    </app-badge>
-  }
+  </app-badge>
 }

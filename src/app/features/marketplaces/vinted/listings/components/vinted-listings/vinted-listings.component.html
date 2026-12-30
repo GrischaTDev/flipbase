@@ -186,7 +186,6 @@
               />
               <app-vinted-card-photo-overlays
                 [accountLabel]="row.accountLabel"
-                [accountColorIndex]="accountColorIndex(entry.connectionId)"
                 [accountBanned]="!!row.accountBanned"
                 [hidePrimaryOverlay]="!!row.plan && row.plan.job.state !== 'confirmed'"
               >

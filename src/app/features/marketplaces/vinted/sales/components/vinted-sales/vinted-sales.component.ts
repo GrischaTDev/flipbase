@@ -31,7 +31,6 @@ import { TableActionMenuComponent } from '../../../../../../shared/components/ta
 import { NoticeBannerComponent } from '../../../../../../shared/components/notice-banner/notice-banner.component';
 import { createVintedAccountList } from '../../../accounts/services/vinted-addressed-list';
 import { vintedAccountEntryKey } from '../../../accounts/models/vinted-account-list';
-import { vintedAccountColorIndex } from '../../../accounts/models/vinted-account-labels';
 import { VintedCardPhotoOverlaysComponent } from '../../../photos/components/vinted-card-photo-overlays/vinted-card-photo-overlays.component';
 
 interface SaleLink {
@@ -60,9 +59,6 @@ export class VintedSalesComponent {
   readonly store = inject(MarketplaceAccountStore);
   readonly accountList = createVintedAccountList(() => ({ kind: 'sale' }));
   readonly entryKey = vintedAccountEntryKey;
-  accountColorIndex(connectionId: string): number {
-    return vintedAccountColorIndex(connectionId, this.store.connections());
-  }
   private readonly api = inject(MarketplaceApiService);
   private readonly shippingLabels = inject(VintedShippingLabelStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
