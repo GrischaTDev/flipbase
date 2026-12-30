@@ -4,6 +4,13 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Vollflächige Badges ohne Accountfarben auf Vinted-Karten
+
+- Anlass: Auf Vinted-Artikelkarten sorgten die halbtransparenten Overlay-Chips mit kaum erkennbaren dunklen Farbpunkten (je Konto eine eigene Farbe sowie kleiner Statuspunkt am Inseratsalter) für optische Unruhe; zudem übersetzten Browser mit aktiver Seitenübersetzung die Kurzform `11 Std.` fälschlich zu „11. Klasse“.
+- Änderung (`VintedCardPhotoOverlaysComponent`, `VintedListingAgeComponent`, `vinted-account-labels.ts` sowie Kleiderschrank-, Entwurfs- und Verkaufskarten): Kontoname und Inseratsalter im Foto-Overlay wieder auf vollflächige `<app-badge>`-Pillen umgestellt (`tone="neutral"` für einheitliche Kontonamen ohne Farbpunkte bzw. `[tone]="age().tone"` für farbige Alters-Badges), `accountColorIndex`/`vintedAccountColorIndex` entfernt und kompakte Altersangaben mit `translate="no"` vor Browser-Übersetzungen geschützt.
+- Geprüft: `npm run preflight` (Format, ESLint, `tsc` App+Spec, Suite-Audit 691 Dateien / 6.283 Tests, `cleanup:check`, Shared-UI 388 Dateien / 0 Befunde, Testorchestrierung 8 bestanden / 3 übersprungen, 2 Node-Testdateien / 5 Tests, 40 Angular-Testdateien / 642 Tests) sowie Produktionsbau (`npm run build` inkl. PWA-Inventar mit 511 Dateien) unter Node v24.22.3.
+- Offen: CI-Pflichtprüfungen auf GitHub (`Migrationsumfang und SQL-Paket`, `Browser core-smoke`, `Browser ui 1/3–3/3`).
+
 ## 2026-12-30 - Juna - Modernisiertes Vinted-Preis-Modal und vollständige Nachkommastellen
 
 - Anlass: Im „Preis ändern“-Dialog von Vinted-Inseraten wurden abschließende Nullen im Eingabefeld abgeschnitten (z. B. `36,8` statt `36,80`), und das bisherige Modal bestand lediglich aus einem überbreiten leeren Zahlenfeld ohne Preisvergleich oder Schnellauswahl.

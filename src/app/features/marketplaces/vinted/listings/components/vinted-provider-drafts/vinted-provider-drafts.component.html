@@ -42,7 +42,6 @@
                   [accountLabel]="
                     showAllAccounts() ? accountLabels().get(draft.reference.connectionId) : null
                   "
-                  [accountColorIndex]="accountColorIndex(draft.reference.connectionId)"
                   [accountBanned]="isAccountBanned(draft.reference.connectionId)"
                 >
                   <app-badge

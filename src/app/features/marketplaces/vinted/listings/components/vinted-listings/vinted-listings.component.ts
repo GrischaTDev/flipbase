@@ -75,7 +75,6 @@ import { VintedListingPriceDialogComponent } from '../vinted-listing-price-dialo
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { VintedPhotoStatusComponent } from '../../../photos/components/vinted-photo-status/vinted-photo-status.component';
 import { VintedCardPhotoOverlaysComponent } from '../../../photos/components/vinted-card-photo-overlays/vinted-card-photo-overlays.component';
-import { vintedAccountColorIndex } from '../../../accounts/models/vinted-account-labels';
 import { ToastService } from '../../../../../../shared/components/toast/toast.service';
 import {
   VintedWorkspaceCacheService,
@@ -197,9 +196,6 @@ export class VintedListingsComponent {
       .connections()
       .find((candidate) => candidate.connectionId === connectionId);
     return account?.accountBanned === true && account.status !== 'disconnected';
-  }
-  accountColorIndex(connectionId: string): number {
-    return vintedAccountColorIndex(connectionId, this.store.connections());
   }
   cardMeta(entry: MarketplaceEntry): string {
     return [entry.brand, entry.size, entry.status].filter(Boolean).join(' · ');

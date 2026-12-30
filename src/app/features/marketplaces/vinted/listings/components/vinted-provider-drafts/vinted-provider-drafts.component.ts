@@ -20,10 +20,7 @@ import { NoticeBannerComponent } from '../../../../../../shared/components/notic
 import { ProductThumbnailComponent } from '../../../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import type { MarketplaceOverviewListing } from '../../../../overview/models/marketplace-overview.models';
 import { overviewListingKey } from '../../../../overview/models/marketplace-overview-normalization';
-import {
-  vintedAccountColorIndex,
-  vintedAccountLabels,
-} from '../../../accounts/models/vinted-account-labels';
+import { vintedAccountLabels } from '../../../accounts/models/vinted-account-labels';
 import { VintedCardPhotoOverlaysComponent } from '../../../photos/components/vinted-card-photo-overlays/vinted-card-photo-overlays.component';
 import { MarketplaceAccountStore } from '../../../accounts/services/marketplace-account.store';
 import {
@@ -71,9 +68,6 @@ export class VintedProviderDraftsComponent {
       .connections()
       .find((candidate) => candidate.connectionId === connectionId);
     return account?.accountBanned === true && account.status !== 'disconnected';
-  }
-  accountColorIndex(connectionId: string): number {
-    return vintedAccountColorIndex(connectionId, this.store.connections());
   }
   cardMeta(draft: MarketplaceOverviewListing): string {
     return [draft.brand, draft.size].filter(Boolean).join(' · ');
