@@ -260,54 +260,30 @@
               @if (row.accountBanned) {
                 <p class="mt-1 text-xs text-fb-text-secondary">Gehört zu einem gesperrten Konto</p>
               }
-              @if (row.pendingPrice !== null && row.pendingPrice !== undefined) {
-                <div class="mt-auto pt-2.5 sm:pt-3">
-                  <div class="flex min-w-0 items-baseline justify-between gap-2">
-                    <p
-                      class="text-title leading-tight font-semibold whitespace-nowrap text-fb-text-primary tabular-nums sm:text-base"
-                    >
-                      {{ row.pendingPrice | currency: entry.currency }}
-                    </p>
-                    <span class="shrink-0 text-caption whitespace-nowrap text-fb-text-muted"
-                      >wird übertragen</span
-                    >
-                  </div>
-                  <div class="mt-1.5 border-t border-fb-border-subtle pt-1.5">
-                    <app-vinted-listing-metrics
-                      layout="spread"
-                      [metrics]="entry.metrics"
-                      [change]="statistics.change(entry)"
-                      [periodLabel]="statistics.periodLabel()"
-                      [attr.title]="statistics.comparisonLabel(entry)"
-                      [highlighted]="metricDisplay.highlighted().has(entry.id)"
-                    />
-                  </div>
-                </div>
-              } @else {
-                <div
-                  class="mt-auto flex flex-col gap-1.5 pt-2.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-2 sm:gap-y-1 sm:pt-3"
+              @let displayPrice = row.pendingPrice ?? entry.price;
+              <div
+                class="mt-auto flex flex-col gap-1.5 pt-2.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-2 sm:gap-y-1 sm:pt-3"
+              >
+                <p
+                  class="text-title leading-tight font-semibold whitespace-nowrap text-fb-text-primary tabular-nums sm:text-base"
                 >
-                  <p
-                    class="text-title leading-tight font-semibold whitespace-nowrap text-fb-text-primary tabular-nums sm:text-base"
-                  >
-                    {{
-                      entry.price === null
-                        ? 'Preis unbekannt'
-                        : (entry.price | currency: entry.currency)
-                    }}
-                  </p>
-                  <div class="border-t border-fb-border-subtle pt-1.5 sm:border-t-0 sm:pt-0">
-                    <app-vinted-listing-metrics
-                      layout="card"
-                      [metrics]="entry.metrics"
-                      [change]="statistics.change(entry)"
-                      [periodLabel]="statistics.periodLabel()"
-                      [attr.title]="statistics.comparisonLabel(entry)"
-                      [highlighted]="metricDisplay.highlighted().has(entry.id)"
-                    />
-                  </div>
+                  {{
+                    displayPrice === null
+                      ? 'Preis unbekannt'
+                      : (displayPrice | currency: entry.currency)
+                  }}
+                </p>
+                <div class="border-t border-fb-border-subtle pt-1.5 sm:border-t-0 sm:pt-0">
+                  <app-vinted-listing-metrics
+                    layout="card"
+                    [metrics]="entry.metrics"
+                    [change]="statistics.change(entry)"
+                    [periodLabel]="statistics.periodLabel()"
+                    [attr.title]="statistics.comparisonLabel(entry)"
+                    [highlighted]="metricDisplay.highlighted().has(entry.id)"
+                  />
                 </div>
-              }
+              </div>
             </div>
           </a>
           @if (hasListingActions(entry, row.plan)) {

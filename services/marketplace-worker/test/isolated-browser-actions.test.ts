@@ -873,6 +873,81 @@ test('content update action passes only complete listing content and a fixed res
   assert.throws(() => validateBrowserResult('updateListingContent', 'saved'));
 });
 
+test('content update action forwards a validated category path across the isolated browser boundary', async () => {
+  const { content, photoUrls } = listingCurrentContentFixture();
+  const changed = { ...content, categoryId: 2614, categoryLabel: 'Daunenjacken' };
+  const received: (readonly number[] | undefined)[] = [];
+  const runtime = new BrowserSessionCommands({
+    version: () => 'fixture',
+    updateListingContent: async (
+      _account,
+      _external,
+      _base,
+      _desired,
+      _authorize,
+      _photos,
+      _files,
+      _onSaved,
+      _onPrepared,
+      categoryPath,
+    ) => {
+      received.push(categoryPath);
+      return 'confirmed';
+    },
+  });
+  const browser = isolatedBrowserActions({
+    request: async (input) => runtime.request(JSON.parse(JSON.stringify(input))),
+  });
+  const allow = async () => undefined;
+  assert.equal(
+    await browser.updateListingContent!(
+      '123',
+      '98765',
+      content,
+      changed,
+      allow,
+      undefined,
+      [],
+      undefined,
+      undefined,
+      [1904, 4, 1037, 1908],
+    ),
+    'confirmed',
+  );
+  assert.deepEqual(received, [[1904, 4, 1037, 1908]]);
+
+  for (const badPath of [[], [0], [1904, 1904], [1904, 2614]])
+    await assert.rejects(
+      executeBrowserAction(
+        {
+          version: () => 'fixture',
+          updateListingContent: async () => 'confirmed',
+        },
+        {
+          name: 'updateListingContent',
+          arguments: ['123', '98765', content, changed, null, null, badPath],
+        },
+        allow,
+        allow,
+      ),
+    );
+  await assert.rejects(
+    executeBrowserAction(
+      {
+        version: () => 'fixture',
+        updateListingContent: async () => 'confirmed',
+      },
+      {
+        name: 'updateListingContent',
+        arguments: ['123', '98765', content, changed, null],
+      },
+      allow,
+      allow,
+    ),
+  );
+  assert.deepEqual(photoUrls.length, 2);
+});
+
 test('a failed listing read keeps only a fixed step and valid HTTP status across the isolated transport', async () => {
   const event = browserActionError(new VintedListingReadError('photos'));
   assert.deepEqual(event, { kind: 'error', code: 'listing_read', stage: 'photos' });

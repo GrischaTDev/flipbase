@@ -1064,6 +1064,62 @@ test('changes an explicitly chosen category and confirms the persisted category 
   }
 });
 
+test('changes an explicitly chosen category through its catalog path and reports field failures precisely', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await newListingPage(browser);
+    const fixture = await createVintedListingEditFormFixture(page, {
+      modernControls: true,
+      categoryChangeTree: true,
+      state: { shoulderWidth: '45' },
+    });
+    const measured = { ...base, attributes: { text_shoulder_width: '45' } };
+    assert.equal(
+      await updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        measured,
+        { ...measured, categoryId: 2739, categoryLabel: 'Kinder > Wanderschuhe' },
+        allow,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        [],
+        undefined,
+        undefined,
+        [1193],
+      ),
+      'confirmed',
+    );
+    assert.equal(fixture.saves(), 1);
+    assert.equal(fixture.state().categoryId, 2739);
+    assert.equal(fixture.state().shoulderWidth, '45');
+
+    const failedPage = await newListingPage(browser);
+    const failedFixture = await createVintedListingEditFormFixture(failedPage, {
+      modernControls: true,
+      categoryChangeTree: true,
+    });
+    await assert.rejects(
+      () =>
+        updateVintedListingContent(
+          failedPage,
+          '123',
+          '98765',
+          base,
+          { ...base, categoryId: 2739, categoryLabel: 'Kinder > Wanderschuhe' },
+          allow,
+        ),
+      /Speichern abgebrochen bei merkmale wählen category/,
+    );
+    assert.equal(failedFixture.saves(), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('bestätigt ein geleertes Maß erst nach dem Nachlesen am gespeicherten Inserat', async () => {
   const browser = await firefox.launch();
   try {

@@ -34,6 +34,7 @@ export interface VintedListingUpdateRequest {
   readonly preparedReplacements: readonly VintedListingPhotoReplacement[];
   readonly onSavedPhotos?: ((urls: readonly string[]) => void) | undefined;
   readonly onPreparedPhotos?: ((urls: readonly string[]) => Promise<void>) | undefined;
+  readonly categoryPath?: readonly number[] | undefined;
 }
 
 export function invalidVintedListingUpdate(): Error {
@@ -118,9 +119,10 @@ export class VintedListingUpdateRun {
     if (this.authorizationFailed) return vintedListingUpdateFailure('authorize');
     return vintedListingUpdateFailure(
       this.step,
-      error instanceof VintedListingReadError && error.step.startsWith('photo_')
+      error instanceof VintedListingReadError &&
+        (error.step.startsWith('photo_') || this.step === 'fields')
         ? error.step
-        : this.step === 'verify'
+        : this.step === 'verify' || this.step === 'fields'
           ? this.detail
           : undefined,
     );

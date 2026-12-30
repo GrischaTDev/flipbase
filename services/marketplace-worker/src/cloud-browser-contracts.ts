@@ -220,8 +220,9 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     authorize: () => Promise<void>,
   ): Promise<import('./vinted-browser-listing-delete.ts').VintedListingDeleteResult>;
   /**
-   * Ändert ein eigenes Inserat ohne Kategorie; bestätigt nur nach erneutem Abruf. Mit `photos`
-   * werden vorhandene Fotos entfernt, umsortiert oder durch bearbeitete Kopien ersetzt.
+   * Ändert ein eigenes Inserat (inkl. optionalem Kategoriewechsel); bestätigt nur nach erneutem
+   * Abruf. Mit `photos` werden vorhandene Fotos entfernt, umsortiert oder durch bearbeitete Kopien
+   * ersetzt.
    */
   updateListingContent?(
     accountId: string,
@@ -233,6 +234,7 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     replacements?: readonly import('./vinted-browser-listing-photo-order.ts').VintedListingPhotoReplacement[],
     onSavedPhotos?: (urls: readonly string[]) => void,
     onPreparedPhotos?: (urls: readonly string[]) => Promise<void>,
+    categoryPath?: readonly number[],
   ): Promise<VintedEditResult>;
   readListingPhotoUrls?(
     accountId: string,
