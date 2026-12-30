@@ -165,6 +165,25 @@ class SnapshotTests(unittest.TestCase):
                     source.verify_previous_receipt(root)
             self.assertEqual(before, source.describe_files(root))
 
+    def test_release_cleanup_is_independent_of_old_nightly_sets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            releases = [root / f'release-db-{i:08d}.sql.gz.age' for i in range(4)]
+            old = [root / f'{prefix}_2026-10-07_0330.{ext}.age'
+                   for prefix, ext in retention.BACKUP_EXTENSIONS.items()]
+            with patch.object(server, 'LEGACY_DIRECTORY', root):
+                for legacy in (old, []):
+                    for index, path in enumerate(releases + legacy):
+                        path.write_bytes(b'age-encryption.org/v1\nfixture-' * 4)
+                        os.utime(path, (index + 1, index + 1))
+                    server.cleanup_legacy(apply=True)
+                    self.assertEqual(set(root.iterdir()), set(releases[1:] + legacy))
+                    for path in legacy:
+                        path.unlink()
+                releases[1].unlink()
+                with self.assertRaises(ValueError):
+                    server.cleanup_legacy(apply=True)
+
     def test_weekly_legacy_history_and_three_releases_are_retained(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
