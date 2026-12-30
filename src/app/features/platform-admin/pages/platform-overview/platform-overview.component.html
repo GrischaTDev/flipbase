@@ -64,17 +64,9 @@
     aria-labelledby="platform-performance-heading"
     data-platform-performance
   >
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-2">
-        <h2 id="platform-performance-heading" class="text-sm font-semibold text-fb-text-primary">
-          Plattform-Performance
-        </h2>
-        <app-badge tone="neutral">Betriebs-Vorschau</app-badge>
-      </div>
-      <span class="text-xs text-fb-text-secondary">
-        Tarife &amp; Proxy-Verträge · Buchhaltung in WF Clients
-      </span>
-    </div>
+    <h2 id="platform-performance-heading" class="text-sm font-semibold text-fb-text-primary">
+      Plattform-Performance
+    </h2>
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
       @for (item of performanceMetrics(); track item.key) {
         <a

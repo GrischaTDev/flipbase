@@ -51,31 +51,14 @@
   </app-card>
   @if (data().costs; as costs) {
     <app-card variant="section" padding="none" rounded="xl" data-proxy-costs>
-      <div
-        class="flex flex-wrap items-center justify-between gap-2 border-b border-fb-line px-4 py-3"
-      >
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 class="text-sm font-semibold">Laufende IPRoyal-Verträge</h2>
-          <app-badge tone="neutral">Vorschau · USD</app-badge>
-        </div>
-        <span class="text-xs text-fb-text-secondary">Echte Euro-Buchungen über WF Clients</span>
+      <div class="flex flex-wrap items-center gap-2 border-b border-fb-line px-4 py-3">
+        <h2 class="text-sm font-semibold">Laufende IPRoyal-Kosten</h2>
+        <app-badge tone="neutral">USD · je 30 Tage</app-badge>
       </div>
       <dl class="grid gap-4 p-4 sm:grid-cols-2">
         <div>
           <dt class="text-xs text-fb-text-secondary">
-            Laufende Verträge ({{ costs.activeContracts }}) · je 30 Tage
-          </dt>
-          <dd class="mt-1 text-lg font-semibold tabular-nums" data-proxy-costs-total>
-            {{
-              costs.totalCents === null
-                ? '–'
-                : (costs.totalCents / 100 | currency: 'USD' : 'code' : '1.2-2')
-            }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs text-fb-text-secondary">
-            Nächste Verlängerungen ({{ costs.renewingContracts }})
+            Aktive Verlängerungen ({{ costs.renewingContracts }}) · je 30 Tage
           </dt>
           <dd class="mt-1 text-lg font-semibold tabular-nums" data-proxy-costs-next>
             {{
@@ -83,6 +66,17 @@
                 ? '–'
                 : (costs.nextRenewalCents / 100 | currency: 'USD' : 'code' : '1.2-2')
             }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-fb-text-secondary">Auslaufend (ohne Verlängerung)</dt>
+          <dd class="mt-1 text-lg font-semibold tabular-nums" data-proxy-costs-expiring>
+            {{ costs.activeContracts - costs.renewingContracts }}
+            <span class="ml-1 text-xs font-normal text-fb-text-secondary">{{
+              costs.activeContracts - costs.renewingContracts === 1
+                ? 'Vertrag läuft aus'
+                : 'Verträge laufen aus'
+            }}</span>
           </dd>
         </div>
       </dl>

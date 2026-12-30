@@ -121,21 +121,20 @@ export class PlatformOverviewComponent {
         subParts.push(subs.cancelingCount + ' gekündigt');
       }
     }
+    const expiringContracts = costs
+      ? Math.max(costs.activeContracts - costs.renewingContracts, 0)
+      : 0;
     const proxyExtra = costs
       ? costs.incomplete
         ? 'Anbieterabgleich läuft'
-        : costs.nextRenewalCents !== null
-          ? 'Nächste Verlängerung: ' +
-            usdFormat.format(costs.nextRenewalCents / 100) +
-            ' (' +
-            costs.renewingContracts +
-            '/' +
-            costs.activeContracts +
-            ')'
-          : costs.activeContracts + ' laufende Verträge'
+        : expiringContracts > 0
+          ? costs.renewingContracts + ' verlängern sich · ' + expiringContracts + ' laufen aus'
+          : costs.renewingContracts === 1
+            ? '1 laufende Verlängerung'
+            : costs.renewingContracts + ' laufende Verlängerungen'
       : this.proxyCostsFailed()
         ? 'Anbieterstand derzeit nicht verfügbar'
-        : 'Laufende IPRoyal-Verträge';
+        : 'Laufende IPRoyal-Verlängerungen';
     return [
       {
         key: 'active-subscriptions',
@@ -156,7 +155,10 @@ export class PlatformOverviewComponent {
       {
         key: 'proxy-costs',
         label: 'Proxy-Kosten / 30 Tage',
-        value: costs && costs.totalCents !== null ? usdFormat.format(costs.totalCents / 100) : '–',
+        value:
+          costs && costs.nextRenewalCents !== null
+            ? usdFormat.format(costs.nextRenewalCents / 100)
+            : '–',
         extra: proxyExtra,
         icon: LucideNetwork,
         path: '/admin/proxy-ips',
