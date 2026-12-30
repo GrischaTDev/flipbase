@@ -2492,3 +2492,71 @@ test('clears a color auto-selected by Vinted after photo upload when draft leave
     await browser.close();
   }
 });
+
+test('bestätigt ein neues Inserat trotz Weiterleitung während des ersten Einzelabrufs', async () => {
+  const browser = await firefox.launch();
+  try {
+    const folders = ['a', 'b', 'c'].map((letter) => letter.repeat(33));
+    const page = await browser.newPage({ serviceWorkers: 'block' });
+    const form = await createVintedListingFormFixture(page, {
+      publishing: true,
+      localPreview: true,
+      directUpload: true,
+      noSaveNavigation: true,
+      uploadedPhotoFolders: folders,
+      saveResponse: { item: { id: 456, user_id: 123, photos: [] } },
+    });
+    const jpeg = Buffer.from(
+      await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 480;
+        canvas.height = 640;
+        return canvas.toDataURL('image/jpeg').split(',')[1]!;
+      }),
+      'base64',
+    );
+    const { images, item } = directUploadFixture(folders, jpeg);
+    let itemGets = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/images/public/api/v2/images'))
+        request.postDataBuffer = () => null;
+    });
+    await page.route('**/api/v2/item_upload/items/456', async (route) => {
+      itemGets++;
+      if (itemGets === 1) {
+        // Vinted leitet die Maske häufig erst während des ersten Nachlesens aufs Profil um.
+        void page.evaluate(() => {
+          location.href = 'https://www.vinted.de/member/123';
+        });
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        return route.abort();
+      }
+      return route.fulfill({ json: { item } });
+    });
+    await page.route('**/member/123', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><a href="/member/123">Profil</a>',
+      }),
+    );
+    await page.goto('about:blank');
+    const result = await submitVintedListing(
+      page,
+      '123',
+      'publish',
+      { ...listingClaimFixture.snapshot, images },
+      async () => undefined,
+      async () => undefined,
+      async (id) => ({ id, fileName: 'jacke.jpg', mimeType: 'image/jpeg', bytes: jpeg }),
+      [5],
+      { saveTimeoutMs: 1_000 },
+    );
+    assert.equal(result.outcome, 'confirmed', JSON.stringify(result));
+    assert.equal(result.externalId, '456');
+    assert.equal(result.providerState, 'active');
+    assert.ok(itemGets >= 2, `itemGets=${itemGets}`);
+    assert.equal(form.saves(), 1);
+  } finally {
+    await browser.close();
+  }
+});

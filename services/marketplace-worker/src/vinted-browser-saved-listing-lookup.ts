@@ -79,27 +79,29 @@ export async function findSavedVintedListing(
   let state = externalId ? await checkItem(externalId) : null;
   if (state === 'mismatch') return mismatch();
   // Kurz nach dem Speichern liefert die Einzelabfrage noch wechselnde Angaben. Dann
-  // entscheidet der Kleiderschrank; nur ohne Fotobeleg bleibt der Auftrag sofort offen.
-  if (state === 'unverified' && !photoFolders) return { result: await outcome.unverified() };
+  // entscheidet der Kleiderschrank; nur ohne Fotobeleg und ohne bekannte ID bleibt der Auftrag sofort offen.
+  if (state === 'unverified' && !photoFolders && !externalId)
+    return { result: await outcome.unverified() };
   if (externalId && (state === 'active' || state === 'processing'))
     return { result: outcome.confirmed(externalId, state) };
 
   // Ohne Nummer helfen nur die frischen Fotos in voller Reihenfolge. Mit Nummer genügt
-  // bei fehlendem Status ein Blick auf die neuesten Artikel vor der Formularprüfung.
-  if (photoFolders && (!externalId || canCheckItem)) {
+  // auch ohne Foto-Ordner ein Blick auf die neuesten Artikel im eigenen Kleiderschrank.
+  if ((photoFolders || externalId) && (!externalId || canCheckItem)) {
     const created = await findVintedCreatedListing(
       page,
       {
         accountId,
         externalId,
         photoFolders,
+        photoCount: snapshot.images.length,
         title: snapshot.content.title,
         priceCents: snapshot.content.priceCents,
         currency: snapshot.content.currency,
         previousExternalId: snapshot.relistExternalId ?? null,
       },
       authorize,
-      externalId && state !== 'unverified' ? [0] : undefined,
+      externalId ? (state === 'unverified' ? [0, 500, 1_200] : [0]) : undefined,
       outcome.reportMismatch,
     );
     if (observer.rejected) return { result: await outcome.unconfirmed() };

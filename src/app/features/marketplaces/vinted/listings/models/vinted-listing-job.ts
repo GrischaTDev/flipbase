@@ -260,6 +260,7 @@ export function isVintedListingConfirmationPending(
       'provider_unconfirmed_save_navigation',
       'provider_unconfirmed_saved_navigation',
       'provider_unconfirmed_saved_form',
+      'provider_unconfirmed_saved_item_check',
       'provider_unconfirmed_active_navigation',
       'provider_unconfirmed_active_filter',
       'provider_unconfirmed_active_loading',
@@ -297,7 +298,9 @@ export function canReconcileListingPublication(job: VintedListingJob): boolean {
     ['provider_unconfirmed_save_response', 'provider_unconfirmed_saved_item_check'].includes(
       job.errorCode ?? '',
     ) &&
-    !job.externalId &&
+    (!job.externalId ||
+      (job.errorCode === 'provider_unconfirmed_saved_item_check' &&
+        job.externalId !== job.relistExternalId)) &&
     (!job.relistExternalId || !!job.relistDeletedAt) &&
     !isVintedListingConfirmationPending(job)
   );

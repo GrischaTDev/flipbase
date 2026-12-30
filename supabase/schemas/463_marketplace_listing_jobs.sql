@@ -314,6 +314,7 @@ begin
       and ((p_job.external_id is not null and p_job.external_id is distinct from p_job.snapshot->>'relistExternalId'
         and p_job.external_id=p_job.provider_result->>'externalId' and p_job.error_code in (
           'provider_unconfirmed_save_navigation','provider_unconfirmed_saved_navigation','provider_unconfirmed_saved_form',
+          'provider_unconfirmed_saved_item_check',
           'provider_unconfirmed_active_navigation','provider_unconfirmed_active_filter','provider_unconfirmed_active_loading','provider_unconfirmed_active_evidence'))
         or (p_job.external_id is null and p_job.error_code='provider_unconfirmed_save_response'
           and p_job.provider_result ? 'uploadedPhotoFolders'))
@@ -595,6 +596,7 @@ begin
     or p_job.action<>'publish' or p_job.execution_mode<>'cloud'
     or (not (p_job.snapshot ? 'relistExternalId') and p_job.state='outcome_unknown' and not coalesce(p_job.provider_result ? 'uploadedPhotoFolders',false) and coalesce(p_job.error_code,'') not in (
       'provider_unconfirmed_save_navigation','provider_unconfirmed_saved_navigation','provider_unconfirmed_saved_form',
+      'provider_unconfirmed_saved_item_check',
       'provider_unconfirmed_active_navigation','provider_unconfirmed_active_filter','provider_unconfirmed_active_loading','provider_unconfirmed_active_evidence'))
     or ((p_job.snapshot ? 'relistExternalId') and (not public.marketplace_relisting_job_is_latest(p_job) or p_job.relist_imported_at is not null))
     or not exists(select 1 from public.marketplace_connections where id=p_job.connection_id and workspace_id=p_job.workspace_id
@@ -632,7 +634,8 @@ begin
     where job.workspace_id=new.workspace_id and job.connection_id=new.connection_id
       and job.action='publish' and job.execution_mode='cloud' and job.finished_at>coalesce(new.started_at,new.created_at)
       and ((job.state='confirmed' and job.external_id is not null and not (job.snapshot ? 'relistExternalId'))
-        or (job.state='outcome_unknown' and job.error_code='provider_unconfirmed_save_response' and job.provider_result ? 'uploadedPhotoFolders'))
+        or (job.state='outcome_unknown' and job.error_code='provider_unconfirmed_save_response' and job.provider_result ? 'uploadedPhotoFolders')
+        or (job.state='outcome_unknown' and job.external_id is not null and job.error_code='provider_unconfirmed_saved_item_check'))
     order by job.finished_at desc
   loop
     perform public.marketplace_request_relisting_import(v_job);
