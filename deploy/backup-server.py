@@ -116,7 +116,7 @@ def prune_repository():
 def cleanup_legacy(apply=False):
     retention = load_module("legacy_retention", "cleanup-server-storage.py")
     candidates, verification, releases, nightly = retention.plan_backups(
-        LEGACY_DIRECTORY, nightly_count=7, weekly_count=4,
+        LEGACY_DIRECTORY, nightly_count=None,
     )
     identities = {path: retention.file_identity(path) for path in set(candidates) | set(verification)}
     print(json.dumps({"legacy_mode": "apply" if apply else "preview",
@@ -124,8 +124,8 @@ def cleanup_legacy(apply=False):
                       "legacy_bytes_to_remove": sum(path.stat().st_size for path in candidates),
                       "release_points_to_keep": len(releases), "nightly_points_to_keep": len(nightly)}))
     if apply:
-        if len(releases) < 3 or len(nightly) < 7:
-            raise ValueError("Zu wenige geprüfte Altstände; keine Bereinigung.")
+        if len(releases) < 3 or nightly:
+            raise ValueError("Drei geprüfte Release-Sicherungen ohne Tagesstände erforderlich.")
         if any(retention.file_identity(path) != identity for path, identity in identities.items()):
             raise ValueError("Altstände wurden während der Auswahl verändert.")
         for path in candidates:

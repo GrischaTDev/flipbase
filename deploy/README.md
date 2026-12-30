@@ -217,14 +217,12 @@ Die Aufbewahrung ist getrennt nach Zweck:
 - `docker-daemon.json`, `journald-flipbase.conf` und `logrotate-flipbase` begrenzen
   Docker-Containerprotokolle (einschließlich Supabase-Envoy/Realtime/Pooler),
   das Systemd-Journal und `/var/log/flipbase-*.log`.
-- Lokal bleiben drei verschlüsselte Sicherungen vor Release-Migrationen sowie
-  sieben vollständige nächtliche Sätze aus Datenbank, Dateien und Konfiguration.
-  Unvollständige oder unbekannte Dateien werden nicht automatisch gelöscht.
-  Lesbare Duplikate vollständiger Sätze werden nach der externen Prüfung entfernt.
-- Die externe Aufbewahrung auf dem zweiten Server bleibt bei etwa 30 Tagen.
-  Sie ersetzt keine getrennte Wiederherstellungsprüfung. Änderungen ihrer
-  Aufbewahrung erfolgen ausschließlich auf dem zweiten Server; der
-  Produktionsschlüssel erhält weiterhin keine Löschrechte dort.
+- Lokal und extern bleiben jeweils die drei neuesten verschlüsselten
+  Release-Sicherungen. Der lokale age-Tagesstand vom 07.10.2026 ist von der
+  automatischen Bereinigung und der externen Prüfung ausgenommen.
+- Der Hauptserver hält den aktuellen Rohstand. Borg bewahrt extern sieben
+  Tagesstände und vier zusätzliche Wochenstände auf. Der Produktionsschlüssel
+  hat dort keine Löschrechte.
 
 `cleanup-server-storage.py` zeigt ohne `--apply` nur die Auswahl. Mit
 `--verify-offsite` vergleicht die Vorschau die verbleibenden Sicherungen über den
@@ -248,7 +246,7 @@ läuft stündlich. Er erfordert nur das bereits vorhandene Python 3, Docker und 
 Eine entfallene Rückfallversion kann später aus der Registry geladen werden;
 ein Datenbank-Rollback bleibt eine gesondert zu prüfende Wiederherstellung.
 
-Die Zahlen für drei Releases, sieben lokale Tagesstände und zwei Rückfallimages
+Die Zahlen für drei Releases, sieben externe Tagesstände und zwei Rückfallimages
 sind die konkrete Flipbase-Regel, keine allgemeingültige Sicherheitsnorm.
 Zweckbezogene, tägliche und längere getrennte Aufbewahrung sowie eine Vorschau
 entsprechen den dokumentierten Möglichkeiten von
@@ -741,18 +739,11 @@ jeder Anfrage – eine andere Bauweise, nicht nachrüstbar.
 
 ## Sicherung
 
-Der vorbereitete Borg-Umbau, die Umschaltung und der vollständige Restore-Test sind
-in [BACKUP-OPERATIONS.md](BACKUP-OPERATIONS.md) beschrieben. Die folgende age-Anleitung
-bleibt für den bisherigen Betrieb und die vorhandenen Release-/Altsicherungen relevant.
-
-Läuft nachts um 03:30 Uhr auf dem Flipbase-Server und erfasst Datenbank
-(inklusive Rollen), hochgeladene Dateien und die `.env` mit allen Schlüsseln.
-
-Danach wird alles **verschlüsselt** und auf den zweiten Server (n8n,
-`168.119.165.201`) übertragen. Bisherige lokale Aufbewahrung: sieben vollständige
-Tagesstände und drei Release-Punkte; der externe Altbestand war altersbasiert auf
-etwa 30 Tage begrenzt. Nach der Borg-Umschaltung gelten die begrenzten Tages- und
-Wochenstände aus der Betriebsanleitung.
+Um 03:30 Uhr erstellt der Flipbase-Server einen Stand aus Datenbank, Rollen,
+hochgeladenen Dateien und Konfiguration. Der Backupserver holt ihn ab und
+archiviert ihn verschlüsselt mit Borg. Aufbewahrung und Wiederherstellung sind
+in [BACKUP-OPERATIONS.md](BACKUP-OPERATIONS.md) beschrieben. Die folgende
+age-Anleitung gilt für Release-Sicherungen und den verbliebenen lokalen Altstand.
 
 ### ⚠️ Der private Schlüssel muss auch woanders liegen
 

@@ -370,6 +370,14 @@ class BackupRetentionTests(unittest.TestCase):
                 retention.main()
                 return json.loads(output.getvalue().splitlines()[0])
 
+    def test_default_cleanup_excludes_old_nightly_files_from_deletion_and_verification(self):
+        old = self.nightly(7)
+        releases = [self.encrypted(f"release-db-{i:08d}.sql.gz.age", i) for i in range(1, 5)]
+        with patch.object(retention, "verify_offsite") as verification:
+            self.run_main(apply=True)
+            verification.assert_called_once_with(self.directory, releases[:0:-1])
+        self.assertEqual(set(self.directory.iterdir()), set(old + releases[1:]))
+
     def test_preview_never_deletes_and_apply_requires_external_verification(self):
         for number in range(1, 6):
             self.encrypted(f"release-db-{number:08d}.sql.gz.age", number)
