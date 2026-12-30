@@ -6,10 +6,15 @@ import {
   deviceTimeZone,
   vintedListingScheduleWallTime,
 } from '../../models/vinted-listing-schedule';
+import type { VintedListingScheduleSelection } from '../vinted-listing-schedule-dialog/vinted-listing-schedule-dialog.component';
 import type { VintedListingEditorSession } from './vinted-listing-editor-session';
 import type { VintedListingDraftFields } from './vinted-listing-draft-fields';
 import type { VintedListingDraftPhotos } from './vinted-listing-draft-photos';
 import type { VintedListingFavoriteDiscount } from './vinted-listing-favorite-discount';
+
+export const recommendedUnchangedRelistDelayMinutes = 5;
+const recommendedUnchangedRelistDelaySeconds = recommendedUnchangedRelistDelayMinutes * 60;
+const unchangedRelistDelayNoticeKeyPrefix = 'flipbase:vinted:hide-unchanged-relist-delay-notice:';
 
 export class VintedListingRelistSchedule {
   constructor(
@@ -38,12 +43,21 @@ export class VintedListingRelistSchedule {
     initialValue: this.relistScheduleForm.getRawValue(),
   });
   readonly plannedRelistingBaseline = signal<{ draft: string; timing: string } | null>(null);
+  readonly sourceRelistingBaseline = signal<string | null>(null);
   private readonly plannedRelistingDraftState = computed(() => {
     this.session.changed();
     return JSON.stringify([
       this.fields.form.getRawValue(),
       this.discount.favoriteDiscountOverride(),
-      this.photos.images().map(({ key, storagePath, fileName }) => [key, storagePath, fileName]),
+      this.photos
+        .images()
+        .map(({ key, storagePath, fileName, previewUrl, crop }) => [
+          key,
+          storagePath,
+          fileName,
+          previewUrl,
+          crop ?? null,
+        ]),
       this.photos.photoOptions(),
     ]);
   });
@@ -61,6 +75,16 @@ export class VintedListingRelistSchedule {
   readonly plannedRelistingDraftChanged = computed(() => {
     const baseline = this.plannedRelistingBaseline();
     return baseline !== null && baseline.draft !== this.plannedRelistingDraftState();
+  });
+  readonly hasUnchangedRelistContent = computed(() => {
+    if (this.session.relistingListing()) {
+      const baseline = this.sourceRelistingBaseline();
+      return baseline !== null && baseline === this.plannedRelistingDraftState();
+    }
+    if (this.session.editingRelistPlan()) {
+      return this.plannedRelistingBaseline() !== null && !this.plannedRelistingDraftChanged();
+    }
+    return false;
   });
   readonly hasPlannedRelistingChanges = computed(() => {
     const baseline = this.plannedRelistingBaseline();
@@ -137,5 +161,54 @@ export class VintedListingRelistSchedule {
       draft: this.plannedRelistingDraftState(),
       timing: this.plannedRelistingTimingState(),
     });
+  }
+
+  rememberSourceBaseline(): void {
+    this.sourceRelistingBaseline.set(this.plannedRelistingDraftState());
+  }
+
+  clearSourceBaseline(): void {
+    this.sourceRelistingBaseline.set(null);
+  }
+
+  isUnchangedDelayNoticeDismissed(userId: string | null | undefined): boolean {
+    if (!userId) return false;
+    try {
+      return (
+        globalThis.localStorage?.getItem(unchangedRelistDelayNoticeKeyPrefix + userId) === 'true'
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  dismissUnchangedDelayNotice(userId: string | null | undefined): void {
+    if (!userId) return;
+    try {
+      globalThis.localStorage?.setItem(unchangedRelistDelayNoticeKeyPrefix + userId, 'true');
+    } catch {
+      // Speicherzugriff kann im privaten Browsermodus gesperrt sein.
+    }
+  }
+
+  shouldWarnAboutUnchangedRelistDelay(
+    schedule: VintedListingScheduleSelection | null,
+    userId: string | null | undefined,
+  ): boolean {
+    if (schedule !== null) return false;
+    if (!this.session.relistingListing() && !this.session.editingRelistPlan()) return false;
+    if (this.session.plannedJob()?.relistDeletedAt) return false;
+    if (this.relistDelaySeconds() >= recommendedUnchangedRelistDelaySeconds) return false;
+    if (!this.hasUnchangedRelistContent()) return false;
+    return !this.isUnchangedDelayNoticeDismissed(userId);
+  }
+
+  applyRecommendedMinimumDelay(): void {
+    if (this.session.editingRelistPlan()) {
+      this.relistTiming.set('delay');
+      this.relistMinutes.set(recommendedUnchangedRelistDelayMinutes);
+      return;
+    }
+    this.relistDelayMinutes.set(recommendedUnchangedRelistDelayMinutes);
   }
 }

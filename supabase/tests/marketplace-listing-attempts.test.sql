@@ -182,6 +182,33 @@ reset role;
 insert into public.marketplace_operations(workspace_id,connection_id,requested_by,state,observed_at,finished_at,source_results)
 values('46600000-0000-4000-8000-000000000011','46600000-0000-4000-8000-000000000021','46600000-0000-4000-8000-000000000001','succeeded',clock_timestamp(),clock_timestamp(),'{"publications":{"status":"complete"}}');
 update public.marketplace_account_entries set body='{"title":"Versuchsjacke","publicationState":"active"}' where connection_id='46600000-0000-4000-8000-000000000021' and external_id='46610';
+-- Auch wenn Vinted bereits eine neue Kennung vergeben, das Inserat aber nicht bestätigt oder
+-- direkt wieder entfernt hat (`provider_unconfirmed_saved_item_check`), bleibt ein Relist nach
+-- vollständigem Kleiderschrankabgleich freigebbar – außer die Kennung steht dort noch.
+savepoint saved_item_check_with_id;
+update public.marketplace_listing_jobs
+  set external_id='46613', error_code='provider_unconfirmed_saved_item_check', stage='save_check_unavailable',
+      provider_result='{"outcome":"outcome_unknown","errorCode":"provider_unconfirmed_saved_item_check","externalId":"46613","externalAccountId":"46601"}'
+  where id=(select job_id from attempt_context);
+savepoint saved_item_check_other_code;
+update public.marketplace_listing_jobs set error_code='provider_unconfirmed_save_navigation' where id=(select job_id from attempt_context);
+set local role authenticated;
+select throws_ok($$select pg_temp.release()$$,'40001',null,'Andere unklare Fehlercodes mit neuer Kennung bleiben gesperrt');
+reset role;
+rollback to savepoint saved_item_check_other_code;
+savepoint saved_item_check_present;
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,observed_at,body)
+values('46600000-0000-4000-8000-000000000011','46600000-0000-4000-8000-000000000021','publication','46613',clock_timestamp(),'{"title":"Andere Jacke","publicationState":"hidden"}');
+set local role authenticated;
+select throws_ok($$select pg_temp.release()$$,'55000',null,'Steht die neue Kennung noch im Kleiderschrank, bleibt die Freigabe gesperrt');
+reset role;
+rollback to savepoint saved_item_check_present;
+set local role authenticated;
+select lives_ok($$select pg_temp.release()$$,'Ohne Treffer im Kleiderschrank lässt sich ein Relist nach ungeklärter Sofortprüfung trotz neuer Kennung freigeben');
+select ok((pg_temp.current_job()).state='failed' and (pg_temp.current_job()).error_code='publish_released_after_review' and (pg_temp.current_job()).external_id='46613','Die historische Kennung bleibt erhalten, während der Relist fortsetzbar wird');
+select is(public.marketplace_enqueue_relisting(draft->>'id',1,'46600000-0000-4000-8000-000000000075',false)->>'state','queued','Nach Freigabe trotz neuer Kennung lässt sich der Relist wieder einreihen') from attempt_context;
+reset role;
+rollback to savepoint saved_item_check_with_id;
 set local role authenticated;
 select lives_ok($$select pg_temp.release()$$,'Die erhaltene Karte des gelöschten Originals blockiert die Freigabe nicht');
 select ok((pg_temp.current_job()).state='failed' and (pg_temp.current_job()).error_code='publish_released_after_review','Der freigegebene Relist ist gescheitert und damit fortsetzbar');

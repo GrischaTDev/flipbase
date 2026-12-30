@@ -46,6 +46,10 @@ import {
   VintedListingScheduleDialogComponent,
   type VintedListingScheduleSelection,
 } from '../vinted-listing-schedule-dialog/vinted-listing-schedule-dialog.component';
+import {
+  VintedListingHandoffModalComponent,
+  type VintedPublicationHandoffPhase,
+} from './vinted-listing-handoff-modal.component';
 
 export interface VintedListingPublicationCorrection {
   readonly field: string | null;
@@ -61,6 +65,7 @@ export interface VintedListingPublicationCorrection {
     TwoColumnLayoutComponent,
     NoticeBannerComponent,
     VintedListingScheduleDialogComponent,
+    VintedListingHandoffModalComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -73,11 +78,14 @@ export class VintedListingPublicationPreviewComponent {
   readonly disabled = input(false);
   /** Beauftragt die Veröffentlichung nach den bisherigen Sicherheitsprüfungen ohne zweite Prüfseite. */
   readonly direct = input(false);
+  /** Mindestdauer je sichtbarem Prüfschritt im direkten Übergabe-Modal (0 = sofort, z. B. in Tests). */
+  readonly handoffStepDelayMs = input(0);
   readonly replacesJob = input<VintedListingJob | null>(null);
   readonly relistDelaySeconds = input(0);
   /** Erlaubt, einen bereits veröffentlichten Entwurf als neuen Entwurf weiterzuverwenden. */
   readonly canCopy = input(false);
   private readonly directAttempted = signal(false);
+  readonly directPhase = signal<VintedPublicationHandoffPhase>('checking');
   readonly accepted = output<VintedListingJob>();
   readonly correctionRequired = output<readonly VintedListingPublicationCorrection[]>();
   readonly closed = output<void>();
@@ -111,6 +119,7 @@ export class VintedListingPublicationPreviewComponent {
   private generation = 0;
   private closing = false;
   private acceptedOnce = false;
+  private readonly activeTimers = new Set<ReturnType<typeof setTimeout>>();
   private readonly available = computed(() => {
     const user = this.auth.currentUser(),
       workspace = this.workspace.currentWorkspace(),
@@ -252,6 +261,7 @@ export class VintedListingPublicationPreviewComponent {
         this.closing = false;
         this.acceptedOnce = false;
         this.directAttempted.set(false);
+        this.directPhase.set('checking');
         this.loading.set(false);
         this.busy.set(false);
         this.intent.set(null);
@@ -268,7 +278,11 @@ export class VintedListingPublicationPreviewComponent {
         });
       }
     });
-    this.destroyRef.onDestroy(() => this.generation++);
+    this.destroyRef.onDestroy(() => {
+      this.generation++;
+      for (const timer of this.activeTimers) clearTimeout(timer);
+      this.activeTimers.clear();
+    });
   }
   async load(): Promise<void> {
     const binding = this.binding();
@@ -283,7 +297,9 @@ export class VintedListingPublicationPreviewComponent {
       return;
     const generation = ++this.generation,
       draft = this.draft(),
-      account = this.account();
+      account = this.account(),
+      startedAt = Date.now();
+    this.directPhase.set('checking');
     this.loading.set(true);
     this.error.set(null);
     this.schema.set(null);
@@ -340,6 +356,18 @@ export class VintedListingPublicationPreviewComponent {
             message: validation.messages[index],
           })),
         );
+        return;
+      }
+      const readyForDirectSubmit =
+        this.direct() &&
+        validation.ready &&
+        !this.blockedJob() &&
+        availability.available &&
+        !availability.readOnly &&
+        availability.listingPublishingEnabled === true &&
+        permission.executionMode === 'cloud';
+      if (readyForDirectSubmit) {
+        await this.waitRemainingHandoff(startedAt, this.effectiveHandoffStepDelayMs());
       }
     } catch (error) {
       if (this.current(generation, binding))
@@ -435,8 +463,10 @@ export class VintedListingPublicationPreviewComponent {
       return;
     }
     this.intent.set(intent);
+    this.directPhase.set('submitting');
     this.busy.set(true);
     this.error.set(null);
+    const submitStartedAt = Date.now();
     let submitted = false;
     try {
       if (!this.permission()?.allowed) {
@@ -465,6 +495,19 @@ export class VintedListingPublicationPreviewComponent {
           'Die Auftragsantwort passt nicht zu Deinem Zielkonto. Prüfe den Auftragsverlauf.',
         );
       this.acceptedOnce = true;
+      const paceMs = this.direct() ? this.effectiveHandoffStepDelayMs() : 0;
+      if (paceMs > 0) {
+        await this.waitRemainingHandoff(submitStartedAt, paceMs);
+        if (!this.current(generation, binding)) return;
+        this.directPhase.set('handing_off');
+        await this.waitHandoff(paceMs);
+        if (!this.current(generation, binding)) return;
+        this.directPhase.set('done');
+        await this.waitHandoff(Math.round(paceMs * 1.3));
+        if (!this.current(generation, binding)) return;
+      } else {
+        this.directPhase.set('done');
+      }
       this.accepted.emit(accepted);
     } catch (error) {
       if (!this.current(generation, binding)) return;
@@ -482,8 +525,32 @@ export class VintedListingPublicationPreviewComponent {
           : 'Die Auftragsantwort fehlt. Prüfe den Verlauf oder prüfe denselben Auftrag erneut.',
       );
     } finally {
-      if (this.current(generation, binding)) this.busy.set(false);
+      if (this.current(generation, binding) && !this.acceptedOnce) this.busy.set(false);
     }
+  }
+  private effectiveHandoffStepDelayMs(): number {
+    const configured = this.handoffStepDelayMs();
+    if (configured <= 0) return 0;
+    try {
+      if (globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 0;
+    } catch {
+      // Ohne Browser-Medienabfrage bleibt die konfigurierte Dauer erhalten.
+    }
+    return configured;
+  }
+  private waitRemainingHandoff(startedAt: number, minDurationMs: number): Promise<void> {
+    const remaining = minDurationMs - (Date.now() - startedAt);
+    return remaining > 0 ? this.waitHandoff(remaining) : Promise.resolve();
+  }
+  private waitHandoff(durationMs: number): Promise<void> {
+    if (durationMs <= 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.activeTimers.delete(timer);
+        resolve();
+      }, durationMs);
+      this.activeTimers.add(timer);
+    });
   }
   close(): void {
     if (this.busy() || this.intentLocked() || this.closing) return;

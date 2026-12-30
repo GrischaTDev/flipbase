@@ -1,0 +1,24 @@
+<app-modal-shell title="Wartezeit beim Relisten empfohlen" size="md" (closed)="close()">
+  <div class="space-y-4 text-sm text-fb-text-secondary">
+    <p>
+      Du hast an diesem Inserat weder Angaben noch Fotos verändert. Wenn ein unverändertes Inserat
+      ohne ausreichende Pause neu eingestellt wird, kann Vinted es als doppeltes Angebot entfernen.
+    </p>
+    <p class="text-fb-text-primary">
+      Empfehlung: Stelle mindestens <strong>5 Minuten Wartezeit</strong> ein. Dann wird zuerst das
+      alte Inserat gelöscht und das neue erst nach der Pause veröffentlicht.
+    </p>
+    <div class="pt-1">
+      <app-custom-checkbox label="Diesen Hinweis nicht mehr anzeigen" [(checked)]="dontShowAgain" />
+    </div>
+  </div>
+  <div modal-footer class="flex flex-wrap justify-end gap-2">
+    <app-button variant="secondary" (clicked)="close()">Abbrechen</app-button>
+    <app-button variant="secondary" (clicked)="continueAsSelected()">
+      {{ currentDelayMinutes() === 0 ? 'Trotzdem sofort' : 'Trotzdem fortfahren' }}
+    </app-button>
+    <app-button variant="primary" (clicked)="continueWithRecommendedDelay()">
+      Mit 5 Min. Wartezeit veröffentlichen
+    </app-button>
+  </div>
+</app-modal-shell>

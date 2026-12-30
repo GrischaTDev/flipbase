@@ -1,0 +1,117 @@
+<div data-publication-review tabindex="-1" class="focus:outline-none">
+  <app-modal-shell
+    [title]="heading()"
+    [subtitle]="subtitle()"
+    [icon]="modalIcon()"
+    [iconTone]="modalIconTone()"
+    size="sm"
+    [hasFooter]="showFooter()"
+    [closeOnBackdrop]="false"
+    (closed)="handleClose()"
+  >
+    <section [attr.aria-busy]="loading() || busy()" class="space-y-4">
+      <ol
+        class="space-y-3 rounded-xl border border-fb-border bg-fb-subtle p-4"
+        aria-label="Fortschritt der Übergabe"
+      >
+        @for (step of steps(); track step.label) {
+          <li class="flex items-center gap-3 text-sm">
+            @switch (step.state) {
+              @case ('done') {
+                <span
+                  class="flex size-6 shrink-0 items-center justify-center rounded-full bg-fb-success-surface text-fb-success"
+                  aria-hidden="true"
+                >
+                  <svg [lucideIcon]="checkIcon" class="size-3.5"></svg>
+                </span>
+                <span class="font-medium text-fb-text-primary">{{ step.label }}</span>
+              }
+              @case ('active') {
+                <span
+                  class="flex size-6 shrink-0 items-center justify-center rounded-full bg-fb-brand-surface text-fb-brand-strong"
+                  aria-hidden="true"
+                >
+                  <svg [lucideIcon]="spinnerIcon" class="size-3.5 animate-spin"></svg>
+                </span>
+                <span class="font-medium text-fb-text-primary">{{ step.label }}</span>
+              }
+              @case ('error') {
+                <span
+                  class="flex size-6 shrink-0 items-center justify-center rounded-full bg-fb-critical-surface text-fb-critical"
+                  aria-hidden="true"
+                >
+                  <svg [lucideIcon]="alertIcon" class="size-3.5"></svg>
+                </span>
+                <span class="font-medium text-fb-critical">{{ step.label }}</span>
+              }
+              @default {
+                <span
+                  class="flex size-6 shrink-0 items-center justify-center rounded-full border border-fb-border bg-fb-surface"
+                  aria-hidden="true"
+                ></span>
+                <span class="text-fb-text-muted">{{ step.label }}</span>
+              }
+            }
+          </li>
+        }
+      </ol>
+
+      @if (statusMessage(); as status) {
+        <p role="status" class="text-xs text-fb-text-secondary">
+          {{ status }}
+        </p>
+      }
+
+      @if (error(); as message) {
+        <app-notice-banner announcement="alert">{{ message }}</app-notice-banner>
+      }
+
+      @if (blockedJob(); as job) {
+        <app-notice-banner announcement="alert">
+          Für diesen Entwurf besteht bereits ein Auftrag: {{ listingJobLabel(job) }}.
+          @if (job.state !== 'confirmed') {
+            Prüfe den Stand unter „Laufende Aktionen“.
+          }
+        </app-notice-banner>
+      }
+
+      @if (reviewMessages().length) {
+        <app-notice-banner announcement="alert">
+          <p class="font-semibold">Ergänze diese Angaben im Editor:</p>
+          <ul class="mt-2 list-disc space-y-1 pl-5">
+            @for (message of reviewMessages(); track $index) {
+              <li>{{ message }}</li>
+            }
+          </ul>
+        </app-notice-banner>
+      }
+
+      @if (runtimeUnavailable()) {
+        <app-notice-banner announcement="alert">
+          Die Veröffentlichung ist derzeit nicht verfügbar. Der gespeicherte Entwurf bleibt
+          erhalten.
+        </app-notice-banner>
+      }
+    </section>
+
+    @if (showFooter()) {
+      <div modal-footer class="flex flex-wrap justify-end gap-2">
+        @if (!intentLocked()) {
+          <app-button variant="secondary" size="slim" (clicked)="closed.emit()"
+            >Zum Editor</app-button
+          >
+        }
+        @if (canCopy() && blockedJob()?.state === 'confirmed') {
+          <app-button size="slim" (clicked)="copyRequested.emit()"
+            >Als neuen Entwurf kopieren</app-button
+          >
+        }
+        @if (intentLocked() && error() && canRetry()) {
+          <app-button size="slim" (clicked)="retryRequested.emit()"
+            >Denselben Auftrag erneut prüfen</app-button
+          >
+        }
+      </div>
+    }
+  </app-modal-shell>
+</div>
