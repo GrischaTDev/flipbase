@@ -1,6 +1,9 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import type { Locator, Page } from 'playwright';
-import type { VintedListingContent } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
+import type {
+  VintedListingContent,
+  VintedListingValidationIssue,
+} from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import {
   parseVintedListingPriceCents,
   readLoadedVintedListingPhotos,
@@ -62,6 +65,24 @@ export function changedVintedListingTexts(
  * Unveränderte Angaben und unbekannte Zusatzfelder hat Vinted schon akzeptiert; geprüft wird die
  * Änderung. Auch die verbleibenden Fotos sind bereits angenommen, hier zählt nur ihre Anzahl.
  */
+export function findVintedUpdateBlocker(
+  desired: VintedListingContent,
+  photoCount: number,
+  acceptedPhotoMimeTypes: readonly string[],
+  schema: Parameters<typeof validateVintedListingSubmission>[2],
+  changed: ReadonlySet<string>,
+): VintedListingValidationIssue | undefined {
+  const photos = Array.from({ length: photoCount }, () => ({
+    mimeType: acceptedPhotoMimeTypes[0] ?? '',
+    byteSize: 1,
+  }));
+  return validateVintedListingSubmission(desired, photos, schema).find(
+    (issue) =>
+      ['form', 'bump', 'attributes', 'currency', 'category'].includes(issue.field) ||
+      changed.has(issue.field),
+  );
+}
+
 export function isVintedUpdateBlocked(
   desired: VintedListingContent,
   photoCount: number,
@@ -69,14 +90,9 @@ export function isVintedUpdateBlocked(
   schema: Parameters<typeof validateVintedListingSubmission>[2],
   changed: ReadonlySet<string>,
 ): boolean {
-  const photos = Array.from({ length: photoCount }, () => ({
-    mimeType: acceptedPhotoMimeTypes[0] ?? '',
-    byteSize: 1,
-  }));
-  return validateVintedListingSubmission(desired, photos, schema).some(
-    (issue) =>
-      ['form', 'bump', 'attributes', 'currency', 'category'].includes(issue.field) ||
-      changed.has(issue.field),
+  return (
+    findVintedUpdateBlocker(desired, photoCount, acceptedPhotoMimeTypes, schema, changed) !==
+    undefined
   );
 }
 
