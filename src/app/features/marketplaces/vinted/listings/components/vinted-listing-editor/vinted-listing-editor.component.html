@@ -198,6 +198,7 @@
   @if (publication(); as opened) {
     <app-vinted-listing-publication-preview
       [direct]="true"
+      [handoffStepDelayMs]="420"
       [scopeKey]="opened.scopeKey"
       [userId]="opened.userId"
       [draft]="opened.draft"
