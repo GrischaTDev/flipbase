@@ -82,6 +82,11 @@ describe('VintedListingHandoffModalComponent', () => {
       'pending',
     ]);
     expect(fixture.componentInstance.showFooter()).toBe(true);
+    const reviewRoot = fixture.nativeElement.querySelector(
+      '[data-publication-review]',
+    ) as HTMLElement;
+    expect(reviewRoot).not.toBeNull();
+    expect(reviewRoot.textContent).toContain('Zum Editor');
 
     fixture.componentInstance.handleClose();
     expect(closedCount).toBe(1);
