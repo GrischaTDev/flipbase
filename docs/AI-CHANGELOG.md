@@ -4,6 +4,13 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Mobile Dialoge und lange Formulare verglichen
+
+- Anlass: Prüfen, wo Vollbild, kompakte Fenster und beim Scrollen erreichbare Aktionen die Bedienung erleichtern. Die Anwendung blieb unverändert.
+- Geprüft: 130 Verwendungen des gemeinsamen Dialogs gesichtet. Sechs Dialoge und zwei lange Seiten in Chromium mit lokalen Testdaten bei 390 × 844, 320 × 640 und 390 × 500 Pixeln mit Layoutentwürfen verglichen. Alle 24 Bildpaare und die mobile Umschaltung der separaten Vorschau geprüft.
+- Befund: In den Vinted-Kontoeinstellungen überdeckt der Status einen Teil von „Umbenennen“. Beim Hinzufügen eines Kontos ist „Abbrechen“ bei 320 Pixeln abgeschnitten. In der Mediathek scrollen auf kleinen Displays zwei Bereiche ineinander. Bei Inseraten und Einkäufen verschwindet die Speicheraktion beim Scrollen aus dem Blick.
+- Grenzen: Die Entwürfe sind reine Layoutproben. Die reduzierte Fensterhöhe ersetzt keinen Test mit einer Bildschirmtastatur auf einem echten Gerät.
+
 ## 2026-12-30 - Juna - Weitere mobile Eingaben und Aktionen auf 40 sichtbare Pixel abgestimmt
 
 - Anlass: Die Prüfung zeigte abweichende Höhen bei KI-Aktionen, Reitern, Symbolen und im Shop.
