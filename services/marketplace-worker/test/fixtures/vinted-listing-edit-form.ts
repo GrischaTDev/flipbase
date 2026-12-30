@@ -61,6 +61,8 @@ export async function createVintedListingEditFormFixture(
     categoryChange?: boolean;
     /** Kategorie 2739 ist erst über den Katalogzweig #catalog-1193 erreichbar (ohne Suchfeld). */
     categoryChangeTree?: boolean;
+    /** Blendet nach Kategoriewechsel Paketgrößen kurz aus und leert Marke/Größe/Zustand wie bei Vinteds Nachladen. */
+    categoryReloadDelayMs?: number;
     foreign?: boolean;
     missingAiPhoto?: boolean;
     missingBump?: boolean;
@@ -436,6 +438,15 @@ export async function createVintedListingEditFormFixture(
             node.setAttribute('aria-checked','true');
             const width=document.getElementById('shoulder_width');
             if(width) width.value='';
+            if(${Number(options.categoryReloadDelayMs ?? 0)}>0){
+              for(const cleared of ['brand','size','condition']){
+                options(cleared).forEach(other=>other.setAttribute('aria-checked','false'));
+                reflect(cleared);
+              }
+              const pkgNodes=[...document.querySelectorAll('[id^="package-size-"],label:has(input[id^="package_type_selector_"])')];
+              pkgNodes.forEach(el=>el.hidden=true);
+              setTimeout(()=>pkgNodes.forEach(el=>el.hidden=false),${Number(options.categoryReloadDelayMs ?? 0)});
+            }
             reflect(name);hide();
           });
           return;
