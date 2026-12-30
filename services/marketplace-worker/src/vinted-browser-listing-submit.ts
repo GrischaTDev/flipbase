@@ -22,6 +22,8 @@ interface VintedListingSubmitOptions extends Partial<VintedListingSubmitReports>
   saveTimeoutMs?: number;
   /** Längste Zeit ohne jeden Fortschritt, bevor der Versuch mit seinem Schritt endet. */
   stallLimitMs?: number;
+  /** Sicherheitspause nach bestätigter Relist-Löschung vor sofortigem Veröffentlichen. */
+  relistPostDeleteDelayMs?: number;
 }
 
 /**
@@ -130,6 +132,7 @@ async function submitReservedVintedListing(
         snapshot.relistExternalId,
         beginWrite,
         options.recordSourceDeletion,
+        options.relistPostDeleteDelayMs,
       );
       if (ended) return ended;
     }
