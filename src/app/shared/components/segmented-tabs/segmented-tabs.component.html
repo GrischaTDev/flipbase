@@ -36,12 +36,13 @@
       <span>{{ tab.label }}</span>
       @if (tab.count !== undefined) {
         <span
+          translate="no"
+          [textContent]="tab.count"
           class="min-w-5 rounded-full px-1.5 text-caption tabular-nums leading-5"
           [class.bg-fb-primary]="value() === tab.value && tab.count > 0"
           [class.text-fb-on-accent]="value() === tab.value && tab.count > 0"
           [class.bg-fb-surface-hover]="value() !== tab.value || tab.count === 0"
-          >{{ tab.count }}</span
-        >
+        ></span>
       }
     </button>
   }
