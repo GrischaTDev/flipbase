@@ -569,7 +569,7 @@ begin
     for update;
   if not found or v_draft.revision<>p_expected_revision or v_job.version<>p_expected_job_version
     or v_job.state<>'outcome_unknown' or v_job.action<>'publish' or v_job.execution_mode<>'cloud'
-    or v_job.external_id is not null
+    or (v_job.external_id is not null and v_job.error_code is distinct from 'provider_unconfirmed_saved_item_check')
     -- Ein Relist bleibt nach bestätigter Löschung als wiederaufnehmbarer Arbeitsstand bestehen.
     or (v_job.snapshot ? 'relistExternalId' and v_draft.relist_deleted_at is null)
     or v_job.finished_at is null or coalesce(v_job.lease_expires_at>clock_timestamp(),false)
@@ -595,8 +595,11 @@ begin
   if coalesce(v_title,'')='' or exists(
     select 1 from public.marketplace_account_entries entry
     where entry.workspace_id=p_workspace_id and entry.connection_id=v_job.connection_id and entry.kind='publication'
-      and entry.external_id is distinct from v_job.snapshot->>'relistExternalId'
-      and lower(btrim(regexp_replace(entry.body->>'title','[[:space:]]+',' ','g')))=v_title
+      and (
+        (v_job.external_id is not null and entry.external_id=v_job.external_id)
+        or (entry.external_id is distinct from v_job.snapshot->>'relistExternalId'
+          and lower(btrim(regexp_replace(entry.body->>'title','[[:space:]]+',' ','g')))=v_title)
+      )
   ) then
     raise exception 'Im Vinted-Kleiderschrank könnte bereits ein passendes Inserat stehen. Prüfe den Auftrag erneut.' using errcode='55000';
   end if;

@@ -48,6 +48,7 @@ export class VintedListingDraftLoader {
   // Ein Konto- oder Routenwechsel verwirft noch ausstehende Antworten der vorherigen Ansicht.
   async load(context: string, generation: number, idOverride: string | null): Promise<void> {
     const workspaceId = this.session.workspaceId()!;
+    this.relist.clearSourceBaseline();
     try {
       let plan: VintedListingJob | null = null;
       const routeJobId = this.session.params().get('jobId');
@@ -127,7 +128,16 @@ export class VintedListingDraftLoader {
     }
     if (!this.session.current(generation, context)) return;
     this.session.loading.set(false);
+    const revisionBeforeCategories = this.session.changed();
     await this.fields.reloadCategories();
+    if (
+      this.session.current(generation, context) &&
+      this.session.relistingListing() &&
+      !this.session.preparingSourcePhotos() &&
+      this.session.changed() === revisionBeforeCategories
+    ) {
+      this.relist.rememberSourceBaseline();
+    }
   }
 
   private async loadSaleCopy(
@@ -255,9 +265,13 @@ export class VintedListingDraftLoader {
     this.session.dirty.set(true);
     this.session.changed.update((value) => value + 1);
     // Navigationsdaten können unvollständig sein oder abgelaufene signierte URLs enthalten.
-    if (entry.externalId && (fromNavigation || entry.listingPhotosEdited))
+    if (entry.externalId && (fromNavigation || entry.listingPhotosEdited)) {
+      if (this.session.relistingListing()) this.relist.rememberSourceBaseline();
       void this.loadSourceListingPhotos(entry, description, generation, context);
-    else this.photos.setListingSourcePhotos(this.photos.entryPhotos(entry));
+    } else {
+      this.photos.setListingSourcePhotos(this.photos.entryPhotos(entry));
+      if (this.session.relistingListing()) this.relist.rememberSourceBaseline();
+    }
   }
 
   private applyDraft({ draft, images }: VintedEditableDraft, editingPlan: boolean): void {
@@ -319,11 +333,14 @@ export class VintedListingDraftLoader {
         const photos = this.photos.entryPhotos(entry, entry.providerImageUrls);
         if (!photos.length && entry.listingPhotosEdited)
           throw new Error('Die Vorlage enthält keine Fotos. Du kannst Fotos hinzufügen.');
+        const untouched = this.session.changed() === revision;
         this.photos.setListingSourcePhotos(photos);
         this.session.changed.update((value) => value + 1);
+        if (untouched && this.session.relistingListing()) this.relist.rememberSourceBaseline();
         return;
       }
-      if (!entry.listingContent && this.session.changed() === revision) {
+      const untouched = this.session.changed() === revision;
+      if (!entry.listingContent && untouched) {
         const content = {
           ...vintedListingSourceContent({ ...entry, listingContent: source.content }, description),
           aiPhoto: false,
@@ -333,8 +350,10 @@ export class VintedListingDraftLoader {
       }
       const photos = await this.photos.imageApi.previews(source);
       if (!this.session.current(generation, context)) return;
+      const stillUntouched = untouched && this.session.changed() === revision;
       this.photos.setListingSourcePhotos(photos);
       this.session.changed.update((value) => value + 1);
+      if (stillUntouched && this.session.relistingListing()) this.relist.rememberSourceBaseline();
     } catch (error) {
       if (this.session.current(generation, context))
         this.toast.error(

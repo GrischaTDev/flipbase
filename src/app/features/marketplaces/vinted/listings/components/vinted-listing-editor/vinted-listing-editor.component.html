@@ -653,3 +653,10 @@
     (closed)="planningPublication.set(false)"
   />
 }
+@if (unchangedRelistDelayNoticeOpen()) {
+  <app-vinted-relist-delay-notice-dialog
+    [currentDelayMinutes]="relist.relistDelaySeconds() / 60"
+    (confirmed)="confirmUnchangedRelistDelayNotice($event)"
+    (closed)="closeUnchangedRelistDelayNotice()"
+  />
+}

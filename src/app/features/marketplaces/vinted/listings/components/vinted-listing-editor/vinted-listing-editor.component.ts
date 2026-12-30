@@ -70,6 +70,10 @@ import { VintedListingRelistSchedule } from './vinted-listing-relist-schedule';
 import { VintedListingPublicationChecks } from './vinted-listing-publication-checks';
 import { VintedListingDraftLoader } from './vinted-listing-draft-loader';
 import { VintedListingDraftWriter } from './vinted-listing-draft-writer';
+import {
+  VintedRelistDelayNoticeDialogComponent,
+  type VintedRelistDelayNoticeDecision,
+} from './vinted-relist-delay-notice-dialog.component';
 
 @Component({
   selector: 'app-vinted-listing-editor',
@@ -104,6 +108,7 @@ import { VintedListingDraftWriter } from './vinted-listing-draft-writer';
     VintedMediaPickerModalComponent,
     VintedListingPublicationPreviewComponent,
     VintedListingScheduleDialogComponent,
+    VintedRelistDelayNoticeDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [VintedListingCategoryService],
@@ -127,6 +132,7 @@ export class VintedListingEditorComponent {
   readonly publicationIntentLocked = signal(false);
   readonly publicationSchedule = signal<VintedListingScheduleSelection | null>(null);
   readonly planningPublication = signal(false);
+  readonly unchangedRelistDelayNoticeOpen = signal(false);
   readonly publicationAnnouncement = signal('');
   readonly jobRefresh = signal(0);
   readonly validateImage = vintedDraftImageError;
@@ -304,7 +310,7 @@ export class VintedListingEditorComponent {
     void this.openPublication();
   }
   /** Ungespeicherte Eingaben sichern; der Auftrag startet ohne zusätzlichen Bestätigungsschritt. */
-  async openPublication(): Promise<void> {
+  async openPublication(skipUnchangedRelistDelayNotice = false): Promise<void> {
     if (
       this.fields.catalogLoading() &&
       !(await this.fields.loadCurrentCatalog(this.fields.catalogScope()!))
@@ -312,6 +318,7 @@ export class VintedListingEditorComponent {
       return;
     if (!this.checks.canStartPublication()) return;
     this.planningPublication.set(false);
+    this.unchangedRelistDelayNoticeOpen.set(false);
     this.session.publicationAttempted.set(true);
     this.checks.publicationCorrections.set(null);
     if (!this.session.conflict()) this.session.error.set(null);
@@ -348,6 +355,16 @@ export class VintedListingEditorComponent {
             (this.fields.currentCategoryId() === null ? 'Wähle eine Vinted-Kategorie aus.' : null),
         );
       }
+      return;
+    }
+    if (
+      !skipUnchangedRelistDelayNotice &&
+      this.relist.shouldWarnAboutUnchangedRelistDelay(
+        this.publicationSchedule(),
+        this.session.auth.currentUser()?.id,
+      )
+    ) {
+      this.unchangedRelistDelayNoticeOpen.set(true);
       return;
     }
     // Auch unveränderte ältere Entwürfe müssen vor dem Auftrag die eigene Formularversion sichern.
@@ -401,6 +418,19 @@ export class VintedListingEditorComponent {
     this.publicationBusy.set(false);
     this.publicationIntentLocked.set(false);
     this.publication.set(null);
+  }
+  closeUnchangedRelistDelayNotice(): void {
+    this.unchangedRelistDelayNoticeOpen.set(false);
+  }
+  confirmUnchangedRelistDelayNotice(decision: VintedRelistDelayNoticeDecision): void {
+    this.unchangedRelistDelayNoticeOpen.set(false);
+    if (decision.dontShowAgain) {
+      this.relist.dismissUnchangedDelayNotice(this.session.auth.currentUser()?.id);
+    }
+    if (decision.useRecommendedDelay) {
+      this.relist.applyRecommendedMinimumDelay();
+    }
+    void this.openPublication(true);
   }
   correctPublication(
     fields: readonly VintedListingPublicationCorrection[],
