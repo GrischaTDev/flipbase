@@ -176,6 +176,7 @@ export function vintedListingBrowserActions(
         replacements,
         onSavedPhotos,
         onPreparedPhotos,
+        categoryPath,
       ) => {
         await authorize();
         return updateVintedListingContent(
@@ -192,6 +193,7 @@ export function vintedListingBrowserActions(
           replacements,
           onSavedPhotos,
           onPreparedPhotos,
+          categoryPath,
         );
       },
     ),

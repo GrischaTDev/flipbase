@@ -32,6 +32,19 @@ import {
 import { VintedListingReadError } from './vinted-listing-read-error.ts';
 import { parseVintedWriteRequestShapes } from './vinted-write-request-shape.ts';
 
+function parseEditCategoryPath(input: unknown, targetCategoryId: number | null): readonly number[] {
+  if (
+    !Array.isArray(input) ||
+    input.length === 0 ||
+    input.length > 30 ||
+    input.some((id) => typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) ||
+    new Set(input).size !== input.length ||
+    (targetCategoryId !== null && input.includes(targetCategoryId))
+  )
+    throw new Error('Kategoriepfad ungültig');
+  return [...(input as number[])];
+}
+
 function fields(input: unknown) {
   const result = commandRecord(input);
   if (Object.keys(result).some((key) => !['title', 'description', 'price'].includes(key)))
@@ -360,19 +373,36 @@ export const listingBrowserActions = {
     },
   },
   updateListingContent: {
-    argumentCounts: [4, 5, 6],
+    argumentCounts: [4, 5, 6, 7],
     async execute(browser, argumentsList, { authorize, listing }) {
       const update = required(browser.updateListingContent);
       const account = identifier(argumentsList[0]);
       const external = identifier(argumentsList[1]);
       const base = parseVintedListingEditContent(argumentsList[2]);
       const desired = parseVintedListingEditContent(argumentsList[3]);
+      const hasCategoryPath = argumentsList.length === 7;
+      const categoryPath = hasCategoryPath
+        ? parseEditCategoryPath(argumentsList[6], desired.categoryId)
+        : undefined;
       const photos =
-        argumentsList.length >= 5
+        argumentsList.length >= 5 && !(hasCategoryPath && argumentsList[4] === null)
           ? parseVintedListingPhotoArrangement(argumentsList[4])
           : undefined;
-      if (argumentsList.length !== 6)
-        return update(account, external, base, desired, authorize, photos);
+      const hasOriginals =
+        argumentsList.length >= 6 && !(hasCategoryPath && argumentsList[5] === null);
+      if (!hasOriginals)
+        return update(
+          account,
+          external,
+          base,
+          desired,
+          authorize,
+          photos,
+          undefined,
+          undefined,
+          undefined,
+          categoryPath,
+        );
       if (!listing || !photos) throw new Error('Fotoübergabe fehlt');
       const files = await receiveVintedListingEditPhotos(
         argumentsList[5],
@@ -389,6 +419,7 @@ export const listingBrowserActions = {
         files,
         listing.onSavedPhotos,
         listing.onPreparedPhotos,
+        categoryPath,
       );
     },
     checkResult: savedStatus,
@@ -527,18 +558,25 @@ export const listingBrowserRequests = (run: RunBrowserAction) =>
       replacements = [],
       onSavedPhotos,
       onPreparedPhotos,
+      categoryPath,
     ) => {
       const bound = withVintedListingPhotoReplacements(photos, replacements);
+      const validatedCategoryPath =
+        categoryPath && categoryPath.length > 0
+          ? parseEditCategoryPath(categoryPath, desired.categoryId)
+          : undefined;
       const args: unknown[] = [accountId, externalId, base, desired];
-      if (bound) {
-        const { replacementIndexes: _, ...arrangement } = bound;
-        args.push(arrangement);
-      }
+      const arrangement = bound ? (({ replacementIndexes: _, ...rest }) => rest)(bound) : undefined;
       const sender = replacements.length
         ? createVintedListingEditPhotoSender(replacements)
         : undefined;
       try {
-        if (sender) args.push(sender.originals);
+        if (validatedCategoryPath) {
+          args.push(arrangement ?? null, sender ? sender.originals : null, validatedCategoryPath);
+        } else {
+          if (arrangement) args.push(arrangement);
+          if (sender) args.push(sender.originals);
+        }
         const result = await run(
           'updateListingContent',
           args,

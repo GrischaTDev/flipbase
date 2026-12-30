@@ -71,6 +71,7 @@ export async function updateVintedListingContent(
   preparedReplacements: readonly VintedListingPhotoReplacement[] = [],
   onSavedPhotos?: (urls: readonly string[]) => void,
   onPreparedPhotos?: (urls: readonly string[]) => Promise<void>,
+  categoryPath: readonly number[] = [],
 ): Promise<VintedEditResult> {
   if (
     typeof accountId !== 'string' ||
@@ -100,6 +101,7 @@ export async function updateVintedListingContent(
     preparedReplacements,
     onSavedPhotos,
     onPreparedPhotos,
+    categoryPath,
   });
   try {
     await run.authorize();

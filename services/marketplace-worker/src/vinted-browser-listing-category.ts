@@ -312,7 +312,9 @@ export async function selectVintedListingNewCategory(
   const text = await vintedListingControlValue(page, 'category');
   if (!text.trim()) throw invalid();
   await check();
-  await readVintedListingChoices(page, accountId, categoryId, 'category', categoryPath);
+  await readVintedListingChoices(page, accountId, categoryId, 'category', categoryPath, {
+    categoryLabel: options.categoryLabel,
+  });
   await check();
   return text;
 }

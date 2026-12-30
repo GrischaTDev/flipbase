@@ -1,4 +1,5 @@
 import { parseVintedTransferSource } from '../../../supabase/functions/_shared/kleinanzeigen-listing-validation.mts';
+import type { VintedListingContent } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import {
   resolveVintedListingBasicEditIntent,
   resolveVintedListingEditIntent,
@@ -183,6 +184,40 @@ async function saveListingFields({
   );
 }
 
+async function loadEditCategoryPath(
+  options: AccountActionRun['options'],
+  authorize: AccountActionRun['authorize'],
+  base: VintedListingContent,
+  desired: VintedListingContent,
+): Promise<readonly number[] | undefined> {
+  if (desired.categoryId === null || desired.categoryId === base.categoryId) return undefined;
+  let authError: unknown;
+  try {
+    const path = await loadMarketplaceListingCategoryPath(
+      {
+        url: options.url,
+        serviceRoleKey: options.serviceRoleKey,
+        request: options.fetch ?? fetch,
+      },
+      desired.categoryId,
+      async () => {
+        try {
+          await authorize();
+          return true;
+        } catch (error) {
+          authError = error;
+          throw error;
+        }
+      },
+    );
+    return path.length > 0 ? path : undefined;
+  } catch {
+    if (authError !== undefined) throw authError;
+    // Fehlt der Pfad im zentralen Katalog, bleibt die Suche über die Kategoriebezeichnung aktiv.
+    return undefined;
+  }
+}
+
 async function saveListingContent({
   account,
   external,
@@ -190,11 +225,13 @@ async function saveListingContent({
   scope,
   browser,
   authorize,
+  options,
   listings,
 }: AccountActionRun) {
   const base = parseVintedListingEditContent(p.base),
     content = parseVintedListingEditContent(p.content);
   const photos = p.photos === undefined ? undefined : parseVintedListingPhotoArrangement(p.photos);
+  const categoryPath = await loadEditCategoryPath(options, authorize, base, content);
   const status = await required(browser.updateListingContent)(
     account,
     external,
@@ -202,6 +239,10 @@ async function saveListingContent({
     content,
     authorize,
     photos,
+    undefined,
+    undefined,
+    undefined,
+    categoryPath,
   );
   return updateCache(authorize, { status }, async () =>
     listings.saveContent(
@@ -270,6 +311,12 @@ async function saveListingEdit({
         )
       : undefined;
   if (local === null) return { status: 'conflict' };
+  const categoryPath = await loadEditCategoryPath(
+    options,
+    authorize,
+    resolved.base,
+    resolved.content,
+  );
   let prepared: readonly string[] | undefined;
   let confirmed: readonly string[] | undefined;
   const status = await required(browser.updateListingContent)(
@@ -298,6 +345,7 @@ async function saveListingEdit({
           prepared = urls;
         }
       : undefined,
+    categoryPath,
   );
   if (local) {
     if (status !== 'confirmed') return { status };

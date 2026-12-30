@@ -48,16 +48,28 @@ async function openChangedCategory(
 ): Promise<VintedListingCategoryFields> {
   const { page, desired } = run;
   const { accountId, externalId } = run.request;
+  const categoryPath = run.request.categoryPath ?? [];
   if (desired.categoryId === null) throw invalidVintedListingUpdate();
   run.step = 'fields';
-  await selectVintedListingNewCategory(page, accountId, desired.categoryId, [], run.check, {
-    existingExternalId: externalId,
-    categoryLabel: desired.categoryLabel,
-  });
-  return readVintedListingCategoryFields(page, accountId, desired.categoryId, [], {
+  run.detail = 'category';
+  await selectVintedListingNewCategory(
+    page,
+    accountId,
+    desired.categoryId,
+    categoryPath,
+    run.check,
+    {
+      existingExternalId: externalId,
+      categoryLabel: desired.categoryLabel,
+    },
+  );
+  return readVintedListingCategoryFields(page, accountId, desired.categoryId, categoryPath, {
     authorize: run.check,
     brand: desired,
     sizeId: desired.sizeId,
+    onReadField: (field) => {
+      run.detail = field;
+    },
   });
 }
 
@@ -87,6 +99,7 @@ async function readMissingChoices(
     )
       continue;
     run.step = 'fields';
+    run.detail = field;
     // Die Bearbeitungsmaske markiert die Kategorie nicht; ihre Kennung kommt aus dem Inserat.
     const reread = await readVintedListingChoices(page, accountId, desired.categoryId, field, [], {
       brand: desired,
@@ -125,6 +138,7 @@ async function verifyFilledForm(
     categoryChanged,
     run.uploadReceipts,
     before.photoUrls,
+    categoryChanged ? (run.request.categoryPath ?? []) : [],
   );
   run.detail = 'inhalt';
   if (!sameVintedListingContent(prepared.content, desired)) throw invalidVintedListingUpdate();
@@ -185,6 +199,7 @@ export async function updateVintedListingThroughForm(
     ...(categoryChanged ? ['category'] : []),
     ...changedVintedListingTexts(current.content, desired),
   ]);
+  run.detail = 'values';
   if (
     isVintedUpdateBlocked(
       desired,
@@ -195,6 +210,7 @@ export async function updateVintedListingThroughForm(
     )
   )
     throw invalidVintedListingUpdate();
+  run.detail = undefined;
   if (changed.size === 0 && !photosChanged && !extrasChanged) return 'confirmed';
   const replacements = await renderVintedUpdateCrops(run);
   const photoUrls = await applyVintedUpdatePhotos(
@@ -207,14 +223,17 @@ export async function updateVintedListingThroughForm(
   await fillVintedUpdateTexts(run, changed);
   run.step = 'fields';
   for (const field of schema.fields)
-    if (changed.has(field.field))
+    if (changed.has(field.field)) {
+      run.detail = field.field;
       await selectVintedListingField(
         page,
         field,
         wantedVintedChoiceIds(desired, field.field),
         run.check,
       );
-  if (extrasChanged || categoryChanged)
+    }
+  if (extrasChanged || categoryChanged) {
+    run.detail = 'fields';
     await fillVintedListingExtras(
       page,
       desired.attributes,
@@ -222,6 +241,8 @@ export async function updateVintedListingThroughForm(
       run.check,
       categoryChanged,
     );
+  }
+  run.detail = undefined;
   await run.check();
   await verifyFilledForm(run, current, photoUrls, categoryChanged);
   run.detail = 'knopf';

@@ -223,6 +223,7 @@ export async function readOpenVintedListingContent(
   categoryChanged = preparedContent !== undefined,
   uploadReceipts?: ReadonlyMap<string, string>,
   originalUrls?: readonly string[],
+  categoryPath: readonly number[] = [],
 ): Promise<VintedListingCurrentContent> {
   onStep('values');
   const before = await page.evaluate(collectVintedListingFormValues, {
@@ -250,23 +251,29 @@ export async function readOpenVintedListingContent(
   await check();
   onStep('fields');
   const schema = parseVintedListingCategoryFields(
-    await readVintedListingCategoryFields(page, accountId, selectedCategory.id, [], {
-      authorize: check,
-      onReadField: onStep,
-      ...(categoryChanged ? {} : { readCategoryId }),
-      ...(preparedContent?.sizeId ? { sizeId: preparedContent.sizeId } : {}),
-      // Eine bereits geänderte Maske zeigt nicht mehr den gespeicherten Stand.
-      ...(preparedContent ? {} : { savedAccessoryDepartmentId: item.accessoryDepartmentId }),
-      // Eine Marke außerhalb der Vorschlagsliste erscheint erst nach der Suche.
-      ...((preparedContent ?? item).brandId === null
-        ? {}
-        : {
-            brand: {
-              brandId: (preparedContent ?? item).brandId,
-              brandLabel: (preparedContent ?? item).brandLabel,
-            },
-          }),
-    }),
+    await readVintedListingCategoryFields(
+      page,
+      accountId,
+      selectedCategory.id,
+      categoryChanged ? categoryPath : [],
+      {
+        authorize: check,
+        onReadField: onStep,
+        ...(categoryChanged ? {} : { readCategoryId }),
+        ...(preparedContent?.sizeId ? { sizeId: preparedContent.sizeId } : {}),
+        // Eine bereits geänderte Maske zeigt nicht mehr den gespeicherten Stand.
+        ...(preparedContent ? {} : { savedAccessoryDepartmentId: item.accessoryDepartmentId }),
+        // Eine Marke außerhalb der Vorschlagsliste erscheint erst nach der Suche.
+        ...((preparedContent ?? item).brandId === null
+          ? {}
+          : {
+              brand: {
+                brandId: (preparedContent ?? item).brandId,
+                brandLabel: (preparedContent ?? item).brandLabel,
+              },
+            }),
+      },
+    ),
     selectedCategory.id,
   );
   await check();

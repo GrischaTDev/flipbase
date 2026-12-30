@@ -59,6 +59,8 @@ export async function createVintedListingEditFormFixture(
   page: Pick<Page, 'route'> & Partial<Pick<Page, 'context'>>,
   options: {
     categoryChange?: boolean;
+    /** Kategorie 2739 ist erst über den Katalogzweig #catalog-1193 erreichbar (ohne Suchfeld). */
+    categoryChangeTree?: boolean;
     foreign?: boolean;
     missingAiPhoto?: boolean;
     missingBump?: boolean;
@@ -314,7 +316,7 @@ export async function createVintedListingEditFormFixture(
       ${state.shoulderWidth === undefined ? '' : `<input type="number" id="shoulder_width" value="${state.shoulderWidth}">`}
       ${options.missingAiPhoto ? '' : '<input id="ai_photo" type="checkbox">'}${options.missingBump ? '' : `<input id="bump" type="checkbox"${options.bumpChecked ? ' checked' : ''}>`}${options.unknownCheckbox ? '<input id="boost" type="checkbox">' : ''}
       ${selectionControls}
-      <div id="category-options" hidden>${options.categoryChange ? `<input id="catalog-search-input"><div role="radio" id="catalog-search-2739-result" aria-label="Wanderschuhe" aria-checked="${state.categoryId === 2739}">Wanderschuhe</div>` : ''}<div role="radio" id="catalog-suggestion-2738" aria-checked="false"><span class="web_ui__Cell__title">Fußballschuhe</span></div><div role="button" id="catalog-1193">Kinder</div></div>
+      <div id="category-options" hidden>${options.categoryChange ? `<input id="catalog-search-input"><div role="radio" id="catalog-search-2739-result" aria-label="Wanderschuhe" aria-checked="${state.categoryId === 2739}">Wanderschuhe</div>` : ''}<div role="radio" id="catalog-suggestion-2738" aria-checked="false"><span class="web_ui__Cell__title">Fußballschuhe</span></div><div role="button" id="catalog-1193">Kinder</div>${options.categoryChangeTree ? `<div id="category-tree-leaves" hidden><div role="radio" id="catalog-2739" aria-label="Wanderschuhe" aria-checked="${state.categoryId === 2739}">Wanderschuhe</div></div>` : ''}</div>
       <div id="brand-options" hidden>${options.brandSearch ? '<input id="brand-search-input" data-testid="brand-search--input">' : ''}${option('brand', 'radio', [state.brand])}</div>
       <div id="size-options" hidden>${
         options.sizeGroups
@@ -415,8 +417,20 @@ export async function createVintedListingEditFormFixture(
         }else control(name).value=selectedOptions.map(entry=>entry.getAttribute('aria-label')).join(', ');
       };
       names.forEach(name=>{
-        control(name).onclick=()=>{fetch('/fixture/list-open');hide();document.querySelector('#'+name+'-options').hidden=false;};
+        control(name).onclick=()=>{
+          fetch('/fixture/list-open');hide();document.querySelector('#'+name+'-options').hidden=false;
+          if(name==='category'&&${!!options.categoryChangeTree}){
+            document.getElementById('catalog-1193').hidden=false;
+            document.getElementById('category-tree-leaves').hidden=true;
+          }
+        };
         if(name==='category'){
+          if(${!!options.categoryChangeTree}){
+            document.getElementById('catalog-1193').onclick=()=>{
+              document.getElementById('catalog-1193').hidden=true;
+              document.getElementById('category-tree-leaves').hidden=false;
+            };
+          }
           if(modernControls) options(name).filter(node=>node.getAttribute('role')==='radio').forEach(node=>node.onclick=()=>{
             options(name).forEach(other=>other.setAttribute('aria-checked','false'));
             node.setAttribute('aria-checked','true');
@@ -455,7 +469,7 @@ export async function createVintedListingEditFormFixture(
       document.querySelector('#save').onclick=async()=>{
         const one=name=>selected(name).map(identifier)[0]??null;
         await fetch(${options.saveApi ? "'/api/v2/item_upload/items/98765'" : "'/fixture/save'"},{method:${options.saveApi ? "'PUT',headers:{'Content-Type':'application/json'}" : "'POST'"},body:JSON.stringify({
-          ${options.categoryChange ? "categoryId:one('category')," : ''}
+          ${options.categoryChange || options.categoryChangeTree ? "categoryId:one('category')," : ''}
           ${state.shoulderWidth === undefined ? '' : "shoulderWidth:document.getElementById('shoulder_width').value,"}
           title:document.querySelector('[name=title]').value,description:document.querySelector('[name=description]').value,price:document.querySelector('[name=price]').value,
           brand:one('brand'),size:one('size'),condition:one('condition'),colors:selected('color').map(identifier),materials:selected('material').map(identifier),

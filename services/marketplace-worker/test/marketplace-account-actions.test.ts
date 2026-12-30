@@ -1874,3 +1874,103 @@ for (const scenario of [
     );
   });
 }
+
+for (const catalogAvailable of [true, false]) {
+  test(`listing_edit_intent with a category change ${catalogAvailable ? 'loads and forwards the category path' : 'falls back when the catalog path is missing'}`, async () => {
+    const current = listingCurrentContentFixture();
+    const targetCategoryId = 2614;
+    const categoryEdit = {
+      content: {
+        ...current.content,
+        categoryId: targetCategoryId,
+        categoryLabel: 'Damen > Kleidung > Jacken & Mäntel > Jacken > Daunenjacken',
+      },
+      schema: { ...current.schema, categoryId: targetCategoryId },
+      photoUrls: current.photoUrls,
+    };
+    const fields = {
+      title: current.content.title,
+      description: current.content.description,
+      price: '20,00',
+      categoryId: String(targetCategoryId),
+      brand: String(current.content.brandId),
+      size: String(current.content.sizeId),
+      condition: String(current.content.conditionId),
+      package: String(current.content.packageSizeId),
+      color: current.content.colorLabels.join(' · '),
+      material: current.content.materialLabels.join(' · '),
+      accessory_department: '',
+    };
+    const initialFields = { ...fields, categoryId: String(current.content.categoryId) };
+    const { claim, store, calls } = fixture('listing_edit_intent', {
+      entryId,
+      intent: {
+        base: current,
+        categoryEdit,
+        fields,
+        initialFields,
+        extras: null,
+        photos: null,
+      },
+    });
+    const categoryRows = new Map<
+      number,
+      { id: number; parent_id: number | null; is_leaf: boolean }
+    >([
+      [2614, { id: 2614, parent_id: 1908, is_leaf: true }],
+      [1908, { id: 1908, parent_id: 1037, is_leaf: false }],
+      [1037, { id: 1037, parent_id: 4, is_leaf: false }],
+      [4, { id: 4, parent_id: 1904, is_leaf: false }],
+      [1904, { id: 1904, parent_id: null, is_leaf: false }],
+    ]);
+    const receivedPaths: (readonly number[] | undefined)[] = [];
+    const runner = new MarketplaceAccountActionRunner({
+      url: 'https://db.example',
+      serviceRoleKey: 'server',
+      publishableKey: 'public',
+      store,
+      fetch: async (input) => {
+        const url = new URL(
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
+        );
+        if (url.pathname === '/rest/v1/vinted_listing_categories') {
+          if (!catalogAvailable) return new Response('not found', { status: 404 });
+          const id = Number(url.searchParams.get('id')?.replace('eq.', ''));
+          const row = categoryRows.get(id);
+          return Response.json(row ? [{ ...row, tree_observed_at: '2026-12-30T10:00:00Z' }] : []);
+        }
+        return Response.json(true);
+      },
+      broker: {
+        open: async () => sessionId,
+        run: async (_scope, _id, operation) =>
+          operation({
+            version: () => '',
+            readListingContent: async () => current,
+            updateListingContent: async (
+              _account,
+              _item,
+              _base,
+              desired,
+              authorize,
+              _photos,
+              _files,
+              _onSaved,
+              _onPrepared,
+              categoryPath,
+            ) => {
+              assert.equal(desired.categoryId, targetCategoryId);
+              receivedPaths.push(categoryPath);
+              await beforeVintedWrite(authorize);
+              return 'confirmed';
+            },
+          }),
+        close: async () => undefined,
+        discardUnstartedAction: async () => undefined,
+      },
+    });
+    await runner.run(claim);
+    assert.deepEqual(receivedPaths, [catalogAvailable ? [1904, 4, 1037, 1908] : undefined]);
+    assert.equal(calls.at(-1)?.body.p_state, 'succeeded');
+  });
+}
