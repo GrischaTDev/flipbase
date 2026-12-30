@@ -579,7 +579,11 @@ begin
   if not found or new.sort_at<v_settings.activated_at or not public.marketplace_automated_negotiation_authorized(new.workspace_id,new.connection_id,v_settings.approved_by,v_settings.execution_mode,v_settings.external_account_id,v_settings.grant_generation,v_settings.cloud_authorization_version) then return null; end if;
   if v_event is not null then
     if v_thread.id is null or v_event->'confirmed' is distinct from 'true'::jsonb or v_event->>'type' not in ('buyer_accepted','purchased') then return null; end if;
-    if (v_event->>'type'='purchased' and (v_settings.config->>'purchaseEnabled')::boolean) or (v_event->>'type'='buyer_accepted' and v_settings.enabled and not v_thread.purchased) then
+    if (v_event->>'type'='purchased' and (v_settings.config->>'purchaseEnabled')::boolean
+        and not exists(select 1 from public.marketplace_automatic_message_settings ams
+          where ams.workspace_id=new.workspace_id and ams.connection_id=new.connection_id
+            and ams.enabled and coalesce((ams.config->'triggers'->'sold'->>'enabled')::boolean,false)))
+      or (v_event->>'type'='buyer_accepted' and v_settings.enabled and not v_thread.purchased) then
       if jsonb_typeof(v_event->'originalPriceCents')='number' and jsonb_typeof(v_event->'priceCents')='number' and v_event->>'currency'='EUR'
         and (v_event->>'originalPriceCents')::numeric between 1 and 100000000 and trunc((v_event->>'originalPriceCents')::numeric)=(v_event->>'originalPriceCents')::numeric
         and (v_event->>'priceCents')::numeric between 1 and (v_event->>'originalPriceCents')::numeric and trunc((v_event->>'priceCents')::numeric)=(v_event->>'priceCents')::numeric then

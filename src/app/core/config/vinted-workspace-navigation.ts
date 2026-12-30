@@ -65,6 +65,11 @@ export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[
         label: 'Favoritennachrichten',
         icon: 'messageCircle',
       },
+      {
+        path: '/marketplaces/vinted/automatic-messages',
+        label: 'Nachrichten',
+        icon: 'messageCircle',
+      },
     ],
   },
   {

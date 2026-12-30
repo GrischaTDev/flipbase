@@ -99,16 +99,16 @@ describe('Verhandlungseinstellungen', () => {
       set: { template: '', templateUrl: undefined, imports: [] },
     });
   });
-  it('speichert Verhandlung und unabhängige Kaufnachrichten je Arbeitsbereich', async () => {
+  it('speichert Verhandlung je Arbeitsbereich und lässt Kaufnachrichten deaktiviert', async () => {
     const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
     await settle();
-    component.form.controls.purchaseEnabled.setValue(true);
+    component.form.controls.enabled.setValue(true);
     await component.save();
     expect(api.read).toHaveBeenCalledExactlyOnceWith('workspace');
     expect(api.save).toHaveBeenCalledExactlyOnceWith(
       settings,
-      false,
-      expect.objectContaining({ purchaseEnabled: true }),
+      true,
+      expect.objectContaining({ purchaseEnabled: false }),
     );
   });
 
@@ -236,26 +236,26 @@ describe('Verhandlungseinstellungen', () => {
     });
     const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
     await settle();
-    component.addStep('purchased');
-    const first = component.messageForms.purchased.at(0);
+    component.addStep('accepted');
+    const first = component.messageForms.accepted.at(0);
     first.controls.templates.at(0).setValue('Danke');
     component.addAlternative(first);
     first.controls.templates.at(1).setValue('Vielen Dank');
-    component.addStep('purchased');
-    const next = component.messageForms.purchased.at(1);
+    component.addStep('accepted');
+    const next = component.messageForms.accepted.at(1);
     next.controls.templates.at(0).setValue('Versand folgt');
     next.controls.delaySeconds.setValue(60);
-    component.form.controls.purchaseEnabled.setValue(true);
     await component.save();
     expect(api.save.mock.calls[0][1]).toBe(false);
     expect(api.save.mock.calls[0][2]).toMatchObject({
-      purchaseEnabled: true,
+      purchaseEnabled: false,
       messages: {
-        purchased: [
+        accepted: [
           { templates: ['Danke', 'Vielen Dank'], delaySeconds: 0 },
           { templates: ['Versand folgt'], delaySeconds: 60 },
         ],
         buyer_accepted: retained,
+        purchased: [],
       },
     });
   });
@@ -293,7 +293,7 @@ describe('Verhandlungseinstellungen', () => {
     expect(component.error()).toBe('Versionskonflikt');
     expect(component.form.controls.steps.at(2).value).toBe(15);
   });
-  it('validiert aufsteigende Schritte vor dem Speichern und deaktiviert ohne Kaufautomatik zu ändern', async () => {
+  it('validiert aufsteigende Schritte vor dem Speichern', async () => {
     const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
     await settle();
     component.form.controls.steps.at(2).setValue(7);
@@ -301,11 +301,10 @@ describe('Verhandlungseinstellungen', () => {
     expect(api.save).not.toHaveBeenCalled();
     component.form.controls.steps.at(2).setValue(12);
     component.form.controls.enabled.setValue(false);
-    component.form.controls.purchaseEnabled.setValue(true);
     await component.save();
     expect(api.save.mock.calls[0][1]).toBe(false);
     expect(api.save.mock.calls[0][2]).toMatchObject({
-      purchaseEnabled: true,
+      purchaseEnabled: false,
       discountValue: 12,
       stepValues: [5, 8, 12],
     });

@@ -1,0 +1,704 @@
+<div class="min-w-0 space-y-4" data-automatic-messages>
+  <div class="flex flex-wrap items-center gap-3">
+    <h1 class="text-xl font-semibold text-fb-text-primary">Nachrichten</h1>
+    <app-badge [tone]="settings()?.active ? 'success' : 'neutral'">{{
+      settings()?.active
+        ? 'Aktiv'
+        : hasActiveTriggerInSettings()
+          ? 'Freigabe prüfen'
+          : 'Ausgeschaltet'
+    }}</app-badge>
+    <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+      <span class="text-xs text-fb-text-secondary" role="status">
+        @if (loading()) {
+          Wird geladen …
+        } @else if (busy()) {
+          Speichert …
+        } @else if (hasChanges()) {
+          Ungespeicherte Änderungen
+        } @else if (saved()) {
+          Einstellungen gespeichert
+        }
+      </span>
+      @if (hasChanges() && !busy()) {
+        <app-button variant="ghost" [disabled]="loading()" (clicked)="discard()"
+          >Verwerfen</app-button
+        >
+      }
+      @if (canManage()) {
+        <app-button
+          type="submit"
+          variant="primary"
+          formId="automatic-messages-settings"
+          [loading]="busy()"
+          [disabled]="!canSave() || loading() || busy()"
+          >Speichern</app-button
+        >
+      }
+    </div>
+  </div>
+
+  <app-segmented-tabs
+    class="w-fit"
+    label="Bereich"
+    idPrefix="automatic-messages"
+    [tabs]="tabs()"
+    [value]="activeTab()"
+    (valueChange)="selectTab($event)"
+  />
+
+  <form id="automatic-messages-settings" class="min-w-0" [formGroup]="form" (ngSubmit)="save()">
+    <fieldset class="min-w-0" [disabled]="formDisabled()">
+      <div
+        role="tabpanel"
+        id="automatic-messages-panel-messages"
+        aria-labelledby="automatic-messages-tab-messages"
+        class="grid min-w-0 items-start gap-5 lg:grid-cols-12"
+        [hidden]="activeTab() !== 'messages'"
+      >
+        <div class="min-w-0 space-y-4 lg:sticky lg:top-4 lg:col-span-4">
+          <app-card title="Auslöser" padding="sm">
+            <div class="grid gap-0.5" role="group" aria-label="Auslöser">
+              @for (trigger of triggers; track trigger) {
+                <app-button
+                  variant="list-row"
+                  density="compact"
+                  contentAlign="start"
+                  [fullWidth]="true"
+                  [ariaPressed]="selectedTrigger() === trigger"
+                  (clicked)="selectTrigger(trigger)"
+                  ><span class="flex w-full items-center gap-2">
+                    <span class="min-w-0 flex-1 truncate text-left">{{
+                      triggerLabels[trigger]
+                    }}</span>
+                    <app-badge [tone]="triggerEnabled(trigger) ? 'success' : 'neutral'">{{
+                      triggerEnabled(trigger) ? 'An' : 'Aus'
+                    }}</app-badge>
+                  </span></app-button
+                >
+              }
+            </div>
+          </app-card>
+
+          <app-card title="Einstellungen">
+            <div class="divide-y divide-fb-line">
+              <div class="pb-1">
+                <app-custom-checkbox
+                  presentation="switch"
+                  formControlName="enabled"
+                  label="Automatische Nachrichten"
+                />
+              </div>
+              @if (form.controls.enabled.value && connectedAccounts().length) {
+                <section class="space-y-1 pt-2" aria-label="Verbundene Konten">
+                  <h2 class="text-body font-medium text-fb-text-primary">Verbundene Konten</h2>
+                  @for (account of connectedAccounts(); track account.connectionId) {
+                    <app-custom-checkbox
+                      presentation="switch"
+                      [label]="account.displayName"
+                      [checked]="
+                        !form.controls.excludedConnectionIds.value.includes(account.connectionId)
+                      "
+                      [disabled]="formDisabled()"
+                      (checkedChange)="setAccountIncluded(account.connectionId, $event)"
+                    />
+                  }
+                </section>
+              }
+            </div>
+          </app-card>
+        </div>
+
+        <div class="min-w-0 space-y-5 lg:col-span-8">
+          @let trigger = selectedTrigger();
+          @let currentForm = selectedTriggerForm();
+
+          <app-card [title]="triggerLabels[trigger]" [subtitle]="triggerDescriptions[trigger]">
+            <app-custom-checkbox
+              card-header-actions
+              presentation="switch"
+              [formControl]="currentForm.controls.enabled"
+              label="Aktiv"
+            />
+
+            @for (step of currentForm.controls.steps.controls; track step; let stepIndex = $index) {
+              @if (stepIndex) {
+                <div
+                  class="my-1.5 ml-5 flex items-center gap-2 border-l border-fb-line py-1.5 pl-3 text-xs text-fb-text-secondary"
+                >
+                  <span>danach nach</span>
+                  <app-number-input
+                    class="w-20"
+                    [ariaLabel]="'Wartezeit vor Nachricht ' + (stepIndex + 1)"
+                    [value]="delayAmount(step.controls.delaySeconds)"
+                    (valueChange)="changeDelay(step.controls.delaySeconds, $event)"
+                    [min]="0"
+                    [max]="delayUnit(step.controls.delaySeconds) === 'minutes' ? 10080 : 604800"
+                    [step]="delayUnit(step.controls.delaySeconds) === 'minutes' ? 1 / 60 : 1"
+                  />
+                  <app-custom-select
+                    class="w-32"
+                    [triggerId]="'auto-msg-step-unit-' + trigger + '-' + stepIndex"
+                    [ariaLabel]="'Zeiteinheit vor Nachricht ' + (stepIndex + 1)"
+                    [options]="delayUnitOptions"
+                    [value]="delayUnit(step.controls.delaySeconds)"
+                    (valueChange)="chooseDelayUnit(step.controls.delaySeconds, $event)"
+                  />
+                </div>
+              }
+              <section
+                class="rounded-lg border border-fb-line p-3"
+                [attr.aria-label]="triggerLabels[trigger] + ': Nachricht ' + (stepIndex + 1)"
+              >
+                <div class="mb-2 flex flex-wrap items-center gap-2">
+                  <h2 class="text-body font-semibold text-fb-text-primary">
+                    Nachricht {{ stepIndex + 1 }}
+                  </h2>
+                  @if (!stepIndex) {
+                    <span class="text-xs text-fb-text-secondary">nach</span>
+                    <app-number-input
+                      class="w-20"
+                      ariaLabel="Wartezeit vor Nachricht 1"
+                      [value]="delayAmount(step.controls.delaySeconds)"
+                      (valueChange)="changeDelay(step.controls.delaySeconds, $event)"
+                      [min]="0"
+                      [max]="delayUnit(step.controls.delaySeconds) === 'minutes' ? 10080 : 604800"
+                      [step]="delayUnit(step.controls.delaySeconds) === 'minutes' ? 1 / 60 : 1"
+                    />
+                    <app-custom-select
+                      class="w-32"
+                      [triggerId]="'auto-msg-step-unit-' + trigger + '-' + stepIndex"
+                      ariaLabel="Zeiteinheit vor Nachricht 1"
+                      [options]="delayUnitOptions"
+                      [value]="delayUnit(step.controls.delaySeconds)"
+                      (valueChange)="chooseDelayUnit(step.controls.delaySeconds, $event)"
+                    />
+                  }
+                  <app-button
+                    class="ml-auto"
+                    variant="table-action"
+                    tone="critical"
+                    [icon]="removeIcon"
+                    [iconOnly]="true"
+                    [ariaLabel]="
+                      triggerLabels[trigger] + ': Nachricht ' + (stepIndex + 1) + ' entfernen'
+                    "
+                    (clicked)="removeStep(trigger, stepIndex)"
+                  />
+                </div>
+                <div class="space-y-2">
+                  @for (
+                    template of step.controls.templates.controls;
+                    track template;
+                    let textIndex = $index
+                  ) {
+                    <div
+                      class="flex items-start gap-2"
+                      (focusout)="rememberCaret(template, $event)"
+                    >
+                      <span
+                        class="mt-1.5 grid size-6 shrink-0 place-items-center rounded-md bg-fb-subtle text-caption font-semibold text-fb-text-secondary"
+                        aria-hidden="true"
+                        >{{ textIndex + 1 }}</span
+                      >
+                      <app-text-field
+                        class="min-w-0 flex-1"
+                        [label]="
+                          triggerLabels[trigger] +
+                          ': Text ' +
+                          (textIndex + 1) +
+                          ' für Nachricht ' +
+                          (stepIndex + 1)
+                        "
+                        [labelHidden]="true"
+                        [multiline]="3"
+                        [autoGrow]="true"
+                        [maxLength]="2000"
+                        [formControl]="template"
+                      />
+                      <app-button
+                        variant="table-action"
+                        [icon]="removeIcon"
+                        [iconOnly]="true"
+                        [ariaLabel]="'Text ' + (textIndex + 1) + ' entfernen'"
+                        [disabled]="step.controls.templates.length === 1"
+                        (clicked)="removeAlternative(step, textIndex)"
+                      />
+                    </div>
+                  }
+                </div>
+                <div class="mt-2">
+                  <app-button
+                    size="slim"
+                    [disabled]="step.controls.templates.length >= 10"
+                    (clicked)="addAlternative(step)"
+                    >Weiterer Text</app-button
+                  >
+                </div>
+              </section>
+            } @empty {
+              <p class="text-body text-fb-text-secondary">
+                Noch keine Standardnachricht hinterlegt.
+              </p>
+            }
+            <div class="mt-3 flex flex-wrap items-center gap-1.5">
+              <app-button
+                [icon]="addIcon"
+                [disabled]="currentForm.controls.steps.length >= 5"
+                (clicked)="addStep(trigger)"
+                >{{
+                  currentForm.controls.steps.length ? 'Weitere Nachricht' : 'Nachricht hinzufügen'
+                }}</app-button
+              >
+              @if (currentForm.controls.steps.length) {
+                <span class="ml-auto text-xs text-fb-text-secondary">Einfügen:</span>
+                @for (placeholder of placeholders; track placeholder.token) {
+                  <app-button
+                    size="slim"
+                    variant="ghost"
+                    [ariaLabel]="'Platzhalter ' + placeholder.label + ' einfügen'"
+                    (clicked)="insertPlaceholder(placeholder)"
+                    >{{ placeholderLabel(placeholder) }}</app-button
+                  >
+                }
+              }
+            </div>
+          </app-card>
+
+          <app-card
+            title="Zeitregeln"
+            subtitle="Andere erste Nachricht zu bestimmten Wochentagen oder Uhrzeiten (Europe/Berlin)"
+          >
+            <div class="space-y-2">
+              @for (
+                rule of currentForm.controls.timeRules.controls;
+                track rule;
+                let ruleIndex = $index
+              ) {
+                <section
+                  class="rounded-lg border border-fb-line"
+                  [formGroup]="rule"
+                  [attr.aria-label]="'Zeitregel ' + rule.controls.name.value"
+                >
+                  <div class="flex flex-wrap items-center gap-2 px-2 py-1.5">
+                    <app-button
+                      variant="table-action"
+                      [icon]="isRuleOpen(rule) ? openIcon : closedIcon"
+                      [iconOnly]="true"
+                      [ariaExpanded]="isRuleOpen(rule)"
+                      [ariaControls]="'auto-msg-rule-' + trigger + '-' + ruleIndex"
+                      [ariaLabel]="'Zeitregel ' + rule.controls.name.value + ' bearbeiten'"
+                      (clicked)="toggleRule(rule)"
+                    />
+                    <strong
+                      class="min-w-0 flex-1 truncate text-body font-semibold text-fb-text-primary sm:min-w-24 sm:flex-none"
+                      >{{ rule.controls.name.value }}</strong
+                    >
+                    <span
+                      class="order-last flex w-full flex-wrap gap-1.5 pb-1 pl-9 sm:order-none sm:w-auto sm:min-w-0 sm:flex-1 sm:pb-0 sm:pl-0"
+                    >
+                      @for (part of ruleSummary(rule); track $index) {
+                        <span
+                          class="rounded-md bg-fb-subtle px-1.5 text-xs leading-5 whitespace-nowrap text-fb-text-secondary"
+                          >{{ part }}</span
+                        >
+                      }
+                    </span>
+                    <app-button
+                      variant="table-action"
+                      [icon]="upIcon"
+                      [iconOnly]="true"
+                      ariaLabel="Zeitregel nach oben"
+                      [disabled]="ruleIndex === 0"
+                      (clicked)="moveTimeRule(trigger, ruleIndex, -1)"
+                    />
+                    <app-button
+                      variant="table-action"
+                      [icon]="downIcon"
+                      [iconOnly]="true"
+                      ariaLabel="Zeitregel nach unten"
+                      [disabled]="ruleIndex === currentForm.controls.timeRules.length - 1"
+                      (clicked)="moveTimeRule(trigger, ruleIndex, 1)"
+                    />
+                    <app-button
+                      variant="table-action"
+                      tone="critical"
+                      [icon]="removeIcon"
+                      [iconOnly]="true"
+                      ariaLabel="Zeitregel entfernen"
+                      (clicked)="removeTimeRule(trigger, ruleIndex)"
+                    />
+                  </div>
+                  @if (isRuleOpen(rule)) {
+                    <div
+                      class="space-y-3 border-t border-fb-line px-3 py-3"
+                      [id]="'auto-msg-rule-' + trigger + '-' + ruleIndex"
+                    >
+                      <div class="flex flex-wrap items-center gap-3">
+                        <div class="w-44">
+                          <app-text-field
+                            label="Name der Zeitregel"
+                            [labelHidden]="true"
+                            formControlName="name"
+                            [maxLength]="80"
+                          />
+                        </div>
+                        <div class="flex gap-1" role="group" aria-label="Wochentage">
+                          @for (
+                            day of rule.controls.days.controls;
+                            track day;
+                            let dayIndex = $index
+                          ) {
+                            <app-button
+                              size="slim"
+                              variant="toggle"
+                              [ariaPressed]="day.value"
+                              (clicked)="toggleRuleDay(rule, dayIndex)"
+                              >{{ days[dayIndex] }}</app-button
+                            >
+                          }
+                        </div>
+                      </div>
+                      <div
+                        class="flex flex-wrap items-center gap-2 text-body text-fb-text-secondary"
+                      >
+                        <span>von</span>
+                        <app-number-input
+                          class="w-16"
+                          ariaLabel="Ab Stunde"
+                          formControlName="startHour"
+                          [min]="0"
+                          [max]="23"
+                        />
+                        <span>bis</span>
+                        <app-number-input
+                          class="w-16"
+                          ariaLabel="Bis Stunde"
+                          formControlName="endHour"
+                          [min]="0"
+                          [max]="23"
+                        />
+                        <span>Uhr</span>
+                      </div>
+                      <div class="space-y-2">
+                        @for (
+                          template of rule.controls.templates.controls;
+                          track template;
+                          let textIndex = $index
+                        ) {
+                          <div
+                            class="flex items-start gap-2"
+                            (focusout)="rememberCaret(template, $event)"
+                          >
+                            <span
+                              class="mt-1.5 grid size-6 shrink-0 place-items-center rounded-md bg-fb-subtle text-caption font-semibold text-fb-text-secondary"
+                              aria-hidden="true"
+                              >{{ textIndex + 1 }}</span
+                            >
+                            <app-text-field
+                              class="min-w-0 flex-1"
+                              [label]="'Regeltext ' + (textIndex + 1)"
+                              [labelHidden]="true"
+                              [multiline]="3"
+                              [autoGrow]="true"
+                              [maxLength]="2000"
+                              [formControl]="template"
+                            />
+                            <app-button
+                              variant="table-action"
+                              [icon]="removeIcon"
+                              [iconOnly]="true"
+                              [ariaLabel]="'Regeltext ' + (textIndex + 1) + ' entfernen'"
+                              [disabled]="rule.controls.templates.length === 1"
+                              (clicked)="removeRuleTemplate(rule, textIndex)"
+                            />
+                          </div>
+                        }
+                      </div>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <app-button
+                          size="slim"
+                          [disabled]="rule.controls.templates.length >= 10"
+                          (clicked)="addRuleTemplate(rule)"
+                          >Weiterer Text</app-button
+                        >
+                        <span class="ml-auto text-xs text-fb-text-secondary">Einfügen:</span>
+                        @for (placeholder of placeholders; track placeholder.token) {
+                          <app-button
+                            size="slim"
+                            variant="ghost"
+                            [ariaLabel]="'Platzhalter ' + placeholder.label + ' einfügen'"
+                            (clicked)="
+                              insertPlaceholder(placeholder, rule.controls.templates.at(0))
+                            "
+                            >{{ placeholderLabel(placeholder) }}</app-button
+                          >
+                        }
+                      </div>
+                    </div>
+                  }
+                </section>
+              }
+            </div>
+            <div [class.mt-3]="currentForm.controls.timeRules.length > 0">
+              <app-button
+                [icon]="addIcon"
+                [disabled]="currentForm.controls.timeRules.length >= 20"
+                (clicked)="addTimeRule(trigger)"
+                >Zeitregel hinzufügen</app-button
+              >
+            </div>
+          </app-card>
+        </div>
+      </div>
+
+      <div
+        role="tabpanel"
+        id="automatic-messages-panel-absence"
+        aria-labelledby="automatic-messages-tab-absence"
+        class="max-w-3xl space-y-5"
+        [hidden]="activeTab() !== 'absence'"
+        formGroupName="absence"
+      >
+        <app-card
+          title="Abwesenheit & Urlaubsmodus"
+          subtitle="Steuert, wie automatische Nachrichten während Deiner Abwesenheit verschickt werden (Europe/Berlin)."
+        >
+          <app-custom-checkbox
+            card-header-actions
+            presentation="switch"
+            formControlName="enabled"
+            label="Aktiv"
+          />
+
+          <div class="space-y-4">
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="space-y-2">
+                <app-date-picker
+                  label="Beginn (optional)"
+                  formControlName="startDate"
+                  [disabled]="formDisabled()"
+                />
+                <app-text-field
+                  label="Uhrzeit Beginn"
+                  type="time"
+                  formControlName="startTime"
+                  [disabled]="formDisabled()"
+                />
+              </div>
+              <div class="space-y-2">
+                <app-date-picker
+                  label="Ende"
+                  formControlName="endDate"
+                  [required]="
+                    form.controls.absence.controls.enabled.value &&
+                    form.controls.absence.controls.mode.value === 'delay'
+                  "
+                  [disabled]="formDisabled()"
+                />
+                <app-text-field
+                  label="Uhrzeit Ende"
+                  type="time"
+                  formControlName="endTime"
+                  [disabled]="formDisabled()"
+                />
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="text-body font-medium text-fb-text-primary" for="absence-mode"
+                >Verhalten während der Abwesenheit</label
+              >
+              <app-custom-select
+                class="w-64"
+                triggerId="absence-mode"
+                ariaLabel="Verhalten während der Abwesenheit"
+                [options]="absenceModeOptions"
+                [value]="form.controls.absence.controls.mode.value"
+                [disabled]="formDisabled()"
+                (valueChange)="onAbsenceModeChange($event)"
+              />
+            </div>
+
+            @if (form.controls.absence.controls.mode.value === 'message') {
+              <div class="space-y-2">
+                <p class="text-xs text-fb-text-secondary">
+                  Ersetzt bei aktiven Auslösern die erste Nachricht während Deiner Abwesenheit.
+                </p>
+                @for (
+                  template of form.controls.absence.controls.templates.controls;
+                  track template;
+                  let textIndex = $index
+                ) {
+                  <div class="flex items-start gap-2" (focusout)="rememberCaret(template, $event)">
+                    <span
+                      class="mt-1.5 grid size-6 shrink-0 place-items-center rounded-md bg-fb-subtle text-caption font-semibold text-fb-text-secondary"
+                      aria-hidden="true"
+                      >{{ textIndex + 1 }}</span
+                    >
+                    <app-text-field
+                      class="min-w-0 flex-1"
+                      [label]="'Abwesenheitstext ' + (textIndex + 1)"
+                      [labelHidden]="true"
+                      [multiline]="3"
+                      [autoGrow]="true"
+                      [maxLength]="2000"
+                      [formControl]="template"
+                    />
+                    <app-button
+                      variant="table-action"
+                      [icon]="removeIcon"
+                      [iconOnly]="true"
+                      [ariaLabel]="'Abwesenheitstext ' + (textIndex + 1) + ' entfernen'"
+                      [disabled]="form.controls.absence.controls.templates.length <= 1"
+                      (clicked)="removeAbsenceTemplate(textIndex)"
+                    />
+                  </div>
+                }
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <app-button
+                    size="slim"
+                    [disabled]="form.controls.absence.controls.templates.length >= 10"
+                    (clicked)="addAbsenceTemplate()"
+                    >Weiterer Text</app-button
+                  >
+                  <span class="ml-auto text-xs text-fb-text-secondary">Einfügen:</span>
+                  @for (placeholder of placeholders; track placeholder.token) {
+                    <app-button
+                      size="slim"
+                      variant="ghost"
+                      [ariaLabel]="'Platzhalter ' + placeholder.label + ' einfügen'"
+                      (clicked)="
+                        insertPlaceholder(
+                          placeholder,
+                          form.controls.absence.controls.templates.at(0)
+                        )
+                      "
+                      >{{ placeholderLabel(placeholder) }}</app-button
+                    >
+                  }
+                </div>
+              </div>
+            } @else if (form.controls.absence.controls.mode.value === 'delay') {
+              <p class="text-body text-fb-text-secondary">
+                Ereignisse während Deiner Abwesenheit werden vorgemerkt und erst nach dem
+                angegebenen Endzeitpunkt versendet.
+              </p>
+            } @else {
+              <p class="text-body text-fb-text-secondary">
+                Während Deiner Abwesenheit werden keine automatischen Nachrichten verschickt.
+              </p>
+            }
+
+            @if (absenceValidationMessage(); as validationMessage) {
+              <p class="text-xs text-fb-critical" role="alert">{{ validationMessage }}</p>
+            }
+          </div>
+        </app-card>
+      </div>
+    </fieldset>
+  </form>
+
+  @if (activeTab() === 'history') {
+    <div
+      role="tabpanel"
+      id="automatic-messages-panel-history"
+      aria-labelledby="automatic-messages-tab-history"
+    >
+      <app-data-table
+        ariaLabel="Verlauf der automatischen Nachrichten"
+        [searchEnabled]="false"
+        [loading]="loading() && !settings()"
+        [hasRows]="filteredEvents().length > 0"
+        emptyTitle="Keine automatischen Nachrichten"
+        [totalItems]="filteredEvents().length"
+        [pageSize]="historyPageSize"
+        [(page)]="historyPage"
+      >
+        <app-custom-select
+          table-view
+          variant="toolbar"
+          widthClass="w-auto"
+          ariaLabel="Verlauf filtern"
+          [options]="historyOptions"
+          [value]="historyFilter()"
+          (valueChange)="setHistoryFilter($event ?? 'all')"
+        />
+        <div table-actions class="ml-auto flex items-center gap-2">
+          <app-button size="slim" [disabled]="busy() || loading()" (clicked)="reload()"
+            >Aktualisieren</app-button
+          >
+        </div>
+        <div table-content class="overflow-x-auto">
+          <table class="w-full table-fixed text-left text-body">
+            <thead class="border-b border-fb-line bg-fb-well text-fb-text-muted">
+              <tr>
+                <th scope="col" class="px-4 py-2.5 font-medium">Auslöser</th>
+                <th scope="col" class="hidden px-4 py-2.5 font-medium sm:table-cell">Konto</th>
+                <th scope="col" class="hidden w-36 px-4 py-2.5 font-medium sm:table-cell">
+                  Zeitpunkt
+                </th>
+                <th scope="col" class="w-28 px-4 py-2.5 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-fb-line">
+              @for (event of visibleEvents(); track event.id) {
+                <tr
+                  class="hover:bg-fb-surface-hover"
+                  [class.cursor-pointer]="!!historyDetails(event)"
+                  (click)="historyDetails(event) && toggleEvent(event.id)"
+                >
+                  <td class="px-4 py-2">
+                    @if (historyDetails(event)) {
+                      <app-button
+                        variant="plain"
+                        contentAlign="start"
+                        [ariaExpanded]="expandedEventId() === event.id"
+                        [ariaControls]="'automatic-message-event-' + event.id"
+                        ><span class="font-medium text-fb-text-primary">{{
+                          triggerLabels[event.triggerEvent]
+                        }}</span></app-button
+                      >
+                    } @else {
+                      <span class="font-medium text-fb-text-primary">{{
+                        triggerLabels[event.triggerEvent]
+                      }}</span>
+                    }
+                    @if (event.itemTitle) {
+                      <span class="block truncate text-xs text-fb-text-secondary">{{
+                        event.itemTitle
+                      }}</span>
+                    }
+                    <span class="block truncate text-xs text-fb-text-secondary sm:hidden">{{
+                      event.accountName
+                    }}</span>
+                  </td>
+                  <td class="hidden truncate px-4 py-2 text-fb-text-secondary sm:table-cell">
+                    {{ event.accountName }}
+                  </td>
+                  <td
+                    class="hidden px-4 py-2 whitespace-nowrap text-fb-text-secondary sm:table-cell"
+                  >
+                    {{ event.createdAt | date: 'dd.MM.yyyy, HH:mm' }}
+                  </td>
+                  <td class="px-4 py-2">
+                    <app-badge [tone]="historyState(event).tone">{{
+                      historyState(event).label
+                    }}</app-badge>
+                  </td>
+                </tr>
+                @if (expandedEventId() === event.id) {
+                  <tr [id]="'automatic-message-event-' + event.id" class="bg-fb-well">
+                    <td colspan="4" class="px-4 py-3 text-fb-text-primary">
+                      {{ historyDetails(event) }}
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </app-data-table>
+    </div>
+  }
+</div>

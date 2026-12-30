@@ -419,6 +419,7 @@ for (const width of [1440, 390, 320]) {
         'Versandscheine',
         'Verhandlung',
         'Favoritennachrichten',
+        'Nachrichten',
         'Live-Feeds',
         'Favoriten',
         'Konten',

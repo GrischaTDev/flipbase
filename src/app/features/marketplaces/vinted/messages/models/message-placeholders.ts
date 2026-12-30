@@ -18,6 +18,9 @@ export const negotiationMessagePlaceholders: readonly MessagePlaceholder[] = [
   { label: 'Originalpreis', token: '{original_price}' },
 ];
 
+export const automaticMessagePlaceholders: readonly MessagePlaceholder[] =
+  negotiationMessagePlaceholders;
+
 export function placeholderLabel(placeholder: MessagePlaceholder): string {
   return `{${placeholder.label}}`;
 }

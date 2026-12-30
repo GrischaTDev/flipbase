@@ -30,7 +30,7 @@ language sql stable security invoker set search_path='' as $$
     from public.marketplace_account_actions a where a.state in ('queued','running','outcome_unknown')
   union all select 'sync',o.id::text,o.workspace_id,o.connection_id,o.queue_order,o.created_at,o.authorization_kind='manual_read',o.state,null,false
     from public.marketplace_operations o where o.state in ('queued','running')
-  union all select 'message',m.id::text,m.workspace_id,m.connection_id,m.queue_order,m.created_at,true,
+  union all select 'message',m.id::text,m.workspace_id,m.connection_id,m.queue_order,m.created_at,not m.is_automated,
     case when m.state in ('claimed','sending') then 'running' else m.state end,null,true
     from public.marketplace_local_message_outbox m where m.execution_mode='cloud' and m.state in ('queued','claimed','sending','outcome_unknown')
   union all select 'negotiation',j.id::text,j.workspace_id,j.connection_id,j.queue_order,j.created_at,not j.automated,
@@ -213,6 +213,7 @@ begin
     claim_token=null,lease_expires_at=null,cloud_browser_session_id=null,cloud_worker_id=null,cloud_worker_epoch=null,cloud_runner_id=null,updated_at=clock_timestamp()
     where execution_mode='cloud' and (state='claimed' or offer_state='claimed') and exists(select 1 from public.marketplace_browser_sessions where public_id=e.cloud_browser_session_id and state='closed');
   perform public.marketplace_expire_waiting_favorites();
+  perform public.marketplace_automatic_messages_dispatch_due();
 end;
 $$;
 revoke all on function public.marketplace_browser_prepare_work(uuid,bigint,boolean) from public,anon,authenticated;

@@ -27,7 +27,7 @@ begin
     left join public.marketplace_account_entries publication on publication.workspace_id=job.workspace_id and publication.connection_id=job.connection_id and publication.kind='publication' and publication.external_id=coalesce(thread.item_id,job.command->>'itemId')
     where job.workspace_id=p_workspace_id and job.connection_id=p_connection_id
     union all
-    select 'message:'||outbox.id,'message',outbox.id,'message',false,
+    select 'message:'||outbox.id,'message',outbox.id,'message',outbox.is_automated,
       case when outbox.state='sending' and outbox.lease_expires_at<=statement_timestamp() then 'outcome_unknown'
         when outbox.state in ('claimed','sending') then 'running' when outbox.state='sent' then 'succeeded' else outbox.state end,
       outbox.conversation_id,message.id,null::text,conversation.body->>'title',conversation.body->>'itemTitle',null::integer,null::text,

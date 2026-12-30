@@ -174,6 +174,7 @@ export class VintedWorkspaceComponent {
     [
       '/marketplaces/vinted/automatic-negotiation',
       '/marketplaces/vinted/favorite-messages',
+      '/marketplaces/vinted/automatic-messages',
     ].includes(this.currentPath()),
   );
   readonly showingSettings = computed(() => this.currentPath() === '/marketplaces/vinted/settings');

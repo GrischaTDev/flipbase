@@ -2,11 +2,7 @@
   <div class="flex flex-wrap items-center gap-3">
     <h1 class="text-xl font-semibold text-fb-text-primary">Verhandlung</h1>
     <app-badge [tone]="settings()?.active ? 'success' : 'neutral'">{{
-      settings()?.active
-        ? 'Aktiv'
-        : settings()?.enabled || settings()?.config?.purchaseEnabled
-          ? 'Freigabe prüfen'
-          : 'Ausgeschaltet'
+      settings()?.active ? 'Aktiv' : settings()?.enabled ? 'Freigabe prüfen' : 'Ausgeschaltet'
     }}</app-badge>
     <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
       <span class="text-xs text-fb-text-secondary" role="status">
@@ -295,13 +291,6 @@
                 presentation="switch"
                 formControlName="enabled"
                 label="Automatisch verhandeln"
-              />
-            </div>
-            <div class="py-1">
-              <app-custom-checkbox
-                presentation="switch"
-                formControlName="purchaseEnabled"
-                label="Nachricht nach Kauf"
               />
             </div>
             <div class="py-2">
