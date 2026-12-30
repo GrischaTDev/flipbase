@@ -341,6 +341,26 @@ describe('Vinted-Entwurfsübersicht', () => {
     await settle();
     expect(component.publicationStatus(pending)?.label).toBe('Vinted-Fotovorschau nicht bestätigt');
     expect(component.canRelease(pending)).toBe(true);
+    expect(
+      component.canRelease({
+        ...pending,
+        publication: {
+          ...job,
+          externalId: '998877',
+          errorCode: 'provider_unconfirmed_saved_item_check',
+        },
+      }),
+    ).toBe(true);
+    expect(
+      component.canRelease({
+        ...pending,
+        publication: {
+          ...job,
+          externalId: '998877',
+          errorCode: 'provider_unconfirmed_save_navigation',
+        },
+      }),
+    ).toBe(false);
     ask.mockResolvedValueOnce(false);
     await component.releasePublication(pending);
     expect(releaseUncertain).not.toHaveBeenCalled();

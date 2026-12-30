@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canDiscardFailedRelisting,
   canReleaseUnclearRelisting,
+  canResumeRelisting,
   isRelistingAwaitingDecision,
   isVintedListingConfirmationPending,
   canReconcileListingPublication,
@@ -359,6 +360,29 @@ it('bietet nach bestätigter Löschung für jeden offenen Relist einen Weg zurü
     expect(canReconcileListingPublication({ ...unclear, ...change })).toBe(false);
   }
   expect(canReleaseUnclearRelisting({ ...unclear, externalId: '46304' })).toBe(false);
+  expect(
+    canReleaseUnclearRelisting({
+      ...unclear,
+      externalId: '46304',
+      errorCode: 'provider_unconfirmed_saved_item_check',
+    }),
+  ).toBe(true);
+  expect(
+    canResumeRelisting({
+      ...unclear,
+      state: 'failed',
+      externalId: '46304',
+      errorCode: 'publish_released_after_review',
+    }),
+  ).toBe(true);
+  expect(
+    canResumeRelisting({
+      ...unclear,
+      state: 'failed',
+      externalId: '46304',
+      errorCode: 'provider_unavailable',
+    }),
+  ).toBe(false);
 });
 
 it('meldet die Arbeit ab der Fotoauswahl ohne vorzeitige Speicherbestätigung', () => {

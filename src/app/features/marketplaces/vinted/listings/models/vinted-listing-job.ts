@@ -281,7 +281,7 @@ export function canResumeRelisting(job: VintedListingJob): boolean {
     job.executionMode === 'cloud' &&
     !!job.relistExternalId &&
     !!job.relistDeletedAt &&
-    job.externalId === null
+    (job.externalId === null || job.errorCode === 'publish_released_after_review')
   );
 }
 
@@ -314,7 +314,7 @@ export function canReleaseUnclearRelisting(job: VintedListingJob): boolean {
     job.executionMode === 'cloud' &&
     !!job.relistExternalId &&
     !!job.relistDeletedAt &&
-    job.externalId === null &&
+    (job.externalId === null || job.errorCode === 'provider_unconfirmed_saved_item_check') &&
     !isVintedListingConfirmationPending(job)
   );
 }

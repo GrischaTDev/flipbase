@@ -331,7 +331,7 @@ export class VintedListingDraftsComponent {
       !!job.connectionId &&
       job.connectionId === draft.connectionId &&
       !this.isAccountBanned(job.connectionId) &&
-      job.externalId === null
+      (job.externalId === null || job.errorCode === 'provider_unconfirmed_saved_item_check')
     );
   }
   async releasePublication(draft: VintedListingDraftOverview): Promise<void> {

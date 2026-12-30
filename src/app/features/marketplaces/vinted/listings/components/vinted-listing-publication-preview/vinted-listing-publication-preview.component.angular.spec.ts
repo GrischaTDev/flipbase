@@ -25,6 +25,7 @@ import { VintedCloudBrowserApiService } from '../../../accounts/services/vinted-
 import { VintedListingCategoryService } from '../../services/vinted-listing-category.service';
 import { VintedListingJobService } from '../../services/vinted-listing-job.service';
 import { VintedListingPublicationPreviewComponent } from './vinted-listing-publication-preview.component';
+import { VintedListingHandoffModalComponent } from './vinted-listing-handoff-modal.component';
 
 const workspaceId = '46600000-0000-4000-8000-000000000001',
   connectionId = '46600000-0000-4000-8000-000000000002';
@@ -92,6 +93,10 @@ beforeAll(async () => {
     {
       type: VintedListingPublicationPreviewComponent,
       path: 'src/app/features/marketplaces/vinted/listings/components/vinted-listing-publication-preview/vinted-listing-publication-preview.component.ts',
+    },
+    {
+      type: VintedListingHandoffModalComponent,
+      path: 'src/app/features/marketplaces/vinted/listings/components/vinted-listing-publication-preview/vinted-listing-handoff-modal.component.ts',
     },
     {
       type: VintedListingScheduleDialogComponent,
@@ -223,7 +228,21 @@ describe('Vinted publication preview', () => {
     await settle(f);
     expect(f.api.enqueue).toHaveBeenCalledTimes(1);
     expect(f.accepted).toHaveBeenCalledTimes(1);
+    expect(f.component.directPhase()).toBe('done');
     expect(f.api.approve).not.toHaveBeenCalled();
+    f.fixture.destroy();
+  });
+  it('durchläuft im Direktmodus mit sichtbarer Schrittpause alle Phasen bis zur Übergabe', async () => {
+    const f = setup(true);
+    f.fixture.componentRef.setInput('direct', true);
+    f.fixture.componentRef.setInput('handoffStepDelayMs', 15);
+    await settle(f);
+    expect(f.accepted).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    await settle(f);
+    expect(f.api.enqueue).toHaveBeenCalledTimes(1);
+    expect(f.component.directPhase()).toBe('done');
+    expect(f.accepted).toHaveBeenCalledTimes(1);
     f.fixture.destroy();
   });
   it('gibt einen bestätigten Katalogfehler im Direktmodus zur Korrektur zurück', async () => {
