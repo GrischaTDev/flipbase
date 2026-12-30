@@ -9,6 +9,7 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Die GitHub-Prüfung meldete bei 320 Pixeln einen Überstand im KI-Band. Mit breiterer Schrift war der lange Aktionstext lokal ebenfalls zu breit. Unter 384 Pixeln erhält die erste Aktion fünf von neun Spalten. Beide behalten ihre bisherige Touchhöhe.
 - Der Einkaufstest erwartete mobil noch einen ausgeblendeten Speicherbutton. Er prüft jetzt nach dem Speichern die sichtbare, deaktivierte Aktion und weiterhin die gespeicherten Kosten nach dem Neuladen. Die Desktopprüfung bleibt unverändert.
 - Der Linux-Gegenvergleich mit Chromium zeigte bei 320 Pixeln zuvor einen Pixel Überstand. Bei 320, 360 und 390 Pixeln passen nach der Änderung beide Beschriftungen. Sechs Browserfälle sowie alle lokalen Vorabprüfungen mit aufgeteilten Windows-Dateilisten bestanden.
+- Ein weiterer GitHub-Lauf zeigte, dass die Installationsbestätigung die neue Breite für kurze Eingaben übernommen hatte. Sie verwendet wieder das mittige Bestätigungsfenster mit seitlichem Abstand.
 
 ## 2026-12-30 - Juna - Mobile Dialoge, Speicheraktionen und Schnellnavigation vereinheitlicht
 
