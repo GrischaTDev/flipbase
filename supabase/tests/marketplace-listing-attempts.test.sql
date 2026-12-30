@@ -161,6 +161,14 @@ select is(pg_temp.assign()->>'externalId','46612','Eine unsichere Sofortprüfung
 select is(pg_temp.assign('46612')->'job'->>'state','confirmed','Der Relist endet mit dem vorhandenen Inserat statt mit einem zweiten');
 reset role;
 rollback to savepoint unclear_check;
+-- Auch mit bereits bekannter neuer Artikelnummer bleibt die Zuordnung nach unsicherer Sofortprüfung möglich.
+update public.marketplace_listing_jobs set external_id='46612',error_code='provider_unconfirmed_saved_item_check',stage='save_check_unavailable',
+  provider_result='{"outcome":"outcome_unknown","errorCode":"provider_unconfirmed_saved_item_check","externalId":"46612","externalAccountId":"46601"}' where id=(select job_id from attempt_context);
+set local role authenticated;
+select is(pg_temp.assign()->>'externalId','46612','Auch mit bekannter Artikelnummer findet die Zuordnung das passende Inserat');
+select is(pg_temp.assign('46612')->'job'->>'state','confirmed','Auch mit bekannter Artikelnummer schließt die Zuordnung den Relist ab');
+reset role;
+rollback to savepoint unclear_check;
 update public.marketplace_account_entries set body=jsonb_set(body,'{listingContent,categoryId}','1224') where connection_id='46600000-0000-4000-8000-000000000021' and external_id='46612';
 set local role authenticated;
 select is(pg_temp.assign()->>'status','unavailable','Eine abweichende Kategorie wird weiterhin nicht zugeordnet');

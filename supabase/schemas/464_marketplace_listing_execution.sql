@@ -200,8 +200,8 @@ begin
     where job.workspace_id=p_workspace_id and job.connection_id=p_connection_id and job.external_id=p_external_id
       and p_observed_at>job.finished_at
       and (
-        (job.state in ('confirmed','outcome_unknown') and job.snapshot ? 'relistExternalId' and job.relist_imported_at is null and public.marketplace_relisting_job_is_latest(job))
-        or (job.state='outcome_unknown' and job.action='publish' and not (job.snapshot ? 'relistExternalId'))
+        (job.state='confirmed' and job.snapshot ? 'relistExternalId' and job.relist_imported_at is null and public.marketplace_relisting_job_is_latest(job))
+        or (job.state='outcome_unknown' and job.action='publish' and (not (job.snapshot ? 'relistExternalId') or public.marketplace_relisting_job_is_latest(job)))
       ) for update of job loop
     if v_job.state='outcome_unknown' then
       if v_job.provider_result->>'externalId' is distinct from p_external_id
@@ -209,16 +209,26 @@ begin
         or ((v_job.snapshot ? 'relistExternalId') and not exists(select 1 from public.marketplace_listing_drafts draft where draft.id=v_job.draft_id and draft.workspace_id=v_job.workspace_id
           and draft.relist_deleted_at is not null and draft.relist_deleted_account_id=v_job.external_account_id)) then continue; end if;
       -- Die neue Kennung stammt aus der echten Erstellungsantwort, der Aktivbeleg aus dem eigenen Konto.
-      -- Inhalts- oder Fotowidersprüche bleiben ungeklärt; sie erzeugen trotzdem keine zweite Karte.
-      if v_entry.body->>'publicationState' in ('active','processing') and v_job.error_code in (
-        'provider_unconfirmed_save_navigation','provider_unconfirmed_saved_navigation','provider_unconfirmed_saved_form',
-        'provider_unconfirmed_active_navigation','provider_unconfirmed_active_filter','provider_unconfirmed_active_loading','provider_unconfirmed_active_evidence') then
+      -- Bei unsicherem Direktabgleich (saved_item_check) zählen zusätzlich Titel, Preis, Währung
+      -- und (sobald geladen) Beschreibung. Inhalts- oder Fotowidersprüche bleiben weiter ungeklärt.
+      if v_entry.body->>'publicationState' in ('active','processing') and (
+        v_job.error_code in (
+          'provider_unconfirmed_save_navigation','provider_unconfirmed_saved_navigation','provider_unconfirmed_saved_form',
+          'provider_unconfirmed_active_navigation','provider_unconfirmed_active_filter','provider_unconfirmed_active_loading','provider_unconfirmed_active_evidence')
+        or (v_job.error_code='provider_unconfirmed_saved_item_check'
+          and v_entry.body->>'title'=v_job.snapshot#>>'{content,title}'
+          and v_entry.body->'price'=to_jsonb((v_job.snapshot#>>'{content,priceCents}')::numeric/100)
+          and v_entry.body->>'currency'=v_job.snapshot#>>'{content,currency}'
+          and (v_entry.body->>'textState' is distinct from 'loaded'
+            or v_entry.body->>'text'=v_job.snapshot#>>'{content,description}'))
+      ) then
         perform public.marketplace_listing_finish_job(v_job,jsonb_build_object('outcome','confirmed','action','publish','externalId',p_external_id,
-          'externalAccountId',v_job.external_account_id,'providerState',v_entry.body->>'publicationState','verifiedAt',to_char(p_observed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')));
+          'externalAccountId',v_job.external_account_id,'providerState',v_entry.body->>'publicationState','verifiedAt',
+          to_char(coalesce(case when v_job.relist_imported_at is not null and v_job.relist_imported_at>=v_job.started_at then least(v_job.relist_imported_at,p_observed_at) end,p_observed_at) at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')));
         select * into v_job from public.marketplace_listing_jobs where id=v_job.id;
       end if;
     end if;
-    if v_job.snapshot ? 'relistExternalId' then
+    if v_job.snapshot ? 'relistExternalId' and v_job.relist_imported_at is null then
       v_entry_id:=public.marketplace_relink_relisting_entry(v_job);
       if v_entry_id is not null and (v_job.state='confirmed' or v_entry.body->>'publicationState' in ('active','processing')) then
         update public.marketplace_listing_jobs set relist_imported_at=p_observed_at where id=v_job.id;
@@ -440,7 +450,12 @@ begin
   if v_job.version<>p_expected_version or v_job.execution_mode<>'cloud' or v_job.action<>'publish'
     or v_job.state<>'outcome_unknown'
     or coalesce(v_job.error_code,'') not in ('provider_unconfirmed_save_response','provider_unconfirmed_saved_item_check')
-    or v_job.external_id is not null or v_job.started_at is null or v_job.finished_at is null
+    or (v_job.external_id is not null and (
+      v_job.error_code is distinct from 'provider_unconfirmed_saved_item_check'
+      or v_job.external_id=v_job.snapshot->>'relistExternalId'
+      or v_job.provider_result->>'externalId' is distinct from v_job.external_id
+      or v_job.provider_result->>'externalAccountId' is distinct from v_job.external_account_id))
+    or v_job.started_at is null or v_job.finished_at is null
     or coalesce(v_job.provider_result ? 'uploadedPhotoFolders',false)
     -- Ohne belegte Löschung kann ein gleiches Inserat noch das Original sein.
     or (v_job.snapshot ? 'relistExternalId' and not exists(select 1 from public.marketplace_listing_drafts draft
@@ -454,6 +469,7 @@ begin
       and item.connection_id=entry.connection_id and item.external_id=entry.external_id
     where entry.workspace_id=p_workspace_id and entry.connection_id=v_job.connection_id
       and entry.kind='publication' and entry.external_id ~ '^[1-9][0-9]{0,31}$'
+      and (v_job.external_id is null or entry.external_id=v_job.external_id)
       and entry.body->>'publicationState' in ('active','processing')
       and entry.observed_at between greatest(v_job.finished_at,clock_timestamp()-interval '1 day') and clock_timestamp()+interval '5 minutes'
       and item.first_seen_at between v_job.started_at and v_job.finished_at+interval '30 minutes'
@@ -488,11 +504,11 @@ begin
     return jsonb_build_object('status','candidate','title',v_entry.body->>'title','externalId',v_entry.external_id);
   end if;
   if p_external_id is distinct from v_entry.external_id then return jsonb_build_object('status','unavailable'); end if;
-  v_observed:=v_entry.observed_at;
+  v_observed:=coalesce(case when v_job.relist_imported_at is not null and v_job.relist_imported_at>=v_job.started_at then least(v_job.relist_imported_at,v_entry.observed_at) end,v_entry.observed_at);
   perform public.marketplace_listing_finish_job(v_job,jsonb_build_object(
     'outcome','confirmed','action','publish','externalId',v_entry.external_id,'externalAccountId',v_job.external_account_id,
     'providerState',v_entry.body->>'publicationState','verifiedAt',to_char(v_observed at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')));
-  if v_job.snapshot ? 'relistExternalId' then
+  if v_job.snapshot ? 'relistExternalId' and v_job.relist_imported_at is null then
     update public.marketplace_listing_jobs set relist_imported_at=v_observed where id=v_job.id;
   end if;
   select * into v_job from public.marketplace_listing_jobs where id=v_job.id;

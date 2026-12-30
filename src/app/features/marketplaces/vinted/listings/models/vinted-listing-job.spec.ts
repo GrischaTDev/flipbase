@@ -4,6 +4,7 @@ import {
   canReleaseUnclearRelisting,
   canResumeRelisting,
   isRelistingAwaitingDecision,
+  isVintedListingConfirmationPending,
   canReconcileListingPublication,
   parseVintedListingJob,
   parseVintedListingPermission,
@@ -324,6 +325,32 @@ it('bietet nach bestätigter Löschung für jeden offenen Relist einen Weg zurü
       ...unclear,
       errorCode: 'provider_unconfirmed_saved_item_check',
     }),
+  ).toBe(true);
+  expect(
+    canReconcileListingPublication({
+      ...unclear,
+      errorCode: 'provider_unconfirmed_saved_item_check',
+      externalId: '46304',
+    }),
+  ).toBe(true);
+  expect(
+    canReconcileListingPublication({
+      ...unclear,
+      errorCode: 'provider_unconfirmed_saved_item_check',
+      externalId: unclear.relistExternalId,
+    }),
+  ).toBe(false);
+  expect(
+    isVintedListingConfirmationPending(
+      {
+        ...unclear,
+        errorCode: 'provider_unconfirmed_saved_item_check',
+        externalId: '46304',
+        confirmationPending: undefined,
+        updatedAt: '2026-11-10T20:00:30Z',
+      },
+      Date.parse('2026-11-10T20:01:00Z'),
+    ),
   ).toBe(true);
   expect(isRelistingAwaitingDecision(unclear)).toBe(true);
   expect(isRelistingAwaitingDecision({ ...unclear, state: 'failed' })).toBe(true);

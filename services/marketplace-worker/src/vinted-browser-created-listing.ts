@@ -26,7 +26,8 @@ export async function findVintedCreatedListing(
   expected: {
     readonly accountId: string;
     readonly externalId?: string | null;
-    readonly photoFolders: readonly string[];
+    readonly photoFolders: readonly string[] | null;
+    readonly photoCount?: number;
     readonly title: string;
     readonly priceCents: number | null;
     readonly currency: string;
@@ -37,9 +38,11 @@ export async function findVintedCreatedListing(
   delaysMs: readonly number[] = retryDelaysMs,
   onMismatch?: (field: WardrobeMismatch) => void,
 ): Promise<VintedCreatedListing | 'missing' | 'unavailable' | 'mismatch' | 'unverified'> {
+  const photoCount = expected.photoCount ?? expected.photoFolders?.length ?? 0;
   if (
     !/^[1-9][0-9]{0,31}$/.test(expected.accountId) ||
-    expected.photoFolders.length === 0 ||
+    (!expected.externalId && (!expected.photoFolders || expected.photoFolders.length === 0)) ||
+    photoCount < 1 ||
     expected.priceCents === null
   )
     return 'unavailable';
@@ -60,6 +63,7 @@ export async function findVintedCreatedListing(
           page,
           expected.accountId,
           expected.photoFolders,
+          photoCount,
           attempt ? maximumPages : 1,
           conflict?.id ?? expected.externalId,
         ),
@@ -117,12 +121,13 @@ export async function findVintedCreatedListing(
 function readWardrobe(
   page: Page,
   accountId: string,
-  photoFolders: readonly string[],
+  photoFolders: readonly string[] | null,
+  photoCount: number,
   pageLimit: number,
   externalId?: string | null,
 ) {
   return page.evaluate(
-    async ({ accountId, photoFolders, pageLimit, perPage, externalId }) => {
+    async ({ accountId, photoFolders, photoCount, pageLimit, perPage, externalId }) => {
       if (location.origin !== 'https://www.vinted.de') return 'unavailable';
       const signal = AbortSignal.timeout(2_500);
       const matches: {
@@ -160,7 +165,7 @@ function readWardrobe(
             if (knownItem && item?.user_id != null) return 'account';
             continue;
           }
-          if (photos.length !== photoFolders.length) {
+          if (photos.length !== photoCount) {
             if (knownItem) return photos.length ? 'photo_count' : 'incomplete';
             continue;
           }
@@ -172,15 +177,18 @@ function readWardrobe(
                 )?.[1]
               : undefined;
           });
-          if (!folders.every((folder, index) => folder === photoFolders[index])) {
-            if (knownItem) {
-              if (folders.includes(undefined)) return 'incomplete';
-              return photoFolders.every((folder) => folders.includes(folder))
-                ? 'photo_order'
-                : 'photos';
+          if (photoFolders) {
+            if (!folders.every((folder, index) => folder === photoFolders[index])) {
+              if (knownItem) {
+                // Bei bekannter Artikelnummer blockieren noch nicht normalisierte CDN-Pfade nicht,
+                // solange Konto, Fotoanzahl, Titel, Preis und offener Status übereinstimmen.
+                if (!folders.includes(undefined))
+                  return photoFolders.every((folder) => folders.includes(folder))
+                    ? 'photo_order'
+                    : 'photos';
+              } else continue;
             }
-            continue;
-          }
+          } else if (!knownItem) continue;
           const flags = [item.is_draft, item.is_closed, item.is_reserved];
           const processing =
             item.item_alert_type === 'delayed_publication' ||
@@ -212,6 +220,6 @@ function readWardrobe(
       }
       return { matches, complete: false };
     },
-    { accountId, photoFolders, pageLimit, perPage: vintedWardrobePageSize, externalId },
+    { accountId, photoFolders, photoCount, pageLimit, perPage: vintedWardrobePageSize, externalId },
   );
 }

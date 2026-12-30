@@ -265,17 +265,21 @@ async function checkFreshItem(
   if (!requireFullEvidence && (first === null || first === 'content')) return first;
   const field = first && typeof first === 'object' ? first.field : null;
   if (field === 'account' || field === 'item') return mismatch(field, onMismatch);
-  await wait(300);
-  // Abbruch beim Nachlesen (z. B. Sitzungswechsel) beendet die Prüfung ohne
-  // weitere Ersatzabfrage. Ein abweichender Erstbefund bleibt so gesperrt.
-  const second = await read().catch(() => null);
-  if (second === 'active' || second === 'processing') return second;
-  if (
-    second &&
-    typeof second === 'object' &&
-    (second.field === 'account' || second.field === 'item' || field === second.field)
-  )
-    return mismatch(second.field, onMismatch);
+  const delays = field ? [300] : [300, 700];
+  for (const delayMs of delays) {
+    await wait(delayMs);
+    // Abbruch beim Nachlesen (z. B. Sitzungswechsel) beendet die Prüfung ohne
+    // weitere Ersatzabfrage. Ein abweichender Erstbefund bleibt so gesperrt.
+    const next = await read().catch(() => null);
+    if (next === 'active' || next === 'processing') return next;
+    if (
+      next &&
+      typeof next === 'object' &&
+      (next.field === 'account' || next.field === 'item' || field === next.field)
+    )
+      return mismatch(next.field, onMismatch);
+    if (field || (next !== null && next !== 'unverified')) break;
+  }
   return 'unverified';
 }
 
@@ -316,26 +320,31 @@ export async function readVintedPublishedListing(
   );
   if (receipt && typeof receipt === 'object') return mismatch(receipt.field, onMismatch);
   if (!canVerifyVintedListingByItem(snapshot)) return receipt === 'unverified' ? receipt : null;
-  let navigated = false;
+  let attemptNavigated = false;
   const onNavigation = (frame: Frame) => {
-    if (frame === page.mainFrame()) navigated = true;
+    if (frame === page.mainFrame()) attemptNavigated = true;
   };
   page.on('framenavigated', onNavigation);
   try {
     return await checkFreshItem(
       async () => {
-        if (navigated || page.isClosed()) return null;
+        attemptNavigated = false;
+        if (page.isClosed()) return null;
         await authorize();
         const identity = await withBrowserStepLimit(readVintedAccountIdentity(page), 2_000).catch(
           unavailableOnTimeout,
         );
-        if (navigated || !identity) return null;
+        if (attemptNavigated || !identity) return null;
         if (identity.id !== accountId) return { field: 'account' };
         await authorize();
-        if (navigated) return null;
+        if (attemptNavigated) return null;
         const record = await readSavedItem(page, externalId);
         await authorize();
-        if (navigated || page.isClosed() || new URL(page.url()).origin !== 'https://www.vinted.de')
+        if (
+          attemptNavigated ||
+          page.isClosed() ||
+          new URL(page.url()).origin !== 'https://www.vinted.de'
+        )
           return null;
         return publicationEvidence(record, accountId, externalId, snapshot, uploaded);
       },

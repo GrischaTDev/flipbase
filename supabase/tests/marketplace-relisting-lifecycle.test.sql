@@ -599,5 +599,35 @@ select lives_ok($$select pg_temp.relist_import(jsonb_build_array(
     'imageUrls',jsonb_build_array('https://images1.vinted.net/t/'||repeat('p',33)||'/f800/a1b2c3d4.jpeg'),
     'publicationState','active'))))$$,'Späterer Aktiv-Import überführt das geprüfte Inserat nach active');
 select is((select body->>'publicationState' from public.marketplace_account_entries where connection_id='46900000-0000-4000-8000-000000000021' and kind='publication' and external_id='46997'),'active','Freigegebenes Inserat wechselt sauber von processing auf active');
+
+-- Bekannte Artikelnummer nach unsicherer Sofortprüfung (provider_unconfirmed_saved_item_check):
+-- Der Kontoabgleich bestätigt bei passendem Titel, Preis, Währung und Text automatisch (auch wenn relist_imported_at schon gesetzt war)
+-- und setzt dadurch sort_at weg von 1970-01-01 auf den Bestätigungszeitpunkt.
+set local role authenticated;
+update relist_context set draft=public.marketplace_create_listing_draft('46900000-0000-4000-8000-000000000011','46900000-0000-4000-8000-000000000021',
+  '{"title":"Adidas T-Shirt M","description":"Rot und Marineblau","priceCents":1699,"currency":"EUR","categoryId":1453,"conditionId":1,"packageSizeId":1,"brandId":14,"brandLabel":"adidas","sizeId":208,"sizeLabel":"M"}',null,'46900000-0000-4000-8000-00000000009b');
+reset role;
+insert into public.marketplace_listing_images(workspace_id,draft_id,storage_path,file_name,mime_type,byte_size,state,created_by)
+select '46900000-0000-4000-8000-000000000011',(draft->>'id')::bigint,'46900000-0000-4000-8000-000000000011/'||(draft->>'id')||'/46900000-0000-4000-8000-00000000009c.jpg','shirt.jpg','image/jpeg',123,'ready','46900000-0000-4000-8000-000000000001' from relist_context;
+update public.marketplace_listing_drafts set image_ids=array(select id from public.marketplace_listing_images where draft_id=(select (draft->>'id')::bigint from relist_context)) where id=(select (draft->>'id')::bigint from relist_context);
+insert into storage.objects(bucket_id,name,metadata) select 'marketplace-listing-media',storage_path,'{"size":123,"mimetype":"image/jpeg"}' from public.marketplace_listing_images where draft_id=(select (draft->>'id')::bigint from relist_context);
+set local role authenticated;
+update relist_context set job=public.marketplace_enqueue_listing(draft->>'id',1,'publish','46900000-0000-4000-8000-00000000009d',false);
+reset role;
+update public.marketplace_listing_jobs set state='writing',started_at=clock_timestamp()-interval '2 seconds' where id=(select (job->>'id')::bigint from relist_context);
+set local role service_role;
+update relist_context set job=public.marketplace_listing_finish_job((select listing_job from public.marketplace_listing_jobs listing_job where listing_job.id=(relist_context.job->>'id')::bigint),
+  jsonb_build_object('outcome','outcome_unknown','errorCode','provider_unconfirmed_saved_item_check','externalId','46996','externalAccountId','46901'));
+select lives_ok($$select pg_temp.relist_import(jsonb_build_array(
+  jsonb_build_object('kind','publication','externalId','46912','sortAt',clock_timestamp(),'body',jsonb_build_object('title','Späterer Anbieterstand','publicationState','active')),
+  jsonb_build_object('kind','publication','externalId','46996','sortAt','1970-01-01T00:00:00Z','body',jsonb_build_object(
+    'title','Abweichender Titel','text','Rot und Marineblau','textState','loaded','price',16.99,'currency','EUR','publicationState','active'))))$$,'Import mit abweichendem Titel bleibt unschädlich');
+select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'outcome_unknown','Abweichender Titel bestätigt provider_unconfirmed_saved_item_check nicht');
+select lives_ok($$select pg_temp.relist_import(jsonb_build_array(
+  jsonb_build_object('kind','publication','externalId','46912','sortAt',clock_timestamp(),'body',jsonb_build_object('title','Späterer Anbieterstand','publicationState','active')),
+  jsonb_build_object('kind','publication','externalId','46996','sortAt','1970-01-01T00:00:00Z','body',jsonb_build_object(
+    'title','Adidas T-Shirt M','text','Rot und Marineblau','textState','loaded','price',16.99,'currency','EUR','publicationState','active'))))$$,'Import mit passendem Inhalt bestätigt provider_unconfirmed_saved_item_check');
+select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'confirmed','Passender Aktiv-Import bestätigt bekannten Auftrag nach unsicherer Sofortprüfung');
+select ok((select sort_at>'1970-01-01T00:00:00Z'::timestamptz from public.marketplace_account_entries where connection_id='46900000-0000-4000-8000-000000000021' and kind='publication' and external_id='46996'),'Bestätigte Veröffentlichung hebt sort_at über das Ersatzdatum 1970-01-01 hinaus');
 select * from finish();
 rollback;

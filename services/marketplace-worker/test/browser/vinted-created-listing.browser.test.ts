@@ -224,3 +224,81 @@ test('hört nach einer Ablehnung sofort auf, statt weiter abzurufen', async () =
     assert.equal(reads, 1);
   }
 });
+
+test('bestätigt eine bekannte Artikelnummer im Kleiderschrank auch ohne Foto-Ordnererkennung', async () => {
+  const context = await browser.newContext();
+  await context.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== '/api/v2/wardrobe/123/items')
+      return route.fulfill({ contentType: 'text/html', body: '<h1>Profil</h1>' });
+    return route.fulfill({
+      status: 200,
+      json: {
+        items: [
+          older,
+          listing({
+            photos: [
+              { url: 'https://images1.vinted.net/processing/first.jpg' },
+              { url: 'https://images1.vinted.net/processing/second.jpg' },
+            ],
+          }),
+        ],
+        pagination: { total_pages: 1 },
+      },
+    });
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto('https://www.vinted.de/member/123');
+    const withoutFolders = await findVintedCreatedListing(
+      page,
+      {
+        accountId: '123',
+        externalId: '456',
+        photoFolders: null,
+        photoCount: 2,
+        title: 'Schlaghose',
+        priceCents: 1999,
+        currency: 'EUR',
+        previousExternalId: '98765',
+      },
+      async () => undefined,
+      [0],
+    );
+    assert.deepEqual(withoutFolders, { externalId: '456', providerState: 'active' });
+    const unparsedCdn = await findVintedCreatedListing(
+      page,
+      {
+        accountId: '123',
+        externalId: '456',
+        photoFolders: folders,
+        photoCount: 2,
+        title: 'Schlaghose',
+        priceCents: 1999,
+        currency: 'EUR',
+        previousExternalId: '98765',
+      },
+      async () => undefined,
+      [0],
+    );
+    assert.deepEqual(unparsedCdn, { externalId: '456', providerState: 'active' });
+    const wrongCount = await findVintedCreatedListing(
+      page,
+      {
+        accountId: '123',
+        externalId: '456',
+        photoFolders: null,
+        photoCount: 3,
+        title: 'Schlaghose',
+        priceCents: 1999,
+        currency: 'EUR',
+        previousExternalId: '98765',
+      },
+      async () => undefined,
+      [0],
+    );
+    assert.equal(wrongCount, 'mismatch');
+  } finally {
+    await context.close();
+  }
+});
