@@ -94,6 +94,18 @@ export class EbayAccountComponent {
   readonly selectedListing = signal<EbayListing | null>(null);
   readonly searchText = signal('');
   readonly store = inject(EbayAccountStore);
+  // Ein erneut bestätigter Status derselben Freigabe liest die Zuordnungen nicht noch einmal.
+  readonly mappingAccount = computed(
+    () => {
+      const connection = this.store.connection();
+      return connection?.status === 'connected' && this.store.importAvailable() ? connection : null;
+    },
+    {
+      equal: (a, b) =>
+        a === b ||
+        (!!a && !!b && ebayReadKey('article-mappings', a) === ebayReadKey('article-mappings', b)),
+    },
+  );
   readonly refreshing = requestedLoading(this.store.isLoading);
   readonly mappingStore = inject(EbayArticleMappingStore);
   private readonly inventory = inject(InventoryService);
@@ -157,22 +169,8 @@ export class EbayAccountComponent {
     this.inventory.keepAllLoaded(
       () => this.store.connection()?.status === 'connected' && this.store.importAvailable(),
     );
-    // Ein erneut bestätigter Status derselben Freigabe liest die Zuordnungen nicht noch einmal.
-    const mappingAccount = computed(
-      () => {
-        const connection = this.store.connection();
-        return connection?.status === 'connected' && this.store.importAvailable()
-          ? connection
-          : null;
-      },
-      {
-        equal: (a, b) =>
-          a === b ||
-          (!!a && !!b && ebayReadKey('article-mappings', a) === ebayReadKey('article-mappings', b)),
-      },
-    );
     effect(() => {
-      const connection = mappingAccount();
+      const connection = this.mappingAccount();
       this.selectedListing.set(null);
       untracked(() => {
         this.mappingStore.clear();

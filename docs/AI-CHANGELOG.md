@@ -10,6 +10,8 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Der Einkaufstest erwartete mobil noch einen ausgeblendeten Speicherbutton. Er prüft jetzt nach dem Speichern die sichtbare, deaktivierte Aktion und weiterhin die gespeicherten Kosten nach dem Neuladen. Die Desktopprüfung bleibt unverändert.
 - Der Linux-Gegenvergleich mit Chromium zeigte bei 320 Pixeln zuvor einen Pixel Überstand. Bei 320, 360 und 390 Pixeln passen nach der Änderung beide Beschriftungen. Sechs Browserfälle sowie alle lokalen Vorabprüfungen mit aufgeteilten Windows-Dateilisten bestanden.
 - Ein weiterer GitHub-Lauf zeigte, dass die Installationsbestätigung die neue Breite für kurze Eingaben übernommen hatte. Sie verwendet wieder das mittige Bestätigungsfenster mit seitlichem Abstand.
+- Die Android-Bestätigung und fünf Breiten der KI-Fotovorschau bestanden lokal, die zuvor zeitüberschrittene Fotovorschau auch im nächsten GitHub-Lauf. Die Vinted-Prüfung wartet für beide Schaltzustände auf die Speicherantwort und den wieder bedienbaren Schalter. Sechs Browserfälle sowie eine verzögerte Antwort bestanden lokal.
+- Bei eBay konnte eine identische Kontobestätigung die Artikelauswahl schließen. Der Komponententest zeigte den Fehler vor der Korrektur. Mit der bereits nach Konto und Freigabe abgeglichenen Verbindung bleibt derselbe Dialog geöffnet. Ein Wechsel der Freigabe setzt die Zuordnung weiterhin zurück.
 
 ## 2026-12-30 - Juna - Mobile Dialoge, Speicheraktionen und Schnellnavigation vereinheitlicht
 
