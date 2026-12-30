@@ -200,7 +200,7 @@ it('zeigt ein belegtes Veröffentlichungsdatum nur taggenau und wechselt am Berl
   expect(fixture.nativeElement.textContent).toContain('Inseratsalter unbekannt');
 });
 
-it('rendert das Alter als ruhigen Overlay-Chip mit Statuspunkt ohne Badge-Umbruch', () => {
+it('rendert das Alter im Overlay als vollflächiges farbiges Badge ohne Übersetzung der Kurzform', () => {
   const fixture = TestBed.createComponent(VintedListingAgeComponent);
   const clock = TestBed.inject(VintedListingClockService);
   fixture.componentRef.setInput('publicationState', 'active');
@@ -209,13 +209,15 @@ it('rendert das Alter als ruhigen Overlay-Chip mit Statuspunkt ohne Badge-Umbruc
   fixture.componentRef.setInput('publishedAt', '2026-10-22T10:00:00Z');
   clock.now.set(Date.parse('2026-10-22T14:00:00Z'));
   fixture.detectChanges();
-  expect(fixture.nativeElement.querySelector('app-badge')).toBeNull();
-  expect(fixture.nativeElement.textContent.trim()).toBe('4 Std.');
-  expect(fixture.nativeElement.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(
-    '4 Stunden online',
-  );
-  expect(fixture.nativeElement.querySelector('[title]')?.getAttribute('title')).toContain(
-    'Veröffentlicht:',
-  );
-  expect(fixture.nativeElement.querySelector('span.bg-fb-success-strong')).not.toBeNull();
+  const badge = fixture.nativeElement.querySelector('app-badge') as HTMLElement | null;
+  expect(badge).not.toBeNull();
+  expect(badge?.textContent?.trim()).toBe('4 Std.');
+  expect(badge?.getAttribute('title')).toContain('Veröffentlicht:');
+  const badgeSurface = badge?.querySelector('span');
+  expect(badgeSurface?.className).toContain('bg-fb-badge-success');
+  expect(badgeSurface?.className).toContain('rounded-full');
+  const labelSpan = fixture.nativeElement.querySelector('[aria-label]') as HTMLElement | null;
+  expect(labelSpan?.getAttribute('aria-label')).toBe('4 Stunden online');
+  expect(labelSpan?.getAttribute('translate')).toBe('no');
+  expect(fixture.nativeElement.querySelector('span.bg-fb-success-strong')).toBeNull();
 });

@@ -1,21 +1,18 @@
 @if (accountLabel(); as label) {
   <div class="col-span-2 row-start-1 flex min-w-0 sm:col-span-1">
-    <span
+    <app-badge
       data-card-account
-      class="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full border border-fb-border-subtle bg-fb-surface/88 px-2 text-caption font-medium text-fb-text-primary shadow-xs backdrop-blur-md"
+      tone="neutral"
+      size="md"
+      shape="pill"
+      class="max-w-full min-w-0 rounded-full shadow-xs"
       [attr.title]="label"
     >
       @if (accountBanned()) {
         <svg lucideBan class="size-3 shrink-0 text-fb-critical" aria-hidden="true"></svg>
-      } @else {
-        <span
-          aria-hidden="true"
-          class="size-2 shrink-0 rounded-full"
-          [class]="accountDotClass()"
-        ></span>
       }
       <span class="truncate">{{ label }}</span>
-    </span>
+    </app-badge>
   </div>
 }
 <div

@@ -1,16 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { LucideBan } from '@lucide/angular';
-
-const accountDotClasses = [
-  'bg-account-blue-ink',
-  'bg-account-teal-ink',
-  'bg-account-indigo-ink',
-  'bg-account-violet-ink',
-] as const;
+import { BadgeComponent } from '../../../../../../shared/components/badge/badge.component';
 
 @Component({
   selector: 'app-vinted-card-photo-overlays',
-  imports: [LucideBan],
+  imports: [BadgeComponent, LucideBan],
   templateUrl: './vinted-card-photo-overlays.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -20,12 +14,8 @@ const accountDotClasses = [
 })
 export class VintedCardPhotoOverlaysComponent {
   readonly accountLabel = input<string | null | undefined>(null);
-  readonly accountColorIndex = input(0);
   readonly accountBanned = input(false);
   readonly hidePrimaryOverlay = input(false);
 
   readonly bannedIcon = LucideBan;
-  readonly accountDotClass = computed(
-    () => accountDotClasses[Math.abs(this.accountColorIndex()) % accountDotClasses.length],
-  );
 }

@@ -2,10 +2,7 @@ import { vintedListingDraftsContext } from '../../models/vinted-draft-list-conte
 import { VintedProviderDraftsComponent } from '../vinted-provider-drafts/vinted-provider-drafts.component';
 import { VintedPhotoStatusComponent } from '../../../photos/components/vinted-photo-status/vinted-photo-status.component';
 import { VintedCardPhotoOverlaysComponent } from '../../../photos/components/vinted-card-photo-overlays/vinted-card-photo-overlays.component';
-import {
-  vintedAccountColorIndex,
-  vintedAccountLabels,
-} from '../../../accounts/models/vinted-account-labels';
+import { vintedAccountLabels } from '../../../accounts/models/vinted-account-labels';
 import { VintedAccountViewService } from '../../../accounts/services/vinted-account-view.service';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import {
@@ -128,9 +125,6 @@ export class VintedListingDraftsComponent {
   );
   readonly showAllAccounts = this.accountView.showAllAccounts;
   private readonly accountLabels = computed(() => vintedAccountLabels(this.store.connections()));
-  accountColorIndex(connectionId: string | null): number {
-    return vintedAccountColorIndex(connectionId, this.store.connections());
-  }
   cardMeta(draft: VintedListingDraftOverview): string {
     return [draft.content.brandLabel, draft.content.sizeLabel, draft.content.conditionLabel]
       .filter(Boolean)

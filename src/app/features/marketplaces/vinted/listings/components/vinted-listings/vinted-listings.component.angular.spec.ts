@@ -1977,13 +1977,12 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
     expect(card.querySelector('div.p-3')?.classList.contains('opacity-60')).toBe(true);
     expect(card.textContent).toContain('Gehört zu einem gesperrten Konto');
 
-    const accountOverlay = card.querySelector('[data-card-account]')!;
+    const accountOverlay = card.querySelector('app-badge[data-card-account]')!;
     expect(accountOverlay.textContent?.trim()).toBe(banned.displayName);
     expect(accountOverlay.getAttribute('title')).toBe(banned.displayName);
     expect(accountOverlay.querySelector('svg')).not.toBeNull();
-    const overlayBadges = [...card.querySelectorAll('app-vinted-card-photo-overlays app-badge')];
+    const overlayBadges = [...card.querySelectorAll('[data-card-primary-overlay] app-badge')];
     expect(overlayBadges.map((badge) => badge.textContent?.trim())).toEqual(['Konto gesperrt']);
-    expect(overlayBadges[0]!.closest('[data-card-primary-overlay]')).not.toBeNull();
     expect(card.querySelector('div.p-3 app-badge')).toBeNull();
 
     const actionLabels = [...card.querySelectorAll('[data-listing-actions] button')].map((button) =>

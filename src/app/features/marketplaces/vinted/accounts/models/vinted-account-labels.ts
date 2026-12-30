@@ -47,13 +47,3 @@ export function vintedAccountInitials(label: string): string {
     .join('')
     .toLocaleUpperCase('de-DE');
 }
-
-/** Liefert den stabilen Farbindex (0–3) eines Kontos innerhalb der Kontoliste. */
-export function vintedAccountColorIndex(
-  connectionId: string | null | undefined,
-  accounts: readonly Pick<MarketplaceConnection, 'connectionId'>[],
-): number {
-  if (!connectionId) return 0;
-  const index = accounts.findIndex((account) => account.connectionId === connectionId);
-  return index >= 0 ? index % 4 : 0;
-}
