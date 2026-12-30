@@ -14,6 +14,7 @@ function preserveConversationMetadata(
   entry: MarketplaceEntry,
   previous?: MarketplaceEntry | null,
 ): MarketplaceEntry {
+  const samePartner = !entry.partnerId || entry.partnerId === previous?.partnerId ? previous : null;
   return {
     ...entry,
     itemId: entry.itemId ?? previous?.itemId ?? null,
@@ -22,7 +23,10 @@ function preserveConversationMetadata(
     itemPrice: entry.itemPrice ?? previous?.itemPrice ?? null,
     itemCurrency: entry.itemCurrency ?? previous?.itemCurrency ?? null,
     partnerId: entry.partnerId ?? previous?.partnerId ?? null,
-    lastActiveAt: entry.lastActiveAt ?? previous?.lastActiveAt ?? null,
+    lastActiveAt: entry.lastActiveAt ?? samePartner?.lastActiveAt ?? null,
+    partnerFeedbackCount: entry.partnerFeedbackCount ?? samePartner?.partnerFeedbackCount ?? null,
+    partnerFeedbackReputation:
+      entry.partnerFeedbackReputation ?? samePartner?.partnerFeedbackReputation ?? null,
     transactionStatus: entry.transactionStatus ?? previous?.transactionStatus ?? null,
   };
 }

@@ -32,7 +32,7 @@ export type VintedReadSource = Page | VintedDirectReader;
 
 /** Übersetzt eine direkte Antwort in dieselbe Fehlerform wie der Abruf in der Vinted-Seite. */
 async function readDirectJson(source: VintedDirectReader, path: string): Promise<unknown> {
-  const response = await source.read(path);
+  const response = await source.read(path, { optional: /^\/api\/v2\/users\/[1-9]\d*$/.test(path) });
   const area = /\/messaging\/main\/inbox/.test(path)
     ? 'inbox'
     : /\/conversations\//.test(path)

@@ -226,7 +226,16 @@ begin
     insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,parent_id,body,sort_at,observed_at)
       values(p_workspace_id,p_connection_id,v_kind,v_entry->>'externalId',v_parent_id,v_body,(v_entry->>'sortAt')::timestamptz,v_observed_at)
       on conflict (workspace_id,connection_id,kind,external_id) do update
-        set parent_id = excluded.parent_id,body = excluded.body,sort_at = excluded.sort_at,observed_at = excluded.observed_at
+        set parent_id = excluded.parent_id,
+          -- Die Postfachliste enthält oft weniger Profildaten als das geöffnete Gespräch.
+          body = case when excluded.kind='conversation'
+            and excluded.body->>'partnerId'=marketplace_account_entries.body->>'partnerId'
+            then jsonb_strip_nulls(jsonb_build_object(
+              'lastActiveAt',marketplace_account_entries.body->'lastActiveAt',
+              'partnerFeedbackCount',marketplace_account_entries.body->'partnerFeedbackCount',
+              'partnerFeedbackReputation',marketplace_account_entries.body->'partnerFeedbackReputation'
+            )) || excluded.body else excluded.body end,
+          sort_at = excluded.sort_at,observed_at = excluded.observed_at
         where public.marketplace_account_entries.observed_at <= excluded.observed_at;
     if found then
       v_counts := jsonb_set(v_counts,array[v_kind],to_jsonb((v_counts->>v_kind)::int + 1));

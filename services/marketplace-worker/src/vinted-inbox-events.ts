@@ -10,6 +10,12 @@ const inboxRuntime = (
   globalThis as unknown as {
     FlipbaseVintedInboxEvents: {
       messagingId: (id: unknown) => id is string;
+      partnerMetadata: (user: unknown) => Record<string, string | number>;
+      completePartnerProfile: (
+        user: unknown,
+        accountId: string,
+        read: (path: string) => Promise<unknown>,
+      ) => Promise<void>;
       readMessagingConversation: (
         read: (url: string) => Promise<unknown>,
         id: string,
@@ -33,6 +39,8 @@ const inboxRuntime = (
 ).FlipbaseVintedInboxEvents;
 
 export const vintedNotificationKind = inboxRuntime.notificationKind;
+export const partnerMetadata = inboxRuntime.partnerMetadata;
+export const completePartnerProfile = inboxRuntime.completePartnerProfile;
 export const createInboxReader = inboxRuntime.createInboxReader;
 export const isMessagingId = inboxRuntime.messagingId;
 export const readMessagingConversation = inboxRuntime.readMessagingConversation;

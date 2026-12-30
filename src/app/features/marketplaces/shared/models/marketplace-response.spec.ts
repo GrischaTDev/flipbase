@@ -137,6 +137,8 @@ describe('Marktplatz-Antworten', () => {
             itemCurrency: 'EUR',
             partnerId: '456',
             lastActiveAt: '2026-10-05T10:00:00Z',
+            partnerFeedbackCount: 126,
+            partnerFeedbackReputation: 0.96,
             detailCheckedAt: '2026-10-06T10:00:00Z',
             transactionStatus: 'completed',
           }),
@@ -152,6 +154,8 @@ describe('Marktplatz-Antworten', () => {
       itemPrice: 58,
       itemTitle: 'Chelsea Boots',
       lastActiveAt: '2026-10-05T10:00:00Z',
+      partnerFeedbackCount: 126,
+      partnerFeedbackReputation: 0.96,
       detailCheckedAt: '2026-10-06T10:00:00Z',
       transactionStatus: 'completed',
     });
@@ -165,6 +169,8 @@ describe('Marktplatz-Antworten', () => {
             itemPrice: -10,
             itemCurrency: '???',
             lastActiveAt: 'irgendwann',
+            partnerFeedbackCount: -1,
+            partnerFeedbackReputation: -1,
           }),
         ],
         total: 1,
@@ -177,6 +183,8 @@ describe('Marktplatz-Antworten', () => {
       itemPrice: null,
       itemCurrency: null,
       lastActiveAt: null,
+      partnerFeedbackCount: null,
+      partnerFeedbackReputation: null,
     });
   });
   it('übernimmt ausschließlich echte Konten des angefragten Workspaces', () => {

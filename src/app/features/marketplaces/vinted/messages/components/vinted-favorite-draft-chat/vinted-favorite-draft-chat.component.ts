@@ -1,3 +1,4 @@
+import { VintedRatingComponent } from '../../../accounts/components/vinted-rating/vinted-rating.component';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -64,6 +65,7 @@ const conversationPollMs = 15_000;
     DatePipe,
     ReactiveFormsModule,
     BadgeComponent,
+    VintedRatingComponent,
     ButtonComponent,
     CardComponent,
     LoadingIndicatorComponent,
@@ -79,7 +81,6 @@ export class VintedFavoriteDraftChatComponent {
   private readonly api = inject(VintedFavoriteChatDraftApiService);
 
   readonly scope = input.required<FavoriteChatDraftScope>();
-  readonly accountLabel = input<string | null>(null);
   readonly accountBanned = input(false);
   /** Das Gespräch existiert inzwischen; die Seite wechselt in den normalen Chat. */
   readonly conversationReady = output<string>();
@@ -111,23 +112,9 @@ export class VintedFavoriteDraftChatComponent {
     const actorId = this.draft()?.actorId;
     return actorId ? `https://www.vinted.de/member/${actorId}` : null;
   });
-  readonly partnerSubtitle = computed(() => {
-    const draft = this.draft();
-    if (!draft) return null;
-    const parts: string[] = [];
-    if (draft.actorLastActiveAt) {
-      parts.push(`Zuletzt aktiv ${formatConversationTime(draft.actorLastActiveAt, Date.now())}`);
-    }
-    if (draft.actorFeedbackCount !== null && draft.actorFeedbackCount > 0) {
-      const rating =
-        draft.actorFeedbackReputation !== null
-          ? `${(draft.actorFeedbackReputation * 5).toFixed(1).replace('.', ',')} ★ · `
-          : '';
-      parts.push(
-        `${rating}${draft.actorFeedbackCount} ${draft.actorFeedbackCount === 1 ? 'Bewertung' : 'Bewertungen'}`,
-      );
-    }
-    return parts.length ? parts.join(' · ') : null;
+  readonly partnerActivity = computed(() => {
+    const timestamp = this.draft()?.actorLastActiveAt;
+    return timestamp ? 'Zuletzt aktiv ' + formatConversationTime(timestamp, Date.now()) : null;
   });
   readonly canOffer = computed(() => {
     const draft = this.draft();

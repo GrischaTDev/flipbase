@@ -23,7 +23,17 @@ test('verbindet die UUID im Postfach über die bestätigte Gesprächsnummer mit 
   const row = {
     id,
     is_unread_by_current_user: false,
-    opposite_users: [{ data: { id: '91', login_name: 'Konto' } }],
+    opposite_users: [
+      {
+        data: {
+          id: '91',
+          login_name: 'Konto',
+          last_loged_on_ts: '2026-10-04T08:00:00Z',
+          feedback_count: 14,
+          feedback_reputation: 0.96,
+        },
+      },
+    ],
     last_message: {
       conversation_id: id,
       created_at: sale.messages[0]!.created_at_ts,
@@ -57,6 +67,10 @@ test('verbindet die UUID im Postfach über die bestätigte Gesprächsnummer mit 
   assert.ok(paths.includes(base + 'inbox?next_cursor=a%26b&next_cursor_temp=z%2Bx'));
   assert.equal(paths.filter((path) => path === base + 'conversations/' + id).length, 1);
   assert.equal(result.areas.conversations.status, 'complete');
+  const partner = result.entries.find((entry) => entry.kind === 'conversation')?.body;
+  assert.equal(partner?.['lastActiveAt'], '2026-10-04T08:00:00.000Z');
+  assert.equal(partner?.['partnerFeedbackCount'], 14);
+  assert.equal(partner?.['partnerFeedbackReputation'], 0.96);
   assert.equal(result.entries.find((entry) => entry.kind === 'conversation')?.externalId, '700');
   assert.equal(
     result.entries.find((entry) => entry.kind === 'conversation')?.body['messagingId'],
@@ -1036,6 +1050,42 @@ test('imports conversation article metadata from the inbox and enriches it from 
   assert.equal(conversation?.body['itemImageUrl'], 'https://images.example.test/article.jpg');
   assert.equal(conversation?.body['itemPrice'], 30);
   assert.equal(conversation?.body['itemCurrency'], 'EUR');
+});
+
+test('ergänzt nur das bestätigte Profil beim gezielten Gesprächsabruf', async () => {
+  for (const id of [91, 92]) {
+    const paths: string[] = [];
+    const result = await readVintedAccountImport(
+      importPage((path) => {
+        paths.push(path);
+        if (path.endsWith('/inbox'))
+          return {
+            conversations: [
+              { id: 456, is_unread_by_current_user: false, opposite_users: [{ data: { id: 91 } }] },
+            ],
+            pagination: { has_next: false },
+          };
+        if (path === 'conversation:456')
+          return { conversation: { id: 456, opposite_user: { id: 91 }, messages: [] } };
+        if (path === '/api/v2/users/91')
+          return {
+            user: { id, last_loged_on_ts: 1791100800, feedback_count: 7, feedback_reputation: 0.9 },
+          };
+        return undefined;
+      }),
+      async () => undefined,
+      undefined,
+      [],
+      { externalId: '456', accountId: '123' },
+    );
+    assert.equal(paths.filter((path) => path === '/api/v2/users/91').length, 1);
+    const body = result.entries.find((entry) => entry.kind === 'conversation')?.body;
+    assert.equal(body?.['partnerFeedbackCount'], id === 91 ? 7 : undefined);
+    assert.equal(
+      body?.['lastActiveAt'],
+      id === 91 ? new Date(1791100800000).toISOString() : undefined,
+    );
+  }
 });
 
 test('opening one conversation skips wardrobe, feedback and sales requests without claiming complete lists', async () => {

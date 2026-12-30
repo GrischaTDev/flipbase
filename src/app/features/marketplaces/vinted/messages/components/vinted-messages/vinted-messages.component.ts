@@ -1,3 +1,4 @@
+import { VintedRatingComponent } from '../../../accounts/components/vinted-rating/vinted-rating.component';
 import { VintedShippingLabelActionsComponent } from '../../../sales/components/vinted-shipping-label-actions/vinted-shipping-label-actions.component';
 import { CurrencyPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
@@ -82,6 +83,7 @@ interface ReadingPosition {
     RouterLink,
     ReactiveFormsModule,
     BadgeComponent,
+    VintedRatingComponent,
     ButtonComponent,
     CardComponent,
     ProductThumbnailComponent,

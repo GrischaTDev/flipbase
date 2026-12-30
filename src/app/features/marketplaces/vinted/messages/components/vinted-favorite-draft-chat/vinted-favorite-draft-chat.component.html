@@ -17,26 +17,29 @@
         >
           {{ partnerName() }}
         </h2>
-        @if (accountLabel() || accountBanned()) {
-          <div class="mt-1 flex flex-wrap items-center gap-1.5">
-            @if (accountLabel(); as label) {
-              <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
-                {{ label }}
-              </app-badge>
+        @if (accountBanned()) {
+          <app-badge tone="critical">Konto gesperrt</app-badge>
+        }
+        @let count = draft()?.actorFeedbackCount ?? null;
+        @let activity = partnerActivity();
+        @if (activity || count !== null) {
+          <div
+            data-partner-activity
+            class="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-fb-text-secondary"
+          >
+            @if (activity) {
+              <span [attr.title]="draft()?.actorLastActiveAt | date: 'dd.MM.yyyy, HH:mm'">{{
+                activity
+              }}</span>
             }
-            @if (accountBanned()) {
-              <app-badge tone="critical">Konto gesperrt</app-badge>
+            @if (count !== null) {
+              <app-vinted-rating
+                [compact]="true"
+                [count]="count"
+                [reputation]="count ? (draft()?.actorFeedbackReputation ?? null) : null"
+              />
             }
           </div>
-        }
-        @if (partnerSubtitle(); as subtitle) {
-          <p
-            data-partner-activity
-            class="mt-0.5 truncate text-xs text-fb-text-secondary"
-            [attr.title]="draft()?.actorLastActiveAt | date: 'dd.MM.yyyy, HH:mm'"
-          >
-            {{ subtitle }}
-          </p>
         }
       </div>
       @if (partnerProfileUrl(); as profileUrl) {
