@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Proxy-Kosten im Admin auf aktive Verlängerungen umgestellt und Fremdtexte entfernt
+
+- Anlass: In der Admin-Übersicht und bei Proxy-IPs standen interne Hinweise auf WF Clients, die nicht in die App gehören. Zudem blieb „Proxy-Kosten / 30 Tage“ leer (`–`), weil IPRoyal für auslaufende Verträge mit abgeschalteter Auto-Verlängerung keinen Verlängerungstarif liefert.
+- Änderung (`PlatformOverviewComponent`, `ProxyAdminComponent`): Alle Hinweise auf externe Tools aus beiden Ansichten entfernt. Die 30-Tage-Proxy-Kosten zeigen nun direkt die aktiven Verlängerungen (`nextRenewalCents`, z. B. `12,00 USD`) und weisen auslaufende Verträge ohne Verlängerung getrennt aus (`X verlängern sich · Y laufen aus` bzw. `Y Verträge laufen aus`).
+- Geprüft: Erweiterte Angular-Komponententests (`PlatformOverviewComponent`, `ProxyAdminComponent`) sowie `npm run preflight` (Format, Lint, Typen, Suite-Audit, Cleanup-Check, Shared-UI, betroffene Angular-Tests und Produktionsbau).
+
 ## 2026-12-30 - Juna - Vinted-Direktabgleich stabilisieren und hängende Nachbestätigungen auflösen
 
 - Anlass: Relist-Auftrag 245 (adidas T-Shirt auf `#4 Juna Winter`, 14:29 Uhr) erhielt von Vinted direkt die neue Artikelnummer, brach aber beim sofortigen Direktabgleich mit `provider_unconfirmed_saved_item_check` (`save_check_unavailable`) ab. Obwohl der Kontoabgleich das aktive Inserat 1,5 Sekunden später vollständig einlas, fehlte dieser Fehlercode in der automatischen Nachbestätigung und der manuellen Zuordnung für bekannte Artikelnummern; die Karte blieb ohne `verified_at` mit `sort_at = 1970-01-01` ganz unten im Kleiderschrank hängen.

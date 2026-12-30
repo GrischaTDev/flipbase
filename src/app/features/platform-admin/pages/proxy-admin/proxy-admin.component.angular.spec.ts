@@ -64,12 +64,12 @@ describe('ProxyAdminComponent', () => {
   afterAll(() => restoreBindings?.());
   afterEach(() => TestBed.resetTestingModule());
 
-  it('nutzt im IP-Bestand die einheitliche Toolbar-Höhe und zeigt IPRoyal-Kosten in USD', async () => {
+  it('nutzt im IP-Bestand die einheitliche Toolbar-Höhe und trennt aktive Verlängerungen von auslaufenden Verträgen', async () => {
     const element = await renderProxyAdmin({
-      activeContracts: 2,
-      renewingContracts: 1,
-      totalCents: 825,
-      nextRenewalCents: 400,
+      activeContracts: 7,
+      renewingContracts: 3,
+      totalCents: null,
+      nextRenewalCents: 1200,
       incomplete: false,
     });
 
@@ -77,9 +77,12 @@ describe('ProxyAdminComponent', () => {
       'input[aria-label="IP, Kunde oder Konto"]',
     );
     expect(searchInput?.className).toContain('h-7');
-    expect(element.querySelector('[data-proxy-costs-total]')?.textContent).toContain('8.25');
-    expect(element.querySelector('[data-proxy-costs-next]')?.textContent).toContain('4.00');
+    expect(element.querySelector('[data-proxy-costs-next]')?.textContent).toContain('12.00');
+    expect(element.querySelector('[data-proxy-costs-expiring]')?.textContent).toContain(
+      '4 Verträge laufen aus',
+    );
     expect(element.textContent).toContain('30-Tage-Tarif');
+    expect(element.textContent).not.toContain('WF Clients');
   });
 
   it('zeigt bei unvollständigem Anbieterabgleich einen Hinweis statt Summen', async () => {
@@ -91,7 +94,7 @@ describe('ProxyAdminComponent', () => {
       incomplete: true,
     });
 
-    expect(element.querySelector('[data-proxy-costs-total]')?.textContent?.trim()).toBe('–');
+    expect(element.querySelector('[data-proxy-costs-next]')?.textContent?.trim()).toBe('–');
     expect(element.querySelector('[data-proxy-costs]')?.textContent).toContain(
       'Der Anbieterabgleich ist noch unvollständig',
     );

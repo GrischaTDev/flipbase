@@ -77,10 +77,10 @@ describe('PlatformOverviewComponent', () => {
       }),
       async () => ({
         costs: {
-          activeContracts: 3,
-          renewingContracts: 2,
-          totalCents: 1200,
-          nextRenewalCents: 800,
+          activeContracts: 7,
+          renewingContracts: 3,
+          totalCents: null,
+          nextRenewalCents: 1200,
           incomplete: false,
         },
       }),
@@ -94,6 +94,10 @@ describe('PlatformOverviewComponent', () => {
     expect(value('active-subscriptions')).toBe('4');
     expect(value('monthly-revenue')).toContain('115,94');
     expect(value('proxy-costs')).toContain('12,00');
+    expect(element.querySelector('[data-metric="proxy-costs"]')?.textContent).toContain(
+      '3 verlängern sich · 4 laufen aus',
+    );
+    expect(element.textContent).not.toContain('WF Clients');
     expect(element.querySelector('a[href="/admin/community/tickets"]')).toBeTruthy();
     expect(element.querySelector('a[href="/admin/users/applications"]')).toBeTruthy();
     expect(element.querySelector('a[href="/admin/proxy-ips"]')).toBeTruthy();
