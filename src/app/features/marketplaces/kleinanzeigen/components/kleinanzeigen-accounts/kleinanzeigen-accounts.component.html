@@ -202,7 +202,11 @@
   }
 </div>
 @if (disconnecting(); as account) {
-  <app-modal-shell title="Konto entfernen" size="sm" (closed)="!busy() && disconnecting.set(null)"
+  <app-modal-shell
+    mobileLayout="center"
+    title="Konto entfernen"
+    size="sm"
+    (closed)="!busy() && disconnecting.set(null)"
     ><p class="text-sm text-fb-text-primary">
       Möchtest du <strong>{{ account.displayName }}</strong> aus Flipbase entfernen? Die Freigabe
       wird widerrufen. Deine Anzeigen und dein Konto auf Kleinanzeigen bleiben erhalten.

@@ -841,6 +841,48 @@ for (const { hasTouch, theme } of [
 test.describe('Mobile Feldhöhen', () => {
   test.use({ viewport: { width: 320, height: 844 }, hasTouch: true, isMobile: true });
 
+  test('hält bei wenig Platz Dialogaktionen und die Speicheraktion langer Seiten erreichbar', async ({
+    page,
+  }) => {
+    await settingsBackend(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 320, height: 500 });
+    await page.goto('/sellers');
+    const open = page.getByRole('button', { name: 'Verkäufer anlegen', exact: true });
+    await open.click();
+    const surface = page.locator('[data-modal-surface]');
+    await expect(surface).toBeVisible();
+    await expect.poll(() => surface.boundingBox()).toEqual({ x: 0, y: 0, width: 320, height: 500 });
+    const content = surface.locator('[data-modal-content]');
+    await content.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    expect(
+      await content.evaluate((el) => el.scrollTop > 0 && el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await expect(surface.getByRole('button', { name: 'Speichern' })).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(open).toBeFocused();
+
+    await page.goto('/master-data');
+    await page.getByRole('button', { name: 'Marke anlegen' }).click();
+    await expect(surface).toBeVisible();
+    await expect.poll(() => surface.evaluate((el) => el.getBoundingClientRect().bottom)).toBe(500);
+    expect((await surface.boundingBox())!.y).toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+
+    for (const route of ['/purchases/new', '/marketplaces/vinted/listings/new']) {
+      await page.goto(route);
+      const save = page.getByRole('button', { name: 'Entwurf speichern', exact: true });
+      await expect(save).toBeInViewport({ ratio: 1 });
+      const initialY = (await save.boundingBox())!.y;
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect
+        .poll(async () => (await save.boundingBox())?.y)
+        .toBe((await page.locator('[data-shell-header]').boundingBox())!.height + 4);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect.poll(async () => (await save.boundingBox())?.y).toBe(initialY);
+    }
+  });
+
   test('behält 40 sichtbare und 44 bedienbare Pixel bei Kalender, Aktionen und Shop', async ({
     page,
   }) => {

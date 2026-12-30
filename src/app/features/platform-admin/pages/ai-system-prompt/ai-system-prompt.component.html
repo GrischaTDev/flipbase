@@ -17,16 +17,18 @@
             Standard wiederherstellen
           </app-button>
         }
-        <app-button
-          data-save-prompt
-          variant="primary"
-          [icon]="saveIcon"
-          [loading]="saving()"
-          [disabled]="!dirty() || !!draftError()"
-          (clicked)="save()"
-        >
-          Speichern
-        </app-button>
+        <app-mobile-save-bar [label]="current.label">
+          <app-button
+            data-save-prompt
+            variant="primary"
+            [icon]="saveIcon"
+            [loading]="saving()"
+            [disabled]="!dirty() || !!draftError()"
+            (clicked)="save()"
+          >
+            Speichern
+          </app-button>
+        </app-mobile-save-bar>
       </div>
     </app-page-header>
 

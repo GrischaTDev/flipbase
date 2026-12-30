@@ -13,7 +13,7 @@
   (drop)="onDrop($event)"
 >
   <div
-    class="flex items-center justify-between gap-1 border-b border-fb-border-subtle bg-fb-subtle/70 px-2 py-1"
+    class="flex items-center justify-between gap-1 border-b border-fb-border-subtle bg-fb-subtle/70 px-2 py-1 max-sm:flex-wrap"
   >
     <app-badge [tone]="isAiFolder() ? 'brand' : 'neutral'" size="compact" shape="pill">
       {{ isAiFolder() ? 'KI-Inserat' : 'Ordner' }}

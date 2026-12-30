@@ -2,12 +2,18 @@ import { ChangeDetectionStrategy, Component, inject, input, viewChild } from '@a
 import { Router } from '@angular/router';
 import { EntryPageLayoutComponent } from '../../../../shared/components/entry-page-layout/entry-page-layout.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { MobileSaveBarComponent } from '../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { PurchaseEntryFormComponent } from '../../components/purchase-entry-form/purchase-entry-form.component';
 import { PurchaseProductReturnService } from '../../services/purchase-product-return.service';
 
 @Component({
   selector: 'app-purchase-create',
-  imports: [EntryPageLayoutComponent, ButtonComponent, PurchaseEntryFormComponent],
+  imports: [
+    EntryPageLayoutComponent,
+    ButtonComponent,
+    MobileSaveBarComponent,
+    PurchaseEntryFormComponent,
+  ],
   templateUrl: './purchase-create.component.html',
   host: {
     class: 'block',

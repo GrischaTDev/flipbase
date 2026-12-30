@@ -1,4 +1,9 @@
-<app-modal-shell size="md" [title]="titles[mode()]" (closed)="!busy() && closed.emit()">
+<app-modal-shell
+  mobileLayout="sheet"
+  size="md"
+  [title]="titles[mode()]"
+  (closed)="!busy() && closed.emit()"
+>
   <div class="flex flex-wrap items-center gap-2 text-sm">
     <strong class="wrap-anywhere">{{ report().author.name }}</strong><span
       class="text-fb-text-muted"

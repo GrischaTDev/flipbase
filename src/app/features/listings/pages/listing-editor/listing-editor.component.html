@@ -4,20 +4,22 @@
   backLabel="Zurück zu Inseraten"
   (cancelled)="cancel()"
 >
-  <app-button
-    entry-header-actions
-    variant="primary"
-    type="submit"
-    formId="listing-editor-form"
-    [disabled]="
-      selectedItemIssue() !== null ||
-      imagesLoading() ||
-      imagesLoadError() !== null ||
-      imageEditing()
-    "
-    [loading]="isSaving()"
-    >{{ isEdit() ? 'Änderungen speichern' : 'Inserat vorbereiten' }}</app-button
-  >
+  <app-mobile-save-bar #saveBar entry-header-actions label="Kleinanzeigen">
+    <app-button
+      variant="primary"
+      type="submit"
+      formId="listing-editor-form"
+      [disabled]="
+        selectedItemIssue() !== null ||
+        imagesLoading() ||
+        imagesLoadError() !== null ||
+        imageEditing() ||
+        (saveBar.mobile() && (form.invalid || !hasUnsavedChanges()))
+      "
+      [loading]="isSaving()"
+      >{{ isEdit() ? 'Änderungen speichern' : 'Inserat vorbereiten' }}</app-button
+    >
+  </app-mobile-save-bar>
   @if (accountSelectionError(); as error) {
     <p role="alert" class="text-sm text-fb-critical">{{ error }}</p>
   }

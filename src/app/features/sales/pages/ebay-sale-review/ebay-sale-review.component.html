@@ -5,9 +5,15 @@
 >
   <div entry-header-actions class="flex flex-wrap justify-end gap-2">
     @if (store.booking().status === 'unrecorded' && store.draft() && reviewMode() === 'new') {
-      <app-button [disabled]="isSaving() || store.outcomeUnknown()" (clicked)="saveDraft()"
-        >Entwurf speichern</app-button
-      >
+      <app-mobile-save-bar #saveBar label="eBay-Verkauf">
+        <app-button
+          [disabled]="
+            isSaving() || store.outcomeUnknown() || (saveBar.mobile() && !hasUnsavedChanges())
+          "
+          (clicked)="saveDraft()"
+          >Entwurf speichern</app-button
+        >
+      </app-mobile-save-bar>
       <app-button
         variant="primary"
         [loading]="isSaving()"
@@ -271,6 +277,7 @@
 </app-entry-page-layout>
 @if (manualDialog(); as mode) {
   <app-modal-shell
+    mobileLayout="sheet"
     [title]="mode === 'mark' ? 'Manuelle Buchung vermerken' : 'Markierung zurücknehmen'"
     size="md"
     (closed)="closeManualDialog()"

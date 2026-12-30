@@ -106,6 +106,7 @@
 }
 @if (editing()) {
   <app-modal-shell
+    mobileLayout="sheet"
     size="md"
     title="Community-Profil erstellen"
     (closed)="!busy() && editing.set(false)"

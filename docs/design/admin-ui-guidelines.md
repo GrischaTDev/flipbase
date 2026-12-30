@@ -72,6 +72,12 @@ Das Löschen einer Marke, Farbe oder eines Materials hat eine eigene Trefferflä
 
 Für Trefferflächen empfiehlt [Apple](https://developer.apple.com/design/human-interface-guidelines/buttons) allgemein 44 × 44 pt. [Android](https://support.google.com/accessibility/android/answer/7101858?hl=de) empfiehlt 48 × 48 dp mit 8 dp Abstand. Im Web verlangt [WCAG 2.2 AA](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) grundsätzlich 24 × 24 CSS-Pixel mit definierten Ausnahmen. Flipbase orientiert sich für Standardfelder am erweiterten Ziel von [44 × 44 CSS-Pixeln](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html). Die sichtbare Höhe ist eine eigene Entscheidung für Flipbase.
 
+### Mobile Dialoge und Navigation (30.12.2026)
+
+Unter 40 rem öffnet `app-modal-shell` lange Formulare, Bildauswahlen und mehrstufige Abläufe im Vollbild. Kleine Dialoge der Größe `sm` öffnen von unten. Für abweichende Inhalte legt `mobileLayout` die mobile Rolle fest. Kurze Eingaben und Filter verwenden `sheet`, Bestätigungen `center` und umfangreiche Inhalte `fullscreen`. Kopf und Aktionen behalten ihren Platz, der Inhalt scrollt. Bei Platzmangel dürfen die Aktionen umbrechen. Der seitliche Aktionsverlauf bleibt ein eigener Bereich.
+
+Unter 48 rem hält `app-mobile-save-bar` auf langen Bearbeitungsseiten die vorhandene Speicheraktion beim Scrollen unter dem App-Kopf erreichbar. Aktionen einzelner Abschnitte bleiben ihrem Formular zugeordnet. In der unteren Schnellnavigation teilen sich Symbol und Beschriftung des aktiven Ziels eine gelbe Fläche mit dunkler Schrift.
+
 ## Schriftskala (13.12.2026)
 
 Schriftgrößen der Verwaltung kommen aus der Skala in `src/styles.css` (`@theme`),

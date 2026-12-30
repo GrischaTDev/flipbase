@@ -126,6 +126,13 @@ app-shell.fb-admin app-header > header {
   border-bottom: 1px solid var(--fb-border-subtle);
   box-shadow: none;
 }
+@media (width < 768px) {
+  /* Bei Tastaturfokus und Sprungmarken Platz für beide Kopfzeilen lassen. */
+  html:has(app-mobile-save-bar) {
+    scroll-padding-top: calc(7.5rem + var(--fb-safe-top));
+    scroll-padding-bottom: calc(var(--fb-bottom-navigation-height) + 0.5rem);
+  }
+}
 app-shell.fb-admin app-header [aria-controls='header-user-menu'] {
   min-height: 36px;
   border: 0;

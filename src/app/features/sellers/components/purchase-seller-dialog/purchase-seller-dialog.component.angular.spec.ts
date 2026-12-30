@@ -403,11 +403,13 @@ describe('PurchaseSellerDialogComponent', () => {
   it('ordnet Postleitzahl und Ort nebeneinander im Adressraster an', () => {
     const { fixture } = render();
     const host = fixture.nativeElement as HTMLElement;
-    const grid = host.querySelector<HTMLElement>('.grid');
-    const labels = Array.from(grid?.children ?? []).map((el) => el.textContent?.trim());
-
-    // In sm:grid-cols-2 beginnen Postleitzahl und Ort nach den zwei breiten Adresszeilen.
-    expect(labels[4]).toContain('Postleitzahl');
-    expect(labels[5]).toContain('Ort');
+    const row = host.querySelector<HTMLElement>('[data-seller-address-extra] + .grid');
+    expect(row?.classList.contains('grid-cols-postal-city')).toBe(true);
+    // Ab sm bleiben beide Felder eigenständige Spalten des bisherigen Adressrasters.
+    expect(row?.classList.contains('sm:contents')).toBe(true);
+    expect(Array.from(row?.children ?? [], (el) => el.getAttribute('formControlName'))).toEqual([
+      'postal_code',
+      'city',
+    ]);
   });
 });

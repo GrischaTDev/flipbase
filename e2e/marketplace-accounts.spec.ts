@@ -92,6 +92,17 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('dialog')).not.toContainText('Benachrichtigungen');
     await expect(page.getByRole('dialog')).not.toContainText('Zu Vinted-Einstellungen');
     await expect(page.getByRole('button', { name: 'Konto entfernen', exact: true })).toBeVisible();
+    if (width === 390) {
+      await test.step('Der Kontostatus überdeckt die Aktion Umbenennen nicht', async () => {
+        const dialog = page.getByRole('dialog');
+        const rename = dialog.getByRole('button', { name: 'Umbenennen', exact: true });
+        const bottom = await rename.evaluate((button) => button.getBoundingClientRect().bottom);
+        const top = await dialog
+          .locator('app-badge')
+          .evaluate((badge) => badge.getBoundingClientRect().top);
+        expect(top).toBeGreaterThanOrEqual(bottom);
+      });
+    }
     await page.addScriptTag({ content: axe.source });
     expect(
       await page.evaluate(
@@ -113,6 +124,18 @@ for (const width of [1440, 390]) {
       true,
     );
     await evidence(page, `vinted-account-add-${width}`);
+    if (width === 390) {
+      await test.step('Beide Dialogaktionen bleiben bei 320 px vollständig sichtbar', async () => {
+        await page.setViewportSize({ width: 320, height: 640 });
+        const footer = page.getByRole('dialog').locator('footer');
+        await expect(footer.getByRole('button', { name: 'Abbrechen' })).toBeInViewport({
+          ratio: 1,
+        });
+        await expect(footer.getByRole('button', { name: /^Weiter zur/ })).toBeInViewport({
+          ratio: 1,
+        });
+      });
+    }
   });
 }
 

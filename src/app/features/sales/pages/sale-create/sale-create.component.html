@@ -5,19 +5,30 @@
   (cancelled)="returnToSales()"
 >
   <div entry-header-actions class="flex flex-wrap justify-end gap-2">
-    @if (!correctionSaleInput() && !routeState.correctionSale && !routeState.legacyReconciliation) {
-      <app-button
-        variant="secondary"
-        [loading]="entryForm()?.isSavingDraft() ?? false"
-        [disabled]="!canSaveDraft()"
-        (clicked)="saveDraft()"
-      >
-        Entwurf speichern
-      </app-button>
+    @let showDraft =
+      !correctionSaleInput() && !routeState.correctionSale && !routeState.legacyReconciliation;
+    @if (showDraft) {
+      <app-mobile-save-bar #saveBar label="Neuer Verkauf">
+        <app-button
+          variant="secondary"
+          [loading]="entryForm()?.isSavingDraft() ?? false"
+          [disabled]="!canSaveDraft() || (saveBar.mobile() && !!draft() && !hasUnsavedChanges())"
+          (clicked)="saveDraft()"
+        >
+          Entwurf speichern
+        </app-button>
+      </app-mobile-save-bar>
     }
-    <app-button variant="primary" [loading]="isSaving()" [disabled]="!canSave()" (clicked)="save()">
-      {{ entryForm()?.submitLabel() ?? 'Verkauf abschließen' }}
-    </app-button>
+    <app-mobile-save-bar label="Verkauf" [enabled]="!showDraft"
+      ><app-button
+        variant="primary"
+        [loading]="isSaving()"
+        [disabled]="!canSave()"
+        (clicked)="save()"
+      >
+        {{ entryForm()?.submitLabel() ?? 'Verkauf abschließen' }}
+      </app-button></app-mobile-save-bar
+    >
   </div>
   @if (draftLoading()) {
     <p role="status" class="flex items-center gap-2 text-body text-fb-text-secondary">

@@ -1,6 +1,7 @@
 <div
   #overlay
   [class]="overlayClasses()"
+  [attr.data-mobile-layout]="resolvedMobileLayout()"
   appModalDialog
   [dialogTitle]="title()"
   [closesOnOutsideClick]="closeOnBackdrop()"

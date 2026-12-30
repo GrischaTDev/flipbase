@@ -1,4 +1,4 @@
-<app-modal-shell title="Veröffentlichung planen" size="md" (closed)="close()">
+<app-modal-shell mobileLayout="sheet" title="Veröffentlichung planen" size="md" (closed)="close()">
   <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-4">
     <ng-content />
     @if (error() || serverError()) {

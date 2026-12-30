@@ -19,6 +19,7 @@ import { aiSystemPromptPageBySlug } from '../../../../core/config/ai-system-prom
 import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { MobileSaveBarComponent } from '../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
@@ -38,6 +39,7 @@ import { SYSTEM_PROMPTS_KEY } from '../../services/platform-page-reads';
     DatePipe,
     BadgeComponent,
     ButtonComponent,
+    MobileSaveBarComponent,
     CardComponent,
     PageHeaderComponent,
     TextFieldComponent,

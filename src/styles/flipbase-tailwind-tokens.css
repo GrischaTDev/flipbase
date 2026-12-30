@@ -14,6 +14,10 @@
 */
 @theme inline {
   --breakpoint-xs: 24rem;
+  --grid-template-columns-postal-city: minmax(0, 2fr) minmax(0, 3fr);
+  --grid-template-columns-quantity-total: minmax(0, 1fr) minmax(0, 2fr);
+  --grid-template-columns-media-library: repeat(auto-fill, 164px);
+  --grid-template-columns-media-picker: repeat(auto-fill, 156px);
   /* Die eine Anwendungsschrift - auch für Zahlen und technische Werte. */
   --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
   --font-mono: var(--font-sans);

@@ -4,14 +4,15 @@
   backLabel="Zurück zu Einkäufen"
   (cancelled)="returnToPurchases()"
 >
-  <app-button
-    entry-header-actions
-    variant="primary"
-    [loading]="isSaving()"
-    [disabled]="!canSaveDraft()"
-    (clicked)="saveDraft()"
-  >
-    Entwurf speichern
-  </app-button>
+  <app-mobile-save-bar #saveBar entry-header-actions label="Neuer Einkauf">
+    <app-button
+      variant="primary"
+      [loading]="isSaving()"
+      [disabled]="!canSaveDraft() || (saveBar.mobile() && !hasUnsavedChanges())"
+      (clicked)="saveDraft()"
+    >
+      Entwurf speichern
+    </app-button>
+  </app-mobile-save-bar>
   <app-purchase-entry-form (created)="openPurchase($event)" />
 </app-entry-page-layout>

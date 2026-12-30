@@ -25,6 +25,7 @@
 </app-ai-feature-band>
 @if (dialog(); as kind) {
   <app-modal-shell
+    [mobileLayout]="kind === 'usage' ? 'sheet' : 'fullscreen'"
     [title]="kind === 'usage' ? 'KI-Verbrauch' : label()"
     size="md"
     [hasFooter]="kind === 'suggest'"

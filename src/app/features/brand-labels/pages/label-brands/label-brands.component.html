@@ -148,6 +148,7 @@
 </div>
 @if (editor(); as current) {
   <app-modal-shell
+    mobileLayout="sheet"
     [title]="
       current.kind === 'brand'
         ? current.id

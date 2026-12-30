@@ -15,12 +15,14 @@
       "
       >{{ studioSummary() }}</span
     >
-    <app-button
-      variant="primary"
-      [disabled]="backgroundBusy() || tryonBusy()"
-      (clicked)="closed.emit()"
-      >Fertig &amp; zurück</app-button
-    >
+    <app-mobile-save-bar label="KI-Fotostudio">
+      <app-button
+        variant="primary"
+        [disabled]="backgroundBusy() || tryonBusy()"
+        (clicked)="closed.emit()"
+        >Fertig &amp; zurück</app-button
+      >
+    </app-mobile-save-bar>
   </div>
 
   <div

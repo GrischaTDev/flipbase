@@ -524,6 +524,7 @@
   <!-- Tracking Input Modal -->
   @if (isTrackingModalOpen()) {
     <app-modal-shell
+      mobileLayout="sheet"
       title="Sendungsnummer erfassen"
       size="md"
       [closeOnBackdrop]="true"
@@ -606,7 +607,7 @@
               Wähle Paketklasse & Versandtarif:
             </span>
 
-            <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
+            <div class="space-y-2 sm:max-h-64 sm:overflow-y-auto sm:pr-1">
               @for (rate of fulfillmentService.availableRates; track rate.id) {
                 <label
                   class="p-3.5 rounded-xl border flex items-center justify-between cursor-pointer transition"

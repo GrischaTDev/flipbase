@@ -4,7 +4,7 @@
   size="md"
   (closed)="closed.emit()"
 >
-  <form class="space-y-4" [formGroup]="form" (ngSubmit)="save()">
+  <form class="space-y-3 sm:space-y-4" [formGroup]="form" (ngSubmit)="save()">
     @if (errorMessage()) {
       <p role="alert" class="rounded-lg border border-fb-line bg-fb-subtle p-3 text-body">
         {{ errorMessage() }}
@@ -28,7 +28,7 @@
       />
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2">
+    <div class="grid grid-cols-quantity-total gap-3 sm:grid-cols-2 sm:gap-4">
       <div>
         <app-number-input
           label="Menge"
@@ -58,7 +58,7 @@
       <p class="text-xs text-fb-text-muted">{{ unitPrice() }} € pro Stück</p>
     }
 
-    <div class="rounded-xl border border-fb-border bg-fb-subtle p-3">
+    <div class="sm:rounded-xl sm:border sm:border-fb-border sm:bg-fb-subtle sm:p-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="text-body font-medium text-fb-text-secondary">{{ taxSummary() }}</span>
         <app-button
@@ -103,7 +103,7 @@
       />
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2">
+    <div class="grid gap-3 xs:grid-cols-2 sm:gap-4">
       <div>
         <app-form-field controlId="finance-recurring-expense-dialog-start-date" label="Startdatum">
           <app-date-picker

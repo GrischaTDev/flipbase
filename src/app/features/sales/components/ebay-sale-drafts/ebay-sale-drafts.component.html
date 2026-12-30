@@ -42,7 +42,12 @@
   </section>
 }
 @if (selectedReservation()) {
-  <app-modal-shell title="Reservierung bewusst freigeben" size="md" (closed)="closeResolution()">
+  <app-modal-shell
+    mobileLayout="center"
+    title="Reservierung bewusst freigeben"
+    size="md"
+    (closed)="closeResolution()"
+  >
     <div class="space-y-4" [formGroup]="resolution">
       <p class="text-sm">
         Dadurch wird nur die eigene offene Reservierung dieses Entwurfs gelöst. Prüfe zuerst, ob die

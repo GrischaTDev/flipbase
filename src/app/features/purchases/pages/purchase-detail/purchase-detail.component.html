@@ -17,22 +17,15 @@
       </div>
 
       <div entry-header-actions class="flex flex-wrap items-center justify-end gap-2">
+        @let editingChanges = isEditing() && (hasUnsavedChanges() || isSaving());
         @if (saveReloadFailed()) {
           <span role="alert" class="text-body"
             >Gespeichert. Der aktuelle Stand konnte nicht geladen werden.</span
           >
           <app-button (clicked)="finishEditing()">Erneut laden</app-button>
-        } @else if (isEditing() && (hasUnsavedChanges() || isSaving())) {
+        } @else if (editingChanges) {
           <app-button size="slim" [disabled]="isSaving()" (clicked)="discardEdits()"
             >Verwerfen</app-button
-          >
-          <app-button
-            variant="primary"
-            size="slim"
-            [loading]="isSaving()"
-            [disabled]="!entryForm()?.canSaveDraft()"
-            (clicked)="saveDraft()"
-            >Änderungen speichern</app-button
           >
         } @else {
           @if (p.receiving_status !== 'draft' || p.entry_status === 'finalized') {
@@ -68,6 +61,20 @@
             (receiptRequested)="delivery.startReceivingLines()"
             (captureContentRequested)="captureContent()"
           />
+        }
+        @if (isEditing() && !saveReloadFailed()) {
+          <app-mobile-save-bar #saveBar label="Einkauf">
+            @if (editingChanges || saveBar.mobile()) {
+              <app-button
+                variant="primary"
+                size="slim"
+                [loading]="isSaving()"
+                [disabled]="!editingChanges || !entryForm()?.canSaveDraft()"
+                (clicked)="saveDraft()"
+                >Änderungen speichern</app-button
+              >
+            }
+          </app-mobile-save-bar>
         }
       </div>
       @if (p.entry_status !== 'finalized' && hasOpenPurchasePrices()) {

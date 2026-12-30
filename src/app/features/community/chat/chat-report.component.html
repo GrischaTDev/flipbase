@@ -1,4 +1,5 @@
 <app-modal-shell
+  mobileLayout="sheet"
   size="md"
   [title]="direct() ? 'Direktnachricht melden' : 'Nachricht melden'"
   (closed)="!busy() && closed.emit()"

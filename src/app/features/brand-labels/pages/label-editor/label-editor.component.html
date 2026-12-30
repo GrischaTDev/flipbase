@@ -4,9 +4,14 @@
     subtitle="Veröffentlichte Inhalte bleiben bis zur nächsten Veröffentlichung unverändert."
     backLink="/tools/brand-labels/admin"
     ><div header-actions>
-      <app-button variant="primary" (clicked)="revise('save')" [disabled]="!canChange()"
-        >Entwurf speichern</app-button
-      >
+      <app-mobile-save-bar #saveBar label="Label bearbeiten">
+        <app-button
+          variant="primary"
+          (clicked)="revise('save')"
+          [disabled]="!canChange() || (saveBar.mobile() && (form.invalid || !hasUnsavedChanges()))"
+          >Entwurf speichern</app-button
+        >
+      </app-mobile-save-bar>
     </div></app-page-header
   >
   @if (!scope()) {

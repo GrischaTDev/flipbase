@@ -61,7 +61,12 @@
   </app-modal-shell>
 }
 @if (createOpen()) {
-  <app-modal-shell title="Inserat erstellen" size="md" (closed)="createOpen.set(false)">
+  <app-modal-shell
+    mobileLayout="sheet"
+    title="Inserat erstellen"
+    size="md"
+    (closed)="createOpen.set(false)"
+  >
     @if (!createPlatform()) {
       <p class="mb-6 text-center text-sm text-fb-text-secondary">Wähle die Plattform.</p>
       <app-marketplace-platform-picker

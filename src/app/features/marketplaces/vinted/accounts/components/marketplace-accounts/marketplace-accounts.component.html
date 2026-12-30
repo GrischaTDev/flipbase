@@ -109,6 +109,7 @@
 
 @if (modalOpen()) {
   <app-modal-shell
+    [mobileLayout]="dialog()?.mode === 'delete' ? 'center' : undefined"
     [title]="modalTitle()"
     [subtitle]="modalSubtitle()"
     presentation="center"
@@ -118,7 +119,10 @@
   >
     @if (showWizardRail()) {
       <!-- Kompakter Mobil-Fortschritt (Desktop zeigt linke Rail) -->
-      <div class="flex items-center gap-1.5 md:hidden" aria-hidden="true">
+      <div
+        class="flex items-center gap-1.5 max-sm:sticky max-sm:top-0 max-sm:z-10 max-sm:bg-fb-surface md:hidden"
+        aria-hidden="true"
+      >
         @for (step of wizardSteps; track step.n) {
           <span
             class="h-1 flex-1 rounded-full transition-colors duration-300"

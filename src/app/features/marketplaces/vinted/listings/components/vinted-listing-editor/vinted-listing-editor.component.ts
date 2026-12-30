@@ -20,6 +20,7 @@ import { VintedListingOperationStore } from '../../services/vinted-listing-opera
 import { emptyVintedListingPhotoOptions } from '../../../photos/models/vinted-listing-photo-options';
 import { ImageCropperModalComponent } from '../../../../../../shared/components/image-cropper-modal/image-cropper-modal.component';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
+import { MobileSaveBarComponent } from '../../../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { CardComponent } from '../../../../../../shared/components/card/card.component';
 import { VintedListingPhotoPreviewComponent } from './vinted-listing-photo-preview.component';
 import { RelistPhotoBackgroundEditorComponent } from '../../../photos/components/relist-photo-background-editor/relist-photo-background-editor.component';
@@ -84,6 +85,7 @@ import {
     FormFieldComponent,
     ReactiveFormsModule,
     ButtonComponent,
+    MobileSaveBarComponent,
     CardComponent,
     CustomSelectComponent,
     VintedListingPhotoPreviewComponent,

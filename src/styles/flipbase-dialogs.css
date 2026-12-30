@@ -13,20 +13,80 @@ html.dark {
 @media screen {
   .fb-dialog-overlay {
     background: var(--fb-dialog-overlay);
+    --fb-dialog-radius: 16px;
+    --fb-dialog-border-width: 1px;
+    --fb-surface-shadow: var(--fb-dialog-shadow);
   }
   .fb-dialog-overlay > .fb-dialog-surface {
     background: var(--fb-bg-surface);
-    border: 1px solid var(--fb-border);
-    box-shadow: var(--fb-dialog-shadow);
+    border: var(--fb-dialog-border-width) solid var(--fb-border);
+    box-shadow: var(--fb-surface-shadow);
   }
   .fb-dialog-surface:not(.h-dvh) {
-    border-radius: 16px;
+    border-radius: var(--fb-dialog-radius);
   }
   .fb-dialog-surface footer app-button {
     min-width: 80px;
   }
   .fb-dialog-surface footer app-button > :is(button, a) {
     width: 100%;
+  }
+  @media (width < 40rem) {
+    .fb-dialog-overlay[data-mobile-layout='fullscreen'] {
+      --fb-dialog-radius: 0;
+      --fb-surface-shadow: none;
+      align-items: stretch;
+    }
+    .fb-dialog-overlay[data-mobile-layout='sheet'] {
+      --fb-dialog-radius: 16px 16px 0 0;
+      align-items: flex-end;
+    }
+    .fb-dialog-overlay:is([data-mobile-layout='fullscreen'], [data-mobile-layout='sheet']) {
+      --fb-dialog-border-width: 0px;
+      padding: 0;
+    }
+    [data-mobile-layout='fullscreen'] > [data-modal-surface] {
+      height: 100%;
+      max-height: 100%;
+      max-width: none;
+    }
+    [data-mobile-layout='sheet'] > [data-modal-surface] {
+      max-height: min(85dvh, 100%);
+      max-width: none;
+    }
+    :is([data-mobile-layout='fullscreen'], [data-mobile-layout='sheet']) > [data-modal-surface] {
+      > header {
+        align-items: center;
+        gap: 0.5rem;
+        border-bottom: 1px solid var(--fb-border-subtle);
+        padding: 0.625rem 0.75rem 0.625rem 1rem;
+      }
+      > [data-modal-content] {
+        padding: 1rem;
+      }
+      > footer {
+        border-top: 1px solid var(--fb-border-subtle);
+        padding: 0.625rem 1rem;
+      }
+      @media (height < 37.5rem) {
+        > :is(header, footer) {
+          padding-block: 0.3125rem;
+        }
+      }
+    }
+    [data-modal-surface] > footer {
+      > [modal-footer]:not(app-button) {
+        min-width: 0;
+        max-width: 100%;
+        flex-wrap: wrap;
+      }
+      > [modal-footer].flex:not(.justify-between, .justify-center) {
+        justify-content: flex-end;
+      }
+      app-button {
+        max-width: 100%;
+      }
+    }
   }
   @media (pointer: coarse) {
     .fb-modal-close {

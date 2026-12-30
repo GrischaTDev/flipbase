@@ -32,13 +32,23 @@
         @if (savedMessage(); as message) {
           <span role="status" class="text-body text-fb-text-secondary">{{ message }}</span>
         }
-        <app-button
-          variant="primary"
-          [loading]="isSaving()"
-          [disabled]="workspaceChanged() || loading() || (!creating() && !hasUnsavedChanges())"
-          (clicked)="save()"
-          >{{ creating() ? 'Artikel erstellen' : 'Speichern' }}</app-button
+        <app-mobile-save-bar
+          #saveBar
+          [label]="creating() ? 'Neuer Artikel' : product()?.title || 'Artikel'"
         >
+          <app-button
+            variant="primary"
+            [loading]="isSaving()"
+            [disabled]="
+              workspaceChanged() ||
+              loading() ||
+              ((!creating() || saveBar.mobile()) && !hasUnsavedChanges()) ||
+              (saveBar.mobile() && form.invalid)
+            "
+            (clicked)="save()"
+            >{{ creating() ? 'Artikel erstellen' : 'Speichern' }}</app-button
+          >
+        </app-mobile-save-bar>
       </div>
     }
   </app-page-header>

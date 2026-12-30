@@ -40,7 +40,8 @@
     padding-bottom: calc(var(--fb-bottom-navigation-height) + 0.5rem);
   }
 }
-.fb-mobile-content > main {
+.fb-mobile-content > main,
+.fb-safe-content-sides {
   padding-left: max(1rem, var(--fb-safe-left));
   padding-right: max(1rem, var(--fb-safe-right));
 }
@@ -48,18 +49,30 @@
   bottom: calc(var(--fb-bottom-navigation-height) + 1rem);
   right: max(0.75rem, var(--fb-safe-right));
 }
-.fb-safe-modal {
+:where(.fb-safe-modal) {
   padding-top: max(0.75rem, var(--fb-safe-top));
   padding-bottom: max(0.75rem, var(--fb-safe-bottom));
   padding-left: max(0.75rem, var(--fb-safe-left));
   padding-right: max(0.75rem, var(--fb-safe-right));
 }
-.fb-safe-modal > div {
+:where(.fb-safe-modal) > div {
   max-height: calc(100dvh - max(0.75rem, var(--fb-safe-top)) - max(0.75rem, var(--fb-safe-bottom)));
 }
-.fb-safe-drawer > div {
+:where(.fb-safe-drawer) > div {
   padding-top: var(--fb-safe-top);
   padding-bottom: var(--fb-safe-bottom);
+}
+@media screen and (width < 40rem) {
+  .fb-safe-panel {
+    padding: calc(1rem + var(--fb-safe-top)) calc(1rem + var(--fb-safe-right))
+      calc(1rem + var(--fb-safe-bottom)) calc(1rem + var(--fb-safe-left));
+  }
+  .fb-dialog-overlay[data-mobile-layout='fullscreen'] > [data-modal-surface] {
+    padding: var(--fb-safe-top) var(--fb-safe-right) var(--fb-safe-bottom) var(--fb-safe-left);
+  }
+  .fb-dialog-overlay[data-mobile-layout='sheet'] > [data-modal-surface] {
+    padding: 0 var(--fb-safe-right) var(--fb-safe-bottom) var(--fb-safe-left);
+  }
 }
 @media (min-width: 768px) {
   .fb-safe-toasts {

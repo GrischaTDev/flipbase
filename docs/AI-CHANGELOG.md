@@ -4,6 +4,14 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Mobile Dialoge, Speicheraktionen und Schnellnavigation vereinheitlicht
+
+- Anlass: Die freigegebenen mobilen Layouts anwenden und die gesamte aktive Menüfläche markieren. Die Desktopansicht soll erhalten bleiben.
+- Änderung: Gemeinsame Dialoge zeigen umfangreiche Inhalte im Vollbild, kurze Eingaben am unteren Rand und Bestätigungen mittig. Aktionen umbrechen bei Bedarf. Kontoeinstellungen, Bildauswahl, Scanner und zusammengehörige Felder nutzen den verfügbaren Platz. Beim Scrollen langer Eingabeseiten bleibt die Speicheraktion erreichbar. Das aktive Navigationsziel umfasst Symbol und Text.
+- Geprüft: 18 Browserfälle einschließlich Bedienung, Fokus und Barrierefreiheit bestanden. In 60 mobilen Layoutmessungen bei 320, 390 und 448 Pixeln Breite gab es weder seitlichen Überstand noch abgeschnittene Dialogaktionen. Die 17 Desktopvergleiche bei 1.366 Pixeln ergaben unveränderte Maße. Vier Aufnahmen hatten geringe Farbabweichungen an jeweils höchstens 28 Pixeln.
+- Vorabcheck: Die Windows-Befehlsgrenze erforderte getrennte Dateilisten für Format und Lint. Typen, Testauswahl, gemeinsame UI, Skriptprüfungen, Node-, DOM- und Angular-Tests sowie der Bau bestanden, die geänderte Verkäuferprüfung im gezielten Nachlauf. Zusätzlich bestanden die PWA-Skripte mit UTF-8-Ausgabe und der vollständige Node-Testlauf. Der Bau warnt vor der Größe des Startpakets und dem CommonJS-Modul pako.
+- Offen: Physische Geräte, echte Bildschirmtastatur und GitHub-Prüfungen.
+
 ## 2026-12-30 - Juna - Mobile Dialoge und lange Formulare verglichen
 
 - Anlass: Prüfen, wo Vollbild, kompakte Fenster und beim Scrollen erreichbare Aktionen die Bedienung erleichtern. Die Anwendung blieb unverändert.

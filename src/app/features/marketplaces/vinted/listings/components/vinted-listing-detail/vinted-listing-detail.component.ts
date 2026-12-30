@@ -30,6 +30,7 @@ import { ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
+import { MobileSaveBarComponent } from '../../../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { BadgeComponent } from '../../../../../../shared/components/badge/badge.component';
 import { AttributePickerComponent } from '../../../../../../shared/components/attribute-picker/attribute-picker.component';
 import { CardComponent } from '../../../../../../shared/components/card/card.component';
@@ -74,6 +75,7 @@ import { VintedListingEditForm } from './vinted-listing-edit-form';
     CategoryPickerComponent,
     ReactiveFormsModule,
     ButtonComponent,
+    MobileSaveBarComponent,
     BadgeComponent,
     AttributePickerComponent,
     CardComponent,
@@ -109,9 +111,7 @@ export class VintedListingDetailComponent {
   private readonly router = inject(Router);
   private readonly operations = inject(VintedListingOperationStore);
   private readonly destroy = inject(DestroyRef);
-
   private readonly toast = inject(ToastService);
-
   private readonly favoriteMessages = inject(VintedFavoriteMessageApiService);
   private readonly preparedReads = inject(PreparedReadService);
   private readonly workspace = inject(WorkspaceService);

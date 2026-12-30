@@ -80,7 +80,6 @@ const MAX_LISTING_PHOTOS = 20;
     VintedMediaPreviewComponent,
   ],
   templateUrl: './vinted-media-library.component.html',
-  styleUrl: './vinted-media-library.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0 space-y-4' },
 })
