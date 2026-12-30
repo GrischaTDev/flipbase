@@ -68,6 +68,7 @@ describe('NumberInputComponent', () => {
       id: ['id', 1, null],
       ariaLabel: ['ariaLabel', 1, null],
       asCurrency: ['asCurrency', 1, null],
+      fixedDecimals: ['fixedDecimals', 1, null],
       disabled: ['disabled', 1, null],
       showStepper: ['showStepper', 1, null],
     };
@@ -82,6 +83,7 @@ describe('NumberInputComponent', () => {
       id: 'id',
       ariaLabel: 'ariaLabel',
       asCurrency: 'asCurrency',
+      fixedDecimals: 'fixedDecimals',
       disabled: 'disabled',
       showStepper: 'showStepper',
     };
@@ -420,5 +422,42 @@ describe('NumberInputComponent', () => {
     component.writeValue(0);
     component.decrement();
     expect(component.value()).toBe(0);
+  });
+
+  it('formats currency values with two decimal places on load and blur without disrupting typing', () => {
+    fixture.componentRef.setInput('asCurrency', true);
+    fixture.componentRef.setInput('fixedDecimals', 2);
+    component.writeValue(36.8);
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('input');
+    if (!input) throw new Error('Number field missing');
+    expect(input.value).toBe('36,80');
+
+    component.writeValue(25);
+    fixture.detectChanges();
+    expect(input.value).toBe('25,00');
+
+    input.value = '19,5';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(input.value).toBe('19,5');
+    expect(component.value()).toBe(19.5);
+
+    input.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(input.value).toBe('19,50');
+  });
+
+  it('preserves trailing cent zero for fractional currency amounts while keeping whole numbers intact', () => {
+    fixture.componentRef.setInput('asCurrency', true);
+    component.writeValue(36.8);
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('input');
+    if (!input) throw new Error('Number field missing');
+    expect(input.value).toBe('36,80');
+
+    component.writeValue(12);
+    fixture.detectChanges();
+    expect(input.value).toBe('12');
   });
 });

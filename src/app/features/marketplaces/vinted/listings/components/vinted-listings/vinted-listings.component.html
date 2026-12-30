@@ -535,7 +535,17 @@
   }
   @if (priceEditor.open()) {
     <app-vinted-listing-price-dialog
-      [title]="(priceEntry()?.title ?? '') + listingAccountSuffix(priceEntry()?.connectionId)"
+      [title]="priceEntry()?.title ?? ''"
+      [currentPrice]="priceEntry()?.price ?? null"
+      [currency]="priceEntry()?.currency ?? 'EUR'"
+      [imageUrl]="priceEntry()?.imageUrl ?? null"
+      [brand]="priceEntry()?.brand ?? null"
+      [size]="priceEntry()?.size ?? null"
+      [accountLabel]="
+        accountList.showAllAccounts() && priceEntry()?.connectionId
+          ? (accountList.labels().get(priceEntry()!.connectionId) ?? null)
+          : null
+      "
       [form]="priceEditor.form"
       [busy]="savingPrice()"
       [error]="priceEditor.error()"
