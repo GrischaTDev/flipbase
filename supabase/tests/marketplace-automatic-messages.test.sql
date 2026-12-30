@@ -104,7 +104,7 @@ select lives_ok($$
           'enabled', true,
           'steps', jsonb_build_array(
             jsonb_build_object('delaySeconds', 0, 'templates', jsonb_build_array('Danke für deinen Kauf von {article} ({price}, vorher {original_price})!')),
-            jsonb_build_object('delaySeconds', 0, 'templates', jsonb_build_array('Ich packe direkt los!'))
+            jsonb_build_object('delaySeconds', 60, 'templates', jsonb_build_array('Ich packe direkt los!'))
           ),
           'timeRules', jsonb_build_array()
         ),
@@ -193,7 +193,7 @@ select is(
 );
 
 -- 8. Dispatch in Outbox, unsichtbar für manuelle Outbox-Ansicht, sichtbar in Aktionsübersicht, Schritt 1 folgt erst nach sent
-select is(public.marketplace_automatic_messages_dispatch_due(pg_temp.ws(), pg_temp.local_conn()), 2, 'Fällige Schritte werden an Outbox übergeben');
+select is(public.marketplace_automatic_messages_dispatch_due(pg_temp.ws(), pg_temp.local_conn()), 1, 'Fällige Schritte werden an Outbox übergeben');
 select is(
   (select is_automated from public.marketplace_local_message_outbox where workspace_id = pg_temp.ws() and conversation_id = pg_temp.conv_local() limit 1),
   true,
