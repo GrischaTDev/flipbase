@@ -28,7 +28,7 @@ import {
   changedVintedListingTexts,
   enabledVintedSaveButton,
   fillVintedUpdateTexts,
-  isVintedUpdateBlocked,
+  findVintedUpdateBlocker,
   renderVintedUpdateCrops,
 } from './vinted-browser-listing-update-form.ts';
 import {
@@ -37,10 +37,29 @@ import {
   sameVintedListingContent,
   wantedVintedChoiceIds,
 } from './vinted-listing-content-comparison.ts';
+import { listingFieldError } from './vinted-listing-read-error.ts';
 import {
   invalidVintedListingUpdate,
   type VintedListingUpdateRun,
 } from './vinted-listing-update-run.ts';
+
+function readChangedCategoryFields(
+  run: VintedListingUpdateRun,
+): Promise<VintedListingCategoryFields> {
+  const { page, desired } = run;
+  const { accountId } = run.request;
+  const categoryPath = run.request.categoryPath ?? [];
+  if (desired.categoryId === null) throw invalidVintedListingUpdate();
+  run.step = 'fields';
+  return readVintedListingCategoryFields(page, accountId, desired.categoryId, categoryPath, {
+    authorize: run.check,
+    brand: desired,
+    sizeId: desired.sizeId,
+    onReadField: (field) => {
+      run.detail = field;
+    },
+  });
+}
 
 /** Wählt zuerst die neue Kategorie; erst danach stehen ihre Merkmale in der Maske. */
 async function openChangedCategory(
@@ -63,14 +82,7 @@ async function openChangedCategory(
       categoryLabel: desired.categoryLabel,
     },
   );
-  return readVintedListingCategoryFields(page, accountId, desired.categoryId, categoryPath, {
-    authorize: run.check,
-    brand: desired,
-    sizeId: desired.sizeId,
-    onReadField: (field) => {
-      run.detail = field;
-    },
-  });
+  return readChangedCategoryFields(run);
 }
 
 /**
@@ -191,7 +203,7 @@ export async function updateVintedListingThroughForm(
       (field) => categoryChanged || !sameVintedChoice(current.content, desired, field),
     ),
   );
-  const schema = categoryChanged
+  let schema = categoryChanged
     ? await openChangedCategory(run)
     : await readMissingChoices(run, current.schema, changedChoices);
   const changed = new Set([
@@ -200,16 +212,33 @@ export async function updateVintedListingThroughForm(
     ...changedVintedListingTexts(current.content, desired),
   ]);
   run.detail = 'values';
+  let blocked = findVintedUpdateBlocker(
+    desired,
+    desiredPhotos.length,
+    current.schema.acceptedPhotoMimeTypes,
+    schema,
+    changed,
+  );
   if (
-    isVintedUpdateBlocked(
+    blocked &&
+    categoryChanged &&
+    (blocked.field === 'form' ||
+      (editableVintedChoiceFields as readonly string[]).includes(blocked.field))
+  ) {
+    // Nach einem Kategoriewechsel lädt Vinted die Details unter der Kategorie kurz mit Spinner neu.
+    await page.waitForTimeout(1500);
+    await run.check();
+    schema = await readChangedCategoryFields(run);
+    run.detail = 'values';
+    blocked = findVintedUpdateBlocker(
       desired,
       desiredPhotos.length,
       current.schema.acceptedPhotoMimeTypes,
       schema,
       changed,
-    )
-  )
-    throw invalidVintedListingUpdate();
+    );
+  }
+  if (blocked) throw listingFieldError(blocked.field, blocked.code);
   run.detail = undefined;
   if (changed.size === 0 && !photosChanged && !extrasChanged) return 'confirmed';
   const replacements = await renderVintedUpdateCrops(run);

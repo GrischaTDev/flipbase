@@ -4,6 +4,13 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Vinted-Kategoriewechsel nach Nachladen erneut prüfen und Blocker-Feld loggen
+
+- Anlass: Nach dem Ausrollen von PR #1109 lief beim Kategoriewechsel der „Blauer Steppjacke“ (Aktion #958, `2596` → `2614`) die Katalogbaum-Auswahl samt Einlesen durch, brach aber anschließend bei `isVintedUpdateBlocked` mit `Speichern abgebrochen bei merkmale wählen values` ab. Im echten Vinted-Formular zeigte sich beim Kategoriewechsel ein Loading-Spinner, der Marke, Größe und Zustand leert und die Details neu lädt; außerdem verbarg `isVintedUpdateBlocked` bisher, welches konkrete Feld abgelehnt wurde.
+- Worker (`vinted-browser-listing-update-form.ts`, `vinted-browser-listing-full-update.ts`): `findVintedUpdateBlocker` liefert das erste blockierende Validierungsproblem zurück. Blockiert nach einem Kategoriewechsel ein Auswahl- oder Formularfeld, wartet der Worker 1,5 s auf das Nachladen und liest die Kategoriefelder einmal erneut ein; bleibt ein Feld blockiert, meldet `listingFieldError(blocked.field, blocked.code)` künftig exakt das feste Feld (z. B. `verify brand`, `verify size`, `verify package`, `required material`, `form verify`) statt pauschal `values`.
+- Geprüft: `npm --prefix services/marketplace-worker run typecheck` & `build`, gezielte Firefox-Browsertests in `vinted-listing-update.browser.test.ts` (inkl. verzögertem Nachladen nach Kategoriewechsel und präziser Blocker-Feldmeldung) sowie `npm run preflight`.
+- Offen: Native Worker-Browserfälle (28 Dateien), Marketplace-Image-Build und Ausrollen über „Marketplace release“ in der GitHub-CI.
+
 ## 2026-12-30 - Juna - Gleiche Grundfarbe während des Nachrichtenversands
 
 - Wartende und sendende Nachrichten behalten das Gelb gesendeter Nachrichten. Eine halbtransparente Fläche schwächt Text und Uhrzeit ab und zeichnet beides leicht weich. Der Ladekreis bleibt scharf. Bei Erfolg oder Fehler verschwindet die Fläche.

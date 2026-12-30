@@ -1120,6 +1120,74 @@ test('changes an explicitly chosen category through its catalog path and reports
   }
 });
 
+test('retries category fields once after a category-switch reload and names the blocking field on mismatch', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await newListingPage(browser);
+    const fixture = await createVintedListingEditFormFixture(page, {
+      modernControls: true,
+      categoryChangeTree: true,
+      categoryReloadDelayMs: 900,
+    });
+    assert.equal(
+      await updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        base,
+        { ...base, categoryId: 2739, categoryLabel: 'Kinder > Wanderschuhe' },
+        allow,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        [],
+        undefined,
+        undefined,
+        [1193],
+      ),
+      'confirmed',
+    );
+    assert.equal(fixture.saves(), 1);
+    assert.equal(fixture.state().categoryId, 2739);
+
+    const blockedPage = await newListingPage(browser);
+    const blockedFixture = await createVintedListingEditFormFixture(blockedPage, {
+      modernControls: true,
+      categoryChangeTree: true,
+    });
+    await assert.rejects(
+      () =>
+        updateVintedListingContent(
+          blockedPage,
+          '123',
+          '98765',
+          base,
+          {
+            ...base,
+            categoryId: 2739,
+            categoryLabel: 'Kinder > Wanderschuhe',
+            sizeId: 99999,
+            sizeLabel: '9XL',
+          },
+          allow,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          [],
+          undefined,
+          undefined,
+          [1193],
+        ),
+      /Speichern abgebrochen bei merkmale wählen verify size/,
+    );
+    assert.equal(blockedFixture.saves(), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('bestätigt ein geleertes Maß erst nach dem Nachlesen am gespeicherten Inserat', async () => {
   const browser = await firefox.launch();
   try {
