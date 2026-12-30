@@ -98,7 +98,11 @@ test('a released IP stops renewing and a reused IP renews again', async () => {
     },
   );
   assert.deepEqual(await renewal.reconcile(), { enabled: 1, disabled: 1, failed: 0 });
-  assert.deepEqual(renewal.status('101'), { renewal: false, paidUntil: '2027-01-03' });
+  assert.deepEqual(renewal.status('101'), {
+    renewal: false,
+    paidUntil: '2027-01-03',
+    tariffCents: null,
+  });
   assert.deepEqual(toggles, [
     { order_id: 101, is_enabled: false },
     { order_id: 102, is_enabled: true, payment_type: 'card', card_id: 42 },
@@ -233,4 +237,74 @@ test('bezahlte Cloud-Plätze verlängern nur zur Deckung der gebuchten Zeit', as
     toggles.map((toggle) => toggle['order_id']),
     [501, 502, 503],
   );
+});
+
+test('costSummary fasst laufende 30-Tage-Tarife und nächste Verlängerungen in USD-Cent zusammen', async () => {
+  const tariff = (id: number, renew: boolean, price: number, expire = '2099-01-03') =>
+    order(id, renew, {
+      expire_date: expire + ' 14:30:00',
+      auto_extend_settings: {
+        is_enabled: renew,
+        product_plan: { name: '30 Days', price, discount_percent: 0 },
+      },
+    });
+  const rows: Row[] = [101, 102, 103].map((id) => ({
+    order_reference: String(id),
+    expires_at: id === 103 ? '2000-01-01T00:00:00Z' : '2099-01-03T14:30:00Z',
+    marketplace_cloud_setups: id === 101 ? used : released,
+  }));
+  const { renewal } = fixture(rows, {
+    '101': tariff(101, true, 4),
+    '102': tariff(102, false, 4.25),
+    '103': tariff(103, false, 4, '2000-01-01'),
+  });
+  // Vor dem Abgleich sind laufende Verträge noch unvollständig.
+  assert.deepEqual(renewal.costSummary(rows), {
+    activeContracts: 0,
+    renewingContracts: 0,
+    totalCents: null,
+    nextRenewalCents: null,
+    incomplete: true,
+  });
+  await renewal.reconcile();
+  assert.deepEqual(renewal.status('101'), {
+    renewal: true,
+    paidUntil: '2099-01-03',
+    tariffCents: 400,
+  });
+  assert.deepEqual(renewal.costSummary(rows), {
+    activeContracts: 2,
+    renewingContracts: 1,
+    totalCents: 825,
+    nextRenewalCents: 400,
+    incomplete: false,
+  });
+});
+
+test('costSummary meldet unbekannte Gesamtsumme bei unklarem Tarif, behält aber bekannte Verlängerungen', async () => {
+  const tariff = (id: number, renew: boolean, price: number) =>
+    order(id, renew, {
+      expire_date: '2099-01-03 14:30:00',
+      auto_extend_settings: {
+        is_enabled: renew,
+        product_plan: { name: '30 Days', price, discount_percent: 0 },
+      },
+    });
+  const rows: Row[] = [201, 202].map((id) => ({
+    order_reference: String(id),
+    expires_at: '2099-01-03T14:30:00Z',
+    marketplace_cloud_setups: id === 201 ? used : released,
+  }));
+  const { renewal } = fixture(rows, {
+    '201': tariff(201, true, 4),
+    '202': tariff(202, false, 0.001),
+  });
+  await renewal.reconcile();
+  assert.deepEqual(renewal.costSummary(rows), {
+    activeContracts: 2,
+    renewingContracts: 1,
+    totalCents: null,
+    nextRenewalCents: 400,
+    incomplete: false,
+  });
 });

@@ -8,7 +8,7 @@ import {
   ElementRef,
   viewChild,
 } from '@angular/core';
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { CurrencyPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import {
   LucideActivity,
@@ -28,6 +28,7 @@ import {
 } from '@lucide/angular';
 import { PreparedReadService } from '../../../../core/services/prepared-read.service';
 import { requestedLoading } from '../../../../core/utils/requested-loading';
+import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
@@ -55,12 +56,20 @@ interface ProxyIp {
   created: string;
   expires: string;
   paidUntil: string | null;
+  tariffCents?: number | null;
   enabled: boolean;
   retired: boolean;
   managed: boolean;
   busy: boolean;
   renewal: boolean | null;
   accounts: Account[];
+}
+export interface ProxyCostSummary {
+  activeContracts: number;
+  renewingContracts: number;
+  totalCents: number | null;
+  nextRenewalCents: number | null;
+  incomplete: boolean;
 }
 const actions = {
   buy: 'IP buchen',
@@ -95,6 +104,7 @@ interface Inventory {
   history: Change[];
   canBuy: boolean;
   canManage: boolean;
+  costs?: ProxyCostSummary | null;
 }
 interface Dialog {
   action: Action | 'history';
@@ -137,9 +147,11 @@ const messages: Record<string, string> = {
   styleUrl: './proxy-admin.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CurrencyPipe,
     DatePipe,
     NgTemplateOutlet,
     LucideDynamicIcon,
+    BadgeComponent,
     ButtonComponent,
     CardComponent,
     CustomSearchInputComponent,
@@ -182,7 +194,13 @@ export class ProxyAdminComponent {
     pending: 'In Einrichtung',
     moving: 'Umzug läuft',
   };
-  readonly data = signal<Inventory>({ ips: [], history: [], canBuy: false, canManage: false });
+  readonly data = signal<Inventory>({
+    ips: [],
+    history: [],
+    canBuy: false,
+    canManage: false,
+    costs: null,
+  });
   readonly customers = signal<{ label: string; value: string }[]>([]);
   readonly customer = signal<string | null>(
     inject(ActivatedRoute).snapshot.queryParamMap.get('customer') ?? '',
