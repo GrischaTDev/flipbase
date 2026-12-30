@@ -246,6 +246,8 @@ def plan_backups(directory, nightly_count=7, weekly_count=0):
     for path in directory.iterdir():
         if RELEASE_PATTERN.fullmatch(path.name) and is_encrypted_backup(path):
             releases.append(path)
+        if nightly_count is None:
+            continue
         match = NIGHTLY_PATTERN.fullmatch(path.name)
         if match and BACKUP_EXTENSIONS[match[1]] == match[3] and is_encrypted_backup(path):
             nightly.setdefault(match[2], {})[match[1]] = path
@@ -565,7 +567,7 @@ def main():
         help="Auch gestoppte Chromium-Telemetrie und Archivcaches sicher bereinigen",
     )
     parser.add_argument("--backup-directory", type=Path, default=Path("/var/backups/flipbase"))
-    parser.add_argument("--nightly-count", type=int, choices=range(1, 8), default=7)
+    parser.add_argument("--nightly-count", type=int, choices=range(1, 8), help="Alte age-Tagesstände nur bei expliziter Angabe einbeziehen.")
     parser.add_argument("--deploy-directory", type=Path, default=Path("/opt/flipbase"))
     parser.add_argument(
         "--chromium-directory", type=Path, default=Path("/opt/flipbase-marketplace/chromium")

@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Alte Tagesstände aus der Release-Bereinigung genommen
+
+- Die Übergangsregel hielt elf externe age-Sätze dauerhaft fest. Nach erfolgreicher Borg-Wiederherstellung wurden gezielt 33 Dateien entfernt. Borg behält sieben Tages- und vier zusätzliche Wochenstände.
+- Beide Server berücksichtigen bei der age-Bereinigung nur noch die drei neuesten Release-Punkte als Rückfallstände. Der lokale Satz vom 07.10.2026 bleibt separat erhalten.
+- 40 Linux-Tests, beide produktiven Vorschauen und der externe Prüfsummenvergleich bestanden. Die elf Borg-Archive und alle übrigen Dateien im externen age-Verzeichnis blieben beim Löschen unverändert.
+
 ## 2026-12-30 - Juna - Vinted-Kategoriewechsel nach Nachladen erneut prüfen und Blocker-Feld loggen
 
 - Anlass: Nach dem Ausrollen von PR #1109 lief beim Kategoriewechsel der „Blauer Steppjacke“ (Aktion #958, `2596` → `2614`) die Katalogbaum-Auswahl samt Einlesen durch, brach aber anschließend bei `isVintedUpdateBlocked` mit `Speichern abgebrochen bei merkmale wählen values` ab. Im echten Vinted-Formular zeigte sich beim Kategoriewechsel ein Loading-Spinner, der Marke, Größe und Zustand leert und die Details neu lädt; außerdem verbarg `isVintedUpdateBlocked` bisher, welches konkrete Feld abgelehnt wurde.

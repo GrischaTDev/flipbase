@@ -1,7 +1,7 @@
 # Betrieb und Wiederherstellung der Flipbase-Sicherungen
 
-Stand 07.10.2026: Umsetzung und manuelle Pilotprüfung abgeschlossen. Die bisherigen
-produktiven Cronaufträge bleiben bis zum freigegebenen PR und der Umschaltung aktiv.
+Seit der Umstellung übernimmt Borg die nächtliche Historie. Am 30.12.2026 wurden
+nach erfolgreicher Borg-Wiederherstellung die elf externen age-Tagesstände entfernt.
 
 ## Aufbau
 
@@ -18,11 +18,11 @@ produktiven Cronaufträge bleiben bis zum freigegebenen PR und der Umschaltung a
   Wochenstände bleiben erhalten; Borg kann anfangs zusätzlich den ältesten Stand schützen.
 - Vor Releases bleibt die bestehende strikte age-Sicherung der Datenbank aktiv.
   Lokal und extern bleiben drei Punkte. Die vorhandene `rrsync -wo -no-del`-Beschränkung
-  wird nicht gelockert. Bestehende nächtliche age-Stände werden übergangsweise extern
-  auf sieben Tages- und vier zusätzliche Wochenstände begrenzt.
-- Lokal bleibt während des Übergangs ein geprüfter alter age-Tagesstand zusätzlich
-  zum aktuellen Rohstand erhalten. Erst nach geprüftem Borg-Betrieb den Altbestand
-  gesondert ausmustern; der Umbau löscht ihn nicht pauschal.
+  bleibt bestehen. Beide Bereinigungsaufträge berücksichtigen im age-Verzeichnis
+  nur Release-Sicherungen. Die lokale Prüfung vergleicht die drei neuesten
+  Release-Sicherungen mit ihren externen Kopien.
+- Der lokale age-Tagesstand vom 07.10.2026 bleibt außerhalb der automatischen
+  Bereinigung. Für diesen Altstand wird keine externe Kopie mehr vorausgesetzt.
 
 Der Dateikopie und dem Datenbankabzug müssen unveränderte Storage-Metadaten und
 Dateiinhalte gegenüberstehen. Bei zwischenzeitlichen Änderungen wird kein neuer
@@ -98,8 +98,8 @@ Rückfallordner sichern. Haupt- und Backupserverzugänge bleiben getrennt. Nach 
    `storage.objects` müssen auch in den wiederhergestellten Dateien vorhanden sein.
 5. Erst danach `backup.sh` installieren. Der vorhandene 03:30-Cron bleibt unverändert.
    `cron-aufraeumen-n8n-server` ersetzt auf dem zweiten Server die pauschale
-   30-Tage-Löschung. `cron-server-storage` begrenzt den alten lokalen age-Bestand auf
-   einen extern bestätigten Tagesstand. Vorschauen vor dem ersten Löschlauf prüfen.
+   30-Tage-Löschung. `cron-server-storage` läuft ohne `--nightly-count`.
+   Beide Vorschauen vor dem ersten Löschlauf prüfen.
 6. `cron-backup-restore-test` mit `0644` als `/etc/cron.d/flipbase-backup-restore-test`
    installieren. Er prüft sonntags um 04:30 eine private Kopie des aktuellen lokalen
    Stands. Der separate Borg-Restore wird zusätzlich nach wesentlichen Änderungen
