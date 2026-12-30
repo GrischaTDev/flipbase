@@ -56,6 +56,11 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Geprüft: Berechnete Höhen und Auswahl im Vinted-Entwurf, Profil, Einstellungen, Einkauf und Tarifauswahl in Chromium mit Maus und emulierter Touchbedienung. Die vollständigen Node-Tests für die gemeinsamen Stile bestanden.
 - Offen: Native Geräte und die GitHub-Prüfungen stehen aus. Die Änderung bleibt getrennt vom lokalen Entwurf der KI-Vorschau.
 
+## 2026-12-30 - Juna - Chrome-Cache des Snipers auf 256 MiB ausrichten
+
+- Chrome erhält beim Start des Sniper-Profils `--disk-cache-size=268435456`. So kann Chrome ältere Einträge im laufenden Betrieb verdrängen. Der Wert gilt als Richtwert, einzelne Cachebereiche können zusammen mehr belegen.
+- Der Starttest prüft den genauen Wert und schließt doppelte Angaben aus. Er schlug vor der Änderung fehl. Typprüfung, Build und 509 Sniper-Tests bestanden lokal. Sieben Tests zu Profilsperren sind unter Windows ausgenommen und laufen unter Linux in der CI.
+
 ## 2026-12-30 - Juna - Alte Tagesstände aus der Release-Bereinigung genommen
 
 - Die Übergangsregel hielt elf externe age-Sätze dauerhaft fest. Nach erfolgreicher Borg-Wiederherstellung wurden gezielt 33 Dateien entfernt. Borg behält sieben Tages- und vier zusätzliche Wochenstände.

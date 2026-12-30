@@ -90,6 +90,7 @@ export class ChromeProcess {
     this.launch('openbox', []);
     this.launch('/usr/bin/google-chrome-stable', [
       `--user-data-dir=${this.options.profileDir}`,
+      `--disk-cache-size=${256 * 1024 * 1024}`,
       '--no-first-run',
       '--no-default-browser-check',
       '--lang=de-DE',
