@@ -4,6 +4,13 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Ausnahmen bei mobilen Feldhöhen und Touchflächen geprüft
+
+- Anlass: Gilt die gewählte Höhe in allen Bereichen der Anwendung? Reine Prüfung ohne Änderung der Oberfläche.
+- Geprüft: 382 Angular-Vorlagen einschließlich der neuen Chatvorlagen aus dem Hauptzweig gesichtet. Im lokalen Bau des Aufgabenstands 37 Ansichten mit Testdaten in Chromium bei 390 CSS-Pixeln Breite und emulierter Touchbedienung gemessen. Alle 110 erfassten einzeiligen Standardfelder hatten 40 sichtbare und 44 bedienbare Pixel.
+- Befund: Beide KI-Aktionen im Inserat wachsen mit dem zweizeiligen Text auf 55 sichtbare Pixel. Einzelne Reiter und der Bestellbutton zeigen 44 Pixel. Der Shop verwendet Feldhöhen von 31 bis 42 Pixeln. Kalender, Zurück, Spaltenmenü und Ansichtswechsel haben zum Teil kleinere Trefferflächen. Uploadflächen und mehrzeilige Inhalte wachsen mit ihrem Inhalt.
+- Grenzen: KI-Aktionen, Kaufdatum und Shop zusätzlich bei 320 und 448 Pixeln geprüft. Keine vollständige Messung aller Dialoge, Kontozustände oder echter Geräte.
+
 ## 2026-12-30 - Juna - Mobile Felder und Buttons mit 40 Pixeln sichtbarer Höhe
 
 - Anlass: Die mittlere Variante aus dem Vergleich soll für die mobile Ansicht gelten und die Trefferfläche von 44 CSS-Pixeln behalten.
