@@ -31,11 +31,13 @@ describe('ChromeProcess', () => {
   it('shares a concurrent start and refuses to restart after an unexpected child exit', async () => {
     const profileDir = await mkdtemp(join(tmpdir(), 'sniper-profile-'));
     const children: ChildProcess[] = [];
+    let chromeArgs: string[] = [];
     try {
       const runtime = new ChromeProcess(
         { profileDir, cdpPort: 9228 },
         {
-          spawn: () => {
+          spawn: (file, args) => {
+            if (file === '/usr/bin/google-chrome-stable') chromeArgs = args;
             const child = new ChildProcess();
             vi.spyOn(child, 'kill').mockReturnValue(false);
             children.push(child);
@@ -47,6 +49,9 @@ describe('ChromeProcess', () => {
       );
       await Promise.all([runtime.start(), runtime.start()]);
       expect(children).toHaveLength(3);
+      expect(chromeArgs.filter((arg) => arg.startsWith('--disk-cache-size='))).toEqual([
+        '--disk-cache-size=268435456',
+      ]);
       children[2]?.emit('exit', 1, null);
       await expect(runtime.start()).rejects.toThrow('beendet');
       expect(children).toHaveLength(3);
