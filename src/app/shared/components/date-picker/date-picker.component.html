@@ -10,7 +10,7 @@
       [attr.aria-label]="ariaLabel() || null"
       (input)="onInput($event)"
       (blur)="onBlur($event)"
-      class="linear-input min-h-8 w-full rounded-md px-2.5 py-1 pr-9 text-body tabular-nums transition-colors"
+      class="linear-input min-h-8 w-full rounded-md px-2.5 py-1 pr-9 pointer-coarse:pr-12 text-body tabular-nums transition-colors"
       autocomplete="off"
       inputmode="numeric"
     />
@@ -24,7 +24,7 @@
       [attr.aria-expanded]="isOpen()"
       [attr.aria-controls]="calendarId()"
       aria-haspopup="dialog"
-      class="absolute right-1.5 flex size-7 items-center justify-center rounded-md text-fb-text-muted transition-colors hover:bg-fb-primary/10 hover:text-fb-primary disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/50 cursor-pointer"
+      class="fb-touch-surface fb-touch-square absolute right-1.5 pointer-coarse:right-0 flex size-7 items-center justify-center rounded-md text-fb-text-muted transition-colors hover:bg-fb-primary/10 hover:text-fb-primary disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/50 cursor-pointer"
       [class.text-fb-primary]="isOpen()"
       aria-label="Kalender öffnen"
     >
@@ -38,7 +38,7 @@
     #calendar
     [id]="calendarId()"
     [attr.popover]="supportsPopover ? 'manual' : null"
-    class="fb-popover-enter z-50 w-64 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-fb-border bg-fb-surface p-2.5 shadow-lg"
+    class="fb-popover-enter z-50 w-64 pointer-coarse:w-88 max-w-[calc(100vw-0.5rem)] overflow-y-auto rounded-lg border border-fb-border bg-fb-surface p-2.5 shadow-lg pointer-coarse:max-sm:px-0"
     [class]="supportsPopover ? 'fixed inset-auto m-0' : 'absolute left-0 top-full mt-2'"
     [style.left.px]="supportsPopover ? calendarPosition().left : null"
     [style.top.px]="supportsPopover ? calendarPosition().top : null"
@@ -50,7 +50,7 @@
       <button
         type="button"
         (click)="navigateMonth(-1)"
-        class="flex size-7 items-center justify-center rounded-lg text-fb-text-muted transition hover:bg-fb-surface-hover hover:text-fb-text-primary cursor-pointer"
+        class="fb-touch-surface fb-touch-square flex size-7 items-center justify-center rounded-lg text-fb-text-muted transition hover:bg-fb-surface-hover hover:text-fb-text-primary cursor-pointer"
         aria-label="Voriger Monat"
       >
         <svg [lucideIcon]="prevIcon" aria-hidden="true" class="size-3.5"></svg>
@@ -61,7 +61,7 @@
       <button
         type="button"
         (click)="navigateMonth(1)"
-        class="flex size-7 items-center justify-center rounded-lg text-fb-text-muted transition hover:bg-fb-surface-hover hover:text-fb-text-primary cursor-pointer"
+        class="fb-touch-surface fb-touch-square flex size-7 items-center justify-center rounded-lg text-fb-text-muted transition hover:bg-fb-surface-hover hover:text-fb-text-primary cursor-pointer"
         aria-label="Nächster Monat"
       >
         <svg [lucideIcon]="nextIcon" aria-hidden="true" class="size-3.5"></svg>
@@ -69,7 +69,7 @@
     </div>
 
     <div #calendarGrid role="grid" aria-label="Kalendertage">
-      <div class="mb-1.5 grid grid-cols-7 gap-0.5" role="row">
+      <div class="mb-1.5 grid grid-cols-7 gap-0.5 pointer-coarse:gap-0" role="row">
         @for (tag of weekdays; track tag) {
           <span class="text-center text-xs font-semibold text-fb-text-dimmed" role="columnheader">
             {{ tag }}
@@ -79,7 +79,7 @@
 
       <div class="space-y-0.5" role="rowgroup">
         @for (week of weeks(); track week[0].date) {
-          <div class="grid grid-cols-7 gap-0.5" role="row">
+          <div class="grid grid-cols-7 gap-0.5 pointer-coarse:gap-0" role="row">
             @for (t of week; track t.date) {
               <button
                 type="button"
@@ -87,7 +87,7 @@
                 (keydown)="onCalendarKeydown($event, t.date)"
                 [attr.tabindex]="focusedDate() === t.date ? 0 : -1"
                 role="gridcell"
-                class="flex h-8 w-full items-center justify-center rounded-md text-body transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/50"
+                class="fb-touch-surface flex h-8 w-full items-center justify-center rounded-md text-body transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/50"
                 [class.text-fb-text-dimmed]="t.isOutside && !t.isSelected"
                 [class.text-fb-text-secondary]="!t.isOutside && !t.isSelected && !t.isToday"
                 [class.font-bold]="t.isToday || t.isSelected"
@@ -113,7 +113,7 @@
       <button
         type="button"
         (click)="selectToday()"
-        class="font-semibold text-fb-brand hover:underline cursor-pointer"
+        class="fb-touch-surface font-semibold text-fb-brand hover:underline cursor-pointer"
       >
         Heute
       </button>
@@ -122,7 +122,7 @@
         <button
           type="button"
           (click)="selectDate('')"
-          class="text-fb-text-muted hover:text-fb-critical cursor-pointer"
+          class="fb-touch-surface text-fb-text-muted hover:text-fb-critical cursor-pointer"
         >
           Löschen
         </button>

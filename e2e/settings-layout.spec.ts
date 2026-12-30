@@ -838,6 +838,68 @@ for (const { hasTouch, theme } of [
   });
 }
 
+test.describe('Mobile Feldhöhen', () => {
+  test.use({ viewport: { width: 320, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('behält 40 sichtbare und 44 bedienbare Pixel bei Kalender, Aktionen und Shop', async ({
+    page,
+  }) => {
+    await settingsBackend(page);
+    async function check(control: Locator) {
+      await expect(control).toBeVisible();
+      await expect
+        .poll(() =>
+          control.evaluate((element) => {
+            const css = getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+            const inset =
+              css.backgroundClip === 'padding-box'
+                ? parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth)
+                : 0;
+            return {
+              height: rect.height,
+              wideEnough: rect.width >= 44,
+              visible: rect.height - inset,
+            };
+          }),
+        )
+        .toEqual({ height: 44, wideEnough: true, visible: 40 });
+    }
+
+    await page.goto('/purchases');
+    await check(page.getByRole('button', { name: 'Spalten und Sortierung anpassen' }));
+    await page.goto('/purchases/new');
+    await check(page.getByRole('button', { name: 'Zurück zu Einkäufen' }));
+    const calendar = page.getByRole('button', { name: 'Kalender öffnen' });
+    await check(calendar);
+    await calendar.tap({ position: { x: 12, y: 1 } });
+    await check(page.getByRole('gridcell').first());
+    await page.keyboard.press('Escape');
+
+    await page.goto('/marketplaces/vinted/listings');
+    await check(page.getByRole('button', { name: 'Rasteransicht' }));
+    await check(page.getByRole('button', { name: 'Listenansicht' }));
+    await page.goto('/marketplaces/vinted/listings/new');
+    const actions = page.locator('[data-ai-feature-band] button');
+    await expect(actions).toHaveCount(2);
+    for (const action of await actions.all()) {
+      await check(action);
+      expect(
+        await action.evaluate(
+          (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+        ),
+      ).toBe(true);
+    }
+
+    await page.goto('/shop');
+    await check(page.getByRole('textbox', { name: 'Artikel, Marke oder Modell suchen' }));
+    await check(page.getByRole('combobox', { name: 'Zustand' }));
+    await check(page.getByRole('combobox', { name: 'Sortieren' }));
+    await check(page.getByRole('button', { name: 'Abonnieren' }));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+});
+
 test('Rechtliches öffnet Dokumente und Vertragsaktionen in der App @pwa-layout', async ({
   page,
 }, testInfo) => {

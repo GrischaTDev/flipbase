@@ -208,7 +208,7 @@ export class DatePickerComponent implements ControlValueAccessor {
           // Die oberste Browserebene entkommt Overflow und Transform der Karten/Dialoge.
           panel.showPopover();
           const anchor = this.elementRef.nativeElement.getBoundingClientRect();
-          const margin = 8;
+          const margin = Math.min(8, (window.innerWidth - panel.offsetWidth) / 2);
           const gap = 8;
           const below = Math.max(0, window.innerHeight - anchor.bottom - gap - margin);
           const above = Math.max(0, anchor.top - gap - margin);

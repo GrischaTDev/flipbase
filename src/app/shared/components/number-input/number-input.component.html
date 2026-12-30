@@ -8,7 +8,7 @@
     <div class="mt-2.5 flex w-full items-center justify-center gap-3">
       <ng-content select="[hero-start]" />
       <div
-        class="inline-flex items-baseline justify-center gap-1 border-b-2 pb-1 transition-colors"
+        class="inline-flex items-baseline justify-center gap-1 border-b-2 pb-1 pointer-coarse:pb-0 transition-colors"
         [class]="error() ? 'border-fb-critical' : 'border-fb-border focus-within:border-fb-primary'"
       >
         <input
@@ -36,7 +36,7 @@
           (input)="handleInput($event)"
           (compositionend)="handleInput($event)"
           (keydown)="handleKeydown($event)"
-          class="bg-transparent text-center text-2xl font-bold tracking-tight text-fb-text-primary tabular-nums outline-none disabled:cursor-not-allowed disabled:opacity-50"
+          class="fb-touch-surface bg-transparent text-center text-2xl font-bold tracking-tight text-fb-text-primary tabular-nums outline-none disabled:cursor-not-allowed disabled:opacity-50"
         />
         @if (unit()) {
           <span class="pointer-events-none text-lg font-semibold text-fb-text-muted select-none">

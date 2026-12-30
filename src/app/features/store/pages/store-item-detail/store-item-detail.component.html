@@ -3,7 +3,7 @@
   <div class="flex items-center justify-between">
     <a
       routerLink="/shop"
-      class="inline-flex items-center gap-1.5 text-xs font-bold text-shop-muted hover:text-shop-ink transition cursor-pointer"
+      class="fb-touch-surface fb-shop-control inline-flex items-center gap-1.5 text-xs font-bold text-shop-muted hover:text-shop-ink transition cursor-pointer"
     >
       <svg [lucideIcon]="backIcon" class="w-4 h-4"></svg>
       <span>Zurück zum Sortiment</span>
@@ -12,7 +12,7 @@
     <button
       type="button"
       (click)="onShareProduct()"
-      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-shop-paper border border-shop-line text-xs font-semibold text-shop-body hover:text-shop-ink hover:bg-shop-canvas transition cursor-pointer shadow-2xs"
+      class="fb-touch-surface fb-shop-control inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-shop-paper border border-shop-line text-xs font-semibold text-shop-body hover:text-shop-ink hover:bg-shop-canvas transition cursor-pointer shadow-2xs"
     >
       <svg
         [lucideIcon]="linkCopied() ? copiedIcon : shareIcon"
@@ -219,7 +219,7 @@
                     <a
                       [routerLink]="productStorePath(variant.id, variant.urlHandle)"
                       [attr.aria-current]="variant.id === currentItem.id ? 'page' : null"
-                      class="rounded-lg border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-shop-ink"
+                      class="fb-touch-surface fb-shop-control rounded-lg border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-shop-ink"
                       [class.border-shop-ink]="variant.id === currentItem.id"
                       [class.border-shop-line-strong]="variant.id !== currentItem.id"
                       >{{ variant.size || 'Ohne Größe' }} · {{ variant.color || 'Ohne Farbe' }}</a
@@ -243,7 +243,7 @@
             <button
               type="button"
               (click)="onBuyNow(currentItem)"
-              class="w-full py-3.5 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer bg-shop-ink hover:bg-shop-ink-soft text-shop-paper shadow-sm shadow-shop-ink/20 transition"
+              class="fb-touch-surface fb-shop-control w-full py-3.5 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer bg-shop-ink hover:bg-shop-ink-soft text-shop-paper shadow-sm shadow-shop-ink/20 transition"
             >
               <svg [lucideIcon]="bagIcon" class="w-4 h-4"></svg>
               <span>Direkt zur Kasse</span>
@@ -252,7 +252,7 @@
             <button
               type="button"
               (click)="onAddToCart(currentItem)"
-              class="w-full py-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer bg-shop-fill hover:bg-shop-line text-shop-ink-soft border border-shop-line transition"
+              class="fb-touch-surface fb-shop-control w-full py-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer bg-shop-fill hover:bg-shop-line text-shop-ink-soft border border-shop-line transition"
             >
               <svg [lucideIcon]="bagIcon" class="w-4 h-4"></svg>
               <span>In den Warenkorb legen</span>
@@ -276,7 +276,7 @@
       </p>
       <a
         routerLink="/shop"
-        class="bg-shop-ink hover:bg-shop-ink-soft text-shop-paper inline-flex px-4 py-2 rounded-xl text-xs font-bold mt-2 shadow-sm"
+        class="fb-touch-surface fb-shop-control bg-shop-ink hover:bg-shop-ink-soft text-shop-paper inline-flex px-4 py-2 rounded-xl text-xs font-bold mt-2 shadow-sm"
       >
         Zum Shop-Sortiment
       </a>

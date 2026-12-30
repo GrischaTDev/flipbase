@@ -131,7 +131,7 @@
           [disabled]="isCreatingInvoice()"
           [attr.aria-busy]="isCreatingInvoice()"
           [attr.aria-disabled]="isCreatingInvoice()"
-          class="px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer bg-shop-paper border border-shop-line-strong text-shop-ink-soft hover:bg-shop-canvas shadow-xs transition disabled:cursor-not-allowed disabled:opacity-50"
+          class="fb-touch-surface fb-shop-control px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer bg-shop-paper border border-shop-line-strong text-shop-ink-soft hover:bg-shop-canvas shadow-xs transition disabled:cursor-not-allowed disabled:opacity-50"
         >
           <svg [lucideIcon]="fileIcon" class="w-4 h-4 text-shop-body"></svg>
           <span>{{
@@ -141,7 +141,7 @@
 
         <a
           routerLink="/shop"
-          class="px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer bg-shop-ink hover:bg-shop-ink-soft text-shop-paper shadow-sm transition"
+          class="fb-touch-surface fb-shop-control px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer bg-shop-ink hover:bg-shop-ink-soft text-shop-paper shadow-sm transition"
         >
           <svg [lucideIcon]="bagIcon" class="w-4 h-4"></svg>
           <span>Weiter einkaufen</span>
@@ -149,7 +149,7 @@
 
         <a
           routerLink="/sales"
-          class="px-5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer bg-shop-fill hover:bg-shop-line text-shop-body border border-shop-line transition"
+          class="fb-touch-surface fb-shop-control px-5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer bg-shop-fill hover:bg-shop-line text-shop-body border border-shop-line transition"
         >
           <span>Händler-Cockpit</span>
         </a>
@@ -167,7 +167,7 @@
       <h3 class="text-base font-bold text-shop-ink">Bestellung nicht gefunden</h3>
       <a
         routerLink="/shop"
-        class="bg-shop-ink hover:bg-shop-ink-soft text-shop-paper inline-flex px-4 py-2 rounded-xl text-xs font-bold shadow-sm"
+        class="fb-touch-surface fb-shop-control bg-shop-ink hover:bg-shop-ink-soft text-shop-paper inline-flex px-4 py-2 rounded-xl text-xs font-bold shadow-sm"
       >
         Zum Shop-Sortiment
       </a>

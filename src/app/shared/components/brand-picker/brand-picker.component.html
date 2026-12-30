@@ -43,7 +43,7 @@
         type="button"
         (click)="clear()"
         aria-label="Marke entfernen"
-        class="absolute right-1 top-1/2 flex min-h-6 min-w-6 -translate-y-1/2 items-center justify-center rounded-md p-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-fb-text-muted transition-colors hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
+        class="fb-touch-surface fb-touch-square absolute right-1 top-1/2 flex min-h-6 min-w-6 -translate-y-1/2 items-center justify-center rounded-md p-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-fb-text-muted transition-colors hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
       >
         <svg [lucideIcon]="clearIcon" class="size-3.5" aria-hidden="true"></svg>
       </button>
@@ -63,7 +63,7 @@
             <button
               type="button"
               (click)="retryLoad()"
-              class="min-h-8 rounded-lg px-2 text-body font-medium text-fb-text-primary transition-colors hover:bg-fb-primary-subtle"
+              class="fb-touch-surface min-h-8 rounded-lg px-2 text-body font-medium text-fb-text-primary transition-colors hover:bg-fb-primary-subtle"
             >
               Erneut versuchen
             </button>
@@ -94,7 +94,7 @@
               [attr.aria-selected]="value() === brand.id"
               (click)="choose(brand)"
               (mousemove)="activeIndex.set(index)"
-              class="flex min-h-6 w-full items-center gap-2 rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body text-fb-text-primary transition-colors"
+              class="fb-touch-surface flex min-h-6 w-full items-center gap-2 rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body text-fb-text-primary transition-colors"
               [class.bg-fb-surface-alt]="activeIndex() === index"
               [class.font-semibold]="value() === brand.id"
             >
@@ -115,7 +115,7 @@
               [disabled]="creating()"
               (click)="createFromQuery()"
               (mousemove)="activeIndex.set(createIndex())"
-              class="flex min-h-6 w-full items-center gap-2 rounded-md bg-[var(--fb-control-bg)] px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body font-medium text-fb-text-primary transition-colors disabled:opacity-60"
+              class="fb-touch-surface flex min-h-6 w-full items-center gap-2 rounded-md bg-[var(--fb-control-bg)] px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body font-medium text-fb-text-primary transition-colors disabled:opacity-60"
               [class.bg-fb-primary-subtle]="activeIndex() === createIndex()"
             >
               <svg [lucideIcon]="plusIcon" class="size-4 shrink-0" aria-hidden="true"></svg>

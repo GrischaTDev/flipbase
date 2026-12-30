@@ -4,6 +4,14 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Weitere mobile Eingaben und Aktionen auf 40 sichtbare Pixel abgestimmt
+
+- Anlass: Die Prüfung zeigte abweichende Höhen bei KI-Aktionen, Reitern, Symbolen und im Shop.
+- Änderung: Auch diese Bedienelemente verwenden 40 sichtbare Pixel bei 44 Pixeln Trefferhöhe. Kalender, Tabellenmenü, Ansichtswechsel und geteilte Aktionen bekommen Platz für die einzelnen Trefferflächen. Das KI-Band bleibt zweispaltig. Shop-Kopf, Filter und Zahlungsfelder passen sich an schmale Bildschirme an. Uploadflächen, mehrzeilige Eingaben und anklickbare Karten behalten ihre eigenen Maße.
+- Geprüft: 395 Messungen an Standardfeldern und Aktionen in 37 Ansichten bei 390 Pixeln Breite, zusätzliche Kontrollen bei 320 und 448 Pixeln. Der neue Browserfall prüft auch den oberen Rand des Kalenderbuttons. 38 Browserfälle, die Node-Tests und der lokale Vorabcheck bestanden.
+- Testumgebung: Die vorhandene lokale Storage-API scheitert beim Speichern der Testfotos mit PostgreSQL 42P10. Beide Galeriefälle bestanden mit derselben Testdatei in einer getrennten lokalen Supabase mit den Projektmigrationen. Diese Umgebung wurde wieder entfernt.
+- Offen: Physische Geräte und die GitHub-Prüfungen.
+
 ## 2026-12-30 - Juna - Ausnahmen bei mobilen Feldhöhen und Touchflächen geprüft
 
 - Anlass: Gilt die gewählte Höhe in allen Bereichen der Anwendung? Reine Prüfung ohne Änderung der Oberfläche.
