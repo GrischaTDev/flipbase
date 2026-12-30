@@ -4,6 +4,14 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Modernisiertes Vinted-Preis-Modal und vollständige Nachkommastellen
+
+- Anlass: Im „Preis ändern“-Dialog von Vinted-Inseraten wurden abschließende Nullen im Eingabefeld abgeschnitten (z. B. `36,8` statt `36,80`), und das bisherige Modal bestand lediglich aus einem überbreiten leeren Zahlenfeld ohne Preisvergleich oder Schnellauswahl.
+- Zahlenfeld (`NumberInputComponent`): Neues optionales `[fixedDecimals]` (z. B. `2`) sowie Erhalt abschließender Cent-Nullen bei `[asCurrency]="true"` für gebrochene Beträge (beim Laden, programmatischen Setzen und Verlassen des Felds, ohne laufendes Tippen zu stören). Zusätzlich neue `presentation="hero"` mit zentrierter 24-px-Anzeige und optionalen Start-/End-Slots für Stepper-Schaltflächen.
+- Preis-Modal (`VintedListingPriceDialogComponent`, `VintedListingsComponent`): Umbau auf Fokus-Preisbühne mit Artikelkopf (Vorschaubild, Titel, Marke, Größe, aktueller Preis), zentrierter 24-px-Preiseingabe flankiert von runden `−`/`+`-Buttons (±1 €), Live-Differenz-Pill (Euro & Prozent), 4er-Schnellanpassung (`−2 €`, `−5 €`, `−10 %`, `−20 %`) samt Zurücksetzen sowie adaptiver Darstellung (Bottom Sheet mobil, zentriert am Desktop). Bestehende E2E-Erwartungen in `e2e/vinted-listing-edge-cases.spec.ts` auf zwei Nachkommastellen (`29,90`, `24,50`) nachgezogen.
+- Geprüft: Shared-UI-Prüfung (390 Dateien, 0 Befunde), gezielte Tests (`number-input.component.angular.spec.ts` 21/21, `vinted-listing-price-dialog.component.angular.spec.ts` 3/3, `item-create-modal-package.angular.spec.ts` 3/3) sowie vollständiges `npm run preflight` (Format, Lint, Typen, Suite-Audit, `cleanup:check`, betroffene Node-/Angular-Tests, Produktionsbau & PWA-Inventar).
+- Offen: Browser-E2E (`e2e/vinted-listing-edge-cases.spec.ts`) in der GitHub-CI.
+
 ## 2026-12-30 - Juna - Proxy-Kosten im Admin auf aktive Verlängerungen umgestellt und Fremdtexte entfernt
 
 - Anlass: In der Admin-Übersicht und bei Proxy-IPs standen interne Hinweise auf WF Clients, die nicht in die App gehören. Zudem blieb „Proxy-Kosten / 30 Tage“ leer (`–`), weil IPRoyal für auslaufende Verträge mit abgeschalteter Auto-Verlängerung keinen Verlängerungstarif liefert.

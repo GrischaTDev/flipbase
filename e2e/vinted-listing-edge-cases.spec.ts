@@ -1686,7 +1686,7 @@ for (const width of [390, 1440])
         await openPrice();
         const dialog = page.getByRole('dialog', { name: 'Preis ändern', exact: true });
         const input = dialog.getByRole('spinbutton', { name: 'Neuer Verkaufspreis', exact: true });
-        await expect(input).toHaveValue('29,9');
+        await expect(input).toHaveValue('29,90');
         await expect(input).toBeEnabled();
         expect(reads).toBe(0);
         await page.keyboard.press('Escape');
@@ -1747,7 +1747,7 @@ for (const width of [390, 1440])
         );
         expect(reads).toBe(0);
         await openPrice();
-        await expect(input).toHaveValue('24,5');
+        await expect(input).toHaveValue('24,50');
         await page.keyboard.press('Escape');
         await expect(opener).toBeFocused();
         await wardrobe.getByRole('button', { name: 'Listenansicht', exact: true }).click();

@@ -59,7 +59,7 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
   private readonly decimalSeparator =
     new Intl.NumberFormat(this.locale).formatToParts(1.1).find((part) => part.type === 'decimal')
       ?.value ?? '.';
-  readonly presentation = input<'default' | 'stepper'>('default');
+  readonly presentation = input<'default' | 'stepper' | 'hero'>('default');
   readonly label = input('');
   readonly helpText = input('');
   readonly error = input<string | null>(null);
@@ -75,6 +75,7 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
   readonly ariaDescribedby = input<string>('');
   readonly ariaInvalid = input<boolean | string | null>(null);
   readonly asCurrency = input<boolean>(false);
+  readonly fixedDecimals = input<number | null>(null);
   readonly inputControl = new FormControl('', { nonNullable: true });
   readonly disabled = input<boolean>(false);
   /** Kompatibilität für bestehende Aufrufer; visuelle Stepper werden nicht mehr gerendert. */
@@ -86,6 +87,10 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
 
   readonly effectiveId = computed(() => this.id() || this.generatedId);
   readonly effectiveDisabled = computed(() => this.disabled() || this.isAccessorDisabled());
+  readonly heroInputText = signal('');
+  readonly heroWidthCh = computed(() =>
+    Math.max(5.5, Math.min(11, this.heroInputText().length + 1)),
+  );
 
   readonly isAtMin = computed(() => {
     const minVal = this.min();
@@ -100,18 +105,31 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
   private onChange: (value: number | null) => void = () => undefined;
   private onTouched: () => void = () => undefined;
   private onValidatorChange: () => void = () => undefined;
+  private isUserEditing = false;
 
   constructor() {
     this.inputControl.valueChanges.pipe(takeUntilDestroyed()).subscribe((text) => {
+      this.heroInputText.set(text);
       const amount = this.parseAmount(text);
       this.onChange(amount);
       this.value.set(amount);
     });
     effect(() => {
       const amount = this.value();
-      // Numerisch gleiche Rückmeldungen dürfen Eingabetext und Cursor nicht ersetzen.
-      if (this.parseAmount(this.inputControl.value) !== amount) {
-        this.inputControl.setValue(this.formatAmount(amount), { emitEvent: false });
+      this.asCurrency();
+      this.fixedDecimals();
+      const currentText = this.inputControl.value;
+      // Numerisch gleiche Rückmeldungen dürfen Eingabetext und Cursor während der Eingabe nicht ersetzen.
+      if (this.parseAmount(currentText) !== amount) {
+        const formatted = this.formatAmount(amount);
+        this.inputControl.setValue(formatted, { emitEvent: false });
+        this.heroInputText.set(formatted);
+      } else if (!this.isUserEditing && amount !== null) {
+        const formatted = this.formatAmount(amount);
+        if (currentText !== formatted) {
+          this.inputControl.setValue(formatted, { emitEvent: false });
+          this.heroInputText.set(formatted);
+        }
       }
     });
     effect(() => {
@@ -129,7 +147,10 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
   }
 
   writeValue(val: number | null): void {
-    this.inputControl.setValue(this.formatAmount(val), { emitEvent: false });
+    this.isUserEditing = false;
+    const formatted = this.formatAmount(val);
+    this.inputControl.setValue(formatted, { emitEvent: false });
+    this.heroInputText.set(formatted);
     this.value.set(val);
   }
 
@@ -163,12 +184,14 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || (event instanceof InputEvent && event.isComposing))
       return;
+    this.isUserEditing = true;
     const normalized = input.value.replace(/[.,]/g, this.decimalSeparator);
     if (normalized === input.value) return;
     const start = input.selectionStart;
     const end = input.selectionEnd;
     const direction = input.selectionDirection;
     this.inputControl.setValue(normalized, { emitEvent: false });
+    this.heroInputText.set(normalized);
     input.setSelectionRange(start, end, direction ?? undefined);
   }
 
@@ -188,6 +211,17 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
   }
 
   handleBlur(): void {
+    this.isUserEditing = false;
+    if (this.fixedDecimals() !== null || this.asCurrency()) {
+      const amount = this.parseAmount(this.inputControl.value);
+      if (amount !== null) {
+        const formatted = this.formatAmount(amount);
+        if (this.inputControl.value !== formatted) {
+          this.inputControl.setValue(formatted, { emitEvent: false });
+          this.heroInputText.set(formatted);
+        }
+      }
+    }
     this.onTouched();
   }
 
@@ -222,8 +256,15 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
   }
 
   private formatAmount(amount: number | null): string {
-    return amount === null || !Number.isFinite(amount)
-      ? ''
-      : String(amount).replace('.', this.decimalSeparator);
+    if (amount === null || !Number.isFinite(amount)) return '';
+    const decimals = this.fixedDecimals();
+    if (decimals !== null) return amount.toFixed(decimals).replace('.', this.decimalSeparator);
+    const text =
+      this.asCurrency() &&
+      !Number.isInteger(amount) &&
+      Math.abs(amount * 100 - Math.round(amount * 100)) < 1e-6
+        ? amount.toFixed(2)
+        : String(amount);
+    return text.replace('.', this.decimalSeparator);
   }
 }
