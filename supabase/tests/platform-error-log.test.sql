@@ -185,9 +185,9 @@ with pro_booking as (
   returning id
 )
 insert into public.account_subscription_changes(account_id,booking_id,expected_revision,details,status,expires_at,addon_subscription_id,addon_paid_until,addon_status)
-select '56000000-0000-4000-8000-000000000003',id,0,'{"subscriptionId":"sub_pro_live","additionalSeats":1}'::jsonb,'applied',now()+interval '1 hour','sub_addon_paid',now()+interval '20 days','active' from pro_booking
+select '56000000-0000-4000-8000-000000000003'::uuid,id,0,'{"subscriptionId":"sub_pro_live","additionalSeats":1}'::jsonb,'applied',now()+interval '1 hour','sub_addon_paid',now()+interval '20 days','active' from pro_booking
 union all
-select '56000000-0000-4000-8000-000000000003',id,0,'{"subscriptionId":"sub_pro_live","additionalSeats":2}'::jsonb,'applied',now()+interval '1 hour','sub_addon_gift',now()+interval '20 days','gift' from pro_booking;
+select '56000000-0000-4000-8000-000000000003'::uuid,id,0,'{"subscriptionId":"sub_pro_live","additionalSeats":2}'::jsonb,'applied',now()+interval '1 hour','sub_addon_gift',now()+interval '20 days','gift' from pro_booking;
 insert into public.cloud_beta_subscriptions(account_id,plan_key,seats,addon_seats,subscription_id,subscription_status,paid_from,paid_until,cancels_at) values
  ('56000000-0000-4000-8000-000000000004','beta',1,0,'sub_beta_canceling','active',now()-interval '1 day',now()+interval '10 days',now()+interval '10 days'),
  ('56000000-0000-4000-8000-000000000005','ultra',6,0,'sub_ultra_expired','active',now()-interval '30 days',now()-interval '1 day',null);
