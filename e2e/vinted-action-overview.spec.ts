@@ -443,6 +443,7 @@ for (const [width, theme] of [
       await expect(waiting).toHaveCount(0);
       await expect(checking).toHaveCount(0);
       await expect(overview.getByRole('button', { name: 'Ergebnis nachprüfen' })).toBeVisible();
+      await expect(overview.getByRole('tab', { name: 'Vergangen 1', exact: true })).toBeVisible();
     },
   );
 }
@@ -806,9 +807,24 @@ test('zeigt bestätigte Vinted-Veröffentlichungen im Verlauf und bricht wartend
   await expect(page.locator('app-toast-container')).not.toContainText('Veröffentlicht');
 
   const clear = overview.getByRole('button', { name: 'Verlauf leeren' });
+  const pastTab = overview.getByRole('tab', { name: /^Vergangen/ });
+  // Zusammen mit der unbestätigten Angebotsannahme ergeben sich 20 Einträge.
+  fixture.setListingJobs(
+    Array.from({ length: 19 }, (_, index) => ({
+      ...completed,
+      id: String(200 + index),
+      draftId: String(300 + index),
+      externalId: String(400 + index),
+    })),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(pastTab).toHaveAccessibleName('Vergangen 20');
+  // Eine Seitenübersetzung kann den Textknoten bei unveränderter Anzeige ersetzen.
+  await pastTab.getByText('20', { exact: true }).evaluate((badge) => badge.replaceChildren('20'));
   await clear.click();
   await expect(clear).toBeDisabled();
-  await expect(overview.getByRole('tab', { name: /^Vergangen/ })).toBeFocused();
+  await expect(pastTab).toBeFocused();
+  await expect(pastTab).toHaveAccessibleName('Vergangen 0');
   await expect(publications).toHaveCount(0);
   await page.reload();
   await page.getByRole('button', { name: 'Laufende Aktionen (2)' }).click();
@@ -832,6 +848,7 @@ test('zeigt bestätigte Vinted-Veröffentlichungen im Verlauf und bricht wartend
   ]);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(publications).toContainText('Neues Tuch');
+  await expect(pastTab).toHaveAccessibleName('Vergangen 1');
   await expect(publications.getByText('Wollschal', { exact: true })).toHaveCount(0);
 });
 

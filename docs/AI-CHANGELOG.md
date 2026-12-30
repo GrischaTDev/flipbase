@@ -4,6 +4,13 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-30 - Juna - Zähler im offenen Aktionsverlauf aktualisieren
+
+- Nach „Verlauf leeren“ konnte „Vergangen“ weiterhin 20 anzeigen. In Chromium ließ sich das durch Ersetzen des Textknotens nachstellen, wie es bei einer Seitenübersetzung vorkommen kann. Der Auslöser im gemeldeten Browser bleibt offen.
+- Der gemeinsame Reiter aktualisiert die Zahl direkt am Element und nimmt nur die Zahl von der Übersetzung aus. Auswahl, Fokus und gespeicherter Verlauf bleiben unverändert.
+- Geprüft mit Playwright in Chromium. Vor der Korrektur blieb die 20 im nachgestellten Fall stehen. Danach bestanden alle 21 Fälle in `e2e/vinted-action-overview.spec.ts`, einschließlich 20 auf 0 im offenen Drawer, neuer Einträge und weiterhin zu prüfender Aktionen.
+- Offen bleiben die Pflichtprüfungen auf GitHub.
+
 ## 2026-12-30 - Juna - Vinted-Kategoriewechsel beim Bearbeiten über den Katalogpfad stabilisieren
 
 - Anlass: Das Ändern der Kategorie bei bestehenden Vinted-Inseraten schlug in der Produktion reproduzierbar mit `provider_failed` (`Error: Speichern abgebrochen bei merkmale wählen`) fehl (Aktion #943 „Blauer Steppjacke“ `2596` → `2614` und zuvor Aktion #226 `2551` → `582`). Beim Kategoriewechsel übergab `openChangedCategory` bisher immer einen leeren `categoryPath = []`, sodass der Worker die neue Kategorie über das Suchfeld statt über den Katalogbaum suchen musste und auch das anschließende Auslesen und Gegenlesen ohne Pfad ausführte.
