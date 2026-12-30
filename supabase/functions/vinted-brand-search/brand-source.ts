@@ -1,6 +1,7 @@
 export interface VintedBrand {
   id: number;
   name: string;
+  isHvf?: boolean;
 }
 
 export type VintedFetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
@@ -59,12 +60,15 @@ export async function searchVintedBrands(
       typeof id !== 'number' ||
       !Number.isSafeInteger(id) ||
       id <= 0 ||
+      id > 2147483647 ||
       typeof title !== 'string' ||
       !title.trim() ||
+      title.trim().length > 200 ||
       seen.has(id)
     )
       continue;
-    brands.push({ id, name: title.trim() });
+    const isHvf = value['is_hvf'];
+    brands.push({ id, name: title.trim(), ...(typeof isHvf === 'boolean' ? { isHvf } : {}) });
     seen.add(id);
   }
   return brands;

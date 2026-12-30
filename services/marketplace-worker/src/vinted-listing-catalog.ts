@@ -41,6 +41,12 @@ export interface VintedListingCatalogField {
   readonly recommendedId?: number;
 }
 
+export interface VintedListingCatalogBrand {
+  readonly id: number;
+  readonly name: string;
+  readonly isHvf: boolean;
+}
+
 export interface VintedListingCatalogColor extends VintedListingCatalogChoice {
   readonly hex: string;
   readonly code: string;
@@ -55,6 +61,7 @@ export interface VintedListingCatalogCategoryFields {
 export interface VintedListingCatalogRead {
   readonly observedAt: string;
   readonly tree?: readonly VintedListingCatalogNode[];
+  readonly brands?: readonly VintedListingCatalogBrand[];
   readonly colors?: readonly VintedListingCatalogColor[];
   readonly categories: readonly VintedListingCatalogCategoryFields[];
 }
@@ -83,6 +90,18 @@ const label = (value: unknown, max = 200): string => {
   });
   return text && text.length <= max && !control ? text : invalid();
 };
+
+export function parseVintedListingBrands(input: unknown): VintedListingCatalogBrand[] {
+  const values = record(input)['brands'];
+  if (!Array.isArray(values) || values.length > 200) return invalid();
+  return values.flatMap((value) => {
+    const item = record(value);
+    const id = item['id'];
+    const isHvf = item['is_hvf'];
+    if (!positive(id) || typeof isHvf !== 'boolean') return [];
+    return [{ id, name: label(item['title']), isHvf }];
+  });
+}
 
 /** Verkaufsbaum aus `GET /api/v2/item_upload/catalogs`. */
 export function parseVintedListingCatalogTree(input: unknown): VintedListingCatalogNode[] {
@@ -275,13 +294,17 @@ export function parseVintedListingColors(input: unknown): VintedListingCatalogCo
 export function parseVintedListingCatalogRead(input: unknown): VintedListingCatalogRead {
   const value = record(input);
   if (
-    Object.keys(value).some((key) => !['observedAt', 'tree', 'colors', 'categories'].includes(key))
+    Object.keys(value).some(
+      (key) => !['observedAt', 'tree', 'colors', 'brands', 'categories'].includes(key),
+    )
   )
     invalid();
   const observedAt = value['observedAt'];
   if (typeof observedAt !== 'string' || !Number.isFinite(Date.parse(observedAt))) invalid();
   const categories = value['categories'];
   if (!Array.isArray(categories) || categories.length > 500) invalid();
+  const brands = value['brands'];
+  if (brands !== undefined && (!Array.isArray(brands) || brands.length > 10000)) return invalid();
   const tree =
     value['tree'] === undefined
       ? undefined
@@ -298,6 +321,17 @@ export function parseVintedListingCatalogRead(input: unknown): VintedListingCata
     observedAt: observedAt as string,
     ...(tree ? { tree } : {}),
     ...(colors ? { colors } : {}),
+    ...(brands
+      ? {
+          brands: brands.map((entry: unknown) => {
+            const brand = record(entry);
+            const id = brand['id'];
+            const isHvf = brand['isHvf'];
+            if (!positive(id) || typeof isHvf !== 'boolean') return invalid();
+            return { id, name: label(brand['name']), isHvf };
+          }),
+        }
+      : {}),
     categories: (categories as unknown[]).map((entry) => {
       const item = record(entry);
       if (!positive(item['categoryId']) || !Array.isArray(item['fields'])) return invalid();

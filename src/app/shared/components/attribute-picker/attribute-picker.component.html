@@ -2,6 +2,7 @@
   [controlId]="fieldId()"
   [label]="label()"
   [required]="requiredIndicator()"
+  [helpText]="helpText()"
   [error]="error()"
 >
   <div class="relative">
@@ -44,6 +45,9 @@
           aria-hidden="true"
         ></span>
       }
+      @if (!multiple() && !isEditing() && lockedOptions().has(value())) {
+        <svg [lucideIcon]="lockIcon" class="size-3.5 shrink-0" aria-hidden="true"></svg>
+      }
       <input
         #field
         [id]="fieldId()"
@@ -56,7 +60,9 @@
         [attr.aria-activedescendant]="activeDescendantId()"
         [attr.aria-invalid]="error() ? 'true' : null"
         [attr.aria-required]="requiredIndicator() ? 'true' : null"
-        [attr.aria-describedby]="error() ? fieldId() + '-error' : null"
+        [attr.aria-describedby]="
+          error() ? fieldId() + '-error' : helpText() ? fieldId() + '-help' : null
+        "
         [placeholder]="multiple() && selected().length ? '' : placeholder()"
         [value]="query()"
         [disabled]="isDisabled()"
@@ -123,13 +129,17 @@
             </button>
           }
           @for (option of matches(); track option; let index = $index) {
+            @let unavailable =
+              disabledOptions().has(option) || (limitReached() && !selected().includes(option));
             <button
               type="button"
               role="option"
               [id]="listboxId() + '-' + (index + clearOffset())"
               [attr.aria-selected]="selected().includes(option)"
-              [attr.aria-disabled]="limitReached() && !selected().includes(option) ? 'true' : null"
+              [attr.aria-disabled]="unavailable ? 'true' : null"
               [class.opacity-50]="limitReached() && !selected().includes(option)"
+              [class.text-fb-text-secondary]="disabledOptions().has(option)"
+              [class.cursor-not-allowed]="unavailable"
               (click)="choose(option)"
               class="fb-touch-surface flex min-h-6 w-full items-center justify-between rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fb-focus"
               [class.bg-fb-surface-hover]="activeIndex() === index + clearOffset()"
@@ -148,6 +158,14 @@
                   ></span>
                 }
                 <span class="truncate">{{ option }}</span>
+                @if (lockedOptions().has(option)) {
+                  <svg
+                    [lucideIcon]="lockIcon"
+                    class="ml-auto size-3.5 shrink-0"
+                    aria-hidden="true"
+                  ></svg>
+                  <span class="sr-only">Eingeschränkte Änderung</span>
+                }
               </span>
             </button>
           }

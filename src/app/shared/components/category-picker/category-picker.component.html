@@ -87,6 +87,15 @@
           class="linear-input m-1.5 min-h-7 shrink-0 rounded-[7px] px-2.5 py-0.5 text-body text-fb-text-primary pointer-coarse:min-h-11"
         />
 
+        @if (restrictionHint()) {
+          <p
+            role="note"
+            class="flex shrink-0 items-start gap-2 px-3 pb-2 text-label text-fb-text-secondary"
+          >
+            <svg [lucideIcon]="lockIcon" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true"></svg>
+            {{ restrictionHint() }}
+          </p>
+        }
         @if (!isSearching() && currentParent(); as parent) {
           <div class="shrink-0 border-t border-fb-line">
             <button

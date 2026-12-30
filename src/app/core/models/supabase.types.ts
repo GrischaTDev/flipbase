@@ -12337,6 +12337,28 @@ export type Database = {
         }
         Relationships: []
       }
+      vinted_listing_brands: {
+        Row: {
+          id: number
+          is_hvf: boolean
+          observed_at: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          id: number
+          is_hvf: boolean
+          observed_at: string
+          title: string
+        }
+        Update: {
+          id?: number
+          is_hvf?: boolean
+          observed_at?: string
+          title?: string
+        }
+        Relationships: []
+      }
       vinted_listing_categories: {
         Row: {
           fields_observed_at: string | null
@@ -18553,6 +18575,10 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: boolean
+      }
+      marketplace_save_vinted_listing_brands: {
+        Args: { p_brands: Json; p_observed_at: string }
+        Returns: number
       }
       marketplace_save_vinted_listing_categories: {
         Args: { p_categories: Json; p_observed_at: string }

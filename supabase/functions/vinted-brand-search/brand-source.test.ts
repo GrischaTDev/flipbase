@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { searchVintedBrands, type VintedFetch } from './brand-source.ts';
 
 Deno.test(
-  'searches Vinted with anonymous cookies and returns only brand names and IDs',
+  'searches Vinted with anonymous cookies and returns brand IDs, names and known restrictions',
   async () => {
     const requests: { url: string; cookie: string | null }[] = [];
     const fetchFn = async (input: string | URL, init?: RequestInit): Promise<Response> => {
@@ -18,8 +18,8 @@ Deno.test(
       }
       return Response.json({
         brands: [
-          { id: 88, title: 'Ralph Lauren', item_count: 123 },
-          { id: 4273, title: 'Polo Ralph Lauren', item_count: 45 },
+          { id: 88, title: 'Ralph Lauren', is_hvf: true, item_count: 123 },
+          { id: 4273, title: 'Polo Ralph Lauren', is_hvf: false, item_count: 45 },
           { id: 0, title: 'Invalid' },
         ],
       });
@@ -28,8 +28,8 @@ Deno.test(
     const brands = await searchVintedBrands('Ralph Lauren', fetchFn);
 
     assert.deepEqual(brands, [
-      { id: 88, name: 'Ralph Lauren' },
-      { id: 4273, name: 'Polo Ralph Lauren' },
+      { id: 88, name: 'Ralph Lauren', isHvf: true },
+      { id: 4273, name: 'Polo Ralph Lauren', isHvf: false },
     ]);
     assert.equal(requests[0]?.cookie, null);
     assert.equal(requests[1]?.url, 'https://www.vinted.de/api/v2/brands?keyword=Ralph+Lauren');

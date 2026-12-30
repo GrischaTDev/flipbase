@@ -8,6 +8,7 @@ import {
   parseVintedListingCatalogTree,
   parseVintedListingCategoryAttributes,
   parseVintedListingColors,
+  parseVintedListingBrands,
   type VintedListingCatalogRead,
 } from '../src/vinted-listing-catalog.ts';
 
@@ -282,6 +283,27 @@ function store(handler: (url: URL, init?: RequestInit) => Response) {
   });
   return { instance, calls };
 }
+
+test('speichert bekannte Markeneinschränkungen unabhängig vom Luxusstatus', async () => {
+  const brands = parseVintedListingBrands({
+    brands: [
+      { id: 110522, title: 'Blauer', is_hvf: true },
+      { id: 43777, title: 'Jott', is_hvf: false, is_luxury: true },
+      { id: 3, title: 'Unbekannt' },
+    ],
+  });
+  assert.deepEqual(brands, [
+    { id: 110522, name: 'Blauer', isHvf: true },
+    { id: 43777, name: 'Jott', isHvf: false },
+  ]);
+  assert.throws(() =>
+    parseVintedListingCatalogRead({ ...read, brands: [{ ...brands[0], isHvf: 'false' }] }),
+  );
+  const { instance, calls } = store(() => Response.json(2));
+  await instance.save({ observedAt: read.observedAt, categories: [], brands });
+  assert.equal(calls[0]?.url.pathname, '/rest/v1/rpc/marketplace_save_vinted_listing_brands');
+  assert.deepEqual(calls[0]?.body, { p_observed_at: read.observedAt, p_brands: brands });
+});
 
 test('wählt einen fehlenden Baum und Endkategorien ohne oder mit alten Feldern', async () => {
   const empty = store(() => Response.json([]));

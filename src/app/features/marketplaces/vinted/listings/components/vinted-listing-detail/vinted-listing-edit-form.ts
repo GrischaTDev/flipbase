@@ -2,6 +2,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { computed, inject, signal, type Signal, type WritableSignal } from '@angular/core';
 import { FormBuilder, Validators } from '@angular/forms';
 import type { SelectOption } from '../../../../../../shared/components/custom-select/custom-select.component';
+import { VintedListingBrandProtection } from '../../services/vinted-listing-brand-protection';
 import { VintedListingCategoryService } from '../../services/vinted-listing-category.service';
 import { VintedCategoryFieldStore } from '../../services/vinted-category-field.store';
 import {
@@ -188,6 +189,9 @@ export class VintedListingEditForm {
       for (const { field, label } of this.choiceFields())
         if (!values[field] && (this.categoryChanged() || Boolean(this.initialFields?.[field])))
           errors[field] = 'Bitte ergänze das Feld „' + label + '“.';
+      if (this.protectedBrand() && this.savedBrand()?.brandId !== this.retainedBrandId())
+        errors['brand'] =
+          'Vinted lässt diese Marke hier nicht zu. Wähle eine andere passende Marke oder stelle den Artikel neu ein.';
       if (this.categoryChanged()) {
         const missing = (['condition', 'package'] as const).filter(
           (field) => !this.choiceFields().some((choice) => choice.field === field),
@@ -231,6 +235,18 @@ export class VintedListingEditForm {
   });
   /** Ein getippter Name ohne Treffer aus der Suche ist noch keine Vinted-Marke. */
   readonly pendingBrandText = signal<string | null>(null);
+  private readonly protection = inject(VintedListingBrandProtection);
+  readonly retainedBrandId = computed(() =>
+    this.categoryChanged() ? null : (this.current()?.content.brandId ?? null),
+  );
+  readonly checkingBrand = computed(() => {
+    const id = this.savedBrand()?.brandId;
+    return !!id && id !== this.retainedBrandId() && this.protection.loadingId() === id;
+  });
+  readonly protectedBrand = computed(() =>
+    this.protection.protectedBrand(this.savedBrand()?.brandId),
+  );
+
   readonly brandPending = computed(() => this.pendingBrandText() !== null);
   readonly packageChoice = computed(
     () => this.choiceFields().find((choice) => choice.field === 'package') ?? null,
@@ -430,6 +446,17 @@ export class VintedListingEditForm {
 
   selectBrand(selection: VintedListingBrandSelection): void {
     if (!this.listing.editing() || this.listing.busy()) return;
+    if (
+      selection.brandId !== this.retainedBrandId() &&
+      this.protection.protectedBrand(selection.brandId)
+    )
+      return;
+    if (
+      this.editingSnapshot()
+        ?.schema.fields.find((field) => field.field === 'brand')
+        ?.choices.some((choice) => choice.id === selection.brandId && choice.disabled)
+    )
+      return;
     if (!this.categoryChanged())
       this.current.update((snapshot) => snapshot && withVintedListingBrand(snapshot, selection));
     this.categoryEdit.update((snapshot) => snapshot && withVintedListingBrand(snapshot, selection));

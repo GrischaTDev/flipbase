@@ -1628,7 +1628,7 @@ for (const width of [1440, 390])
           json: {
             brands: [
               { id: 317425, name: 'Jako-o' },
-              { id: 254956, name: 'Jako' },
+              { id: 254956, name: 'Jako', isHvf: true },
             ],
           },
         });
@@ -1646,10 +1646,13 @@ for (const width of [1440, 390])
         );
         await expect(brandField).toHaveCSS('height', '44px');
       }
-      await expect(page.getByRole('option', { name: 'Jako', exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('option', { name: /Jako eingeschränkte Änderung/i }),
+      ).toBeVisible();
       expect(searches).toEqual([{ keyword: 'Jako', workspaceId }]);
-      await page.getByRole('option', { name: 'Jako', exact: true }).click();
+      await page.getByRole('option', { name: /Jako eingeschränkte Änderung/i }).click();
       await page.keyboard.press('Escape');
+      await expect(brand).toHaveAccessibleDescription(/neu einstellen/);
       await saveDraft(page);
       await expect.poll(() => state.draft().content.brandId).toBe(254956);
       expect(state.draft().content.brandLabel).toBe('Jako');

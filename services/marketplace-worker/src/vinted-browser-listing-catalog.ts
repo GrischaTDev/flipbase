@@ -8,6 +8,8 @@ import {
   parseVintedListingCatalogTree,
   parseVintedListingCategoryAttributes,
   parseVintedListingColors,
+  parseVintedListingBrands,
+  type VintedListingCatalogBrand,
   parseVintedListingPackageField,
   type VintedListingCatalogCategoryFields,
   type VintedListingCatalogRead,
@@ -119,6 +121,7 @@ export async function readVintedListingCatalog(
         return null;
       }
     };
+    const brands = new Map<number, VintedListingCatalogBrand>();
     for (const categoryId of options.categoryIds) {
       if (Date.now() >= deadline) break;
       await wait(delayMs);
@@ -128,13 +131,22 @@ export async function readVintedListingCatalog(
             attributes: [{ code: 'category', value: [categoryId] }],
           }),
         );
-        if (fields.some((field) => field.code === 'package')) {
-          categories.push({ categoryId, fields });
-          continue;
+        let parcel = null;
+        if (!fields.some((field) => field.code === 'package')) {
+          await wait(delayMs);
+          parcel = await packageField(categoryId, fields.length);
         }
-        await wait(delayMs);
-        const parcel = await packageField(categoryId, fields.length);
         categories.push({ categoryId, fields: parcel ? [...fields, parcel] : fields });
+        if (fields.some((field) => field.code === 'brand') && Date.now() < deadline) {
+          await wait(delayMs);
+          try {
+            const response = await request(`/api/v2/item_upload/brands?category_id=${categoryId}`);
+            for (const brand of parseVintedListingBrands(response)) brands.set(brand.id, brand);
+          } catch (error) {
+            if (error instanceof CatalogRequestStopped) break;
+            process.stderr.write(`Vinted-Marken der Kategorie ${categoryId} fehlen!\n`);
+          }
+        }
       } catch (error) {
         if (error instanceof CatalogRequestStopped) break;
         // Eine einzelne fehlerhafte Kategorie verhindert nicht den Rest des Laufs.
@@ -148,6 +160,7 @@ export async function readVintedListingCatalog(
       observedAt,
       ...(tree ? { tree } : {}),
       ...(colors ? { colors } : {}),
+      ...(brands.size ? { brands: [...brands.values()] } : {}),
       categories,
     };
   } finally {

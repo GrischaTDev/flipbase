@@ -553,6 +553,13 @@
                   [attr.aria-busy]="fields.categoryLoading() ? true : null"
                 >
                   <app-category-picker
+                    [restrictionHint]="
+                      protection.protectedBrand(fields.savedBrand()?.brandId)
+                        ? '„' +
+                          fields.savedBrand()?.brandLabel +
+                          '“ lässt sich nach dem Veröffentlichen nur eingeschränkt ändern.'
+                        : ''
+                    "
                     label="Kategorie"
                     [requiredIndicator]="true"
                     [error]="

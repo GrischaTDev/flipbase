@@ -237,6 +237,22 @@ describe('Stored Vinted listing editing', () => {
       applyStoredVintedListingEdit(stored, ambiguous, { ...fields, size: String(size.id) }),
     ).toThrow();
   });
+  it('gibt eine im Formular gesperrte Marke durch die Suche nicht wieder frei', () => {
+    const { stored } = fixture();
+    const choice = stored.schema.fields.find((field) => field.field === 'brand')!.choices[0];
+    const blocked = {
+      ...stored,
+      schema: {
+        ...stored.schema,
+        fields: stored.schema.fields.map((field) =>
+          field.field === 'brand' ? { ...field, choices: [{ ...choice, disabled: true }] } : field,
+        ),
+      },
+    };
+    expect(withVintedListingBrand(blocked, { brandId: choice.id, brandLabel: choice.label })).toBe(
+      blocked,
+    );
+  });
   it('übernimmt eine gesuchte Marke, die Vinted im Formular nicht vorschlägt', () => {
     const { current, stored, fields } = fixture();
     const searched = withVintedListingBrand(stored, { brandId: 4242, brandLabel: 'Levi’s' });
