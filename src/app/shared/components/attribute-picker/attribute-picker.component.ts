@@ -16,7 +16,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
-import { LucideCheck, LucideDynamicIcon, LucideX } from '@lucide/angular';
+import { LucideCheck, LucideDynamicIcon, LucideLock, LucideX } from '@lucide/angular';
 
 const VIEWPORT_MARGIN = 8;
 const PANEL_GAP = 6;
@@ -57,6 +57,10 @@ export class AttributePickerComponent implements ControlValueAccessor {
 
   readonly label = input.required<string>();
   readonly options = input.required<readonly string[]>();
+  protected readonly lockIcon = LucideLock;
+  readonly lockedOptions = input<ReadonlySet<string>>(new Set());
+  readonly disabledOptions = input<ReadonlySet<string>>(new Set());
+  readonly helpText = input('');
   readonly swatches = input<Readonly<Record<string, string>>>({});
   readonly multiple = input(false);
   /** `false`: Nur vorgegebene Werte sind wählbar, etwa die Auswahl eines Marktplatzes. */
@@ -226,7 +230,7 @@ export class AttributePickerComponent implements ControlValueAccessor {
 
   choose(option: string): void {
     const value = option.trim();
-    if (!value || this.isDisabled()) return;
+    if (!value || this.isDisabled() || this.disabledOptions().has(value)) return;
     if (this.multiple()) {
       const selected = this.selected();
       const existingIndex = selected.findIndex((item) => normalized(item) === normalized(value));

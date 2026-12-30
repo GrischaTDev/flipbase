@@ -139,6 +139,7 @@ export async function mockMarketplace(
       return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } });
     };
   });
+  await page.route('**/rest/v1/vinted_listing_brands?*', (route) => route.fulfill({ json: [] }));
   await page.route('**/marketplace-browser/healthz', (route) =>
     route.fulfill({
       json: { ok: true, readOnly: !browserLogin, apiVersion: 2, accountActionsEnabled: true },

@@ -65,6 +65,30 @@ function setup() {
   return { fixture, component: fixture.componentInstance, search, selected, closed };
 }
 describe('Vinted listing brand dialog', () => {
+  it('lässt geschützte Marken bei Neuanlage und unveränderter Zuordnung zu', async () => {
+    const { fixture, component, search, selected } = setup();
+    const brand = { id: 110522, name: 'Blauer', isHvf: true };
+    fixture.componentRef.setInput('inline', true);
+    fixture.componentRef.setInput('retainedBrandId', null);
+    search.mockResolvedValue([brand]);
+    component.query.setValue('Blauer');
+    await component.search();
+    expect(component.disabledOptions().has('Blauer')).toBe(true);
+    component.choose(brand);
+    component.labelControl.setValue('Blauer');
+    expect(selected).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('retainedBrandId', brand.id);
+    expect(component.disabledOptions().has('Blauer')).toBe(false);
+    component.choose(brand);
+    expect(selected).toHaveBeenCalledTimes(1);
+    fixture.componentRef.setInput('retainedBrandId', undefined);
+    await component.search();
+    component.choose(brand);
+    expect(selected).toHaveBeenCalledTimes(2);
+    fixture.componentRef.setInput('initialLabel', brand.name);
+    fixture.componentRef.setInput('savedBrand', { brandId: brand.id, brandLabel: brand.name });
+    expect(component.brandHint()).toContain('neu einstellen');
+  });
   it('bestätigt die bereits gespeicherte Marke mit ihrer Kennung auch während eine Suche läuft', async () => {
     const f = setup();
     f.fixture.componentRef.setInput('inline', true);

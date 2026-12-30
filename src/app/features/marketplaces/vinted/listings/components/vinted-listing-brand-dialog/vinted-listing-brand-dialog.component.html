@@ -3,6 +3,9 @@
     label="Marke"
     placeholder="Marke suchen"
     [options]="labels()"
+    [lockedOptions]="lockedOptions()"
+    [disabledOptions]="disabledOptions()"
+    [helpText]="brandHint()"
     [liveText]="true"
     [clearable]="true"
     [browseOnOpen]="true"
@@ -18,6 +21,11 @@
       @if (loading()) {
         <p role="status" class="px-2.5 py-1 text-xs text-fb-text-secondary">
           Marken werden gesucht …
+        </p>
+      }
+      @if (disabledOptions().size) {
+        <p class="px-2.5 py-1 text-xs text-fb-text-secondary">
+          Gesperrte Marken kannst Du nur wählen, wenn Du den Artikel neu einstellst.
         </p>
       }
       @if (error()) {
@@ -62,7 +70,8 @@
               <app-button
                 [fullWidth]="true"
                 contentAlign="start"
-                [disabled]="disabled() || loading()"
+                [icon]="lockedOptions().has(brand.name) ? lockIcon : null"
+                [disabled]="disabled() || loading() || blocked(brand.id)"
                 (clicked)="choose(brand)"
                 >{{ brand.name }}</app-button
               >

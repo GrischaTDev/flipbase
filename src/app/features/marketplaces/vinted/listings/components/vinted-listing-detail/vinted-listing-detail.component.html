@@ -171,6 +171,13 @@
                 <app-category-picker
                   data-listing-check-field="category"
                   label="Kategorie"
+                  [restrictionHint]="
+                    fields.protectedBrand()
+                      ? 'Bei einem Kategoriewechsel kannst Du „' +
+                        fields.brandLabel() +
+                        '“ nicht erneut auswählen.'
+                      : ''
+                  "
                   [requiredIndicator]="true"
                   [error]="fields.fieldErrors()['category'] ?? null"
                   [source]="fields.categorySource()"
@@ -189,6 +196,7 @@
                         [workspaceId]="workspaceId"
                         [initialLabel]="fields.pendingBrandText() ?? fields.brandLabel()"
                         [savedBrand]="fields.savedBrand()"
+                        [retainedBrandId]="fields.retainedBrandId()"
                         [requiredIndicator]="fields.categoryChanged()"
                         [fieldError]="
                           fields.brandPending()

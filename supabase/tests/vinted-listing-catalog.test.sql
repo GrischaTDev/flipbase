@@ -20,7 +20,16 @@ select ok(not has_function_privilege('authenticated','public.marketplace_save_vi
 select ok(not has_function_privilege('authenticated','public.marketplace_save_vinted_listing_category_fields(integer,timestamptz,jsonb)','execute'),'Clients cannot replace category fields');
 select ok(not has_function_privilege('anon','public.marketplace_save_vinted_listing_options(text,jsonb)','execute'),'Anonymous users cannot replace options');
 
+select ok(not has_table_privilege('anon','public.vinted_listing_brands','select'),'No anonymous brand read');
+select ok(not has_table_privilege('authenticated','public.vinted_listing_brands','update'),'No direct brand changes');
+select ok(not has_function_privilege('authenticated','public.marketplace_save_vinted_listing_brands(timestamptz,jsonb)','execute'),'Only the service can record brand flags');
 set local role service_role;
+select is(public.marketplace_save_vinted_listing_brands(now(), '[
+  {"id":110522,"name":"Blauer","isHvf":true},
+  {"id":14545271,"name":"Blauer USA","isHvf":false}
+]'), 2, 'Record both brands');
+select is(public.marketplace_save_vinted_listing_brands(now() - interval '1 minute',
+  '[{"id":110522,"name":"Blauer","isHvf":false}]'), 0, 'Late snapshots cannot remove a newer restriction');
 select is(public.marketplace_save_vinted_listing_categories(now() - interval '1 hour', '[
  {"id":5,"parentId":null,"title":"Herren","fullTitle":"Herren","path":"","position":0,"isLeaf":false},
  {"id":2050,"parentId":5,"title":"Kleidung","fullTitle":"Kleidung (Herren)","path":"Herren","position":0,"isLeaf":false},
@@ -100,6 +109,8 @@ select is((select count(*)::integer from public.vinted_listing_category_fields w
 select is(public.marketplace_save_vinted_listing_categories(now() - interval '3 hours', '[
  {"id":7,"parentId":null,"title":"Alt","fullTitle":"Alt","path":"","position":0,"isLeaf":true}]'),
  0, 'An older tree cannot overwrite a newer one');
+select is((select is_hvf from public.vinted_listing_brands where id = 110522),true,'Read protected brand');
+select is((select is_hvf from public.vinted_listing_brands where id = 14545271),false,'Keep other brands on partial updates');
 select is((select count(*)::integer from public.vinted_listing_categories), 3, 'The newer tree stays');
 
 reset role;

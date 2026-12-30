@@ -1,5 +1,6 @@
 import { vintedAccountBanBadge } from '../../../accounts/models/marketplace-presentation';
 import { CategoryPickerComponent } from '../../../../../../shared/components/category-picker/category-picker.component';
+import { VintedListingBrandProtection } from '../../services/vinted-listing-brand-protection';
 import { VintedListingCategoryService } from '../../services/vinted-listing-category.service';
 import { PreparedReadService } from '../../../../../../core/services/prepared-read.service';
 import { WorkspaceService } from '../../../../../../core/services/workspace.service';
@@ -96,7 +97,7 @@ import { VintedListingEditForm } from './vinted-listing-edit-form';
     VintedPhotoStudioLauncherComponent,
     VintedExistingListingPhotoStudioComponent,
   ],
-  providers: [VintedListingCategoryService],
+  providers: [VintedListingCategoryService, VintedListingBrandProtection],
   templateUrl: './vinted-listing-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
@@ -247,7 +248,6 @@ export class VintedListingDetailComponent {
         a?.entryId === b?.entryId,
     },
   );
-
   readonly error = signal<string | null>(null);
   readonly fields = new VintedListingEditForm({
     connectionId: this.connectionId,
@@ -382,7 +382,6 @@ export class VintedListingDetailComponent {
     this.fields.formChanges();
     return vintedListingPriceCents(this.fields.form.controls.price.value);
   });
-
   private readonly hasListingChanges = computed(() => {
     if (!this.editing()) return false;
     this.fields.formChanges();
@@ -425,6 +424,7 @@ export class VintedListingDetailComponent {
         Object.keys(this.fields.fieldErrors()).length === 0 &&
         !this.fields.categoryLoading() &&
         !this.fields.brandPending() &&
+        !this.fields.checkingBrand() &&
         Object.keys(this.fields.extraErrors()).length === 0 &&
         this.fields.form.controls.categoryId.value ===
           String(this.fields.editingSnapshot()?.content.categoryId ?? ''))

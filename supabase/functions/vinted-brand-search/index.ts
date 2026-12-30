@@ -32,7 +32,28 @@ Deno.serve(
         (row: { access_status: string }) => row.access_status === 'active',
       );
     },
-    search: searchVintedBrands,
+    async search(keyword) {
+      const observedAt = new Date().toISOString();
+      const brands = await searchVintedBrands(keyword);
+      const known = brands.filter((brand) => brand.isHvf !== undefined);
+      if (known.length) {
+        try {
+          const catalog = createClient(supabaseUrl!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          });
+          const { error } = await catalog
+            .rpc('marketplace_save_vinted_listing_brands', {
+              p_observed_at: observedAt,
+              p_brands: known,
+            })
+            .abortSignal(AbortSignal.timeout(3000));
+          if (error) throw error;
+        } catch {
+          console.warn('Vinted-Marken konnten nicht im Katalog gespeichert werden.');
+        }
+      }
+      return brands;
+    },
     async canUseFeed(_userId, token, workspaceId) {
       const { data, error } = await userClient(token).rpc('sniper_can_access_workspace', {
         p_workspace_id: workspaceId,

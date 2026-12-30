@@ -113,6 +113,11 @@ export class SupabaseVintedListingCatalogStore {
         failed++;
       }
     }
+    if (read.brands?.length)
+      await this.rpc('marketplace_save_vinted_listing_brands', {
+        p_observed_at: read.observedAt,
+        p_brands: read.brands,
+      });
     return { categories, failed };
   }
 

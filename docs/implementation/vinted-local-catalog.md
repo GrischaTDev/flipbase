@@ -19,7 +19,7 @@ oder veröffentlicht. Testdaten:
 | Verkaufsbaum        | `GET /api/v2/item_upload/catalogs`                                                                                        | 2.874 Kategorien, 2.462 Endkategorien                          |
 | Felder je Kategorie | `POST /api/v2/item_upload/attributes` mit `{"attributes":[{"code":"category","value":[ID]}]}`                             | Felder mit Pflicht, Auswahlart, Höchstanzahl und Optionen      |
 | Farben              | `GET /api/v2/item_upload/colors`                                                                                          | 29 Farben mit ID, Name, Farbwert und Code                      |
-| Marken              | `GET /api/v2/item_upload/brands?category_id=ID`                                                                           | Suche, nicht vollständig speicherbar                           |
+| Marken              | `GET /api/v2/item_upload/brands?category_id=ID`                                                                           | Vorschläge je Kategorie, ergänzt durch die Markensuche         |
 | Paketgrößen         | `api.vinted.de/shipping-estimation/external/catalogs/{id}/package_sizes`, Vorschlag per `POST …/package_sizes/suggestion` | 1–3 Standard, 8–10 schwer (5/10/20 kg); Vorschlag je Kategorie |
 
 Die Abrufe brauchen die Sitzung samt CSRF-Kennung des Formulars.
@@ -57,6 +57,7 @@ geschrieben wird nur mit dem Dienstschlüssel über die Funktionen.
 | Tabelle                               | Inhalt                                                                                           |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `vinted_listing_categories`           | Verkaufsbaum mit Vinted-ID, Elternkategorie, Pfad, Reihenfolge, Endkategorie und Lesezeitpunkten |
+| `vinted_listing_brands`               | Vinted-ID, Name, Schutzkennzeichen und Zeitpunkt der letzten Beobachtung                         |
 | `vinted_listing_size_groups`          | Größengruppen wie „S/M/L“ oder „Hosen für Herren“                                                |
 | `vinted_listing_sizes`                | Größen mit Vinted-ID und exakter Bezeichnung                                                     |
 | `vinted_listing_options`              | übrige Werte je Merkmal: Zustand, Farbe (mit Farbwert), Material, Zielgruppe, Paketgröße         |
@@ -67,6 +68,7 @@ geschrieben wird nur mit dem Dienstschlüssel über die Funktionen.
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `marketplace_save_vinted_listing_categories`      | ersetzt den Baum; eindeutige ID-Wechsel werden lokal übernommen, unklare bleiben zur Prüfung; ältere Lesestände werden ignoriert |
 | `marketplace_save_vinted_listing_category_fields` | ersetzt die Felder einer Endkategorie samt Größengruppen und Werten; ältere Lesestände werden ignoriert                          |
+| `marketplace_save_vinted_listing_brands`          | ergänzt bekannte Marken aus den Teilantworten von Worker und Markensuche                                                         |
 | `marketplace_save_vinted_listing_options`         | speichert merkmalsweite Listen wie Farben; nicht mehr angebotene Werte entfallen                                                 |
 
 Ein Feld ohne erlaubte Werte (`option_ids` leer) nutzt alle Werte des Merkmals, so wie
@@ -131,6 +133,20 @@ Beobachtet am 06.11.2026 im leeren Verkaufsformular:
 - Veröffentlichen und Bearbeiten geben die gewünschte Größe als Hinweis mit. Fehlt beim
   Bearbeiten eine geänderte Marke oder Größe in den gelesenen Werten, wird genau dieses
   Feld mit Suche bzw. Gruppenwechsel neu gelesen.
+
+## Geschützte Marken bei bestehenden Inseraten
+
+Für Kategorien mit Markenfeld liest der Worker die Vorschläge aus dem Verkaufsformular.
+Die Markensuche über `/api/v2/brands` ergänzt weitere Treffer. Beide Quellen liefern
+`is_hvf`. Nur ausdrückliche Wahrheitswerte werden gespeichert. Ältere Antworten und
+fehlende Einträge verändern den bekannten Stand nicht.
+
+Bei einem bestehenden Inserat darf die bisherige geschützte Marke in derselben
+Kategorie bleiben. Ein Wechsel zu einer geschützten Marke oder ihre erneute Auswahl
+nach einem Kategoriewechsel erfordert ein neues Inserat. Die Neuanlage und das
+Relisten lassen die Auswahl zu. Diese Regel entspricht der Gegenprobe bei
+Damen-Daunenjacken am 30.12.2026. Die Liste ist unvollständig, daher bleibt die
+Prüfung im Vinted-Formular beim Absenden maßgeblich.
 
 ## Erstbefüllung (06.11.2026)
 

@@ -22,6 +22,7 @@ import {
   LucideChevronRight,
   LucideCheck,
   LucideDynamicIcon,
+  LucideLock,
   LucideX,
 } from '@lucide/angular';
 import type { CategoryPickerSource } from '../../../core/models/category-picker-source';
@@ -90,6 +91,8 @@ export class CategoryPickerComponent implements ControlValueAccessor {
   readonly placeholder = input('Kategorie wählen');
   readonly suggestion = input<string | null>(null);
   readonly helpText = input('');
+  readonly restrictionHint = input('');
+  protected readonly lockIcon = LucideLock;
   readonly id = input('');
 
   readonly value = signal<string | null>(null);

@@ -28,8 +28,7 @@ export function withVintedListingBrand(snapshot, brand) {
     sizeGroupId: null,
   };
   const field = snapshot.schema.fields.find((entry) => entry.field === 'brand');
-  if (field?.choices.some((entry) => entry.id === brand.brandId && !entry.disabled))
-    return snapshot;
+  if (field?.choices.some((entry) => entry.id === brand.brandId)) return snapshot;
   return {
     ...snapshot,
     schema: {
@@ -39,7 +38,7 @@ export function withVintedListingBrand(snapshot, brand) {
             entry === field
               ? {
                   ...entry,
-                  choices: [...entry.choices.filter((value) => value.id !== brand.brandId), choice],
+                  choices: [...entry.choices, choice],
                 }
               : entry,
           )

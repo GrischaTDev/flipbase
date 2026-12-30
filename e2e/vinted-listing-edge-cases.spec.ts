@@ -2089,6 +2089,19 @@ for (const width of [1440, 390]) {
           ],
         }),
       );
+      await page.route('**/rest/v1/vinted_listing_brands?*', (route) =>
+        route.fulfill({ json: [{ is_hvf: true }] }),
+      );
+      await page.route('**/functions/v1/vinted-brand-search', (route) =>
+        route.fulfill({
+          json: {
+            brands: [
+              { id: 254956, name: 'Jako', isHvf: true },
+              { id: 317425, name: 'Jako-o', isHvf: false },
+            ],
+          },
+        }),
+      );
       const schema = {
         ...listing.schema,
         categoryId: 582,
@@ -2126,7 +2139,10 @@ for (const width of [1440, 390]) {
       const detail = page.locator('app-vinted-listing-detail');
       const save = detail.getByRole('button', { name: 'Speichern', exact: true });
       await expect(save).toBeDisabled();
+      const brand = detail.getByRole('combobox', { name: 'Marke', exact: true });
+      await expect(brand).toHaveAccessibleDescription(/neu einstellen/);
       await detail.getByRole('button', { name: 'Kategorie Fußballschuhe' }).click();
+      await expect(detail.getByRole('note').filter({ hasText: 'Jako' })).toBeVisible();
       await page.getByRole('combobox', { name: 'Kategorie suchen' }).fill('Trainingsanzüge');
       await page.getByRole('option', { name: /Trainingsanzüge/ }).click();
       const size = detail.getByRole('combobox', { name: 'Größe', exact: true });
@@ -2139,6 +2155,13 @@ for (const width of [1440, 390]) {
       await size.press('Escape');
       await expect(size).toHaveValue('L');
       await expect(size).not.toHaveAttribute('aria-invalid', 'true');
+      await expect(save).toBeDisabled();
+      await expect(brand).toHaveAccessibleDescription(/andere passende Marke/);
+      await brand.fill('Jak');
+      await expect(
+        detail.getByRole('option', { name: /Jako eingeschränkte Änderung/i }),
+      ).toHaveAttribute('aria-disabled', 'true');
+      await detail.getByRole('option', { name: 'Jako-o', exact: true }).click();
       await expect(save).toBeEnabled();
       await checkPage(page, errors);
     });

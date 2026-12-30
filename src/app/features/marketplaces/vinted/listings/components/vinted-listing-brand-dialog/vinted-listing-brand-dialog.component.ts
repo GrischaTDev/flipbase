@@ -12,6 +12,8 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { LucideLock } from '@lucide/angular';
+import { VintedListingBrandProtection } from '../../services/vinted-listing-brand-protection';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../../../shared/components/modal-shell/modal-shell.component';
 import { NoticeBannerComponent } from '../../../../../../shared/components/notice-banner/notice-banner.component';
@@ -38,6 +40,46 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VintedListingBrandDialogComponent {
+  private readonly protection = inject(VintedListingBrandProtection);
+  readonly lockIcon = LucideLock;
+  // undefined bei Neuanlage, null wenn keine gespeicherte Marke beibehalten werden kann.
+  readonly retainedBrandId = input<number | null | undefined>(undefined);
+  readonly lockedOptions = computed(() => {
+    const names = new Set(
+      this.results()
+        .filter((brand) => this.protection.protectedBrand(brand.id))
+        .map((brand) => brand.name),
+    );
+    const saved = this.savedBrand();
+    if (saved && this.protection.protectedBrand(saved.brandId)) names.add(saved.brandLabel);
+    return names;
+  });
+  readonly disabledOptions = computed(() => {
+    const names = new Set(
+      this.results()
+        .filter((brand) => this.blocked(brand.id))
+        .map((brand) => brand.name),
+    );
+    const saved = this.savedBrand();
+    if (saved && this.blocked(saved.brandId)) names.add(saved.brandLabel);
+    return names;
+  });
+  readonly brandHint = computed(() => {
+    const saved = this.savedBrand();
+    if (
+      !saved ||
+      this.initialLabel() !== saved.brandLabel ||
+      !this.protection.protectedBrand(saved.brandId)
+    )
+      return '';
+    return 'Um diese Marke nach einem Marken- oder Kategoriewechsel wieder zu wählen, musst Du den Artikel neu einstellen.';
+  });
+
+  blocked(id: number | null): boolean {
+    const retained = this.retainedBrandId();
+    return retained !== undefined && retained !== id && this.protection.protectedBrand(id);
+  }
+
   readonly fieldError = input<string | null>(null);
   readonly requiredIndicator = input(false);
   readonly inline = input(false);
@@ -76,6 +118,10 @@ export class VintedListingBrandDialogComponent {
 
   constructor() {
     effect(() => {
+      const id = this.savedBrand()?.brandId;
+      if (id) untracked(() => void this.protection.load(id));
+    });
+    effect(() => {
       if (this.disabled()) this.labelControl.disable({ emitEvent: false });
       else this.labelControl.enable({ emitEvent: false });
     });
@@ -90,6 +136,7 @@ export class VintedListingBrandDialogComponent {
         saved &&
         label === saved.brandLabel &&
         validVintedListingBrand(saved) &&
+        !this.blocked(saved.brandId) &&
         this.canChoose(true)
       ) {
         this.selected.emit({ brandId: saved.brandId, brandLabel: saved.brandLabel });
@@ -156,6 +203,7 @@ export class VintedListingBrandDialogComponent {
           );
         choices.set(brand.id, brand);
       }
+      this.protection.remember(results);
       this.results.set([...choices.values()]);
       this.searched.set(true);
     } catch (error) {
@@ -172,6 +220,7 @@ export class VintedListingBrandDialogComponent {
 
   choose(brand: VintedBrand): void {
     if (
+      this.blocked(brand.id) ||
       !this.canChoose() ||
       !this.results().some((value) => value.id === brand.id && value.name === brand.name)
     )

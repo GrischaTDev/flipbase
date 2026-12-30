@@ -38,6 +38,7 @@ import { CategoryPickerComponent } from '../../../../../../shared/components/cat
 import { VintedListingMediaComponent } from './vinted-listing-media.component';
 import type { ListingImageDraft } from '../../../../../../shared/components/listing-image-editor/listing-image-draft';
 import { MarketplaceAccountStore } from '../../../accounts/services/marketplace-account.store';
+import { VintedListingBrandProtection } from '../../services/vinted-listing-brand-protection';
 import { VintedListingCategoryService } from '../../services/vinted-listing-category.service';
 import { vintedDraftImageError } from '../../../photos/services/vinted-listing-image.service';
 import type { VintedListingDraft } from '../../models/vinted-listing-draft';
@@ -113,10 +114,11 @@ import {
     VintedRelistDelayNoticeDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [VintedListingCategoryService],
+  providers: [VintedListingCategoryService, VintedListingBrandProtection],
   host: { class: 'block min-w-0', '(window:beforeunload)': 'beforeUnload($event)' },
 })
 export class VintedListingEditorComponent {
+  protected readonly protection = inject(VintedListingBrandProtection);
   private readonly jobsApi = inject(VintedListingJobService);
   readonly store = inject(MarketplaceAccountStore);
   private readonly operations = inject(VintedListingOperationStore);
