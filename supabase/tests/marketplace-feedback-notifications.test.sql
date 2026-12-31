@@ -19,7 +19,7 @@ insert into public.marketplace_browser_sessions(public_id,workspace_id,connectio
  ('42000000-0000-4000-8000-000000000031','42000000-0000-4000-8000-000000000011','42000000-0000-4000-8000-000000000021','42000000-0000-4000-8000-000000000001','feedback-profile',now()+interval '1 hour');
 
 create function pg_temp.feedback(p_id text,p_automatic boolean default false) returns jsonb language sql as $$
- select jsonb_build_object('id',p_id,'authorName','mitglied','rating',5,'isAutomatic',p_automatic,'occurredAt','2026-09-30T12:00:00Z','text','Danke!');
+ select jsonb_build_object('id',p_id,'authorName','mitglied','rating',5,'isAutomatic',p_automatic,'occurredAt','2026-09-30T12:00:00Z','text','Danke!','itemImageUrl','https://images1.vinted.net/'||p_id||'.jpg');
 $$;
 create function pg_temp.apply(p_minute int,p_feedbacks jsonb,p_feedback_status text default 'complete',p_invalid boolean default false) returns jsonb language sql as $$
  select public.marketplace_apply_vinted_import('42000000-0000-4000-8000-000000000011','42000000-0000-4000-8000-000000000021','42000000-0000-4000-8000-000000000031','42000000-0000-4000-8000-000000000001',
@@ -60,6 +60,9 @@ select set_config('realtime.topic','workspace:42000000-0000-4000-8000-0000000000
 select is((select count(*)::int from realtime.messages where topic=(select realtime.topic())),1,'Berechtigter Betreiber darf private Bewertungsinvalidierung lesen');
 select throws_ok($$insert into realtime.messages(topic,extension,payload,event,private) values ('workspace:42000000-0000-4000-8000-000000000011:marketplace_feedback_notifications','broadcast','{}','feedback_notifications_changed',true)$$,'42501',null,'Browser darf keine Bewertungsereignisse fälschen');
 select is(pg_temp.feed()->'items'->0->>'accountName','Mein Vinted Shop','Meldung enthält die richtige Kontozuordnung');
+select is((select count(*)::int from public.list_team_notifications() where category='feedback' and feedback_id in ('member','auto') and item_image_url='https://images1.vinted.net/'||feedback_id||'.jpg'),2,'Auch die persönliche Kopie führt zur einzelnen Bewertung mit Artikelbild');
+select is(pg_temp.feed()->'items'->0->>'feedbackId','auto','Direktlink verwendet die ID der Bewertung');
+select is(pg_temp.feed()->'items'->0->>'itemImageUrl','https://images1.vinted.net/auto.jpg','Bewertung erhält ihr eigenes Artikelbild');
 select is(pg_temp.feed()->'items'->0->>'isAutomatic','true','Automatische Herkunft bleibt ausdrücklich erkennbar');
 select lives_ok($$select pg_temp.mark((pg_temp.feed()->'items'->0->>'id'))$$,'Einzelne Meldung wird gelesen');
 select is(pg_temp.feed()->>'unreadCount','1','Gelesenstatus senkt den Gesamtzähler');

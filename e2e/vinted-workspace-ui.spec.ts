@@ -276,6 +276,9 @@ for (const width of [1440, 390, 320]) {
           offers: true,
           orders: true,
           shipping: true,
+          ready_for_pickup: true,
+          delivered: true,
+          order_completed: true,
           payments: true,
           feedback: true,
           other: true,
@@ -465,6 +468,24 @@ for (const width of [1440, 390, 320]) {
         await expect(messagesSwitch).toBeEnabled();
         await expect(messagesSwitch).toBeChecked({ checked });
       }
+      await bell.click();
+      await page.getByRole('link', { name: 'Vinted-Filter', exact: true }).click();
+      await expect(vintedSettings.locator('#notifications')).toBeFocused();
+      const pickup = vintedSettings.getByRole('switch', { name: 'Sendung abholbereit' });
+      for (const checked of [false, true]) {
+        const saved = page.waitForResponse('**/rpc/marketplace_set_vinted_notification_preference');
+        await pickup.click();
+        expect((await saved).ok()).toBe(true);
+        await expect(pickup).toBeEnabled();
+        await expect(pickup).toBeChecked({ checked });
+        expect(messagePreferences.categories.ready_for_pickup).toBe(checked);
+        await expect(
+          vintedSettings.getByRole('switch', { name: 'Sendung zugestellt' }),
+        ).toBeChecked();
+        await expect(
+          vintedSettings.getByRole('switch', { name: 'Bestellung abgeschlossen' }),
+        ).toBeChecked();
+      }
       await checkSurface(page, 'app-vinted-settings');
       await openVintedSection(page, 'Übersicht', width);
       await expect(page.locator('app-vinted-overview')).toContainText('Frage zum Schal');
@@ -495,10 +516,13 @@ for (const width of [1440, 390, 320]) {
       for (const label of [
         'Preisvorschläge',
         'Bestellungen und Verkäufe',
-        'Versand und Zustellung',
+        'Versandlabel, Versand und Rückversand',
+        'Sendung abholbereit',
+        'Sendung zugestellt',
+        'Bestellung abgeschlossen',
         'Zahlungen und Rückerstattungen',
         'Neue Bewertungen',
-        'Weitere Statusmeldungen',
+        'Supportchat beendet und sonstige Vinted-Updates',
       ])
         await expect(dialog.getByRole('switch', { name: label, exact: true })).toBeChecked();
       await expect(messageSwitch).toBeChecked();

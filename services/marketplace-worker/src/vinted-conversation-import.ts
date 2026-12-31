@@ -12,7 +12,7 @@ import {
   textOrNull,
 } from './vinted-response-values.ts';
 
-function parseConversationItem(conversation: Record<string, unknown> | null) {
+export function parseConversationItem(conversation: Record<string, unknown> | null) {
   const item = recordOrNull(conversation?.['item']);
   const transaction = recordOrNull(conversation?.['transaction']);
   // Ein privates Angebot ist kein Artikelpreis.

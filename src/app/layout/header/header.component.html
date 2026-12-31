@@ -80,8 +80,9 @@
         />
         @if (unreadCount() > 0) {
           <span
+            role="status"
+            aria-label="Ungelesene Benachrichtigungen"
             class="pointer-events-none absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-fb-primary text-fb-on-accent text-micro font-bold flex items-center justify-center animate-pulse"
-            aria-hidden="true"
           >
             {{ unreadCount() }}
           </span>
@@ -102,13 +103,6 @@
             <div class="flex items-center gap-2">
               <svg [lucideIcon]="BellIcon" class="w-4 h-4 text-fb-text-primary"></svg>
               <strong class="text-sm font-semibold text-fb-text-primary">Benachrichtigungen</strong>
-              @if (unreadCount() > 0) {
-                <span
-                  class="whitespace-nowrap px-2 py-0.5 rounded-full text-caption font-bold bg-fb-brand-strong text-fb-on-accent shadow-xs"
-                >
-                  {{ unreadCount() }} neu
-                </span>
-              }
             </div>
 
             <div class="ml-auto flex items-center justify-end gap-1.5">
@@ -304,15 +298,27 @@
           </div>
 
           @if (!accountOnly()) {
-            <div class="shrink-0 border-t border-fb-line px-2 py-1">
+            <div
+              class="flex shrink-0 flex-wrap items-center justify-between border-t border-fb-line px-2 py-1"
+            >
               <a
                 routerLink="/settings/notifications"
+                aria-label="Flipbase-Einstellungen für Benachrichtigungen"
                 (click)="isNotificationDropdownOpen.set(false)"
                 class="inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 text-label text-fb-text-secondary transition hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-text-primary pointer-coarse:min-h-11"
               >
                 <svg [lucideIcon]="settingsIcon" class="size-3.5 shrink-0" aria-hidden="true"></svg>
-                Benachrichtigungen einstellen
+                Flipbase-Einstellungen
               </a>
+              @if (!personalOnly() && hasVintedAccess()) {
+                <a
+                  routerLink="/marketplaces/vinted/settings"
+                  fragment="notifications"
+                  (click)="isNotificationDropdownOpen.set(false)"
+                  class="inline-flex min-h-7 items-center rounded-md px-2 text-label text-fb-text-secondary transition hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-text-primary pointer-coarse:min-h-11"
+                  >Vinted-Filter</a
+                >
+              }
             </div>
           }
           <ng-template #meldungsInhalt let-notif>

@@ -8,12 +8,12 @@ create table public.marketplace_message_notification_settings (
   enabled_since timestamptz check (enabled_since is null or isfinite(enabled_since)),
   categories jsonb not null default '{}'::jsonb check (
     jsonb_typeof(categories) = 'object'
-    and categories - array['messages','offers','orders','shipping','payments','feedback','other'] = '{}'::jsonb
+    and categories - array['messages','offers','orders','order_completed','shipping','ready_for_pickup','delivered','payments','feedback','other'] = '{}'::jsonb
     and not jsonb_path_exists(categories, '$.* ? (@.type() != "boolean")')
   ),
   category_enabled_since jsonb not null default '{}'::jsonb check (
     jsonb_typeof(category_enabled_since) = 'object'
-    and category_enabled_since - array['messages','offers','orders','shipping','payments','feedback','other'] = '{}'::jsonb
+    and category_enabled_since - array['messages','offers','orders','order_completed','shipping','ready_for_pickup','delivered','payments','feedback','other'] = '{}'::jsonb
     and not jsonb_path_exists(category_enabled_since, '$.* ? (@.type() != "number" || @ < 0 || @ > 253402300799)')
   ),
   unique (workspace_id, connection_id),
@@ -39,8 +39,9 @@ returns text language sql immutable set search_path = '' as $$
   select case
     when p_kind = 'message' then 'messages'
     when p_kind = 'offer_received' then 'offers'
-    when p_kind in ('sale_sold','purchase_created','order_cancelled','transaction_cancelled','item_relisted','order_completed','order_suspended','issue_reported') then 'orders'
-    when p_kind in ('shipping_label_ready','shipment_sent','ready_for_pickup','delivered','return_shipped') then 'shipping'
+    when p_kind in ('sale_sold','purchase_created','order_cancelled','transaction_cancelled','item_relisted','order_suspended','issue_reported') then 'orders'
+    when p_kind in ('ready_for_pickup','delivered','order_completed') then p_kind
+    when p_kind in ('shipping_label_ready','shipment_sent','return_shipped') then 'shipping'
     when p_kind in ('refund_started','refund_completed','refund_accepted') then 'payments'
     when p_kind in ('feedback_received','feedback_sent') then 'feedback'
     else 'other' end;
@@ -49,14 +50,16 @@ $$;
 create or replace function public.marketplace_notification_categories(p_enabled boolean,p_categories jsonb)
 returns jsonb language sql immutable set search_path = '' as $$
   select jsonb_build_object('messages',coalesce(p_enabled,true),'offers',coalesce(p_enabled,true),
-    'orders',coalesce(p_enabled,true),'shipping',coalesce(p_enabled,true),'payments',coalesce(p_enabled,true),
+    'orders',coalesce(p_enabled,true),'order_completed',coalesce(p_enabled,true),
+    'shipping',coalesce(p_enabled,true),'ready_for_pickup',coalesce(p_enabled,true),
+    'delivered',coalesce(p_enabled,true),'payments',coalesce(p_enabled,true),
     'feedback',true,'other',coalesce(p_enabled,true)) || coalesce(p_categories,'{}'::jsonb);
 $$;
 
 -- Auch ein bereits eingereihter Push prüft vor dem Versand die aktuelle Kategorie.
 create or replace function public.marketplace_notification_enabled(p_workspace_id uuid,p_connection_id uuid,p_category text,p_occurred_at timestamptz default null)
 returns boolean language sql stable security invoker set search_path = '' as $$
-  select p_category = any(array['messages','offers','orders','shipping','payments','feedback','other'])
+  select p_category = any(array['messages','offers','orders','order_completed','shipping','ready_for_pickup','delivered','payments','feedback','other'])
     and coalesce((public.marketplace_notification_categories(s.enabled,s.categories)->>p_category)::boolean,true)
     and (p_occurred_at is null or extract(epoch from p_occurred_at) >= coalesce(
       (s.category_enabled_since->>p_category)::numeric,
@@ -98,11 +101,11 @@ begin
   elsif exists(select 1 from jsonb_each(public.marketplace_notification_categories(v_setting.enabled,v_setting.categories)) c where c.key<>'feedback' and c.value<>to_jsonb(p_enabled)) then
     -- Alte Clients behalten ihren Gesamtschalter; die eigenständige Bewertungswahl bleibt erhalten.
     update public.marketplace_message_notification_settings set enabled=p_enabled,version=version+1,enabled_since=clock_timestamp(),
-      categories=jsonb_build_object('messages',p_enabled,'offers',p_enabled,'orders',p_enabled,'shipping',p_enabled,'payments',p_enabled,
-        'feedback',(public.marketplace_notification_categories(v_setting.enabled,v_setting.categories)->>'feedback')::boolean,'other',p_enabled),
-      category_enabled_since=jsonb_build_object('messages',extract(epoch from date_trunc('second',clock_timestamp())),'offers',extract(epoch from date_trunc('second',clock_timestamp())),
-        'orders',extract(epoch from date_trunc('second',clock_timestamp())),'shipping',extract(epoch from date_trunc('second',clock_timestamp())),'payments',extract(epoch from date_trunc('second',clock_timestamp())),
-        'other',extract(epoch from date_trunc('second',clock_timestamp()))) || case when v_setting.category_enabled_since ? 'feedback'
+      categories=public.marketplace_notification_categories(p_enabled,jsonb_build_object(
+        'feedback',public.marketplace_notification_categories(v_setting.enabled,v_setting.categories)->'feedback')),
+      category_enabled_since=(select jsonb_object_agg(k,extract(epoch from date_trunc('second',clock_timestamp())))
+        from jsonb_object_keys(public.marketplace_notification_categories(p_enabled,null)-'feedback') k)
+        || case when v_setting.category_enabled_since ? 'feedback'
           then jsonb_build_object('feedback',v_setting.category_enabled_since->'feedback') else '{}'::jsonb end
     where id=v_setting.id;
   end if;
@@ -123,7 +126,7 @@ begin
   end if;
   perform 1 from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' for update;
   if not found then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
-  if p_category is null or p_category<>all(array['messages','offers','orders','shipping','payments','feedback','other'])
+  if p_category is null or p_category<>all(array['messages','offers','orders','order_completed','shipping','ready_for_pickup','delivered','payments','feedback','other'])
     or p_enabled is null or p_expected_version is null or p_expected_version<0 then
     raise exception 'Ungültige Meldungseinstellung' using errcode='22023';
   end if;

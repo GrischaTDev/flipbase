@@ -254,7 +254,8 @@ test('ordnet Feedbacks mit Kennzeichnung für automatische Bewertungen dem Profi
         created_at: '2026-09-25T12:00:00Z',
         is_automatic: false,
         author: { login: 'kaeufer_1', photo: { url: 'https://example.com/p1.jpg' } },
-        item: { title: 'Sommerkleid' },
+        item: { id: 45, title: 'Sommerkleid', photo: { url: 'https://example.com/kleid.jpg' } },
+        transaction: { conversation_id: 678 },
       },
       {
         id: 902,
@@ -276,6 +277,10 @@ test('ordnet Feedbacks mit Kennzeichnung für automatische Bewertungen dem Profi
   assert.equal(first['authorName'], 'kaeufer_1');
   assert.equal(first['isAutomatic'], false);
   assert.equal(first['itemTitle'], 'Sommerkleid');
+  assert.equal(first['itemId'], '45');
+  assert.equal(first['conversationId'], '678');
+  assert.equal(first['itemImageUrl'], 'https://example.com/kleid.jpg');
+  assert.equal(second['itemImageUrl'], undefined);
   assert.equal(second['isAutomatic'], true);
   assert.equal(second['authorName'], 'Vinted System');
 });
