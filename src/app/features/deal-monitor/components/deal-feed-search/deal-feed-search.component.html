@@ -105,14 +105,15 @@
         (closed)="compactFiltersOpen.set(false)"
       >
         <ng-container [ngTemplateOutlet]="filters" />
-        <div modal-footer class="flex w-full justify-end gap-2">
+        <div modal-footer class="grid w-full grid-cols-2 gap-2">
           <app-button
             variant="secondary"
+            [fullWidth]="true"
             [disabled]="!hasLiveFilters()"
             (clicked)="resetLiveFilters()"
             >Zurücksetzen</app-button
           >
-          <app-button (clicked)="compactFiltersOpen.set(false)"
+          <app-button variant="primary" [fullWidth]="true" (clicked)="compactFiltersOpen.set(false)"
             >{{ feedItems().length }} Treffer</app-button
           >
         </div>
@@ -124,7 +125,7 @@
   <ng-template #filters>
     <section
       aria-label="Live-Filter für diesen Feed"
-      class="relative flex shrink-0 flex-wrap items-end gap-x-3 gap-y-2.5 rounded-lg border border-fb-border bg-fb-surface/80 p-3"
+      class="relative grid gap-4 md:flex md:shrink-0 md:flex-wrap md:items-end md:gap-x-3 md:gap-y-2.5 md:rounded-lg md:border md:border-fb-border md:bg-fb-surface/80 md:p-3"
     >
       <app-form-field
         class="min-w-40 flex-1"
@@ -140,10 +141,11 @@
         />
       </app-form-field>
 
-      <div class="flex items-end gap-2">
+      <div class="relative grid min-w-0 grid-cols-2 gap-3 md:w-50 md:gap-2">
         <app-number-input
-          class="block w-24"
+          class="min-w-0"
           label="Min €"
+          [ariaDescribedby]="priceBoundHint() ? 'live-price-hint-' + feed().id : ''"
           [min]="priceBounds().min"
           [max]="priceBounds().max"
           [value]="liveMinPrice()"
@@ -151,8 +153,9 @@
           (valueChange)="setLiveMinPrice($event)"
         />
         <app-number-input
-          class="block w-24"
+          class="min-w-0"
           label="Max €"
+          [ariaDescribedby]="priceBoundHint() ? 'live-price-hint-' + feed().id : ''"
           [min]="priceBounds().min"
           [max]="priceBounds().max"
           [value]="liveMaxPrice()"
@@ -162,32 +165,37 @@
       </div>
 
       @if (showSizeFilter()) {
-        <div class="flex min-w-0 flex-col gap-1">
-          <span class="text-xs font-medium text-fb-text-secondary">Größen</span>
-          <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Größen filtern">
+        <fieldset class="min-w-0">
+          <legend class="fb-field-label mb-2">Größen</legend>
+          <div
+            class="grid gap-2 md:flex md:flex-wrap md:items-center"
+            [class]="
+              sizeChoices().length === 2
+                ? 'grid-cols-2'
+                : sizeChoices().length === 3
+                  ? 'grid-cols-3'
+                  : 'grid-cols-4'
+            "
+          >
             @for (size of sizeChoices(); track size.value) {
               @let selected = liveSizes().includes(size.value);
-              <button
-                data-shared-ui-exception="filter-chip"
-                type="button"
-                [attr.aria-pressed]="selected"
-                (click)="toggleLiveSize(size.value)"
-                class="h-8 min-w-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11 cursor-pointer rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-                [class]="
-                  selected
-                    ? 'border-fb-primary bg-fb-primary/15 text-fb-text-primary'
-                    : 'border-fb-border bg-fb-bg text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary'
-                "
+              <app-button
+                [variant]="selected ? 'primary' : 'secondary'"
+                size="slim"
+                [fullWidth]="mobile()"
+                [ariaPressed]="selected"
+                (clicked)="toggleLiveSize(size.value)"
               >
                 {{ size.label }}
-              </button>
+              </app-button>
             }
           </div>
-        </div>
+        </fieldset>
       }
 
       @if (priceBoundHint(); as hint) {
         <p
+          [id]="'live-price-hint-' + feed().id"
           role="status"
           class="absolute inset-x-0 top-full z-10 rounded-lg bg-fb-surface p-2 text-xs text-fb-critical shadow-sm"
         >

@@ -131,6 +131,23 @@ export class DealDetailModalComponent {
     if (cents > options.maxCents) return 'Höchstens ' + money.format(options.maxCents / 100);
     return null;
   });
+  readonly offerTotal = computed(() => {
+    const price = this.offerPrice();
+    if (price === null || this.offerError() || !this.detail()?.options) return null;
+    const cents = Math.round(price * 100);
+    if (
+      this.hasOriginalPrice() &&
+      price === this.item().item_price &&
+      this.item().total_price > price
+    ) {
+      const totalCents = Math.round(this.item().total_price * 100);
+      return { feeCents: totalCents - cents, totalCents, estimated: false };
+    }
+    // Vinted DE nennt 5 % + 0,70 € als Regelfall. Der endgültige Käuferschutz kann abweichen.
+    if (this.currency() !== 'EUR') return null;
+    const feeCents = 70 + Math.round(cents / 20);
+    return { feeCents, totalCents: cents + feeCents, estimated: true };
+  });
   readonly handoff = linkedSignal({
     source: this.request,
     computation: (): {
@@ -160,16 +177,19 @@ export class DealDetailModalComponent {
 
   readonly isFavorite = computed(() => this.favoritesService.isFavorite(this.item()));
   private readonly clock = inject(FeedClockService);
-  readonly discoveredLabel = computed(() =>
-    discoveryDate(this.item().first_seen_at, this.clock.now()),
-  );
+  readonly publicationLabel = computed(() => {
+    const listing = this.detail();
+    return listing?.publishedAt
+      ? discoveryDate(listing.publishedAt, this.clock.now())
+      : listing?.publicationAgeLabel;
+  });
   readonly link = computed(() => safeVintedLink(this.item().url));
 
   readonly icons = {
     brand: LucideTag,
     condition: LucideSparkles,
     size: LucideRuler,
-    discovered: LucideClock,
+    published: LucideClock,
     external: LucideExternalLink,
     heart: LucideHeart,
     eye: LucideEye,

@@ -13,6 +13,8 @@ export interface VintedOfferOptions {
 
 export interface VintedBuyerItem {
   itemId: string;
+  publishedAt?: string | null;
+  publicationAgeLabel?: string | null;
   title: string;
   description: string | null;
   images: string[];
@@ -45,6 +47,8 @@ export interface VintedBuyerOrder {
 
 export interface VintedBuyerOrderDetail {
   orderId: string;
+  transactionId?: string | null;
+  paidAt?: string | null;
   orderUuid: string;
   conversationUuid: string;
   buyerId: string;
@@ -105,6 +109,11 @@ function date(input: unknown): string | null {
   return Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value
     ? value
     : invalid();
+}
+function pastDate(input: unknown): string | null {
+  const value = date(input ?? null);
+  if (value && Date.parse(value) > Date.now()) return invalid();
+  return value;
 }
 function currency(input: unknown): string {
   return typeof input === 'string' && /^[A-Z]{3}$/.test(input) ? input : invalid();
@@ -196,6 +205,9 @@ export function parseBuyerResponse(input: unknown): VintedBuyerResponse {
         kind: 'item',
         item: {
           itemId: id(item['itemId']),
+          publishedAt: pastDate(item['publishedAt']),
+          publicationAgeLabel:
+            item['publicationAgeLabel'] == null ? null : text(item['publicationAgeLabel'], 80),
           title: text(item['title']),
           description: item['description'] === null ? null : text(item['description'], 10000),
           images: list(item['images'], 50).map(image),
@@ -215,10 +227,15 @@ export function parseBuyerResponse(input: unknown): VintedBuyerResponse {
     case 'order': {
       const order = record(value['order']);
       const money = (key: string) => (order[key] === null ? null : count(order[key]));
+      const transactionId = order['transactionId'] == null ? null : id(order['transactionId']);
+      const paidAt = pastDate(order['paidAt']);
+      if (paidAt && (!transactionId || order['canceledAt'] || order['suspended'])) return invalid();
       return {
         kind: 'order',
         order: {
           orderId: id(order['orderId']),
+          transactionId,
+          paidAt,
           orderUuid: uuid(order['orderUuid']),
           conversationUuid: uuid(order['conversationUuid']),
           buyerId: id(order['buyerId']),

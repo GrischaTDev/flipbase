@@ -41,7 +41,7 @@ const order: VintedBuyerOrder = {
   ...identity,
   date: '2026-01-05T23:11:00.000Z',
   title: 'Jacke',
-  imageUrl: null,
+  imageUrl: 'https://images1.vinted.net/fixture/coat.webp',
   transactionId: '99',
   status: 'completed',
   statusLabel: 'Abgeschlossen',
@@ -141,13 +141,26 @@ it('liest erst auf Wunsch und übernimmt nur den bestätigten Kauf mit echten Ko
   expect(readOrders).toHaveBeenCalledWith(account, 1);
   expect(query.eq).toHaveBeenCalledWith('connection_id', account.connectionId);
   expect(query.eq).toHaveBeenCalledWith('workspace_id', account.workspaceId);
+  const grid = element.querySelector('ul[aria-label="Vinted-Käufe"]')!;
+  expect(grid.classList.contains('grid-cols-2')).toBe(true);
+  expect(grid.classList.contains('lg:grid-cols-4')).toBe(true);
+  expect(grid.querySelector('span[title="Jacke"]')?.classList.contains('line-clamp-2')).toBe(true);
+  const photo = grid.querySelector('li app-product-thumbnail img')!;
+  expect(photo.classList.contains('object-contain')).toBe(true);
+  expect(photo.parentElement?.classList.contains('aspect-[3/4]')).toBe(true);
   expect(element.querySelector('a')?.getAttribute('href')).toBe(
     '/marketplaces/vinted/messages?connectionId=account-a&conversationId=chat',
   );
   element.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click();
   await vi.waitFor(() => expect(component.review()?.detail).toEqual(detail));
   fixture.detectChanges();
-  expect(element.textContent).toContain('Muster');
+  const modal = element.querySelector('app-modal-shell')!;
+  expect(
+    modal.querySelector('app-product-thumbnail img')?.classList.contains('object-contain'),
+  ).toBe(true);
+  expect(modal.textContent).toMatch(/Verkäufer\s*Muster/);
+  expect(modal.textContent).toMatch(/Vinted-Bestell-ID\s*91/);
+  expect(modal.textContent).toMatch(/Transaktions-ID\s*99/);
   expect(createPurchase).not.toHaveBeenCalled();
   expect(element.querySelector('footer')?.textContent).toContain('Als Einkauf übernehmen');
   const submit = element.querySelector<HTMLButtonElement>('footer app-button:last-child button')!;
@@ -159,6 +172,9 @@ it('liest erst auf Wunsch und übernimmt nur den bestätigten Kauf mit echten Ko
   expect(createPurchase).toHaveBeenCalledWith(
     expect.objectContaining({
       request_id: identity.orderUuid,
+      seller_name: 'Muster',
+      supplier_reference: 'Vinted-Transaktions-ID 99',
+      notes: 'Vinted-Bestell-ID 91\nVinted-Artikel-ID 7',
       purchase_price: 10,
       purchase_date: '2026-01-06',
       initial_costs: [
@@ -185,7 +201,7 @@ it('erkennt frühere Übernahmen und zeigt Erstattungen ohne neuen Einkauf', asy
     .mockResolvedValueOnce({ orders: [order, refund], hasMore: false });
   await component.load();
   fixture.detectChanges();
-  element.querySelector<HTMLButtonElement>('[card-footer] button')!.click();
+  element.querySelector<HTMLButtonElement>('ul[aria-label="Vinted-Käufe"] + div button')!.click();
   await vi.waitFor(() => expect(component.list()?.nextPage).toBeNull());
   expect(readOrders).toHaveBeenLastCalledWith(account, 2);
   fixture.detectChanges();
@@ -251,9 +267,75 @@ it('erhält belegte Artikelpreise und lässt fehlende Paketaufteilungen offen', 
     expect.objectContaining({ lineTotal: 10, isPackage: true }),
   ]);
   for (const payload of [split, grouped]) {
+    expect(payload.notes).toBe('Vinted-Bestell-ID 91\nVinted-Artikel-ID 7\nVinted-Artikel-ID 8');
     expect(normalizePurchaseLines(payload.purchase_lines!).error).toBeNull();
     expect(validatePurchaseMoney(payload)).toBeNull();
   }
+});
+
+it('speichert bei fehlender Transaktion die eindeutige Bestell-ID als Referenz', () => {
+  const withoutTransaction = { ...order, transactionId: null };
+  expect(vintedPurchaseDraft(withoutTransaction, detail, '11')).toMatchObject({
+    request_id: order.orderUuid,
+    supplier_reference: 'Vinted-Bestell-ID 91',
+    seller_name: 'Muster',
+    notes: 'Vinted-Artikel-ID 7',
+  });
+  expect(
+    vintedPurchaseDraft(withoutTransaction, { ...detail, transactionId: '37' }, '11')
+      ?.supplier_reference,
+  ).toBe('Vinted-Transaktions-ID 37');
+});
+
+it('erlaubt laufende Käufe erst bei belegter Abbuchung genau derselben Transaktion', async () => {
+  const ongoing = { ...order, status: 'in_progress', statusLabel: 'Versendet' };
+  const paid = {
+    ...detail,
+    completedAt: null,
+    paidAt: order.date,
+    transactionId: order.transactionId,
+  };
+  const { component, fixture, element, readOrders, readOrder, createPurchase } = render();
+  readOrders.mockResolvedValueOnce({ orders: [ongoing], hasMore: false });
+  readOrder.mockResolvedValueOnce({ ...paid, paidAt: null }).mockResolvedValueOnce(paid);
+  await component.load();
+  const row = component.list()!.orders[0];
+  await component.show(row);
+  fixture.detectChanges();
+  expect(
+    element.querySelector<HTMLButtonElement>('footer app-button:last-child button')?.disabled,
+  ).toBe(true);
+  await component.save();
+  expect(createPurchase).not.toHaveBeenCalled();
+  component.review.set(null);
+  await component.show(row);
+  fixture.detectChanges();
+  expect(
+    element.querySelector<HTMLButtonElement>('footer app-button:last-child button')?.disabled,
+  ).toBe(false);
+  expect(createPurchase).not.toHaveBeenCalled();
+  await component.save();
+  expect(createPurchase).toHaveBeenCalledOnce();
+  for (const changes of [
+    { status: 'failed' },
+    { status: 'unknown' },
+    { status: 'completed' },
+    { statusLabel: 'Rückzahlung läuft' },
+    { statusLabel: 'Storniert' },
+    { statusLabel: 'Angebot angenommen' },
+    { kind: 'offer' },
+    { transactionId: null },
+  ])
+    expect(vintedPurchaseDraft({ ...ongoing, ...changes }, paid, '11')).toBeNull();
+  for (const changes of [
+    { transactionId: null },
+    { paidAt: 'ungültig' },
+    { paidAt: '2999-01-01T10:00:00Z' },
+    { canceledAt: order.date },
+    { suspended: true },
+  ])
+    expect(vintedPurchaseDraft(ongoing, { ...paid, ...changes }, '11')).toBeNull();
+  expect(() => vintedPurchaseDraft(ongoing, { ...paid, transactionId: '100' }, '11')).toThrow();
 });
 
 it('lehnt fehlende, widersprüchliche und stornierte Kaufbelege ab', () => {
@@ -263,10 +345,12 @@ it('lehnt fehlende, widersprüchliche und stornierte Kaufbelege ab', () => {
     { orderId: '8' },
     { orderUuid: '99' },
     { conversationUuid: '21' },
+    { transactionId: '100' },
   ])
     expect(() => vintedPurchaseDraft(order, { ...detail, ...changes }, '11')).toThrow();
   for (const changes of [
     { totalCents: 1408 },
+    { sellerName: '  ' },
     { currency: 'USD' },
     { feeCents: null },
     { items: [] },

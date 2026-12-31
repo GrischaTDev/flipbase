@@ -14,6 +14,28 @@ function cents(value: number | null): value is number {
   return value !== null && Number.isSafeInteger(value) && value >= 0;
 }
 
+function confirmedPayment(order: VintedBuyerOrder, detail: VintedBuyerOrderDetail): boolean {
+  if (
+    detail.canceledAt ||
+    detail.suspended ||
+    /erstatt|rückzahl|storn|abgebrochen|rücksend|retour|angebot|refund|cancel|return|offer|suspend/iu.test(
+      order.statusLabel + ' ' + order.kind,
+    )
+  )
+    return false;
+  if (order.status === 'completed')
+    return !!detail.completedAt && Date.parse(detail.completedAt) <= Date.now();
+  // Vor Abschluss zählt nur eine belegte Abbuchung genau dieser Transaktion.
+  return (
+    order.status === 'in_progress' &&
+    !detail.completedAt &&
+    !!order.transactionId &&
+    detail.transactionId === order.transactionId &&
+    !!detail.paidAt &&
+    Date.parse(detail.paidAt) <= Date.now()
+  );
+}
+
 export function vintedPurchaseDraft(
   order: VintedBuyerOrder,
   detail: VintedBuyerOrderDetail,
@@ -21,6 +43,8 @@ export function vintedPurchaseDraft(
 ): CreatePurchasePayload | null {
   const { items, itemsCents, shippingCents, feeCents, totalCents } = detail;
   const date = vintedPurchaseDate(order.date);
+  const sellerName = detail.sellerName?.trim();
+  const transactionId = order.transactionId ?? detail.transactionId;
   if (
     !buyerId ||
     detail.buyerId !== buyerId ||
@@ -28,19 +52,18 @@ export function vintedPurchaseDraft(
     detail.sellerId === buyerId ||
     detail.orderId !== order.orderId ||
     detail.orderUuid !== order.orderUuid ||
-    detail.conversationUuid !== order.conversationUuid
+    detail.conversationUuid !== order.conversationUuid ||
+    (detail.transactionId && order.transactionId && detail.transactionId !== order.transactionId)
   )
     throw new Error('Bestellung passt nicht zum Konto.');
   if (
     !date ||
-    order.status !== 'completed' ||
-    !detail.completedAt ||
-    detail.canceledAt ||
-    detail.suspended ||
-    /erstatt|rückzahl|stornier|refund|cancel/iu.test(order.statusLabel) ||
+    !sellerName ||
+    !confirmedPayment(order, detail) ||
     detail.currency !== 'EUR' ||
     (order.currency !== null && order.currency !== 'EUR') ||
     !cents(itemsCents) ||
+    !itemsCents ||
     !cents(feeCents) ||
     !cents(shippingCents) ||
     !cents(totalCents) ||
@@ -64,8 +87,14 @@ export function vintedPurchaseDraft(
     type: bundle ? 'lot' : 'single',
     title,
     purchase_date: date,
-    supplier_reference: 'Vinted ' + order.orderId,
-    seller_name: detail.sellerName,
+    supplier_reference: transactionId
+      ? 'Vinted-Transaktions-ID ' + transactionId
+      : 'Vinted-Bestell-ID ' + order.orderId,
+    seller_name: sellerName,
+    notes: [
+      ...(transactionId ? ['Vinted-Bestell-ID ' + order.orderId] : []),
+      ...items.map((item) => 'Vinted-Artikel-ID ' + item.itemId),
+    ].join('\n'),
     purchase_price: itemsCents / 100,
     cost_allocation_mode: 'value_weighted',
     purchase_lines: lines.map((item) => ({

@@ -11,10 +11,12 @@ import { readVintedIdentityStatus } from './vinted-browser-reader.ts';
 import { VintedImportRequestError } from './vinted-account-import-errors.ts';
 import { readVintedJson } from './vinted-source-read.ts';
 import { readVintedListingDocument } from './vinted-sold-listing-source.ts';
+import { vintedPublicationAgeLabel } from './vinted-publication-age.ts';
 import {
   countOrNull,
   dateOrFallback,
   identifierOrNull as id,
+  pastTimestampOrNull,
   recordOrNull as record,
   textOrNull as text,
 } from './vinted-response-values.ts';
@@ -97,12 +99,43 @@ export function buyerOrder(
   if (!Array.isArray(items)) return invalid();
   const total = record(payment?.['total_price']),
     currency = text(total?.['currency_code']);
-  const canceledAt = date(data['canceled_at']);
+  const observedAt = new Date().toISOString();
+  const canceledAt = pastTimestampOrNull(data['canceled_at'], observedAt);
   if (data['canceled_at'] != null && !canceledAt) return invalid();
+  const transaction = record(data['transaction']);
+  const transactionId = id(data['transaction_id'] ?? transaction?.['id']);
+  if (
+    (data['transaction_id'] != null && !transactionId) ||
+    (transaction && id(transaction['id']) !== transactionId) ||
+    (transaction?.['escrow_order_id'] != null && id(transaction['escrow_order_id']) !== orderId) ||
+    [transaction?.['buyer_id'], record(transaction?.['buyer'])?.['id']].some(
+      (value) => value != null && id(value) !== buyerId,
+    ) ||
+    [transaction?.['seller_id'], record(transaction?.['seller'])?.['id']].some(
+      (value) => value != null && id(value) !== sellerId,
+    ) ||
+    [transaction?.['current_user_side'], transaction?.['user_side']].some(
+      (side) => side != null && side !== 'buyer',
+    )
+  )
+    return invalid();
+  // Ein Betrag oder eine Nachricht allein belegt keine Abbuchung.
+  const debits = [transaction?.['debit_processed_at'], data['debit_processed_at']]
+    .filter((value) => value != null)
+    .map((value) => (typeof value === 'string' ? pastTimestampOrNull(value, observedAt) : null));
+  const paidAt =
+    transactionId &&
+    !canceledAt &&
+    data['is_suspended'] === false &&
+    debits.every((value) => value === debits[0])
+      ? (debits[0] ?? null)
+      : null;
   return parseBuyerResponse({
     kind: 'order',
     order: {
       orderId,
+      transactionId,
+      paidAt,
       orderUuid: data['uuid'],
       conversationUuid: data['conversation_id'],
       buyerId,
@@ -124,7 +157,7 @@ export function buyerOrder(
       feeCents: cents(payment?.['service_fee_price'], currency),
       totalCents: cents(total, currency),
       currency,
-      completedAt: date(data['completed_at']),
+      completedAt: pastTimestampOrNull(data['completed_at'], observedAt),
       canceledAt,
       suspended: data['is_suspended'] !== false,
     },
@@ -194,7 +227,20 @@ export function buyerListing(scripts: string[], itemId: string) {
     const data = record(resolve(plugin['data']));
     if (id(data?.['item_id']) === itemId) description = text(resolve(data?.['description']));
   }
-  return { sellerId, priceCents, currency, title, description, images: [...new Set(images)] };
+  // Artikel- und Fotoerstellung können vor der tatsächlichen Veröffentlichung liegen.
+  const observedAt = new Date().toISOString();
+  const publishedAt =
+    pastTimestampOrNull(resolve(item['published_at']), observedAt) ??
+    pastTimestampOrNull(resolve(item['published_at_ts']), observedAt);
+  return {
+    sellerId,
+    priceCents,
+    currency,
+    title,
+    description,
+    images: [...new Set(images)],
+    publishedAt,
+  };
 }
 
 export function offerRetryAt(value: string | null, now = Date.now()): string | null {
@@ -250,9 +296,14 @@ async function readItem(
     await page.locator('script:not([src])').allTextContents(),
     itemId,
   );
+  const labels = await page
+    .locator('[data-testid="item-attributes-upload_date"] [itemprop="upload_date"]')
+    .allTextContents();
+  const age = labels.length === 1 ? text(labels[0]) : null;
   const item: VintedBuyerItem = {
     ...listing,
     itemId,
+    publicationAgeLabel: vintedPublicationAgeLabel(age, new Date().toISOString()) ? age : null,
     sellerName: null,
     sellerRating: null,
     sellerReviews: null,
@@ -274,19 +325,18 @@ async function readItem(
     retryAt: null,
   };
   const response = await offerResponse;
-  const requested = response && requestForItem(response, itemId);
-  if (
+  const requested = response?.ok() ? requestForItem(response, itemId) : null;
+  if (response?.status() === 429) {
+    item.rateLimited = true;
+    item.retryAt = offerRetryAt(await response.headerValue('retry-after'));
+  } else if (
     response &&
+    sellerId !== accountId &&
     requested &&
     id(requested['seller_id']) === sellerId &&
     cents(requested['price'], listing.currency) === listing.priceCents
   ) {
-    if (response.status() === 429) {
-      item.rateLimited = true;
-      item.retryAt = offerRetryAt(await response.headerValue('retry-after'));
-    } else if (response.ok() && sellerId !== accountId) {
-      item.options = buyerOfferOptions(await response.json().catch(() => null), listing.currency);
-    }
+    item.options = buyerOfferOptions(await response.json().catch(() => null), listing.currency);
   }
   if (!item.rateLimited) {
     const result = await readVintedJson(page, '/api/v2/users/' + sellerId).catch(

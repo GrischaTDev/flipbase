@@ -1,7 +1,8 @@
 @if (scope(); as current) {
   @let page = list();
-  <app-card variant="section" title="Bestellungen" padding="none" [class.pb-5]="!page">
-    <div card-header-actions>
+  <section aria-label="Bestellungen">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-sm font-semibold text-fb-text-primary">Bestellungen</h2>
       @if (current.available) {
         <app-button
           [icon]="icons.refresh"
@@ -22,73 +23,129 @@
     </div>
     @if (page) {
       <ul
-        class="mt-4 divide-y divide-fb-line px-5 pb-2 text-body text-fb-text-primary"
+        class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5"
         aria-label="Vinted-Käufe"
         [attr.aria-busy]="!!busy()"
       >
         @for (order of page.orders; track order.orderUuid) {
-          <li class="flex flex-wrap items-center gap-3 py-3">
-            <app-product-thumbnail [src]="order.imageUrl" size="md" alt="" />
-            <div class="min-w-0 flex-1">
-              <h3 class="truncate font-semibold" [title]="order.title">{{ order.title }}</h3>
-              <p
-                class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-fb-text-secondary"
-              >
-                @if (date(order.date); as day) {
-                  <time [attr.datetime]="day">{{ day | date: 'dd.MM.yyyy' }}</time>
-                }
-                <span>{{ order.statusLabel }}</span>
-              </p>
-            </div>
-            <span class="font-semibold tabular-nums">
-              {{
-                order.priceCents !== null && order.currency
-                  ? (order.priceCents / 100 | currency: order.currency)
-                  : '–'
-              }}
-            </span>
-            <div class="flex w-full flex-wrap justify-end gap-2 md:w-auto">
-              @if (order.conversationId) {
-                <app-button
-                  [icon]="icons.chat"
-                  [ariaLabel]="'Chat zu ' + order.title + ' öffnen'"
-                  link="/marketplaces/vinted/messages"
-                  [queryParams]="{
-                    connectionId: current.account.connectionId,
-                    conversationId: order.conversationId,
-                  }"
-                  >Zum Chat</app-button
-                >
-              } @else {
-                <app-button
-                  [icon]="icons.chat"
-                  [href]="'https://www.vinted.de/inbox/' + order.conversationUuid"
-                  target="_blank"
-                  title="Prüfe dein Konto bei Vinted"
-                  [ariaLabel]="'Chat zu ' + order.title + ' auf Vinted öffnen und Konto prüfen'"
-                  >Auf Vinted öffnen</app-button
-                >
-              }
-              @if (order.purchaseId) {
-                <app-button [link]="'/purchases/' + order.purchaseId">Einkauf öffnen</app-button>
-              }
-              <app-button
-                [icon]="icons.details"
+          <li class="min-w-0">
+            <app-card padding="none" contentLayout="fill" class="h-full min-w-0">
+              <button
+                type="button"
+                data-shared-ui-exception="card-action"
+                class="flex min-w-0 flex-1 cursor-pointer flex-col text-left text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-focus disabled:cursor-default"
+                aria-haspopup="dialog"
+                [attr.aria-label]="'Bestelldetails zu ' + order.title"
+                [attr.aria-describedby]="'purchase-' + order.orderUuid"
+                [attr.aria-busy]="busy() === order.orderUuid"
                 [disabled]="!current.available || !!busy()"
-                [loading]="busy() === order.orderUuid"
-                [ariaLabel]="'Bestelldetails zu ' + order.title"
-                ariaHaspopup="dialog"
-                (clicked)="show(order)"
-                >Details</app-button
+                (click)="show(order)"
               >
-            </div>
+                <app-product-thumbnail
+                  class="w-full"
+                  [src]="order.imageUrl"
+                  [alt]="order.title"
+                  size="listing"
+                  fit="contain"
+                  [flush]="true"
+                />
+                <span
+                  class="flex w-full min-w-0 flex-1 flex-col p-3"
+                  [id]="'purchase-' + order.orderUuid"
+                >
+                  <span
+                    class="line-clamp-2 h-10 text-sm leading-5 font-semibold wrap-anywhere"
+                    [title]="order.title"
+                    >{{ order.title }}</span
+                  >
+                  @if (date(order.date); as day) {
+                    <time class="mt-0.5 text-label text-fb-text-secondary" [attr.datetime]="day">{{
+                      day | date: 'dd.MM.yyyy'
+                    }}</time>
+                  }
+                  <app-badge
+                    class="mt-2 max-w-full self-start"
+                    shape="pill"
+                    [tone]="order.status === 'completed' ? 'success' : 'neutral'"
+                  >
+                    <span class="truncate" [title]="order.statusLabel">{{
+                      order.statusLabel
+                    }}</span>
+                  </app-badge>
+                  <span class="mt-auto flex items-center justify-between gap-1 pt-3">
+                    <span class="text-title leading-tight font-semibold tabular-nums sm:text-base">
+                      {{
+                        order.priceCents !== null && order.currency
+                          ? (order.priceCents / 100 | currency: order.currency)
+                          : '–'
+                      }}
+                    </span>
+                    @if (busy() === order.orderUuid) {
+                      <app-loading-indicator
+                        size="md"
+                        class="text-fb-text-secondary"
+                        aria-hidden="true"
+                      />
+                    } @else {
+                      <svg
+                        lucideChevronRight
+                        class="size-4 shrink-0 text-fb-text-secondary"
+                        aria-hidden="true"
+                      ></svg>
+                    }
+                  </span>
+                </span>
+              </button>
+              <div
+                class="flex flex-wrap items-center justify-between gap-2 border-t border-fb-border-subtle bg-fb-subtle/50 px-1 py-2 sm:px-2"
+              >
+                @if (order.conversationId) {
+                  <app-button
+                    variant="table-action"
+                    size="slim"
+                    [icon]="icons.chat"
+                    [ariaLabel]="'Chat zu ' + order.title + ' öffnen'"
+                    link="/marketplaces/vinted/messages"
+                    [queryParams]="{
+                      connectionId: current.account.connectionId,
+                      conversationId: order.conversationId,
+                    }"
+                  >
+                    Chat
+                  </app-button>
+                } @else {
+                  <app-button
+                    variant="table-action"
+                    size="slim"
+                    [icon]="icons.external"
+                    [href]="'https://www.vinted.de/inbox/' + order.conversationUuid"
+                    target="_blank"
+                    title="Chat auf Vinted öffnen und Konto prüfen"
+                    [ariaLabel]="'Chat zu ' + order.title + ' auf Vinted öffnen und Konto prüfen'"
+                  >
+                    Chat
+                  </app-button>
+                }
+                @if (order.purchaseId) {
+                  <app-button
+                    variant="table-action"
+                    size="slim"
+                    [icon]="icons.purchase"
+                    [iconOnly]="true"
+                    title="Einkauf öffnen"
+                    [ariaLabel]="'Einkauf zu ' + order.title + ' öffnen'"
+                    [link]="'/purchases/' + order.purchaseId"
+                  />
+                }
+              </div>
+            </app-card>
           </li>
         } @empty {
-          <li class="py-5 text-fb-text-secondary">Keine Käufe</li>
+          <li class="col-span-full py-5 text-fb-text-secondary">Keine Käufe</li>
         }
       </ul>
       @if (page.nextPage; as next) {
-        <div card-footer class="flex justify-end">
+        <div class="mt-4 flex justify-center">
           <app-button
             [icon]="icons.refresh"
             [disabled]="!current.available || !!busy()"
@@ -99,7 +156,7 @@
         </div>
       }
     }
-  </app-card>
+  </section>
 
   @if (review(); as selection) {
     @let order = selection.order;
@@ -108,11 +165,17 @@
       size="md"
       presentation="adaptive"
       title="Bestelldetails"
-      [subtitle]="current.account.displayName + ' · ' + order.orderId"
+      [subtitle]="current.account.displayName"
       (closed)="!busy() && review.set(null)"
     >
       <div class="flex items-center gap-3 text-body text-fb-text-primary">
-        <app-product-thumbnail [src]="order.imageUrl" size="md" alt="" />
+        <app-product-thumbnail
+          class="w-24 sm:w-32"
+          [src]="order.imageUrl"
+          size="listing"
+          fit="contain"
+          [alt]="order.title"
+        />
         <div class="min-w-0">
           <h2 class="font-semibold wrap-anywhere">{{ order.title }}</h2>
           <p class="mt-1 text-fb-text-secondary">{{ order.statusLabel }}</p>
@@ -121,6 +184,12 @@
       <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-body text-fb-text-primary">
         <dt>Verkäufer</dt>
         <dd class="text-right wrap-anywhere">{{ detail.sellerName || '–' }}</dd>
+        <dt>Vinted-Bestell-ID</dt>
+        <dd class="text-right wrap-anywhere tabular-nums">{{ order.orderId }}</dd>
+        @if (order.transactionId ?? detail.transactionId; as transactionId) {
+          <dt>Transaktions-ID</dt>
+          <dd class="text-right wrap-anywhere tabular-nums">{{ transactionId }}</dd>
+        }
         <dt>Kaufdatum</dt>
         <dd class="text-right">{{ (date(order.date) | date: 'dd.MM.yyyy') || '–' }}</dd>
       </dl>
@@ -167,9 +236,17 @@
           }}
         </dd>
       </dl>
-      @if (!order.purchaseId && !selection.draft && order.status === 'completed') {
+      @if (
+        !order.purchaseId &&
+        !selection.draft &&
+        (order.status === 'completed' || order.status === 'in_progress')
+      ) {
         <p role="alert" class="text-body text-fb-critical">
-          Bestellstatus oder Kosten sind für die Übernahme nicht eindeutig.
+          @if (!detail.sellerName?.trim()) {
+            Für die Übernahme fehlt der Verkäufername.
+          } @else {
+            Zahlung oder Kosten sind für die Übernahme nicht eindeutig.
+          }
         </p>
       }
       <app-button modal-footer [disabled]="!!busy()" (clicked)="review.set(null)"

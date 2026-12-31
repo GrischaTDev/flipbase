@@ -8,7 +8,8 @@ import {
   linkedSignal,
 } from '@angular/core';
 import {
-  LucideList,
+  LucideChevronRight,
+  LucideExternalLink,
   LucideMessageCircle,
   LucideRefreshCw,
   LucideShoppingBag,
@@ -16,8 +17,10 @@ import {
 import type { CreatePurchasePayload } from '../../../../../../core/models/purchase-entry';
 import { PurchaseService } from '../../../../../../core/services/purchase.service';
 import { WorkspaceService } from '../../../../../../core/services/workspace.service';
+import { BadgeComponent } from '../../../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../../../shared/components/card/card.component';
+import { LoadingIndicatorComponent } from '../../../../../../shared/components/loading-indicator/loading-indicator.component';
 import { ModalShellComponent } from '../../../../../../shared/components/modal-shell/modal-shell.component';
 import { ProductThumbnailComponent } from '../../../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import { ToastService } from '../../../../../../shared/components/toast/toast.service';
@@ -42,10 +45,13 @@ interface Review {
 @Component({
   selector: 'app-vinted-purchases',
   imports: [
+    BadgeComponent,
     ButtonComponent,
     CardComponent,
     CurrencyPipe,
     DatePipe,
+    LucideChevronRight,
+    LoadingIndicatorComponent,
     ModalShellComponent,
     ProductThumbnailComponent,
   ],
@@ -63,9 +69,9 @@ export class VintedPurchasesComponent {
   readonly date = vintedPurchaseDate;
   readonly icons = {
     chat: LucideMessageCircle,
+    external: LucideExternalLink,
     refresh: LucideRefreshCw,
     purchase: LucideShoppingBag,
-    details: LucideList,
   };
 
   readonly scope = computed(() => {

@@ -17,6 +17,8 @@ import {
 const eur = (amount: string) => ({ currency_code: 'EUR', amount });
 const uuid = '00000000-0000-4000-8000-000000000022';
 const chat = '00000000-0000-4000-8000-000000000033';
+const script = (item: unknown) =>
+  'self.__next_f.push(' + JSON.stringify([1, '0:' + JSON.stringify(item) + '\n']) + ')';
 const order = {
   id: 2,
   uuid,
@@ -99,10 +101,9 @@ test('zeigt ausschließlich sichtbare Artikelfotos und die zugehörige Beschreib
       { name: 'description', data: { item_id: 9, description: 'Fremd' } },
     ],
   };
-  const script = (item: unknown) =>
-    'self.__next_f.push(' + JSON.stringify([1, '0:' + JSON.stringify(item) + '\n']) + ')';
   assert.deepEqual(buyerListing([script(listing)], '88'), {
     images: [photo, photo + '3'],
+    publishedAt: null,
     sellerId: '4',
     priceCents: 1200,
     currency: 'EUR',
@@ -111,6 +112,76 @@ test('zeigt ausschließlich sichtbare Artikelfotos und die zugehörige Beschreib
   });
   assert.throws(() => buyerListing([script(listing)], '89'));
   assert.throws(() => buyerListing([script([listing, { ...listing, seller_id: 5 }])], '88'));
+  const published = (fields: object) =>
+    buyerListing([script({ ...listing, ...fields })], '88').publishedAt;
+  assert.equal(
+    published({ created_at: '2025-01-01T12:00:00Z', updated_at: '2025-02-01T11:00:00Z' }),
+    null,
+  );
+  assert.equal(published({ published_at: '2025-02-30T12:00:00Z' }), null);
+  assert.equal(published({ published_at: '2999-02-01T12:00:00Z' }), null);
+  assert.equal(
+    published({ published_at: '2025-01-02T13:00:00+01:00' }),
+    '2025-01-02T12:00:00.000Z',
+  );
+  assert.equal(
+    published({ published_at_ts: Date.parse('2025-01-02T12:00:00Z') / 1000 }),
+    '2025-01-02T12:00:00.000Z',
+  );
+});
+
+test('liest Vinteds eindeutige Altersangabe ohne Zeitstempel und stoppt bei 429 vor dem Profil', async () => {
+  const calls: string[] = [];
+  let limited = false;
+  let age = ['11 Min.'];
+  const item = {
+    id: 88,
+    catalog_id: 2,
+    seller_id: 4,
+    title: 'Jacke',
+    price: eur('12'),
+    photos: [],
+    plugins: [],
+  };
+  const page = {
+    url: () => 'https://www.vinted.de/items/88-jacke',
+    goto: async () => ({ status: () => 200, ok: () => true }),
+    locator: (selector: string) => ({
+      waitFor: async () => undefined,
+      allTextContents: async () =>
+        selector === 'script:not([src])'
+          ? [script(item)]
+          : selector === '[data-testid="item-attributes-upload_date"] [itemprop="upload_date"]'
+            ? age
+            : [],
+    }),
+    getByRole: () => ({ isEnabled: async () => true }),
+    getByText: () => ({ first: () => ({ textContent: async () => null }) }),
+    waitForResponse: async () =>
+      limited ? { ok: () => false, status: () => 429, headerValue: async () => null } : null,
+    evaluate: async (_fn: unknown, arg: unknown) => {
+      if (typeof arg !== 'string') return false;
+      calls.push(arg);
+      return arg === 'identify'
+        ? { user: { id: 1, login: 'anna' } }
+        : { user: { id: 4, login: 'seller' } };
+    },
+  } as unknown as Page;
+  const read = () => readVintedBuyer(page, '1', { kind: 'item', itemId: '88' });
+  const current = await read();
+  assert.equal(current.kind, 'item');
+  assert.equal(current.item.publicationAgeLabel, '11 Min.');
+  assert.equal(current.item.publishedAt, null);
+  assert.deepEqual(calls, ['identify', '/api/v2/users/4', 'identify']);
+  for (age of [[], ['1 h', '2 Tagen'], ['Andere Angabe']]) {
+    const result = await read();
+    assert.equal(result.kind, 'item');
+    assert.equal(result.item.publicationAgeLabel, null);
+  }
+  calls.length = 0;
+  limited = true;
+  assert.deepEqual(await read(), { kind: 'rate_limited', retryAt: null });
+  assert.deepEqual(calls, ['identify']);
 });
 
 test('prüft Käufer, Gespräch und Bestellung und begrenzt die Rückgabe auf Einkaufsdaten', () => {
@@ -119,6 +190,8 @@ test('prüft Käufer, Gespräch und Bestellung und begrenzt die Rückgabe auf Ei
   assert.equal(response.kind, 'order');
   assert.deepEqual(response.order, {
     buyerId: '1',
+    transactionId: null,
+    paidAt: null,
     orderId: '2',
     orderUuid: uuid,
     conversationUuid: chat,
@@ -150,6 +223,51 @@ test('prüft Käufer, Gespräch und Bestellung und begrenzt die Rückgabe auf Ei
   assert.equal(missing.order.feeCents, null);
   assert.throws(() =>
     parseBuyerResponse({ ...response, order: { ...response.order, itemsCents: 1.123 } }),
+  );
+});
+
+test('bestätigt eine Abbuchung nur für die zugehörige Käufertransaktion', () => {
+  const debit = '2025-03-10T12:30:45Z';
+  const transaction = {
+    id: 11,
+    buyer_id: 1,
+    seller_id: 4,
+    user_side: 'buyer',
+    escrow_order_id: 2,
+    debit_processed_at: debit,
+  };
+  const read = (changes: object) => {
+    const response = buyerOrder(
+      { escrow_order: { ...order, completed_at: null, transaction_id: 11, ...changes } },
+      '2',
+      '1',
+    );
+    assert.equal(response.kind, 'order');
+    return response.order;
+  };
+  const result = read({ transaction });
+  assert.equal(result.transactionId, '11');
+  assert.equal(result.paidAt, '2025-03-10T12:30:45.000Z');
+  assert.equal(read({ debit_processed_at: debit }).paidAt, result.paidAt);
+  assert.equal(read({}).paidAt, null);
+  assert.equal(read({ debit_processed_at: debit, transaction_id: null }).paidAt, null);
+  assert.equal(read({ transaction, is_suspended: true }).paidAt, null);
+  assert.equal(read({ transaction, canceled_at: debit }).paidAt, null);
+  assert.equal(read({ debit_processed_at: '2999-01-01T00:00:00Z' }).paidAt, null);
+  assert.equal(read({ transaction, debit_processed_at: '2025-03-10T12:31:45Z' }).paidAt, null);
+  for (const mismatch of [
+    { id: 12 },
+    { buyer_id: 2 },
+    { seller_id: 1 },
+    { buyer: { id: 5 } },
+    { seller: { id: 3 } },
+    { user_side: 'seller' },
+    { escrow_order_id: 1 },
+  ]) {
+    assert.throws(() => read({ transaction: { ...transaction, ...mismatch } }));
+  }
+  assert.throws(() =>
+    parseBuyerResponse({ kind: 'order', order: { ...result, transactionId: null } }),
   );
 });
 

@@ -1,229 +1,86 @@
+@let list = cardStyle() === 'list';
 <app-card variant="subtle" padding="none" class="h-full">
-  @if (cardStyle() === 'list') {
-    <!-- Variante A: Horizontaler Sniper-Streifen (Listen-Stil) -->
-    <article class="group flex h-full items-stretch" [attr.aria-label]="item().title">
-      <div class="relative w-28 shrink-0 overflow-hidden bg-fb-surface-hover">
-        <button
-          data-shared-ui-exception="card-action"
-          type="button"
-          class="absolute inset-0 block h-full w-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
-          [attr.aria-label]="item().title + ' in Großansicht öffnen'"
-          (click)="openDetail($event)"
-        >
-          @if (images()[0]; as src) {
-            <img
-              [attr.loading]="isPreloaded(src) ? 'eager' : 'lazy'"
-              [attr.decoding]="isPreloaded(src) ? 'sync' : 'async'"
-              [src]="src"
-              [alt]="'Hauptbild: ' + item().title"
-              class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-              (error)="imageFailed(src)"
-            />
-          } @else {
-            <span
-              class="flex h-full items-center justify-center px-1.5 text-center text-caption text-fb-text-muted"
-            >
-              Kein Bild
-            </span>
-          }
-        </button>
-
-        <div
-          class="pointer-events-none absolute top-1.5 right-1.5 left-1.5 flex flex-col items-start gap-1"
-        >
-          <app-badge [tone]="isFresh() ? 'success' : 'neutral'" size="compact" class="max-w-full">
-            <time
-              class="truncate whitespace-nowrap tabular-nums"
-              [attr.datetime]="item().first_seen_at"
-              [title]="'Entdeckt: ' + (item().first_seen_at | date: 'dd.MM.yyyy · HH:mm:ss')"
-              ><span class="sr-only">Entdeckt </span>{{ discoveredLabel() }}</time
-            >
-          </app-badge>
-          @if (item().is_hidden) {
-            <app-badge tone="caution" size="compact" class="max-w-full">
-              <span class="truncate">Noch nicht kaufbar</span>
-            </app-badge>
-          }
-        </div>
-        <div class="absolute bottom-1 inset-x-1 flex justify-center items-center gap-2">
-          <ng-container [ngTemplateOutlet]="imageActions" />
-        </div>
-      </div>
-
-      <div class="flex min-w-0 flex-1 flex-col justify-between gap-1 p-2">
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0 flex-1">
-            <h3
-              class="line-clamp-2 min-h-8 min-w-0 text-xs leading-snug font-semibold text-fb-text-primary sm:min-h-10 sm:text-sm"
-            >
-              <button
-                data-shared-ui-exception="card-action"
-                type="button"
-                class="block cursor-pointer text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
-                (click)="openDetail($event)"
-              >
-                {{ item().title }}
-              </button>
-            </h3>
-            @if (item().brand) {
-              <p
-                class="mt-0.5 h-4 truncate text-caption leading-4 font-medium text-fb-text-muted"
-                [title]="item().brand"
-              >
-                <span class="sr-only">Marke: </span>{{ item().brand }}
-              </p>
-            } @else {
-              <span class="mt-0.5 block h-4" aria-hidden="true"></span>
-            }
-          </div>
-
-          <div class="shrink-0 text-right">
-            <p
-              class="text-sm leading-tight font-bold tabular-nums whitespace-nowrap text-fb-text-primary sm:text-base"
-            >
-              {{ item().item_price | currency: item().currency }}
-            </p>
-            @if (showTotalPrice()) {
-              <p
-                class="mt-0.5 text-micro leading-tight tabular-nums whitespace-nowrap text-fb-vinted"
-                [title]="
-                  'Gesamtpreis inkl. Käuferschutz: ' +
-                  (item().total_price | currency: item().currency)
-                "
-              >
-                {{ item().total_price | currency: item().currency }} inkl. Schutz
-              </p>
-            }
-          </div>
-        </div>
-
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex min-h-4 min-w-0 flex-wrap items-center gap-1">
-            @if (item().condition) {
-              <app-badge [tone]="conditionTone()" size="compact" class="min-w-0 max-w-full">
-                <span class="truncate" [title]="'Zustand: ' + item().condition"
-                  ><span class="sr-only">Zustand: </span>{{ item().condition }}</span
-                >
-              </app-badge>
-            }
-            @if (sizeLabel(); as size) {
-              <app-badge tone="neutral" size="compact" class="min-w-0 max-w-full">
-                <span class="truncate" [title]="'Größe: ' + item().size"
-                  ><span class="sr-only">Größe: </span>{{ size }}</span
-                >
-              </app-badge>
-            }
-          </div>
-        </div>
-        <ng-container [ngTemplateOutlet]="buyerAction" />
-      </div>
-    </article>
-  } @else {
-    <!-- Variante B: Photo-Hero mit Preis-Pill auf dem Bild -->
-    <article class="group flex h-full flex-col" [attr.aria-label]="item().title">
-      <div class="relative aspect-square sm:aspect-4/5 overflow-hidden bg-fb-surface-hover">
-        <!-- Die Bildvorschau ist eine eigene Aktion; die Bildbuttons liegen daneben. -->
-        <button
-          data-shared-ui-exception="card-action"
-          type="button"
-          class="absolute inset-0 block h-full w-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
-          [attr.aria-label]="item().title + ' in Großansicht öffnen'"
-          (click)="openDetail($event)"
-        >
-          @if (images()[0]; as src) {
-            <img
-              [attr.loading]="isPreloaded(src) ? 'eager' : 'lazy'"
-              [attr.decoding]="isPreloaded(src) ? 'sync' : 'async'"
-              [src]="src"
-              [alt]="'Hauptbild: ' + item().title"
-              class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-              (error)="imageFailed(src)"
-            />
-          } @else {
-            <span
-              class="flex h-full items-center justify-center px-2 text-center text-xs text-fb-text-muted"
-            >
-              Kein Artikelbild
-            </span>
-          }
-        </button>
-
-        <div
-          class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/65 via-black/20 to-transparent"
-          aria-hidden="true"
-        ></div>
-
-        <div
-          class="pointer-events-none absolute top-2 right-27 left-2 flex flex-col items-start gap-1 sm:top-2.5 pointer-fine:sm:right-20 sm:left-2.5"
-        >
-          <app-badge [tone]="isFresh() ? 'success' : 'neutral'" size="compact" class="max-w-full">
-            <time
-              class="truncate whitespace-nowrap tabular-nums"
-              [attr.datetime]="item().first_seen_at"
-              [title]="'Entdeckt: ' + (item().first_seen_at | date: 'dd.MM.yyyy · HH:mm:ss')"
-              ><span class="sr-only">Entdeckt </span>{{ discoveredLabel() }}</time
-            >
-          </app-badge>
-          @if (item().is_hidden) {
-            <app-badge tone="caution" size="compact" class="max-w-full">
-              <span class="truncate">Noch nicht kaufbar</span>
-            </app-badge>
-          }
-        </div>
-
-        <div class="absolute top-2 right-2 flex items-center gap-2">
-          <ng-container [ngTemplateOutlet]="imageActions" />
-        </div>
-        <div class="pointer-events-none absolute right-2 bottom-2 left-2 flex items-end">
-          <div
-            class="inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-lg bg-media-ink/85 px-2 py-1 text-white shadow-sm backdrop-blur-xs"
+  <article class="group flex h-full" [class.flex-col]="!list" [attr.aria-label]="item().title">
+    <div
+      class="relative shrink-0 overflow-hidden bg-fb-surface-hover"
+      [class]="list ? 'w-22 sm:w-26' : 'aspect-square sm:aspect-4/5'"
+    >
+      <button
+        data-shared-ui-exception="card-action"
+        type="button"
+        class="absolute inset-0 block h-full w-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
+        [attr.aria-label]="item().title + ' in Großansicht öffnen'"
+        (click)="openDetail($event)"
+      >
+        @if (images()[0]; as src) {
+          <img
+            [attr.loading]="isPreloaded(src) ? 'eager' : 'lazy'"
+            [attr.decoding]="isPreloaded(src) ? 'sync' : 'async'"
+            [src]="src"
+            [alt]="'Hauptbild: ' + item().title"
+            class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+            (error)="imageFailed(src)"
+          />
+        } @else {
+          <span
+            class="flex h-full items-center justify-center px-1.5 text-center text-caption text-fb-text-muted"
           >
-            <p class="text-sm leading-none font-bold tabular-nums whitespace-nowrap">
-              {{ item().item_price | currency: item().currency }}
-            </p>
-            @if (showTotalPrice()) {
-              <p
-                class="min-w-0 truncate text-micro leading-none tabular-nums whitespace-nowrap text-media-light/85"
-                [title]="
-                  'Gesamtpreis inkl. Käuferschutz: ' +
-                  (item().total_price | currency: item().currency)
-                "
-              >
-                {{ item().total_price | currency: item().currency }} inkl. Schutz
-              </p>
-            }
-          </div>
-        </div>
-      </div>
-
-      <div class="flex flex-1 flex-col gap-1.5 p-2 sm:p-2.5">
-        <div class="min-w-0">
-          <h3
-            class="line-clamp-2 min-h-8 min-w-0 text-xs leading-snug font-semibold text-fb-text-primary sm:min-h-10 sm:text-sm"
+            Kein Artikelbild
+          </span>
+        }
+      </button>
+      <div class="pointer-events-none absolute inset-x-1.5 top-1.5 flex flex-col items-start gap-1">
+        <app-badge [tone]="isFresh() ? 'success' : 'neutral'" size="compact">
+          <time
+            class="tabular-nums"
+            [attr.datetime]="item().first_seen_at"
+            [title]="'Entdeckt: ' + (item().first_seen_at | date: 'dd.MM.yyyy · HH:mm:ss')"
+            ><span class="sr-only">Entdeckt </span>{{ discoveredLabel() }}</time
           >
-            <button
-              data-shared-ui-exception="card-action"
-              type="button"
-              class="block cursor-pointer text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
-              (click)="openDetail($event)"
-            >
-              {{ item().title }}
-            </button>
-          </h3>
+        </app-badge>
+        @if (item().is_hidden) {
+          <app-badge tone="caution" size="compact" class="max-w-full">Noch nicht kaufbar</app-badge>
+        }
+      </div>
+      <p
+        class="pointer-events-none absolute bottom-1.5 left-1.5 rounded-md bg-media-ink/85 px-1.5 py-0.5 text-xs leading-4 font-bold tabular-nums text-media-light"
+      >
+        {{ item().item_price | currency: item().currency }}
+      </p>
+    </div>
+
+    <div class="flex min-w-0 flex-1 flex-col justify-between gap-1">
+      <div class="flex min-w-0 flex-col gap-1 px-2 pt-2">
+        <h3 class="min-w-0 text-xs leading-snug font-semibold text-fb-text-primary sm:text-sm">
+          <button
+            data-shared-ui-exception="card-action"
+            type="button"
+            class="line-clamp-2 cursor-pointer text-left break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
+            (click)="openDetail($event)"
+          >
+            {{ item().title }}
+          </button>
+        </h3>
+        <div class="flex min-w-0 items-center justify-between gap-1 text-caption leading-4">
           @if (item().brand) {
-            <p
-              class="mt-0.5 h-4 truncate text-caption leading-4 font-medium text-fb-text-muted"
-              [title]="item().brand"
-            >
+            <p class="min-w-0 truncate font-medium text-fb-text-muted" [title]="item().brand">
               <span class="sr-only">Marke: </span>{{ item().brand }}
             </p>
-          } @else {
-            <span class="mt-0.5 block h-4" aria-hidden="true"></span>
+          }
+          @if (showTotalPrice()) {
+            <p
+              class="shrink-0 text-micro tabular-nums text-fb-vinted"
+              [title]="
+                'Gesamtpreis inkl. Käuferschutz: ' +
+                (item().total_price | currency: item().currency)
+              "
+            >
+              {{ item().total_price | currency: item().currency }} inkl. Schutz
+            </p>
           }
         </div>
-
         @if (item().condition || sizeLabel()) {
-          <div class="mt-auto flex min-h-4 flex-wrap items-center gap-1 pt-0.5">
+          <div class="flex min-w-0 flex-wrap items-center gap-1">
             @if (item().condition) {
               <app-badge [tone]="conditionTone()" size="compact" class="min-w-0 max-w-full">
                 <span class="truncate" [title]="'Zustand: ' + item().condition"
@@ -240,48 +97,53 @@
             }
           </div>
         }
-        <ng-container [ngTemplateOutlet]="buyerAction" />
       </div>
-    </article>
-  }
+      <div
+        class="mt-auto flex flex-wrap items-center justify-evenly gap-2 px-1.5 pb-1.5"
+        role="group"
+        aria-label="Artikelaktionen"
+      >
+        @if (link(); as href) {
+          <app-button
+            variant="ghost"
+            size="md"
+            [href]="href"
+            target="_blank"
+            [icon]="icons.external"
+            [iconOnly]="true"
+            [ariaLabel]="item().title + ' – auf Vinted ansehen (neuer Tab)'"
+            title="Auf Vinted ansehen"
+          />
+        }
+        <app-button
+          [variant]="isFavorite() ? 'favorite' : 'ghost'"
+          size="md"
+          [icon]="icons.heart"
+          [iconOnly]="true"
+          [ariaPressed]="isFavorite()"
+          [disabled]="!favoritesService.ready() || favoritesService.busy()"
+          [ariaLabel]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
+          [title]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
+          (clicked)="toggleFavorite($event)"
+        />
+        <app-button
+          class="@container/buy min-w-11 grow basis-11"
+          variant="brand-hover"
+          size="slim"
+          density="compact"
+          [icon]="icons.cart"
+          [fullWidth]="true"
+          [wrapLabel]="true"
+          [disabled]="!link() || item().is_hidden"
+          ariaLabel="Kaufen / Verhandeln"
+          title="Kaufen / Verhandeln"
+          (clicked)="openDetail($event)"
+        >
+          <span class="hidden @[6rem]/buy:inline"
+            >Kaufen<span class="hidden @[12rem]/buy:inline"> / Verhandeln</span></span
+          >
+        </app-button>
+      </div>
+    </div>
+  </article>
 </app-card>
-<ng-template #buyerAction>
-  <app-button
-    class="mt-auto block min-w-0"
-    variant="brand-hover"
-    size="slim"
-    [fullWidth]="true"
-    [wrapLabel]="true"
-    [disabled]="!link() || item().is_hidden"
-    (clicked)="openDetail($event)"
-    >Kaufen / Verhandeln</app-button
-  >
-</ng-template>
-
-<ng-template #imageActions>
-  @if (link(); as href) {
-    <app-button
-      variant="image-overlay"
-      density="compact"
-      size="md"
-      [href]="href"
-      target="_blank"
-      [icon]="icons.external"
-      [iconOnly]="true"
-      [ariaLabel]="item().title + ' – auf Vinted ansehen (neuer Tab)'"
-      title="Auf Vinted ansehen"
-    />
-  }
-  <app-button
-    variant="image-overlay"
-    density="compact"
-    size="md"
-    [icon]="icons.heart"
-    [iconOnly]="true"
-    [ariaPressed]="isFavorite()"
-    [disabled]="!favoritesService.ready() || favoritesService.busy()"
-    [ariaLabel]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
-    [title]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
-    (clicked)="toggleFavorite($event)"
-  />
-</ng-template>

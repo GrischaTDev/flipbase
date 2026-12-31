@@ -391,7 +391,11 @@ for (const width of [390, 1440]) {
       mock.addFeed('Weitere Sneaker');
       await page.goto('/vinted-bot');
 
-      const heading = page.getByRole('heading', { level: 1, name: 'Vinted Sniper', exact: true });
+      const heading = page.getByRole('heading', {
+        level: 1,
+        name: mobile ? 'Sniper' : 'Vinted Sniper',
+        exact: true,
+      });
       await expect(heading).toBeVisible();
 
       const lists = page.getByRole('region', { name: 'Artikel im Vinted Sniper' });
@@ -437,6 +441,36 @@ for (const width of [390, 1440]) {
       });
       expect(surfaces[0]).not.toBe(surfaces[1]);
       if (mobile) {
+        const checkActions = async () => {
+          const layout = await card.evaluate((element) => {
+            const photo = element
+              .querySelector('button[aria-label$="in Großansicht öffnen"]')!
+              .getBoundingClientRect();
+            const time = element.querySelector('time')!;
+            const actions = Array.from(
+              element.querySelectorAll('[role="group"] :is(button,a)'),
+              (button) => button.getBoundingClientRect(),
+            );
+            return {
+              timeFits: time.scrollWidth <= time.clientWidth,
+              outsideImage: actions.every(
+                (action) => action.left >= photo.right || action.top >= photo.bottom,
+              ),
+              oneRow: actions.every(
+                (action) => action.top < actions[0]!.bottom && action.bottom > actions[0]!.top,
+              ),
+              touchTargets: actions.filter((action) => action.height >= 44 && action.width >= 44)
+                .length,
+            };
+          });
+          expect(layout).toEqual({
+            timeFits: true,
+            outsideImage: true,
+            oneRow: true,
+            touchTargets: 3,
+          });
+        };
+        await checkActions();
         const bottom = await firstList.evaluate((list) => list.getBoundingClientRect().bottom);
         const rowTop = await firstList
           .getByRole('article')
@@ -445,6 +479,7 @@ for (const width of [390, 1440]) {
         expect(bottom - rowTop).toBeGreaterThan(80);
         await page.getByRole('button', { name: 'Weitere Optionen', exact: true }).click();
         await page.getByRole('button', { name: 'Kompakte Liste', exact: true }).click();
+        await checkActions();
         const third = firstList.getByRole('article').nth(2);
         await expect
           .poll(() => third.evaluate((row) => row.getBoundingClientRect().bottom))
@@ -683,6 +718,15 @@ for (const [width, theme] of [
         const search = filters.getByRole('searchbox', { name: 'Im Feed suchen' });
         const minimum = filters.getByRole('spinbutton', { name: 'Min €' });
         const maximum = filters.getByRole('spinbutton', { name: 'Max €' });
+        if (width < 768) {
+          const query = (await search.boundingBox())!;
+          const first = (await minimum.boundingBox())!;
+          const second = (await maximum.boundingBox())!;
+          expect(first.y).toBeCloseTo(second.y, 0);
+          expect(first.width).toBeCloseTo(second.width, 0);
+          expect(first.x).toBeCloseTo(query.x, 0);
+          expect(second.x + second.width).toBeCloseTo(query.x + query.width, 0);
+        }
         await search.fill('Nike 2');
         await expect(feed.locator('article')).toHaveCount(1);
         await expect(feed.locator('article[aria-label="Nike Sneaker 2"]')).toBeVisible();

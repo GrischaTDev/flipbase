@@ -15,116 +15,124 @@
   <app-modal-shell
     [title]="negotiating() ? 'Verhandeln' : listing?.title || item().title"
     [icon]="icons.eye"
+    [mobileLayout]="negotiating() ? 'sheet' : 'fullscreen'"
     [size]="negotiating() ? 'md' : 'xl'"
     [closeOnBackdrop]="true"
     (closed)="closed.emit()"
   >
-    <div class="flex items-center gap-2">
-      <app-custom-select
-        class="min-w-0 flex-1"
-        ariaLabel="Käuferkonto"
-        placeholder="Käuferkonto wählen"
-        touchPresentation="sheet"
-        sheetTitle="Käuferkonto"
-        [disabled]="!buyer.options().length || negotiating()"
-        [options]="buyer.options()"
-        [value]="account?.connectionId ?? null"
-        (valueChange)="buyer.select($event)"
-      />
-      <app-button
-        variant="favorite"
-        [icon]="icons.heart"
-        [iconOnly]="true"
-        [ariaPressed]="isFavorite()"
-        [disabled]="!favoritesService.ready() || favoritesService.busy()"
-        [ariaLabel]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
-        (clicked)="toggleFavorite()"
-      />
-      @if (link(); as href) {
-        <app-button
-          variant="secondary"
-          [href]="href"
-          target="_blank"
-          [icon]="icons.external"
-          [iconOnly]="true"
-          [ariaLabel]="item().title + ' – auf Vinted ansehen (neuer Tab)'"
-          title="Auf Vinted ansehen"
-        />
+    <div>
+      @if (!negotiating()) {
+        <div class="flex items-center gap-2">
+          <app-custom-select
+            class="min-w-0 flex-1"
+            ariaLabel="Käuferkonto"
+            placeholder="Käuferkonto wählen"
+            touchPresentation="sheet"
+            sheetTitle="Käuferkonto"
+            [disabled]="!buyer.options().length"
+            [options]="buyer.options()"
+            [value]="account?.connectionId ?? null"
+            (valueChange)="buyer.select($event)"
+          />
+          <app-button
+            variant="favorite"
+            [icon]="icons.heart"
+            [iconOnly]="true"
+            [ariaPressed]="isFavorite()"
+            [disabled]="!favoritesService.ready() || favoritesService.busy()"
+            [ariaLabel]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
+            (clicked)="toggleFavorite()"
+          />
+          @if (link(); as href) {
+            <app-button
+              variant="secondary"
+              [href]="href"
+              target="_blank"
+              [icon]="icons.external"
+              [iconOnly]="true"
+              [ariaLabel]="item().title + ' – auf Vinted ansehen (neuer Tab)'"
+              title="Auf Vinted ansehen"
+            />
+          }
+        </div>
+      } @else {
+        <p class="text-sm font-semibold text-fb-text-primary break-words">
+          Käuferkonto · {{ account?.displayName }}
+        </p>
       }
-    </div>
-
-    <div class="relative h-10" aria-live="polite">
-      <div
-        class="absolute inset-x-0 top-0 z-10 flex min-h-10 items-center justify-between gap-2 rounded-lg bg-fb-surface text-xs text-fb-text-secondary"
-      >
-        @if (favoritesService.error(); as message) {
-          <span role="alert" class="text-fb-critical">{{ message }}</span>
-        } @else if (buyer.accounts.error()) {
-          <span role="alert" class="text-fb-critical"
-            >Käuferkonten konnten nicht geladen werden.</span
-          >
-          <app-button variant="secondary" size="slim" (clicked)="buyer.accounts.reload()"
-            >Erneut laden</app-button
-          >
-        } @else if (buyer.accounts.isLoading() || details.isLoading()) {
-          <span>{{
-            details.isLoading()
-              ? 'Artikeldetails werden geladen …'
-              : 'Käuferkonten werden geladen …'
-          }}</span>
-        } @else if (details.error()) {
-          <span role="alert" class="text-fb-critical">{{ issue() }}</span>
-          <app-button
-            variant="secondary"
-            size="slim"
-            [disabled]="!canRetry()"
-            (clicked)="details.reload()"
-            >Erneut laden</app-button
-          >
-        } @else if (!buyer.options().length) {
-          <span>Kein verbundenes Käuferkonto verfügbar</span>
-        } @else if (account?.executionMode === 'local') {
-          <span>Konto bei Vinted prüfen · {{ account?.displayName }}</span>
-        } @else if ((listing && !listing.available) || item().is_hidden) {
-          <app-badge tone="caution">Nicht kaufbar</app-badge>
-        } @else if (listing?.rateLimited) {
-          <span role="alert" class="text-fb-critical"
-            >Angebote vorübergehend gesperrt.
-            @if (listing?.retryAt; as retryAt) {
-              Erneut ab {{ retryAt | date: 'dd.MM.yyyy, HH:mm:ss' }}.
-            }
-          </span>
-          <app-button
-            variant="secondary"
-            size="slim"
-            [disabled]="!canRetry()"
-            (clicked)="details.reload()"
-            >Neu prüfen</app-button
-          >
-        } @else if (listing?.options; as options) {
-          @if (options.remaining === 0) {
-            <span class="text-fb-critical"
-              >Tageslimit erreicht · 0 von {{ options.limit }} Angeboten übrig</span
+      <div class="relative h-10" aria-live="polite">
+        <div
+          class="absolute inset-x-0 top-0 z-10 flex min-h-10 items-center justify-between gap-2 rounded-lg bg-fb-surface text-xs text-fb-text-secondary"
+        >
+          @if (favoritesService.error(); as message) {
+            <span role="alert" class="text-fb-critical">{{ message }}</span>
+          } @else if (buyer.accounts.error()) {
+            <span role="alert" class="text-fb-critical"
+              >Käuferkonten konnten nicht geladen werden.</span
             >
-            <app-button variant="secondary" size="slim" (clicked)="details.reload()"
+            <app-button variant="secondary" size="slim" (clicked)="buyer.accounts.reload()"
+              >Erneut laden</app-button
+            >
+          } @else if (buyer.accounts.isLoading() || details.isLoading()) {
+            <span>{{
+              details.isLoading()
+                ? 'Artikeldetails werden geladen …'
+                : 'Käuferkonten werden geladen …'
+            }}</span>
+          } @else if (details.error()) {
+            <span role="alert" class="text-fb-critical">{{ issue() }}</span>
+            <app-button
+              variant="secondary"
+              size="slim"
+              [disabled]="!canRetry()"
+              (clicked)="details.reload()"
+              >Erneut laden</app-button
+            >
+          } @else if (!buyer.options().length) {
+            <span>Kein verbundenes Käuferkonto verfügbar</span>
+          } @else if (account?.executionMode === 'local') {
+            <span>Konto bei Vinted prüfen · {{ account?.displayName }}</span>
+          } @else if ((listing && !listing.available) || item().is_hidden) {
+            <app-badge tone="caution">Nicht kaufbar</app-badge>
+          } @else if (listing?.rateLimited) {
+            <span role="alert" class="text-fb-critical"
+              >Angebote vorübergehend gesperrt.
+              @if (listing?.retryAt; as retryAt) {
+                Erneut ab {{ retryAt | date: 'dd.MM.yyyy, HH:mm:ss' }}.
+              }
+            </span>
+            <app-button
+              variant="secondary"
+              size="slim"
+              [disabled]="!canRetry()"
+              (clicked)="details.reload()"
               >Neu prüfen</app-button
             >
-          } @else {
-            <span
-              >Heute noch {{ options.remaining }} von {{ options.limit }} Angeboten verfügbar</span
-            >
+          } @else if (listing?.options; as options) {
+            @if (options.remaining === 0) {
+              <span class="text-fb-critical"
+                >Tageslimit erreicht · 0 von {{ options.limit }} Angeboten übrig</span
+              >
+              <app-button variant="secondary" size="slim" (clicked)="details.reload()"
+                >Neu prüfen</app-button
+              >
+            } @else {
+              <span
+                >Heute noch {{ options.remaining }} von {{ options.limit }} Angeboten
+                verfügbar</span
+              >
+            }
+          } @else if (listing) {
+            <span>Angebotslimit bei Vinted prüfen</span>
           }
-        } @else if (listing) {
-          <span>Angebotslimit bei Vinted prüfen</span>
-        }
+        </div>
       </div>
     </div>
-
     @if (negotiating() && listing?.options; as options) {
       <div class="flex items-center gap-3">
         @if (activeImage(); as image) {
           <img
-            class="size-16 rounded-lg object-cover"
+            class="h-20 w-16 shrink-0 rounded-lg object-contain"
             [src]="image"
             (error)="imageFailed(image)"
             [alt]="item().title"
@@ -144,28 +152,32 @@
       >
         @for (suggestion of options.suggestions; track $index) {
           <app-button
-            variant="segment"
+            [variant]="offerPrice() === suggestion.priceCents / 100 ? 'primary' : 'secondary'"
+            size="slim"
             [fullWidth]="true"
             [wrapLabel]="true"
             [ariaPressed]="offerPrice() === suggestion.priceCents / 100"
             (clicked)="offerPrice.set(suggestion.priceCents / 100)"
           >
-            <span class="block font-semibold tabular-nums">{{
+            <span class="block font-semibold tabular-nums leading-5">{{
               suggestion.priceCents / 100 | currency: currency()
             }}</span>
-            <span class="text-xs">{{ suggestion.label }}</span>
+            <span class="block text-xs leading-5">{{ suggestion.label }}</span>
           </app-button>
         }
         <app-button
-          variant="segment"
+          [variant]="customPrice() ? 'primary' : 'secondary'"
+          size="slim"
           [fullWidth]="true"
           [wrapLabel]="true"
           [ariaPressed]="customPrice()"
           (clicked)="enterCustomPrice()"
-          >Individuell</app-button
+          ><span class="flex min-h-10 items-center justify-center font-semibold"
+            >Individuell</span
+          ></app-button
         >
       </div>
-      <div class="relative min-h-24">
+      <div class="min-h-20 pointer-coarse:min-h-24">
         <app-number-input
           label="Dein Preis"
           [unit]="currency()"
@@ -178,29 +190,42 @@
           [error]="offerError()"
         />
       </div>
-      <p class="text-sm text-fb-text-secondary">
-        @if (
-          offerPrice() === item().item_price &&
-          hasOriginalPrice() &&
-          item().total_price > item().item_price
-        ) {
-          {{ item().total_price | currency: currency() }} inkl. Käuferschutz
-        } @else {
-          Käuferschutz und Versand bei Vinted
-        }
-      </p>
+      @let total = offerTotal();
+      <dl
+        class="grid grid-cols-2 gap-y-1.5 border-t border-fb-line pt-3 text-sm text-fb-text-secondary tabular-nums"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        <dt>Vinted-Käuferschutz</dt>
+        <dd class="text-right">
+          @if (total) {
+            {{ total.estimated ? 'ca. ' : '' }}{{ total.feeCents / 100 | currency: currency() }}
+          } @else {
+            –
+          }
+        </dd>
+        <dt class="font-semibold text-fb-text-primary">Gesamt ohne Versand</dt>
+        <dd class="text-right font-semibold text-fb-text-primary">
+          @if (total) {
+            {{ total.estimated ? 'ca. ' : '' }}{{ total.totalCents / 100 | currency: currency() }}
+          } @else {
+            –
+          }
+        </dd>
+      </dl>
     } @else {
-      <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-12">
+      <div class="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
         <!-- Image Gallery -->
-        <div class="flex flex-col gap-3 md:col-span-7">
+        <div class="flex min-w-0 flex-row-reverse items-start justify-center gap-3">
           <div
-            class="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-fb-border bg-fb-surface-hover"
+            class="relative flex min-w-0 max-w-96 flex-1 items-center justify-center overflow-hidden rounded-xl"
+            [class]="activeImage() ? 'aspect-4/5' : ''"
           >
             @if (activeImage(); as currentSrc) {
               <img
                 [src]="currentSrc"
                 [alt]="'Großansicht: ' + item().title"
-                class="h-full w-full object-contain"
+                class="absolute inset-0 h-full w-full object-contain"
                 (error)="imageFailed(currentSrc)"
               />
               @if (validImages().length > 1) {
@@ -241,35 +266,41 @@
 
           <!-- Thumbnails -->
           @if (validImages().length > 1) {
-            <div class="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Bilderübersicht">
-              @for (img of validImages(); track img; let i = $index) {
-                <button
-                  data-shared-ui-exception="media-thumbnail"
-                  type="button"
-                  (click)="selectImage(i)"
-                  [class]="
-                    activeImageIndex() === i
-                      ? 'border-fb-primary ring-2 ring-fb-primary'
-                      : 'border-fb-border opacity-70 hover:opacity-100'
-                  "
-                  class="relative h-16 w-16 shrink-0 cursor-pointer overflow-hidden rounded-lg border bg-fb-surface-hover transition-all"
-                  [attr.aria-pressed]="activeImageIndex() === i"
-                  [attr.aria-label]="'Bild ' + (i + 1) + ' anzeigen'"
-                >
-                  <img
-                    [src]="img"
-                    [alt]="'Vorschau ' + (i + 1)"
-                    class="h-full w-full object-cover"
-                    loading="lazy"
-                    (error)="imageFailed(img)"
-                  />
-                </button>
-              }
+            <div class="relative w-13 shrink-0 self-stretch md:w-16">
+              <div
+                class="absolute inset-0 flex flex-col gap-2 overflow-y-auto p-0.5"
+                role="group"
+                aria-label="Bilderübersicht"
+              >
+                @for (img of validImages(); track img; let i = $index) {
+                  <button
+                    data-shared-ui-exception="media-thumbnail"
+                    type="button"
+                    (click)="selectImage(i)"
+                    [class]="
+                      activeImageIndex() === i
+                        ? 'border-fb-primary ring-2 ring-fb-primary'
+                        : 'border-fb-border opacity-70 hover:opacity-100'
+                    "
+                    class="relative aspect-4/5 w-full shrink-0 cursor-pointer overflow-hidden rounded-lg border transition-opacity"
+                    [attr.aria-pressed]="activeImageIndex() === i"
+                    [attr.aria-label]="'Bild ' + (i + 1) + ' anzeigen'"
+                  >
+                    <img
+                      [src]="img"
+                      [alt]="'Vorschau ' + (i + 1)"
+                      class="absolute inset-0 h-full w-full object-contain"
+                      loading="lazy"
+                      (error)="imageFailed(img)"
+                    />
+                  </button>
+                }
+              </div>
             </div>
           }
         </div>
-        <div class="flex min-w-0 flex-col gap-3 md:col-span-5">
-          <div class="rounded-xl border border-fb-border bg-fb-subtle/50 p-4">
+        <div class="flex min-w-0 flex-col gap-3">
+          <div class="border-b border-fb-line pb-3">
             <p class="text-2xl font-bold tabular-nums text-fb-text-primary">
               {{ price() | currency: currency() }}
             </p>
@@ -348,23 +379,27 @@
               </div>
             }
 
-            <div class="flex items-center justify-between px-3.5 py-2.5">
-              <dt class="flex items-center gap-1.5 text-fb-text-secondary">
-                <svg
-                  [lucideIcon]="icons.discovered"
-                  class="h-4 w-4 text-fb-text-muted"
-                  aria-hidden="true"
-                ></svg>
-                <span>Entdeckt</span>
-              </dt>
-              <dd class="text-xs text-fb-text-muted">
-                <time
-                  [attr.datetime]="item().first_seen_at"
-                  [title]="item().first_seen_at | date: 'dd.MM.yyyy · HH:mm:ss'"
-                  >{{ discoveredLabel() }}</time
-                >
-              </dd>
-            </div>
+            @if (publicationLabel(); as label) {
+              <div class="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                <dt class="flex items-center gap-1.5 text-fb-text-secondary">
+                  <svg
+                    [lucideIcon]="icons.published"
+                    class="size-4 text-fb-text-muted"
+                    aria-hidden="true"
+                  ></svg>
+                  Veröffentlicht
+                </dt>
+                <dd class="text-right text-xs text-fb-text-secondary">
+                  @if (listing?.publishedAt; as date) {
+                    <time [attr.datetime]="date" [title]="date | date: 'dd.MM.yyyy · HH:mm:ss'">{{
+                      label
+                    }}</time>
+                  } @else {
+                    {{ label }}
+                  }
+                </dd>
+              </div>
+            }
           </dl>
         </div>
       </div>

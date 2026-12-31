@@ -177,6 +177,10 @@ describe('DealDetailModalComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(modal.validImages()).toHaveLength(3);
     expect(host.textContent).toContain('Profil');
+    expect(
+      host.querySelector('app-vinted-rating svg.fill-current.text-fb-brand-strong'),
+    ).not.toBeNull();
+    expect(host.textContent).not.toMatch(/Entdeckt|Veröffentlicht/);
     expect(host.textContent).toContain('24 Bewertungen');
     expect(host.textContent).toContain('3 von 25');
     expect(modal.buyer.offerStatus()?.text).toBe('3/25');
@@ -188,6 +192,7 @@ describe('DealDetailModalComponent', () => {
     for (const price of [38.99, 365.01, 39.123]) {
       modal.offerPrice.set(price);
       expect(modal.offerError()).not.toBeNull();
+      expect(modal.offerTotal()).toBeNull();
       modal.openBuyer('offer');
       expect(modal.handoff()).toBeNull();
     }
@@ -207,6 +212,54 @@ describe('DealDetailModalComponent', () => {
     expect(dialog.priceCents()).toBe(6180);
     expect(dialog.account().connectionId).toBe(account.connectionId);
     fixture.destroy();
+  });
+
+  it('zeigt die Veröffentlichung von Vinted und berechnet den Käuferschutz bei gültigem Wunschpreis neu', async () => {
+    const publishedAt = '2026-09-10T10:00:00Z';
+    api.readItem.mockResolvedValueOnce({
+      ...item,
+      publishedAt,
+      priceCents: 1200,
+      options: { ...item.options!, minCents: 720 },
+    });
+    const fixture = await render();
+    const modal = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('Veröffentlicht');
+    expect(host.querySelector('time')?.dateTime).toBe(publishedAt);
+    modal.openBuyer('offer');
+    expect(modal.offerTotal()).toBeNull();
+    modal.offerPrice.set(10.8);
+    fixture.detectChanges();
+    expect(modal.offerTotal()).toEqual({ feeCents: 124, totalCents: 1204, estimated: true });
+    expect(host.querySelector('dl dd:last-of-type')?.textContent).toMatch(/ca\. .*12[.,]04/);
+    modal.offerPrice.set(7.3);
+    expect(modal.offerTotal()?.totalCents).toBe(837);
+    modal.offerPrice.set(7.19);
+    expect(modal.offerTotal()).toBeNull();
+  });
+
+  it('übernimmt beim unveränderten Preis den bekannten Gesamtbetrag und die relative Veröffentlichung', async () => {
+    api.readItem.mockResolvedValueOnce({
+      ...item,
+      publicationAgeLabel: 'vor 5 Minuten',
+      priceCents: 3500,
+      options: { ...item.options!, minCents: 2100 },
+    });
+    const fixture = await render();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('vor 5 Minuten');
+    const modal = fixture.componentInstance;
+    modal.openBuyer('offer');
+    modal.offerPrice.set(35);
+    expect(modal.offerTotal()).toEqual({ feeCents: 350, totalCents: 3850, estimated: false });
+  });
+
+  it('schätzt keine Eurogebühr in Fremdwährung', async () => {
+    api.readItem.mockResolvedValueOnce({ ...item, currency: 'PLN' });
+    const modal = (await render()).componentInstance;
+    modal.openBuyer('offer');
+    modal.offerPrice.set(45);
+    expect(modal.offerTotal()).toBeNull();
   });
 
   it('verwirft beim Kontowechsel den Wunschpreis und startet lokal keinen Cloud-Zugriff', async () => {

@@ -1,7 +1,7 @@
 <section class="relative mx-auto flex w-full min-h-0 min-w-0 flex-1 flex-col gap-1 md:gap-3">
   <app-page-header
     class="shrink-0"
-    title="Vinted Sniper"
+    [title]="!canMultiView() && selectedFeed() ? 'Sniper' : 'Vinted Sniper'"
     [icon]="canMultiView() ? icons.feed : null"
   >
     <div
@@ -10,7 +10,7 @@
     >
       @if (!planRequired() && feeds().length > 0) {
         <app-custom-select
-          class="min-w-0 flex-1 max-w-48"
+          class="min-w-0 flex-1 md:max-w-60"
           variant="chip"
           ariaLabel="Käuferkonto"
           placeholder="Konto"

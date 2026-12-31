@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-31 - Juna - Sniper-Fotos, Verhandlung und Übernahme von Vinted-Käufen nachgebessert
+
+- Kleinere Preisschilder und Aktionen unter oder neben dem Foto schaffen auf dem Handy Platz. Die Filter zeigen Preisgrenzen nebeneinander und markierte Größen. In den Details stehen die Vorschaubilder links, die Sterne sind gelb. „Veröffentlicht“ erscheint nur mit einer Angabe von Vinted.
+- Die Verhandlung zeigt den Käuferschutz und die Summe ohne Versand. Die Schätzung für geänderte Europreise ist gekennzeichnet. Die Kaufübersicht zeigt vollständige Fotos im Raster. Ein bestätigter Einkauf übernimmt den Verkäufer, die Transaktions- oder Bestell-ID und alle Artikel-IDs. Bei laufenden Bestellungen ist eine eindeutig zugeordnete Abbuchung erforderlich.
+- 14 Ansichten mit Beispieldaten am Desktop und auf dem Handy einschließlich Bildwechsel, Preisgrenze, stabiler Aktionen und AXE geprüft. Angular- und Worker-Tests, Worker-Bau sowie Docker-Kontext geprüft. Offen bleibt, wann Vinted die Abbuchung in laufenden Bestellungen liefert. Keine echten Angebote oder Käufe ausgelöst.
+
 ## 2026-12-31 - Juna - Käuferfunktionen und mobile Übersicht im Vinted Sniper
 
 - [Machbarkeitsanalyse](research/2026-12-31-vinted-sniper-buyer-flow.md) zu Kartenkontrast, mobiler Bedienung, Artikeldetails, Kontowahl, Verhandlung, Kauf, Postfach und Kaufhistorie. Ab 768 px nutzen Karten und Feed seit der Änderung vom 27.12. dieselbe Fläche.
