@@ -426,7 +426,9 @@ test('places device settings before webhooks and exposes the bell settings link 
     await page.evaluate(() => (window as unknown as { pushPermissions: number }).pushPermissions),
   ).toBe(1);
   await page.getByRole('button', { name: 'Benachrichtigungen', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Benachrichtigungen einstellen' })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Flipbase-Einstellungen für Benachrichtigungen' }),
+  ).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('push-desktop.png'),
     fullPage: true,

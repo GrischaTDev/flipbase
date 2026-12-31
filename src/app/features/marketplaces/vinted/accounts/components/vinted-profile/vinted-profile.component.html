@@ -1,5 +1,5 @@
 @if (accountView.showAllAccounts()) {
-  <app-vinted-account-summaries [showReviews]="true" />
+  <app-vinted-account-summaries [showReviews]="true" [reviewTarget]="reviewTarget()" />
 } @else if (store.snapshot(); as snapshot) {
   <div class="mx-auto space-y-4">
     <section
@@ -11,6 +11,9 @@
       <h2 id="reviews-heading" class="sr-only">Bewertungen</h2>
       <app-vinted-feedback-list
         [profile]="snapshot.profile"
+        [targetFeedbackId]="
+          reviewTarget()?.connectionId === snapshot.connectionId ? reviewTarget()?.feedbackId : null
+        "
         [isConnected]="store.selectedConnection()?.status === 'connected'"
       />
     </section>

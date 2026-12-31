@@ -39,6 +39,7 @@ import { VintedWalletBalanceComponent } from '../vinted-wallet-balance/vinted-wa
 })
 export class VintedAccountSummariesComponent {
   readonly showReviews = input(false);
+  readonly reviewTarget = input<{ connectionId: string; feedbackId: string } | null>(null);
   readonly previews = inject(VintedAccountPreviewsStore);
   readonly arrowIcon = LucideChevronRight;
   readonly cloudIcon = LucideCloud;

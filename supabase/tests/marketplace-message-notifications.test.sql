@@ -13,7 +13,7 @@ insert into public.workspace_members(workspace_id,user_id,role) values
 insert into public.marketplace_connections(id,workspace_id,display_name,status,external_account_id) values
  ('42500000-0000-4000-8000-000000000021','42500000-0000-4000-8000-000000000011','Postfachkonto','connected','90');
 insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,body,observed_at) values
- ('42500000-0000-4000-8000-000000000011','42500000-0000-4000-8000-000000000021','conversation','700','{"title":"Testkontakt","unread":true}','2026-09-30T12:00:00Z');
+ ('42500000-0000-4000-8000-000000000011','42500000-0000-4000-8000-000000000021','conversation','700','{"title":"Testkontakt","itemImageUrl":"https://images1.vinted.net/offer.jpg","unread":true}','2026-09-30T12:00:00Z');
 create function pg_temp.event(p_id text,p_conversation text default '700',p_at text default '2026-09-30T12:01:00.000Z') returns jsonb language sql as $$
  select jsonb_build_object('externalId',p_id,'externalConversationId',p_conversation,'occurredAt',p_at,'direction','inbound','source','conversation_snapshot');
 $$;
@@ -34,10 +34,13 @@ select is(pg_temp.apply(4,jsonb_build_array(pg_temp.event('message:505','701','2
 reset role;
 select is((select count(*)::int from realtime.messages where topic='workspace:42500000-0000-4000-8000-000000000011:marketplace_message_notifications' and event='message_notifications_changed' and private),1,'One private invalidation per visible event batch');
 insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,body,observed_at) values
- ('42500000-0000-4000-8000-000000000011','42500000-0000-4000-8000-000000000021','conversation','701','{"title":"Neuer Kontakt"}','2026-09-30T12:04:00Z');
+ ('42500000-0000-4000-8000-000000000011','42500000-0000-4000-8000-000000000021','publication','401','{"imageUrl":"https://images1.vinted.net/listing.jpg"}','2026-09-30T12:04:00Z'),
+ ('42500000-0000-4000-8000-000000000011','42500000-0000-4000-8000-000000000021','conversation','701','{"title":"Neuer Kontakt","itemId":"401"}','2026-09-30T12:04:00Z');
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"42500000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 select is(pg_temp.feed()->>'unreadCount','3','Resolved pending conversation appears in feed');
+select is(pg_temp.feed()->'items'->0->>'itemImageUrl','https://images1.vinted.net/listing.jpg','Fehlendes Chatbild kommt aus dem Inserat');
+select is((select entry->>'itemImageUrl' from jsonb_array_elements(pg_temp.feed()->'items') entry where entry->>'eventKind'='offer_request_message'),'https://images1.vinted.net/offer.jpg','Preisvorschlag erhält das zugehörige Chatbild');
 select is(pg_temp.feed()->'items'->0->>'accountName','Postfachkonto','Feed keeps correct account');
 select ok((pg_temp.feed()->'items'->0->>'conversationId') is not null,'Feed deep link uses imported conversation id');
 select lives_ok($$select public.marketplace_mark_message_notifications('42500000-0000-4000-8000-000000000011',pg_temp.feed()->'items'->0->>'id')$$,'One bell item can be marked read');

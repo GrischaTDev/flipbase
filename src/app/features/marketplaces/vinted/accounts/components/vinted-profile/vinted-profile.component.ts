@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   afterRenderEffect,
+  computed,
   inject,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -29,6 +30,13 @@ export class VintedProfileComponent {
   private readonly fragment = toSignal(this.route.fragment, {
     initialValue: this.route.snapshot.fragment,
   });
+  readonly reviewTarget = computed(() => {
+    const connectionId = this.query().get('connectionId');
+    const feedbackId = this.query().get('feedbackId');
+    return this.fragment() === 'reviews' && connectionId && feedbackId
+      ? { connectionId, feedbackId }
+      : null;
+  });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private focusedReviewsSection: HTMLElement | null = null;
 
@@ -44,7 +52,8 @@ export class VintedProfileComponent {
               (node) => node.id === id,
             )
           : null;
-      if (reviews && reviews !== this.focusedReviewsSection) reviews.focus();
+      if (reviews && reviews !== this.focusedReviewsSection && !this.reviewTarget())
+        reviews.focus();
       this.focusedReviewsSection = reviews ?? null;
     });
   }

@@ -81,10 +81,13 @@ describe('Kontoweise Nachrichteneinstellung', () => {
       'Neue Nachrichten',
       'Preisvorschläge',
       'Bestellungen und Verkäufe',
-      'Versand und Zustellung',
+      'Versandlabel, Versand und Rückversand',
+      'Sendung abholbereit',
+      'Sendung zugestellt',
+      'Bestellung abgeschlossen',
       'Zahlungen und Rückerstattungen',
       'Neue Bewertungen',
-      'Weitere Statusmeldungen',
+      'Supportchat beendet und sonstige Vinted-Updates',
     ]);
     api.setCategorySettings.mockResolvedValueOnce(saved);
     fixture.componentInstance.categoryControls.payments.setValue(false);

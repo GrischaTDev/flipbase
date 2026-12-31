@@ -16239,8 +16239,12 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: {
           category: string
+          connection_id: string
+          conversation_id: string
           created_at: string
+          feedback_id: string
           id: number
+          item_image_url: string
           marketplace: string
           read: boolean
           title: string
@@ -17352,6 +17356,14 @@ export type Database = {
       marketplace_favorite_offer_price: {
         Args: { p_offer: Json; p_original_price_cents: number }
         Returns: number
+      }
+      marketplace_feedback_item_image: {
+        Args: {
+          p_connection_id: string
+          p_feedback_id: string
+          p_workspace_id: string
+        }
+        Returns: string
       }
       marketplace_feedback_occurred_at: {
         Args: { p_value: string }
@@ -20477,6 +20489,15 @@ export type Database = {
         Returns: boolean
       }
       vinted_shipping_plan: { Args: { p_action_id: string }; Returns: Json }
+      vinted_team_notification_target: {
+        Args: { p_notification_id: number }
+        Returns: {
+          connection_id: string
+          conversation_id: string
+          feedback_id: string
+          item_image_url: string
+        }[]
+      }
       web_push_allowed_categories: {
         Args: { p_user_id: string; p_workspace_id: string }
         Returns: string[]

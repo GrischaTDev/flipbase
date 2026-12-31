@@ -21,7 +21,7 @@ insert into public.marketplace_browser_profiles(workspace_id,connection_id,provi
 values('46800000-0000-4000-8000-000000000011','46800000-0000-4000-8000-000000000021','ship_test');
 insert into public.marketplace_account_entries (workspace_id,connection_id,kind,external_id,body)
 select '46800000-0000-4000-8000-000000000011','46800000-0000-4000-8000-000000000021','sale',n::text,
-  jsonb_build_object('sellerId','468','itemIds','["123"]'::jsonb,'itemCount',1,'saleState','sold','shipmentId',(n+100)::text,
+  jsonb_build_object('sellerId','468','itemIds','["123"]'::jsonb,'itemCount',1,'imageUrl','https://images1.vinted.net/'||n||'.jpg','saleState','sold','shipmentId',(n+100)::text,
   'externalConversationId',(n+200)::text,'shippingLabelAction',case when n=1 then 'order' else 'available' end)
 from generate_series(1,2) n;
 select is((select count(*)::int from public.vinted_shipments where seller_id='468'),2,'Nur bestätigte Verkäufer');
@@ -29,6 +29,14 @@ select is((select count(*)::int from public.marketplace_account_actions where ex
 select is((select is_write from public.marketplace_account_actions where external_account_id='468'),false,'Standard ist lesend');
 update public.marketplace_account_entries set observed_at=now() where kind='sale' and connection_id='46800000-0000-4000-8000-000000000021';
 select is((select count(*)::int from public.marketplace_account_actions where external_account_id='468'),1,'Wiederholter Import bleibt idempotent');
+savepoint muted_completion;
+insert into public.marketplace_message_notification_settings(workspace_id,connection_id,categories)
+values ('46800000-0000-4000-8000-000000000011','46800000-0000-4000-8000-000000000021','{"order_completed":false}');
+update public.marketplace_account_entries set body=body||'{"saleState":"completed"}'::jsonb
+  where connection_id='46800000-0000-4000-8000-000000000021' and kind='sale';
+select count(*) as muted_closures from public.team_notifications where title='Verkauf abgeschlossen' \gset
+rollback to muted_completion;
+select is(:muted_closures,0,'Ein stummer Abschluss erscheint auch nicht als Ersatzmeldung');
 -- Zwei Verkäufe derselben Minute, aber nur ein Versandereignis aus dem Chat.
 savepoint shipping_bell;
 update public.marketplace_account_entries set body=body||'{"saleState":"shipped"}'::jsonb
@@ -40,6 +48,7 @@ select id as shipped_id from public.team_notifications
     and user_id='46800000-0000-4000-8000-000000000001') \gset
 set local role authenticated;
 select set_config('request.jwt.claim.sub','46800000-0000-4000-8000-000000000001',true);
+select is((select item_image_url from public.list_team_notifications() where id=:shipped_id),'https://images1.vinted.net/1.jpg','Ersatzmeldung übernimmt das Bild genau dieses Verkaufs');
 select is((select count(*)::int from public.list_team_notifications() where title='Artikel verschickt'),2,'Ohne Chatmeldung bleiben beide Versandmeldungen erhalten');
 reset role;
 insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body) values
@@ -57,6 +66,7 @@ select is((select count(*)::int from public.list_team_notifications() where titl
 select is(public.marketplace_read_message_notifications('46800000-0000-4000-8000-000000000011')->'items'->0->>'accountName','Versandkonto','Die Kontozuordnung der Chatmeldung bleibt erhalten');
 select ok(not has_function_privilege('anon','public.vinted_shipment_has_chat_alert(bigint)','execute'),'Keine anonyme Zuordnung von Versandmeldungen');
 select set_config('request.jwt.claim.sub','46800000-0000-4000-8000-000000000003',true);
+select is((select count(*)::int from public.vinted_team_notification_target(:shipped_id)),0,'Keine Artikeldaten einer fremden Glockenmeldung');
 select ok(not public.vinted_shipment_has_chat_alert(:shipped_id),'Fremde Mitglieder erfahren nichts über die Zuordnung');
 select set_config('request.jwt.claim.sub','46800000-0000-4000-8000-000000000002',true);
 select ok(not public.vinted_shipment_has_chat_alert(:shipped_id),'Auch im Team ist die Zuordnung eines anderen Empfängers privat');
@@ -68,6 +78,7 @@ update public.marketplace_account_entries set body=body||'{"saleState":"complete
   where connection_id='46800000-0000-4000-8000-000000000021' and kind='sale' and external_id='1';
 set local role authenticated;
 select is((select count(*)::int from public.list_team_notifications() where title='Neuer Verkauf'),2,'Versand verdrängt keinen Verkauf');
+select is((select item_image_url from public.list_team_notifications() where category='shipping' and title='Problem gemeldet'),'https://images1.vinted.net/1.jpg','Versandproblem zeigt den betreffenden Artikel');
 select is((select count(*)::int from public.list_team_notifications() where title='Verkauf abgeschlossen'),1,'Abschluss ohne Chat bleibt sichtbar');
 select is((select count(*)::int from public.list_team_notifications() where category='shipping' and title='Problem gemeldet'),1,'Problem ohne Chat bleibt sichtbar');
 reset role;

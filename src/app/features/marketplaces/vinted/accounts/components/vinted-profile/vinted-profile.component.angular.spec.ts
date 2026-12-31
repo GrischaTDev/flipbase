@@ -211,6 +211,15 @@ describe('VintedProfileComponent', () => {
     expect(element.querySelectorAll('app-vinted-feedback-list')).toHaveLength(connections.length);
     expect(document.activeElement?.id).toBe('reviews-' + secondAccount.connectionId);
     expect(element.querySelector('app-vinted-profile-editor')).toBeNull();
+    queryParamMap.next(
+      convertToParamMap({ connectionId: secondAccount.connectionId, feedbackId: 'feedback-1' }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const target = element.querySelector('#reviews-' + secondAccount.connectionId + ' article');
+    expect(document.activeElement).toBe(target);
+    expect(target?.classList.contains('ring-fb-brand-strong')).toBe(true);
+    expect(element.querySelectorAll('article.ring-fb-brand-strong')).toHaveLength(1);
   });
 
   it('zieht den Fokus bei einer Hintergrundaktualisierung nicht erneut auf Bewertungen', async () => {

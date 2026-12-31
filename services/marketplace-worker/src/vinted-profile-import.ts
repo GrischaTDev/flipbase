@@ -1,5 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import type { Page } from 'playwright';
+import { parseConversationItem } from './vinted-conversation-import.ts';
 import type { VintedImportEntry } from './vinted-account-import-contracts.ts';
 import {
   atImportStage,
@@ -68,8 +69,11 @@ function parseFeedbacks(rawFeedbacks: unknown[], fallbackDate: string): Record<s
         : null;
     const rawRating = countOrNull(item?.['rating']);
     const ratingNum = rawRating !== null && rawRating <= 5 ? rawRating : null;
-    const itemObj = recordOrNull(item?.['item']) ?? recordOrNull(item?.['transaction']);
-    const itemTitle = textOrNull(itemObj?.['title']) ?? textOrNull(itemObj?.['item_title']);
+    const transaction = recordOrNull(item?.['transaction']);
+    const { itemId, itemImageUrl, itemTitle } = parseConversationItem(item);
+    const conversationId = identifierOrNull(
+      item?.['conversation_id'] ?? transaction?.['conversation_id'],
+    );
     const occurredAt =
       negotiationProviderTime(item?.['created_at_ts'], fallbackDate) ??
       negotiationProviderTime(item?.['created_at'], fallbackDate) ??
@@ -83,7 +87,10 @@ function parseFeedbacks(rawFeedbacks: unknown[], fallbackDate: string): Record<s
       occurredAt: occurredAt ?? fallbackDate,
       occurredAtVerified: occurredAt !== null,
       isAutomatic,
-      itemTitle,
+      itemTitle: itemTitle ?? textOrNull(transaction?.['title']),
+      ...(itemId && { itemId }),
+      ...(itemImageUrl && { itemImageUrl }),
+      ...(conversationId && { conversationId }),
     });
   }
   return list;

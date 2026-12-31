@@ -76,6 +76,9 @@ import { ToastService } from '../../shared/components/toast/toast.service';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { AccountCreditUsageService } from '../../features/subscriptions/account-credit-usage.service';
+import { feedbackNotificationLink } from '../../features/marketplaces/vinted/accounts/models/marketplace-feedback-notifications';
+import { messageNotificationLink } from '../../features/marketplaces/vinted/messages/models/marketplace-message-notifications';
+import { favoriteListingImageUrl } from '../../features/marketplaces/vinted/messages/models/marketplace-favorite-notifications';
 import { MarketplaceFeedbackNotificationStore } from '../../features/marketplaces/vinted/accounts/services/marketplace-feedback-notification.store';
 import { MarketplaceFavoriteNotificationStore } from '../../features/marketplaces/vinted/messages/services/marketplace-favorite-notification.store';
 import { MarketplaceMessageNotificationStore } from '../../features/marketplaces/vinted/messages/services/marketplace-message-notification.store';
@@ -291,6 +294,7 @@ export class HeaderComponent {
         accountId: entry.workspace_id,
         accountName: account.label,
         teamEventId: entry.id,
+        thumbnailUrl: favoriteListingImageUrl(entry.item_image_url),
         type: entry.category === 'sales' ? 'sale' : 'alert',
         category:
           entry.category === 'shipping' ? 'sales' : (entry.category as NotificationCategory),
@@ -302,9 +306,13 @@ export class HeaderComponent {
               ? 'Kleinanzeigen'
               : 'Vinted',
         link:
-          entry.category === 'shipping'
-            ? '/fulfillment?platform=vinted&filter=issue'
-            : '/marketplaces/' + entry.marketplace + '/' + page,
+          entry.connection_id && entry.conversation_id
+            ? messageNotificationLink(entry.connection_id, entry.conversation_id)
+            : entry.connection_id && entry.feedback_id
+              ? feedbackNotificationLink(entry.connection_id, entry.feedback_id)
+              : entry.category === 'shipping'
+                ? '/fulfillment?platform=vinted&filter=issue'
+                : '/marketplaces/' + entry.marketplace + '/' + page,
         timestamp: entry.created_at,
         read: entry.read,
       });

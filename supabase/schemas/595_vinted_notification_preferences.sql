@@ -6,7 +6,7 @@ create table public.marketplace_vinted_notification_preferences (
   preferences jsonb not null check (jsonb_typeof(preferences) = 'object'
     and not jsonb_path_exists(preferences, '$.* ? (@.type() != "boolean")')
     and case when section='favorites' then preferences - 'favorites' = '{}'::jsonb
-      else preferences - array['messages','offers','orders','shipping','payments','feedback','other'] = '{}'::jsonb end),
+      else preferences - array['messages','offers','orders','order_completed','shipping','ready_for_pickup','delivered','payments','feedback','other'] = '{}'::jsonb end),
   version bigint not null default 1 check (version > 0),
   unique (workspace_id, section)
 );
@@ -90,7 +90,7 @@ begin
   if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) then
     raise exception 'Zugriff verweigert' using errcode='42501';
   end if;
-  if p_category is null or p_category not in ('favorites','messages','offers','orders','shipping','payments','feedback','other')
+  if p_category is null or p_category not in ('favorites','messages','offers','orders','order_completed','shipping','ready_for_pickup','delivered','payments','feedback','other')
     or p_enabled is null or p_expected_version is null or p_expected_version<0 then raise exception 'Ungültige Meldungseinstellung' using errcode='22023'; end if;
   v_setting:=public.marketplace_read_vinted_notification_preferences(p_workspace_id,v_section);
   if (v_setting->>'version')::bigint<>p_expected_version then raise exception 'Meldungseinstellung wurde zwischenzeitlich geändert' using errcode='40001'; end if;

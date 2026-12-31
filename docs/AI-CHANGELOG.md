@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-31 - Juna - Artikelbilder, Versandfilter und direkte Bewertungslinks in der Vinted-Glocke
+
+- Die Glocke nutzt für Meldungen aus Chats, Bewertungen und dem Team das eindeutig zugehörige Artikelfoto, sofern es vorliegt. Die Bewertungsmeldung führt zur markierten Bewertung des richtigen Kontos. Nach dem Wechsel in ein anderes Gespräch oder zurück zur Liste lässt sich derselbe Chatlink erneut öffnen.
+- Abholbereitschaft, Zustellung und Bestellabschluss sind separat schaltbar. Die Migration übernimmt bisherige Einstellungen und Zeitgrenzen. Die Glocke zeigt die Zahl einmal und verlinkt direkt zu den Vinted-Filtern. Die Bewertungskarten sind getrennt und gefüllte Sterne auch im Chat gelb.
+- Geprüft mit lokaler Migration und Schemaabgleich, Datenbankfällen zu Filtern, Rechten, Bildern und Ersatzmeldungen, Worker-Tests und Browserfällen mit Testdaten für Glocke, Chat, Bewertungen und Einstellungen. Keine Änderungen an echten Konten. Neue Zuordnungen aus dem Bewertungsimport kommen mit dem aktualisierten Worker und dem nächsten Profilabgleich.
+
 ## 2026-12-31 - Juna - Kategoriesuche mit einem Fokusring und einheitlichem Löschsymbol
 
 - Die geöffnete Kategorieauswahl zeigte gleichzeitig am Auslöser und am Suchfeld einen gelben Ring. Die Suche verwendet jetzt das gemeinsame Suchfeld mit dem Flipbase-X. Der Ring folgt dem Fokus. Das Leeren der Suche erhält Kategorie und Dropdown.

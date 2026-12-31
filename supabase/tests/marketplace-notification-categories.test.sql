@@ -33,7 +33,7 @@ $$;
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"42600000-0000-4000-8000-000000000001","role":"authenticated"}',true);
-select is((select count(*)::integer from jsonb_object_keys(pg_temp.settings()->'categories')),7,'All seven categories are represented by the account RPC');
+select is((select count(*)::integer from jsonb_object_keys(pg_temp.settings()->'categories')),10,'All ten categories are represented by the account RPC');
 select ok(not exists(select 1 from jsonb_each(pg_temp.settings()->'categories') c where c.value<>'true'::jsonb),'New account defaults enable every category');
 select throws_ok($$select pg_temp.setting('unknown',false,0)$$,'22023',null,'Unknown category is rejected');
 select throws_ok($$select pg_temp.setting(null,false,0)$$,'22023',null,'Missing category is rejected');
@@ -124,8 +124,8 @@ select ok(not public.marketplace_notification_enabled('42600000-0000-4000-8000-0
   (select to_timestamp((category_enabled_since->>'shipping')::double precision)-interval '1 second' from public.marketplace_message_notification_settings where connection_id='42600000-0000-4000-8000-000000000021')),'A source second before activation stays silent');
 set local role service_role;
 select is(pg_temp.apply(jsonb_build_array(pg_temp.event('action_message:4','shipment_sent'))),0,'Known event during the pause is never replayed');
-select is(pg_temp.apply(jsonb_build_array(pg_temp.event('action_message:9','delivered',now()-interval '1 minute'))),0,'Previously unseen shipping from the pause is not backfilled');
-select is(pg_temp.apply(jsonb_build_array(pg_temp.event('action_message:10','delivered'))),1,'New shipping after enabling is delivered');
+select is(pg_temp.apply(jsonb_build_array(pg_temp.event('action_message:9','shipment_sent',now()-interval '1 minute'))),0,'Previously unseen shipping from the pause is not backfilled');
+select is(pg_temp.apply(jsonb_build_array(pg_temp.event('action_message:10','shipment_sent'))),1,'New shipping after enabling is delivered');
 reset role;
 
 create temporary table notification_catalog(kind text,category text,title text);
@@ -134,8 +134,8 @@ insert into notification_catalog values
  ('sale_sold','orders','Artikel verkauft'),('purchase_created','orders','Artikel gekauft'),
  ('order_cancelled','orders','Bestellung storniert'),('transaction_cancelled','orders','Transaktion abgebrochen'),
  ('item_relisted','orders','Artikel wieder eingestellt'),('shipping_label_ready','shipping','Versandlabel verfügbar'),
- ('shipment_sent','shipping','Sendung verschickt'),('ready_for_pickup','shipping','Sendung abholbereit'),
- ('delivered','shipping','Sendung zugestellt'),('order_completed','orders','Bestellung abgeschlossen'),
+ ('shipment_sent','shipping','Sendung verschickt'),('ready_for_pickup','ready_for_pickup','Sendung abholbereit'),
+ ('delivered','delivered','Sendung zugestellt'),('order_completed','order_completed','Bestellung abgeschlossen'),
  ('order_suspended','orders','Bestellung unterbrochen'),('issue_reported','orders','Problem gemeldet'),
  ('refund_started','payments','Rückerstattung eingeleitet'),('refund_completed','payments','Rückerstattung abgeschlossen'),
  ('refund_accepted','payments','Rückerstattung angenommen'),('return_shipped','shipping','Rücksendung verschickt'),
@@ -190,6 +190,16 @@ select ok(exists(select 1 from public.marketplace_feedback_notifications where e
 update public.marketplace_connections set execution_mode='local' where id='42600000-0000-4000-8000-000000000021';
 set local role service_role;
 select is(pg_temp.apply(jsonb_build_array(pg_temp.event('status_message:12','feedback_received'))),1,'Local accounts retain chat reviews because they have no profile feedback source');
+set local role authenticated;
+select lives_ok($$select pg_temp.setting('ready_for_pickup',false,6)$$,'Abholung separat abschalten');
+set local role service_role;
+select is(pg_temp.apply(jsonb_build_array(pg_temp.event('action_message:13','ready_for_pickup'))),0,'Abholung bleibt stumm');
+select is(pg_temp.apply(jsonb_build_array(pg_temp.event('action_message:14','delivered'))),1,'Zustellung bleibt aktiv');
+set local role authenticated;
+select lives_ok($$select pg_temp.setting('delivered',false,7)$$,'Zustellung separat abschalten');
+set local role service_role;
+select is(pg_temp.apply(jsonb_build_array(pg_temp.event('action_message:15','delivered'))),0,'Zustellung bleibt stumm');
+select is(pg_temp.apply(jsonb_build_array(pg_temp.event('action_message:16','order_completed'))),1,'Abschluss bleibt aktiv');
 reset role;
 -- Gemeinsame Wahl vor dem ersten Konto, beide Konten und der ältere Konto-Schreibweg.
 insert into public.workspaces(id,name) values ('42600000-0000-4000-8000-000000000012','Gemeinsame Filter');
@@ -214,6 +224,9 @@ select is(public.marketplace_set_favorite_notification_settings('42600000-0000-4
 select is(public.marketplace_read_vinted_notification_preferences('42600000-0000-4000-8000-000000000012','favorites')->>'enabled','true','The central switch reflects an account dialog change');
 select is(pg_temp.shared('orders',true,1)->>'version','2','Workspace reactivation advances the shared revision');
 select is(pg_temp.shared('orders',true,2)->>'version','2','Unchanged preferences preserve the revision');
+select is(pg_temp.shared('ready_for_pickup',false,2)#>>'{categories,ready_for_pickup}','false','Abholungen für alle Konten abschalten');
+select is((select count(*)::int from public.marketplace_message_notification_settings where workspace_id='42600000-0000-4000-8000-000000000012'
+  and categories @> '{"ready_for_pickup":false,"delivered":true,"order_completed":true}'),2,'Beide Konten behalten Zustellung und Abschluss');
 reset role;
 select is((select count(*)::int from public.marketplace_favorite_notification_settings where workspace_id='42600000-0000-4000-8000-000000000012' and enabled and baseline_pending and version=2),2,'Favorite reactivation establishes a fresh baseline on both accounts');
 select ok(not exists(select 1 from public.marketplace_connections c where c.workspace_id='42600000-0000-4000-8000-000000000012' and

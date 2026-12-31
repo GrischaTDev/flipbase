@@ -25,6 +25,18 @@ describe('Gespeicherte Bewertungsmeldungen', () => {
       link: '/marketplaces/vinted/profile?connectionId=account-a#reviews',
     });
   });
+  it('trennt die Bewertungs-ID von der Meldungs-ID und zeigt das Artikelfoto', () => {
+    const photo = 'https://images1.vinted.net/item.jpg';
+    const parsed = parseFeedbackNotificationFeed(
+      { ...feed, items: [{ ...item, feedbackId: '12&3', itemImageUrl: photo }] },
+      'workspace-a',
+    );
+    expect(feedbackNotificationToInbox(parsed.items[0])).toMatchObject({
+      id: 'marketplace-feedback:7',
+      thumbnailUrl: photo,
+      link: '/marketplaces/vinted/profile?connectionId=account-a&feedbackId=12%263#reviews',
+    });
+  });
   it('unterscheidet automatische Meldungen und lässt fehlende Angaben offen', () => {
     expect(feedbackNotificationToInbox({ ...item, isAutomatic: true }).message).toContain(
       'Automatische Vinted-Bewertung',

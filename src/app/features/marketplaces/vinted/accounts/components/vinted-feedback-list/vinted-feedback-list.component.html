@@ -45,12 +45,18 @@
     </div>
     <!-- Feedbacks Liste -->
     @if (filteredFeedbacks().length > 0) {
-      <div class="divide-y divide-fb-line" role="feed" aria-label="Liste der Vinted-Bewertungen">
+      <div class="grid gap-3 bg-fb-well p-3" role="feed" aria-label="Liste der Vinted-Bewertungen">
         @for (entry of filteredFeedbacks(); track entry.id) {
-          <article class="px-4 py-3">
+          <article
+            [attr.data-feedback-id]="entry.id"
+            tabindex="-1"
+            class="min-w-0 rounded-xl border border-fb-border bg-fb-surface px-4 py-3 shadow-xs focus-visible:outline-2 focus-visible:outline-fb-text-primary"
+            [class.ring-2]="highlightedId() === entry.id"
+            [class.ring-fb-brand-strong]="highlightedId() === entry.id"
+          >
             <!-- Kopfzeile: Autor, Typ, Sterne, Datum -->
             <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="flex items-center gap-3">
+              <div class="flex min-w-0 items-center gap-3">
                 @if (entry.isAutomatic) {
                   <div
                     class="flex size-9 shrink-0 items-center justify-center rounded-full bg-fb-vinted-badge-surface text-fb-vinted"
@@ -65,7 +71,7 @@
                     size="avatar"
                   />
                 }
-                <div>
+                <div class="min-w-0 [overflow-wrap:anywhere]">
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="font-semibold text-fb-text-primary">
                       {{ entry.authorName ?? 'Autor unbekannt' }}
@@ -79,7 +85,7 @@
                     }
                   </div>
                   @if (entry.itemTitle) {
-                    <p class="text-xs text-fb-text-muted">Artikel: {{ entry.itemTitle }}</p>
+                    <p class="text-label text-fb-text-secondary">Artikel: {{ entry.itemTitle }}</p>
                   }
                 </div>
               </div>
@@ -89,13 +95,17 @@
                 @if (entry.rating !== null) {
                   <div
                     role="img"
-                    class="flex gap-0.5 text-fb-text-primary"
+                    class="flex gap-0.5"
                     [attr.aria-label]="entry.rating + ' von 5 Sternen'"
                   >
                     @for (star of stars; track star) {
                       <svg
                         [lucideIcon]="starIcon"
-                        [class]="star <= entry.rating ? 'size-3.5 fill-current' : 'size-3.5'"
+                        [class]="
+                          star <= entry.rating
+                            ? 'size-4 fill-current text-fb-brand-strong stroke-fb-text-secondary dark:stroke-fb-brand-strong'
+                            : 'size-4 text-fb-text-secondary'
+                        "
                         aria-hidden="true"
                       ></svg>
                     }
@@ -104,7 +114,10 @@
                   <span class="text-xs text-fb-text-secondary">Sternebewertung unbekannt</span>
                 }
                 @if (entry.occurredAt) {
-                  <time [attr.datetime]="entry.occurredAt" class="text-xs text-fb-text-muted">
+                  <time
+                    [attr.datetime]="entry.occurredAt"
+                    class="text-label text-fb-text-secondary"
+                  >
                     {{ entry.occurredAt | date: 'dd.MM.yyyy' }}
                   </time>
                 }
@@ -114,7 +127,7 @@
             <!-- Text -->
             <div class="mt-2.5">
               <p
-                class="whitespace-pre-wrap break-words text-sm"
+                class="whitespace-pre-wrap [overflow-wrap:anywhere] text-body"
                 [class.text-fb-text-secondary]="entry.isAutomatic"
                 [class.text-fb-text-primary]="!entry.isAutomatic"
                 [class.italic]="entry.isAutomatic"
