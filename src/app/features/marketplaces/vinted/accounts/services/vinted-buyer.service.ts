@@ -5,6 +5,10 @@ import type { MarketplaceConnection } from '../../../shared/models/marketplace.m
 import { MarketplaceApiService } from '../../../shared/services/marketplace-api.service';
 import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service';
 import {
+  parseBuyerCommand,
+  parseBuyerReceipt,
+  type VintedBuyerCommand,
+  type VintedBuyerReceipt,
   parseBuyerRequest,
   parseBuyerResponse,
   type VintedBuyerRequest,
@@ -12,6 +16,8 @@ import {
 } from '../../../../../../../supabase/functions/_shared/vinted-buyer.mjs';
 
 export type {
+  VintedBuyerCommand,
+  VintedBuyerReceipt,
   VintedBuyerItem,
   VintedBuyerOrder,
   VintedBuyerOrderDetail,
@@ -88,11 +94,79 @@ export class VintedBuyerService {
     return value.order;
   }
 
+  private readonly pending = new Set<string>();
+
+  async send(
+    account: MarketplaceConnection,
+    input: VintedBuyerCommand,
+    signal?: AbortSignal,
+  ): Promise<VintedBuyerReceipt> {
+    const command = parseBuyerCommand(input);
+    const key = JSON.stringify([
+      account.workspaceId,
+      account.connectionId,
+      account.externalAccountId,
+    ]);
+    if (this.pending.has(key) || account.externalAccountId === command.sellerId)
+      return { outcome: 'failed', errorCode: 'invalid_target' };
+    this.pending.add(key);
+    try {
+      const result = await this.session(account, { command }, signal);
+      if (
+        !('outcome' in result) ||
+        (result.outcome === 'sent' &&
+          command.conversationId &&
+          result.conversationId !== command.conversationId)
+      )
+        return { outcome: 'unknown', errorCode: 'unconfirmed' };
+      if (result.outcome === 'failed' && result.errorCode === 'rate_limited') {
+        if (result.retryAt) this.pausedUntil.set(this.scopeKey(account), result.retryAt);
+        throw new VintedBuyerRateLimitError(result.retryAt ?? null);
+      }
+      return result;
+    } finally {
+      this.pending.delete(key);
+    }
+  }
+
+  async syncInbox(account: MarketplaceConnection): Promise<void> {
+    const token = this.auth.session()?.access_token;
+    if (
+      !token ||
+      this.workspace.currentWorkspace()?.id !== account.workspaceId ||
+      !this.workspace.canManageMarketplaceAccounts()
+    )
+      throw new Error('Das Konto ist nicht verfügbar.');
+    await this.browser.syncConnection(
+      { workspaceId: account.workspaceId, connectionId: account.connectionId },
+      token,
+    );
+  }
+
+  private scopeKey(account: MarketplaceConnection) {
+    return JSON.stringify([
+      this.auth.currentUser()?.id,
+      account.workspaceId,
+      account.connectionId,
+      account.externalAccountId,
+    ]);
+  }
+
   private async read(
     account: MarketplaceConnection,
     request: VintedBuyerRequest,
     signal?: AbortSignal,
   ): Promise<VintedBuyerResponse> {
+    const result = await this.session(account, { query: parseBuyerRequest(request) }, signal);
+    if (!('kind' in result)) throw new Error('Unerwartete Antwort auf die Leseanfrage.');
+    return result;
+  }
+
+  private async session(
+    account: MarketplaceConnection,
+    body: { query: VintedBuyerRequest } | { command: VintedBuyerCommand },
+    signal?: AbortSignal,
+  ): Promise<VintedBuyerResponse | VintedBuyerReceipt> {
     const { workspaceId, connectionId, externalAccountId } = account;
     const scope = { workspaceId, connectionId };
     const token = this.auth.session()?.access_token;
@@ -113,16 +187,17 @@ export class VintedBuyerService {
       account.marketplace !== 'vinted'
     )
       throw new Error('Bitte wähle ein verbundenes Vinted-Cloud-Konto.');
-    const key = JSON.stringify([user, workspaceId, connectionId, externalAccountId]);
+    const key = this.scopeKey(account);
     const until = this.pausedUntil.get(key);
     if (until && Date.parse(until) > Date.now()) throw new VintedBuyerRateLimitError(until);
     this.pausedUntil.delete(key);
     signal?.throwIfAborted();
-    const query = parseBuyerRequest(request);
+    const sending = 'command' in body;
     const dialogId = crypto.randomUUID();
     const presence = new AbortController();
     const connected = signal ? AbortSignal.any([signal, presence.signal]) : presence.signal;
     let session: string | undefined;
+    let receiptReceived = false;
     try {
       await new Promise<void>((ready, reject) => {
         const timeout = setTimeout(() => {
@@ -149,13 +224,23 @@ export class VintedBuyerService {
       if (!active() || connected.aborted) throw new Error('Die Kontoauswahl hat sich geändert.');
       session = await this.browser.open(scope, token, dialogId);
       if (!active() || connected.aborted) throw new Error('Die Kontoauswahl hat sich geändert.');
-      const result = await fetch('/marketplace-browser/sessions/' + session + '/buyer', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...scope, accountId: externalAccountId, query }),
-        cache: 'no-store',
-        signal: AbortSignal.any([connected, AbortSignal.timeout(45_000)]),
-      });
+      const result = await fetch(
+        '/marketplace-browser/sessions/' + session + (sending ? '/buyer-send' : '/buyer'),
+        {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...scope, accountId: externalAccountId, ...body }),
+          cache: 'no-store',
+          signal: AbortSignal.any([connected, AbortSignal.timeout(sending ? 90_000 : 45_000)]),
+        },
+      );
+      if (sending) {
+        if (!result.ok) return { outcome: 'unknown', errorCode: 'unconfirmed' };
+        const receipt = parseBuyerReceipt(await result.json());
+        if (!active()) throw new Error('Die Kontoauswahl hat sich geändert.');
+        receiptReceived = true;
+        return receipt;
+      }
       if (!result.ok) throw new Error('Die Vinted-Daten sind gerade nicht verfügbar.');
       const response = parseBuyerResponse(await result.json());
       if (!active() || connected.aborted) throw new Error('Die Kontoauswahl hat sich geändert.');
@@ -166,7 +251,12 @@ export class VintedBuyerService {
       return response;
     } finally {
       try {
-        if (session) await this.browser.close(scope, session, token);
+        if (session) {
+          const closing = this.browser.close(scope, session, token);
+          // Eine fehlende Stoppbestätigung ändert den bereits geprüften Versandbeleg nicht.
+          if (receiptReceived) await closing.catch(() => undefined);
+          else await closing;
+        }
       } finally {
         presence.abort();
       }

@@ -313,6 +313,13 @@ export class SupabaseVintedImportWriter {
           externalId: row['external_id'],
           sourceUpdatedAt: body['sourceUpdatedAt'],
           ...(isMessagingId(body['messagingId']) ? { messagingId: body['messagingId'] } : {}),
+          ...(body['buyerConversationId'] === row['external_id'] &&
+          typeof body['partnerId'] === 'string' &&
+          /^[1-9][0-9]{0,31}$/u.test(body['partnerId']) &&
+          typeof body['itemId'] === 'string' &&
+          /^[1-9][0-9]{0,31}$/u.test(body['itemId'])
+            ? { buyerConversationId: row['external_id'], partnerId: body['partnerId'] }
+            : {}),
           detailCheckedAt: body['detailCheckedAt'],
           ...(body['detailAttemptedAt'] === null ||
           (typeof body['detailAttemptedAt'] === 'string' &&

@@ -47,6 +47,7 @@ import { VintedOfferActionsComponent } from '../vinted-offer-actions/vinted-offe
 import { VintedActionOverviewStore } from '../../../actions/services/vinted-action-overview.store';
 import { VintedChatPendingBubbleComponent } from '../vinted-chat-pending-bubble/vinted-chat-pending-bubble.component';
 import { VintedFavoriteDraftChatComponent } from '../vinted-favorite-draft-chat/vinted-favorite-draft-chat.component';
+import { VintedBuyerOfferComponent } from '../vinted-buyer-offer/vinted-buyer-offer.component';
 import { VintedConversationOfferComponent } from '../vinted-conversation-offer/vinted-conversation-offer.component';
 import type { FavoriteChatDraftScope } from '../../models/vinted-favorite-chat-draft';
 import { VintedConversation } from './vinted-conversation';
@@ -98,6 +99,7 @@ interface ReadingPosition {
     VintedChatPendingBubbleComponent,
     VintedFavoriteDraftChatComponent,
     VintedConversationOfferComponent,
+    VintedBuyerOfferComponent,
     VintedShippingLabelActionsComponent,
     NoticeBannerComponent,
   ],
@@ -410,6 +412,7 @@ export class VintedMessagesComponent {
     entry: MarketplaceEntry,
     readProvider = true,
     shouldFocus = false,
+    afterBuyerOffer = false,
   ): Promise<void> {
     this.favoriteDraftOpen.set(false);
     if (this.query().has('favoriteId')) {
@@ -468,7 +471,9 @@ export class VintedMessagesComponent {
           if (!isCurrent()) return;
           const result = isLocal
             ? await this.local.openInboxConversation(entry.id, isCurrent)
-            : await this.store.refreshCloudConversation(entry.id, isCurrent);
+            : afterBuyerOffer
+              ? await this.store.refreshCloudConversation(entry.id, isCurrent, true)
+              : await this.store.refreshCloudConversation(entry.id, isCurrent);
           if (!isCurrent()) return;
           if (result.status === 'failed') {
             this.chat.conversationRead.set({ key, error: result.error, observedAt: null });

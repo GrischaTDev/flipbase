@@ -112,6 +112,7 @@ test('zeigt ausschließlich sichtbare Artikelfotos und die zugehörige Beschreib
   });
   assert.throws(() => buyerListing([script(listing)], '89'));
   assert.throws(() => buyerListing([script([listing, { ...listing, seller_id: 5 }])], '88'));
+  assert.throws(() => buyerListing([script([listing, { ...listing, price: eur('14') }])], '88'));
   const published = (fields: object) =>
     buyerListing([script({ ...listing, ...fields })], '88').publishedAt;
   assert.equal(
@@ -134,6 +135,7 @@ test('liest Vinteds eindeutige Altersangabe ohne Zeitstempel und stoppt bei 429 
   const calls: string[] = [];
   let limited = false;
   let age = ['11 Min.'];
+  let avatar = { url: 'https://images1.vinted.net/avatar', is_hidden: false };
   const item = {
     id: 88,
     catalog_id: 2,
@@ -164,7 +166,7 @@ test('liest Vinteds eindeutige Altersangabe ohne Zeitstempel und stoppt bei 429 
       calls.push(arg);
       return arg === 'identify'
         ? { user: { id: 1, login: 'anna' } }
-        : { user: { id: 4, login: 'seller' } };
+        : { user: { id: 4, login: 'seller', photo: avatar } };
     },
   } as unknown as Page;
   const read = () => readVintedBuyer(page, '1', { kind: 'item', itemId: '88' });
@@ -172,11 +174,16 @@ test('liest Vinteds eindeutige Altersangabe ohne Zeitstempel und stoppt bei 429 
   assert.equal(current.kind, 'item');
   assert.equal(current.item.publicationAgeLabel, '11 Min.');
   assert.equal(current.item.publishedAt, null);
+  assert.equal(current.item.sellerId, '4');
+  assert.equal(current.item.sellerAvatarUrl, avatar.url);
   assert.deepEqual(calls, ['identify', '/api/v2/users/4', 'identify']);
+  avatar = { ...avatar, is_hidden: true };
   for (age of [[], ['1 h', '2 Tagen'], ['Andere Angabe']]) {
     const result = await read();
     assert.equal(result.kind, 'item');
     assert.equal(result.item.publicationAgeLabel, null);
+    assert.equal(result.item.sellerAvatarUrl, null);
+    avatar = { url: 'https://images.vinted.net.invalid/avatar', is_hidden: false };
   }
   calls.length = 0;
   limited = true;

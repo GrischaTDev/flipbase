@@ -3,6 +3,34 @@ export type VintedBuyerRequest =
   | { kind: 'orders'; page: number }
   | { kind: 'order'; orderId: string };
 
+export type VintedBuyerCommand = {
+  itemId: string;
+  sellerId: string;
+  conversationId: string | null;
+  originalPriceCents: number;
+  currency: 'EUR';
+} & ({ kind: 'offer'; priceCents: number } | { kind: 'message'; text: string });
+
+export type VintedBuyerReceipt =
+  | {
+      outcome: 'sent';
+      conversationId: string;
+      messagingId: string;
+      transactionId: string;
+      externalMessageId: string;
+    }
+  | {
+      outcome: 'unknown' | 'failed';
+      errorCode:
+        | 'rate_limited'
+        | 'price_changed'
+        | 'unavailable'
+        | 'unconfirmed'
+        | 'invalid_target'
+        | 'forbidden';
+      retryAt?: string | null;
+    };
+
 export interface VintedOfferOptions {
   minCents: number;
   maxCents: number;
@@ -15,6 +43,8 @@ export interface VintedBuyerItem {
   itemId: string;
   publishedAt?: string | null;
   publicationAgeLabel?: string | null;
+  sellerId?: string | null;
+  sellerAvatarUrl?: string | null;
   title: string;
   description: string | null;
   images: string[];
@@ -129,6 +159,55 @@ function image(input: unknown): string {
     : invalid();
 }
 
+export function parseBuyerCommand(input: unknown): VintedBuyerCommand {
+  const value = record(input);
+  const originalPriceCents = count(value['originalPriceCents']);
+  if (Object.keys(value).length !== 7 || !originalPriceCents || value['currency'] !== 'EUR')
+    return invalid();
+  const target = {
+    itemId: id(value['itemId']),
+    sellerId: id(value['sellerId']),
+    conversationId: value['conversationId'] === null ? null : id(value['conversationId']),
+    originalPriceCents,
+    currency: 'EUR' as const,
+  };
+  if (value['kind'] === 'offer') {
+    const priceCents = count(value['priceCents']);
+    return priceCents ? { ...target, kind: 'offer', priceCents } : invalid();
+  }
+  if (value['kind'] !== 'message') return invalid();
+  const message = text(value['text'], 2000).trim();
+  if ([...message].some((c) => c.charCodeAt(0) < 32 && !'\t\n\r'.includes(c))) return invalid();
+  return { ...target, kind: 'message', text: message };
+}
+
+export function parseBuyerReceipt(input: unknown): VintedBuyerReceipt {
+  const value = record(input);
+  const outcome = value['outcome'];
+  if (outcome === 'sent') {
+    const message = text(value['externalMessageId'], 36);
+    return {
+      outcome,
+      conversationId: id(value['conversationId']),
+      messagingId: uuid(value['messagingId']),
+      transactionId: id(value['transactionId']),
+      externalMessageId: message.includes('-') ? uuid(message) : id(message),
+    };
+  }
+  if (outcome !== 'unknown' && outcome !== 'failed') return invalid();
+  const errorCode = value['errorCode'];
+  if (
+    errorCode !== 'unconfirmed' &&
+    errorCode !== 'rate_limited' &&
+    errorCode !== 'unavailable' &&
+    errorCode !== 'price_changed' &&
+    errorCode !== 'invalid_target' &&
+    errorCode !== 'forbidden'
+  )
+    return invalid();
+  return { outcome, errorCode, retryAt: date(value['retryAt'] ?? null) };
+}
+
 export function parseBuyerRequest(input: unknown): VintedBuyerRequest {
   const value = record(input);
   if (Object.keys(value).length !== 2) return invalid();
@@ -205,6 +284,8 @@ export function parseBuyerResponse(input: unknown): VintedBuyerResponse {
         kind: 'item',
         item: {
           itemId: id(item['itemId']),
+          sellerId: item['sellerId'] == null ? null : id(item['sellerId']),
+          sellerAvatarUrl: item['sellerAvatarUrl'] == null ? null : image(item['sellerAvatarUrl']),
           publishedAt: pastDate(item['publishedAt']),
           publicationAgeLabel:
             item['publicationAgeLabel'] == null ? null : text(item['publicationAgeLabel'], 80),

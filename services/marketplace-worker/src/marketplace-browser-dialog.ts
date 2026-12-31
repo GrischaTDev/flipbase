@@ -23,6 +23,7 @@ interface DialogPresence {
   dialogId: string;
   response: ServerResponse;
   connected: boolean;
+  buyerSendStarted?: boolean;
   heartbeat?: ReturnType<typeof setInterval>;
   sessionId?: string;
   accountId?: string;
@@ -88,7 +89,12 @@ export class MarketplaceBrowserDialog {
       response,
       connected: true,
       ...(previous?.dialogId === dialogId && previous.scope.userId === scope.userId
-        ? { sessionId: previous.sessionId, target: previous.target, accountId: previous.accountId }
+        ? {
+            sessionId: previous.sessionId,
+            target: previous.target,
+            accountId: previous.accountId,
+            buyerSendStarted: previous.buyerSendStarted,
+          }
         : {}),
     };
     this.presences.set(key, presence);
@@ -153,6 +159,19 @@ export class MarketplaceBrowserDialog {
       current.sessionId === sessionId &&
       this.present(current, scope, current.dialogId)
     );
+  }
+  /** Eine neue Sendefreigabe benötigt eine neue, vom Konto bestätigte Dialogsitzung. */
+  claimBuyerSend(scope: BrowserSessionScope, sessionId: string, accountId: string): boolean {
+    const current = this.presences.get(this.key(scope));
+    if (
+      !current ||
+      current.target ||
+      current.buyerSendStarted ||
+      !this.ownsAccountSession(scope, sessionId, accountId)
+    )
+      return false;
+    current.buyerSendStarted = true;
+    return true;
   }
   requestOpen(
     scope: BrowserSessionScope,

@@ -1,66 +1,67 @@
 @let account = buyer.selected();
 @let listing = detail();
-@let action = handoff();
-@let id = itemId();
-@if (action && account && id) {
+@let mode = action();
+@if (account && listing && mode === 'buy') {
   <app-vinted-buyer-dialog
     [account]="account"
-    [itemId]="id"
-    [mode]="action.mode"
-    [priceCents]="action.priceCents"
-    [originalPriceCents]="action.originalPriceCents"
+    [itemId]="listing.itemId"
+    mode="buy"
     (closed)="closed.emit()"
+  />
+} @else if (account && listing && (mode === 'message' || mode === 'offer')) {
+  <app-vinted-buyer-contact
+    [account]="account"
+    [item]="listing"
+    [mode]="mode"
+    [originalTotalCents]="originalTotalCents()"
+    (closed)="action.set(null)"
+    (sent)="sent()"
   />
 } @else {
   <app-modal-shell
-    [title]="negotiating() ? 'Verhandeln' : listing?.title || item().title"
+    [title]="listing?.title || item().title"
     [icon]="icons.eye"
-    [mobileLayout]="negotiating() ? 'sheet' : 'fullscreen'"
-    [size]="negotiating() ? 'md' : 'xl'"
+    mobileLayout="fullscreen"
+    size="xl"
     [closeOnBackdrop]="true"
     (closed)="closed.emit()"
   >
-    <div>
-      @if (!negotiating()) {
-        <div class="flex items-center gap-2">
-          <app-custom-select
-            class="min-w-0 flex-1"
-            ariaLabel="Käuferkonto"
-            placeholder="Käuferkonto wählen"
-            touchPresentation="sheet"
-            sheetTitle="Käuferkonto"
-            [disabled]="!buyer.options().length"
-            [options]="buyer.options()"
-            [value]="account?.connectionId ?? null"
-            (valueChange)="buyer.select($event)"
-          />
+    <div class="flex flex-col gap-1 md:flex-row md:items-center md:gap-4">
+      <div class="flex min-w-0 items-center gap-2 md:shrink-0">
+        <app-custom-select
+          class="mr-auto min-w-0 w-44"
+          variant="chip"
+          ariaLabel="Käuferkonto"
+          placeholder="Käuferkonto wählen"
+          touchPresentation="sheet"
+          sheetTitle="Käuferkonto"
+          [disabled]="!buyer.options().length"
+          [options]="accountOptions()"
+          [value]="account?.connectionId ?? null"
+          (valueChange)="buyer.select($event)"
+        />
+        <app-button
+          variant="favorite"
+          [icon]="icons.heart"
+          [iconOnly]="true"
+          [ariaPressed]="isFavorite()"
+          [disabled]="!favoritesService.ready() || favoritesService.busy()"
+          [ariaLabel]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
+          (clicked)="toggleFavorite()"
+        />
+        @if (link(); as href) {
           <app-button
-            variant="favorite"
-            [icon]="icons.heart"
+            variant="secondary"
+            [href]="href"
+            target="_blank"
+            [icon]="icons.external"
             [iconOnly]="true"
-            [ariaPressed]="isFavorite()"
-            [disabled]="!favoritesService.ready() || favoritesService.busy()"
-            [ariaLabel]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
-            (clicked)="toggleFavorite()"
+            [ariaLabel]="item().title + ' – auf Vinted ansehen (neuer Tab)'"
+            title="Auf Vinted ansehen"
           />
-          @if (link(); as href) {
-            <app-button
-              variant="secondary"
-              [href]="href"
-              target="_blank"
-              [icon]="icons.external"
-              [iconOnly]="true"
-              [ariaLabel]="item().title + ' – auf Vinted ansehen (neuer Tab)'"
-              title="Auf Vinted ansehen"
-            />
-          }
-        </div>
-      } @else {
-        <p class="text-sm font-semibold text-fb-text-primary break-words">
-          Käuferkonto · {{ account?.displayName }}
-        </p>
-      }
-      <div class="relative h-10" aria-live="polite">
+        }
+      </div>
+      <div class="relative h-8 md:h-10 md:flex-1" aria-live="polite">
         <div
           class="absolute inset-x-0 top-0 z-10 flex min-h-10 items-center justify-between gap-2 rounded-lg bg-fb-surface text-xs text-fb-text-secondary"
         >
@@ -128,197 +129,118 @@
         </div>
       </div>
     </div>
-    @if (negotiating() && listing?.options; as options) {
-      <div class="flex items-center gap-3">
-        @if (activeImage(); as image) {
-          <img
-            class="h-20 w-16 shrink-0 rounded-lg object-contain"
-            [src]="image"
-            (error)="imageFailed(image)"
-            [alt]="item().title"
-          />
-        }
-        <div class="min-w-0">
-          <h3 class="line-clamp-2 font-semibold text-fb-text-primary">{{ listing?.title }}</h3>
-          <p class="tabular-nums text-fb-text-secondary">{{ price() | currency: currency() }}</p>
-        </div>
-      </div>
-      <div
-        role="group"
-        aria-label="Angebot wählen"
-        class="grid gap-2"
-        [class.grid-cols-3]="options.suggestions.length === 2"
-        [class.grid-cols-2]="options.suggestions.length === 1"
-      >
-        @for (suggestion of options.suggestions; track $index) {
-          <app-button
-            [variant]="offerPrice() === suggestion.priceCents / 100 ? 'primary' : 'secondary'"
-            size="slim"
-            [fullWidth]="true"
-            [wrapLabel]="true"
-            [ariaPressed]="offerPrice() === suggestion.priceCents / 100"
-            (clicked)="offerPrice.set(suggestion.priceCents / 100)"
-          >
-            <span class="block font-semibold tabular-nums leading-5">{{
-              suggestion.priceCents / 100 | currency: currency()
-            }}</span>
-            <span class="block text-xs leading-5">{{ suggestion.label }}</span>
-          </app-button>
-        }
-        <app-button
-          [variant]="customPrice() ? 'primary' : 'secondary'"
-          size="slim"
-          [fullWidth]="true"
-          [wrapLabel]="true"
-          [ariaPressed]="customPrice()"
-          (clicked)="enterCustomPrice()"
-          ><span class="flex min-h-10 items-center justify-center font-semibold"
-            >Individuell</span
-          ></app-button
+    <div class="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
+      <!-- Image Gallery -->
+      <div class="flex min-w-0 flex-row-reverse items-start justify-center gap-3">
+        <div
+          class="relative flex min-w-0 max-w-96 flex-1 items-center justify-center overflow-hidden rounded-xl"
+          [class]="activeImage() ? 'aspect-4/5' : ''"
         >
-      </div>
-      <div class="min-h-20 pointer-coarse:min-h-24">
-        <app-number-input
-          label="Dein Preis"
-          [unit]="currency()"
-          [step]="0.01"
-          [min]="options.minCents / 100"
-          [max]="options.maxCents / 100"
-          [asCurrency]="true"
-          [value]="offerPrice()"
-          (valueChange)="offerPrice.set($event)"
-          [error]="offerError()"
-        />
-      </div>
-      @let total = offerTotal();
-      <dl
-        class="grid grid-cols-2 gap-y-1.5 border-t border-fb-line pt-3 text-sm text-fb-text-secondary tabular-nums"
-        aria-live="polite"
-        aria-atomic="true"
-      >
-        <dt>Vinted-Käuferschutz</dt>
-        <dd class="text-right">
-          @if (total) {
-            {{ total.estimated ? 'ca. ' : '' }}{{ total.feeCents / 100 | currency: currency() }}
-          } @else {
-            –
-          }
-        </dd>
-        <dt class="font-semibold text-fb-text-primary">Gesamt ohne Versand</dt>
-        <dd class="text-right font-semibold text-fb-text-primary">
-          @if (total) {
-            {{ total.estimated ? 'ca. ' : '' }}{{ total.totalCents / 100 | currency: currency() }}
-          } @else {
-            –
-          }
-        </dd>
-      </dl>
-    } @else {
-      <div class="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
-        <!-- Image Gallery -->
-        <div class="flex min-w-0 flex-row-reverse items-start justify-center gap-3">
-          <div
-            class="relative flex min-w-0 max-w-96 flex-1 items-center justify-center overflow-hidden rounded-xl"
-            [class]="activeImage() ? 'aspect-4/5' : ''"
-          >
-            @if (activeImage(); as currentSrc) {
-              <img
-                [src]="currentSrc"
-                [alt]="'Großansicht: ' + item().title"
-                class="absolute inset-0 h-full w-full object-contain"
-                (error)="imageFailed(currentSrc)"
+          @if (activeImage(); as currentSrc) {
+            <img
+              [src]="currentSrc"
+              [alt]="'Großansicht: ' + item().title"
+              class="absolute inset-0 h-full w-full object-contain"
+              (error)="imageFailed(currentSrc)"
+            />
+            @if (validImages().length > 1) {
+              <app-button
+                class="absolute left-2.5 top-1/2 -translate-y-1/2"
+                variant="image-overlay"
+                shape="circle"
+                density="compact"
+                size="search"
+                [icon]="icons.prev"
+                [iconOnly]="true"
+                ariaLabel="Vorheriges Bild"
+                (clicked)="prevImage()"
               />
-              @if (validImages().length > 1) {
-                <app-button
-                  class="absolute left-2.5 top-1/2 -translate-y-1/2"
-                  variant="image-overlay"
-                  shape="circle"
-                  density="compact"
-                  size="search"
-                  [icon]="icons.prev"
-                  [iconOnly]="true"
-                  ariaLabel="Vorheriges Bild"
-                  (clicked)="prevImage()"
-                />
-                <app-button
-                  class="absolute right-2.5 top-1/2 -translate-y-1/2"
-                  variant="image-overlay"
-                  shape="circle"
-                  density="compact"
-                  size="search"
-                  [icon]="icons.next"
-                  [iconOnly]="true"
-                  ariaLabel="Nächstes Bild"
-                  (clicked)="nextImage()"
-                />
-                <div
-                  class="absolute bottom-2.5 left-1/2 -translate-x-1/2 rounded-full bg-fb-scrim/65 px-2.5 py-0.5 text-xs text-white backdrop-blur-xs"
-                >
-                  {{ activeImageIndex() + 1 }} / {{ validImages().length }}
-                </div>
-              }
-            } @else {
-              <div class="flex h-48 items-center justify-center text-sm text-fb-text-muted">
-                Kein Artikelbild verfügbar
+              <app-button
+                class="absolute right-2.5 top-1/2 -translate-y-1/2"
+                variant="image-overlay"
+                shape="circle"
+                density="compact"
+                size="search"
+                [icon]="icons.next"
+                [iconOnly]="true"
+                ariaLabel="Nächstes Bild"
+                (clicked)="nextImage()"
+              />
+              <div
+                class="absolute bottom-2.5 left-1/2 -translate-x-1/2 rounded-full bg-fb-scrim/65 px-2.5 py-0.5 text-xs text-white backdrop-blur-xs"
+              >
+                {{ activeImageIndex() + 1 }} / {{ validImages().length }}
               </div>
             }
-          </div>
-
-          <!-- Thumbnails -->
-          @if (validImages().length > 1) {
-            <div class="relative w-13 shrink-0 self-stretch md:w-16">
-              <div
-                class="absolute inset-0 flex flex-col gap-2 overflow-y-auto p-0.5"
-                role="group"
-                aria-label="Bilderübersicht"
-              >
-                @for (img of validImages(); track img; let i = $index) {
-                  <button
-                    data-shared-ui-exception="media-thumbnail"
-                    type="button"
-                    (click)="selectImage(i)"
-                    [class]="
-                      activeImageIndex() === i
-                        ? 'border-fb-primary ring-2 ring-fb-primary'
-                        : 'border-fb-border opacity-70 hover:opacity-100'
-                    "
-                    class="relative aspect-4/5 w-full shrink-0 cursor-pointer overflow-hidden rounded-lg border transition-opacity"
-                    [attr.aria-pressed]="activeImageIndex() === i"
-                    [attr.aria-label]="'Bild ' + (i + 1) + ' anzeigen'"
-                  >
-                    <img
-                      [src]="img"
-                      [alt]="'Vorschau ' + (i + 1)"
-                      class="absolute inset-0 h-full w-full object-contain"
-                      loading="lazy"
-                      (error)="imageFailed(img)"
-                    />
-                  </button>
-                }
-              </div>
+          } @else {
+            <div class="flex h-48 items-center justify-center text-sm text-fb-text-muted">
+              Kein Artikelbild verfügbar
             </div>
           }
         </div>
-        <div class="flex min-w-0 flex-col gap-3">
-          <div class="border-b border-fb-line pb-3">
-            <p class="text-2xl font-bold tabular-nums text-fb-text-primary">
-              {{ price() | currency: currency() }}
-            </p>
-            @if (!hasOriginalPrice()) {
-              <p class="text-xs text-fb-text-secondary">
-                Im Feed {{ item().item_price | currency: item().currency }}
-              </p>
-            } @else if (item().total_price > item().item_price) {
-              <p class="mt-0.5 text-xs tabular-nums text-fb-vinted">
-                {{ item().total_price | currency: item().currency }} inkl. Käuferschutz
-              </p>
-            }
-            @if (listing?.shippingLabel; as shipping) {
-              <p class="text-xs text-fb-text-secondary">Versand {{ shipping }}</p>
-            }
+
+        <!-- Thumbnails -->
+        @if (validImages().length > 1) {
+          <div class="relative w-13 shrink-0 self-stretch md:w-16">
+            <div
+              class="absolute inset-0 flex flex-col gap-2 overflow-y-auto p-0.5"
+              role="group"
+              aria-label="Bilderübersicht"
+            >
+              @for (img of validImages(); track img; let i = $index) {
+                <button
+                  data-shared-ui-exception="media-thumbnail"
+                  type="button"
+                  (click)="selectImage(i)"
+                  [class]="
+                    activeImageIndex() === i
+                      ? 'border-fb-primary ring-2 ring-fb-primary'
+                      : 'border-fb-border opacity-70 hover:opacity-100'
+                  "
+                  class="relative aspect-4/5 w-full shrink-0 cursor-pointer overflow-hidden rounded-lg border transition-opacity"
+                  [attr.aria-pressed]="activeImageIndex() === i"
+                  [attr.aria-label]="'Bild ' + (i + 1) + ' anzeigen'"
+                >
+                  <img
+                    [src]="img"
+                    [alt]="'Vorschau ' + (i + 1)"
+                    class="absolute inset-0 h-full w-full object-contain"
+                    loading="lazy"
+                    (error)="imageFailed(img)"
+                  />
+                </button>
+              }
+            </div>
           </div>
-          @if (listing && (listing.sellerName || listing.sellerReviews !== null)) {
-            <div class="space-y-1">
+        }
+      </div>
+      <div class="flex min-w-0 flex-col gap-3">
+        <div class="border-b border-fb-line pb-3">
+          <p class="text-2xl font-bold tabular-nums text-fb-text-primary">
+            {{ price() | currency: currency() }}
+          </p>
+          @if (!hasOriginalPrice()) {
+            <p class="text-xs text-fb-text-secondary">
+              Im Feed {{ item().item_price | currency: item().currency }}
+            </p>
+          } @else if (item().total_price > item().item_price) {
+            <p class="mt-0.5 text-xs tabular-nums text-fb-vinted">
+              {{ item().total_price | currency: item().currency }} inkl. Käuferschutz
+            </p>
+          }
+          @if (listing?.shippingLabel; as shipping) {
+            <p class="text-xs text-fb-text-secondary">Versand {{ shipping }}</p>
+          }
+        </div>
+        @if (listing && (listing.sellerName || listing.sellerReviews !== null)) {
+          <div class="flex items-center gap-3">
+            <app-product-thumbnail
+              [src]="listing.sellerAvatarUrl ?? null"
+              alt=""
+              size="avatar"
+              class="shrink-0"
+            />
+            <div class="min-w-0 space-y-1">
               <h3 class="font-semibold break-words text-fb-text-primary">
                 {{ listing.sellerName || 'Verkäufer' }}
               </h3>
@@ -329,95 +251,94 @@
                 />
               }
             </div>
-          }
-          @if (listing?.description; as description) {
-            <p class="text-sm break-words whitespace-pre-line text-fb-text-secondary">
-              {{ description }}
-            </p>
-          }
-          <!-- Attributes list -->
-          <dl
-            class="divide-y divide-fb-line rounded-xl border border-fb-border bg-fb-surface text-sm"
-          >
-            <div class="flex items-center justify-between px-3.5 py-2.5">
-              <dt class="flex items-center gap-1.5 text-fb-text-secondary">
-                <svg
-                  [lucideIcon]="icons.brand"
-                  class="h-4 w-4 text-fb-vinted-strong"
-                  aria-hidden="true"
-                ></svg>
-                <span>Marke</span>
-              </dt>
-              <dd class="font-medium text-fb-text-primary">{{ item().brand || 'Ohne Angabe' }}</dd>
-            </div>
+          </div>
+        }
+        @if (listing?.description; as description) {
+          <p class="text-sm break-words whitespace-pre-line text-fb-text-secondary">
+            {{ description }}
+          </p>
+        }
+        <!-- Attributes list -->
+        <dl
+          class="divide-y divide-fb-line rounded-xl border border-fb-border bg-fb-surface text-sm"
+        >
+          <div class="flex items-center justify-between px-3.5 py-2.5">
+            <dt class="flex items-center gap-1.5 text-fb-text-secondary">
+              <svg
+                [lucideIcon]="icons.brand"
+                class="h-4 w-4 text-fb-vinted-strong"
+                aria-hidden="true"
+              ></svg>
+              <span>Marke</span>
+            </dt>
+            <dd class="font-medium text-fb-text-primary">{{ item().brand || 'Ohne Angabe' }}</dd>
+          </div>
 
+          <div class="flex items-center justify-between px-3.5 py-2.5">
+            <dt class="flex items-center gap-1.5 text-fb-text-secondary">
+              <svg
+                [lucideIcon]="icons.condition"
+                class="h-4 w-4 text-fb-success dark:text-fb-success"
+                aria-hidden="true"
+              ></svg>
+              <span>Zustand</span>
+            </dt>
+            <dd class="font-medium text-fb-text-primary">
+              {{ item().condition || 'Unbekannt' }}
+            </dd>
+          </div>
+
+          @if (item().size) {
             <div class="flex items-center justify-between px-3.5 py-2.5">
               <dt class="flex items-center gap-1.5 text-fb-text-secondary">
                 <svg
-                  [lucideIcon]="icons.condition"
-                  class="h-4 w-4 text-fb-success dark:text-fb-success"
+                  [lucideIcon]="icons.size"
+                  class="h-4 w-4 text-fb-brand-strong dark:text-fb-warning"
                   aria-hidden="true"
                 ></svg>
-                <span>Zustand</span>
+                <span>Größe</span>
               </dt>
-              <dd class="font-medium text-fb-text-primary">
-                {{ item().condition || 'Unbekannt' }}
+              <dd class="font-medium text-fb-text-primary">{{ item().size }}</dd>
+            </div>
+          }
+
+          @if (publicationLabel(); as label) {
+            <div class="flex items-center justify-between gap-2 px-3.5 py-2.5">
+              <dt class="flex items-center gap-1.5 text-fb-text-secondary">
+                <svg
+                  [lucideIcon]="icons.published"
+                  class="size-4 text-fb-text-muted"
+                  aria-hidden="true"
+                ></svg>
+                Veröffentlicht
+              </dt>
+              <dd class="text-right text-xs text-fb-text-secondary">
+                @if (listing?.publishedAt; as date) {
+                  <time [attr.datetime]="date" [title]="date | date: 'dd.MM.yyyy · HH:mm:ss'">{{
+                    label
+                  }}</time>
+                } @else {
+                  {{ label }}
+                }
               </dd>
             </div>
-
-            @if (item().size) {
-              <div class="flex items-center justify-between px-3.5 py-2.5">
-                <dt class="flex items-center gap-1.5 text-fb-text-secondary">
-                  <svg
-                    [lucideIcon]="icons.size"
-                    class="h-4 w-4 text-fb-brand-strong dark:text-fb-warning"
-                    aria-hidden="true"
-                  ></svg>
-                  <span>Größe</span>
-                </dt>
-                <dd class="font-medium text-fb-text-primary">{{ item().size }}</dd>
-              </div>
-            }
-
-            @if (publicationLabel(); as label) {
-              <div class="flex items-center justify-between gap-2 px-3.5 py-2.5">
-                <dt class="flex items-center gap-1.5 text-fb-text-secondary">
-                  <svg
-                    [lucideIcon]="icons.published"
-                    class="size-4 text-fb-text-muted"
-                    aria-hidden="true"
-                  ></svg>
-                  Veröffentlicht
-                </dt>
-                <dd class="text-right text-xs text-fb-text-secondary">
-                  @if (listing?.publishedAt; as date) {
-                    <time [attr.datetime]="date" [title]="date | date: 'dd.MM.yyyy · HH:mm:ss'">{{
-                      label
-                    }}</time>
-                  } @else {
-                    {{ label }}
-                  }
-                </dd>
-              </div>
-            }
-          </dl>
-        </div>
+          }
+        </dl>
       </div>
-    }
+    </div>
     <div modal-footer class="flex w-full flex-wrap justify-end gap-2">
-      @if (negotiating()) {
-        <app-button variant="secondary" (clicked)="negotiating.set(false)">Zurück</app-button>
-        <app-button
-          variant="primary"
-          [disabled]="!canOffer() || offerPrice() === null || !!offerError()"
-          (clicked)="openBuyer('offer')"
-          >Weiter zu Vinted</app-button
-        >
-      } @else if (account?.executionMode === 'local' && id && !item().is_hidden) {
-        <app-button [href]="'https://www.vinted.de/items/' + id" target="_blank"
-          >Kaufen / Verhandeln auf Vinted</app-button
+      @if (account?.executionMode === 'local' && itemId() && !item().is_hidden) {
+        <app-button [href]="'https://www.vinted.de/items/' + itemId()" target="_blank"
+          >Artikel auf Vinted öffnen</app-button
         >
       } @else {
+        <app-button
+          variant="secondary"
+          ariaLabel="Nachricht schreiben"
+          [disabled]="!canContact()"
+          (clicked)="openBuyer('message')"
+          >Nachricht<span class="hidden sm:inline"> schreiben</span></app-button
+        >
         <app-button variant="secondary" [disabled]="!canOffer()" (clicked)="openBuyer('offer')"
           >Verhandeln</app-button
         >

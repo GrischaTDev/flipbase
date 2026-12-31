@@ -134,6 +134,7 @@
       >
         <app-custom-search-input
           [id]="'live-query-' + feed().id"
+          size="sm"
           ariaLabel="Im Feed suchen"
           placeholder="Titel oder Marke …"
           [value]="liveQuery()"
@@ -165,32 +166,15 @@
       </div>
 
       @if (showSizeFilter()) {
-        <fieldset class="min-w-0">
-          <legend class="fb-field-label mb-2">Größen</legend>
-          <div
-            class="grid gap-2 md:flex md:flex-wrap md:items-center"
-            [class]="
-              sizeChoices().length === 2
-                ? 'grid-cols-2'
-                : sizeChoices().length === 3
-                  ? 'grid-cols-3'
-                  : 'grid-cols-4'
-            "
-          >
-            @for (size of sizeChoices(); track size.value) {
-              @let selected = liveSizes().includes(size.value);
-              <app-button
-                [variant]="selected ? 'primary' : 'secondary'"
-                size="slim"
-                [fullWidth]="mobile()"
-                [ariaPressed]="selected"
-                (clicked)="toggleLiveSize(size.value)"
-              >
-                {{ size.label }}
-              </app-button>
-            }
-          </div>
-        </fieldset>
+        <app-attribute-picker
+          class="min-w-0 md:min-w-56 md:flex-1"
+          label="Größen"
+          placeholder="Alle Größen"
+          [multiple]="true"
+          [allowCustom]="false"
+          [options]="sizeChoices()"
+          [formControl]="sizeSelection"
+        />
       }
 
       @if (priceBoundHint(); as hint) {

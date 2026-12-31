@@ -156,11 +156,16 @@ it('liest erst auf Wunsch und übernimmt nur den bestätigten Kauf mit echten Ko
   fixture.detectChanges();
   const modal = element.querySelector('app-modal-shell')!;
   expect(
+    modal.querySelector('[data-mobile-layout="drawer"] .fb-drawer-slide-right'),
+  ).not.toBeNull();
+  expect(grid.querySelector('svg[lucideChevronRight]')).toBeNull();
+  expect(
     modal.querySelector('app-product-thumbnail img')?.classList.contains('object-contain'),
   ).toBe(true);
   expect(modal.textContent).toMatch(/Verkäufer\s*Muster/);
   expect(modal.textContent).toMatch(/Vinted-Bestell-ID\s*91/);
   expect(modal.textContent).toMatch(/Transaktions-ID\s*99/);
+  expect(modal.textContent).toMatch(/Artikel-ID\s*7/);
   expect(createPurchase).not.toHaveBeenCalled();
   expect(element.querySelector('footer')?.textContent).toContain('Als Einkauf übernehmen');
   const submit = element.querySelector<HTMLButtonElement>('footer app-button:last-child button')!;
@@ -184,6 +189,28 @@ it('liest erst auf Wunsch und übernimmt nur den bestätigten Kauf mit echten Ko
     }),
   );
   expect(element.querySelector('a[href="/purchases/saved"]')).not.toBeNull();
+});
+
+it('behält beim Schließen während der Übernahme die Sperre und die richtige Kartenverknüpfung', async () => {
+  const { component, fixture, element, createPurchase } = render();
+  await component.load();
+  const row = component.list()!.orders[0];
+  await component.show(row);
+  fixture.detectChanges();
+  const save = component.save();
+  fixture.detectChanges();
+  const modal = element.querySelector('[role="dialog"]')!;
+  expect(modal.querySelector<HTMLButtonElement>('footer button')?.disabled).toBe(true);
+  modal.querySelector<HTMLButtonElement>('button[aria-label="Dialog schließen"]')!.click();
+  fixture.detectChanges();
+  expect(element.querySelector('[role="dialog"]')).toBeNull();
+  expect(
+    element.querySelector<HTMLButtonElement>('li button[aria-haspopup="dialog"]')?.disabled,
+  ).toBe(true);
+  await save;
+  expect(createPurchase).toHaveBeenCalledOnce();
+  expect(component.busy()).toBeNull();
+  expect(component.list()?.orders[0]?.purchaseId).toBe('saved');
 });
 
 it('erkennt frühere Übernahmen und zeigt Erstattungen ohne neuen Einkauf', async () => {
@@ -246,6 +273,30 @@ it('verhindert die Übernahme nach einem Wechsel im offenen Dialog', async () =>
   await component.save();
   expect(createPurchase).not.toHaveBeenCalled();
   expect(component.review()).toBeNull();
+});
+
+it('zeigt im Paket die Artikelkennungen und nur belegte Einzelpreise', async () => {
+  const { fixture, component, element, readOrder } = render();
+  await component.load();
+  const items = [
+    { ...detail.items[0], priceCents: 801 },
+    { itemId: '8', title: 'Shirt', priceCents: 199 },
+  ];
+  for (const [price, split] of [
+    [801, true],
+    [1000, false],
+  ] as const) {
+    readOrder.mockResolvedValueOnce({
+      ...detail,
+      items: [{ ...items[0], priceCents: price }, items[1]],
+    });
+    await component.show(component.list()!.orders[0]);
+    fixture.detectChanges();
+    const list = element.querySelector('ul[aria-label="Artikel im Paket"]')!;
+    expect(list.textContent).toContain('Artikel-ID 7');
+    expect(list.textContent).toContain('Artikel-ID 8');
+    expect(/1[.,]99/.test(list.textContent!)).toBe(split);
+  }
 });
 
 it('erhält belegte Artikelpreise und lässt fehlende Paketaufteilungen offen', () => {

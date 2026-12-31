@@ -129,14 +129,15 @@ describe('Artikel eines persönlichen Vinted-Feeds', () => {
   it('behält gesetzte Live-Filter beim Seiten- und Feedwechsel je Feed und räumt sie beim Zurücksetzen auf', () => {
     const first = open(running);
     first.componentInstance.setLiveQuery('Polo');
-    first.componentInstance.toggleLiveSize('m');
+    first.componentInstance.sizeSelection.setValue('M · 3XL+');
     first.componentInstance.setLiveMinPrice(15);
     first.componentInstance.setLiveMaxPrice(40);
     first.destroy();
 
     const reopened = open(running);
     expect(reopened.componentInstance.liveQuery()).toBe('Polo');
-    expect(reopened.componentInstance.liveSizes()).toEqual(['m']);
+    expect(reopened.componentInstance.liveSizes()).toEqual(['m', '3xl']);
+    expect(reopened.componentInstance.sizeSelection.value).toBe('M · 3XL+');
     expect(reopened.componentInstance.liveMinPrice()).toBe(15);
     expect(reopened.componentInstance.liveMaxPrice()).toBe(40);
     expect(reopened.componentInstance.hasLiveFilters()).toBe(true);
@@ -147,6 +148,8 @@ describe('Artikel eines persönlichen Vinted-Feeds', () => {
     second.destroy();
 
     reopened.componentInstance.resetLiveFilters();
+    expect(reopened.componentInstance.sizeSelection.value).toBe('');
+    expect(reopened.componentInstance.liveSizes()).toEqual([]);
     expect(localStorage.getItem(liveFilterStorageKey('workspace-1', 'feed-1'))).toBeNull();
     reopened.destroy();
   });
@@ -159,6 +162,8 @@ describe('Artikel eines persönlichen Vinted-Feeds', () => {
     const restricted = open({ ...running, sizes: ['l'] });
     expect(restricted.componentInstance.liveQuery()).toBe('Jacke');
     expect(restricted.componentInstance.liveSizes()).toEqual(['l']);
+    expect(restricted.componentInstance.sizeSelection.value).toBe('L');
+    expect(restricted.componentInstance.showSizeFilter()).toBe(false);
     expect(restricted.componentInstance.liveMinPrice()).toBe(10);
     expect(restricted.componentInstance.liveMaxPrice()).toBeNull();
     restricted.destroy();
@@ -174,7 +179,7 @@ describe('Artikel eines persönlichen Vinted-Feeds', () => {
     await Promise.resolve();
     expect(api.feed).toHaveBeenLastCalledWith({ workspace: 'workspace-1', watchlist: 'feed-1' });
 
-    fixture.componentInstance.toggleLiveSize('xxl');
+    fixture.componentInstance.sizeSelection.setValue('XXL');
     await Promise.resolve();
     expect(api.feed).toHaveBeenLastCalledWith({
       workspace: 'workspace-1',

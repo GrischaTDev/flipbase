@@ -217,7 +217,7 @@ describe('DealCardComponent', () => {
   });
 
   it.each(['photo', 'list'])(
-    'zeigt in %s nur Entdeckungszeit und Artikelpreis auf dem Bild',
+    'gruppiert in %s beide Preise vor den Aktionen und lässt das Bild preisfrei',
     (style) => {
       const fixture = TestBed.createComponent(DealCardComponent);
       fixture.componentRef.setInput('item', item);
@@ -226,9 +226,11 @@ describe('DealCardComponent', () => {
       const card = fixture.nativeElement as HTMLElement;
       const image = card.querySelector('img')!.closest('div')!;
       expect(image.querySelector('time')?.textContent).toContain('Entdeckt');
-      expect(image.textContent).not.toContain('inkl. Schutz');
+      expect(image.textContent).not.toContain('€');
       expect(image.querySelector('app-button')).toBeNull();
+      expect(card.querySelector('h3 button')?.getAttribute('title')).toBe(item.title);
       const actions = card.querySelector('[aria-label="Artikelaktionen"]')!;
+      expect(actions.previousElementSibling?.textContent).toMatch(/15.*18.*inkl\. Schutz/s);
       expect(actions.querySelectorAll('app-button')).toHaveLength(3);
       expect(actions.querySelector('button[aria-label="Kaufen / Verhandeln"]')).not.toBeNull();
     },

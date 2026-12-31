@@ -13,6 +13,8 @@ import {
   untracked,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import {
   LucideDynamicIcon,
@@ -23,6 +25,7 @@ import {
   LucideSlidersHorizontal,
 } from '@lucide/angular';
 import { PreparedReadService } from '../../../../core/services/prepared-read.service';
+import { AttributePickerComponent } from '../../../../shared/components/attribute-picker/attribute-picker.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
 import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
@@ -34,6 +37,8 @@ import {
   PersonalFeed,
   availableLiveSizes,
   effectiveFeedPriceBounds,
+  feedSizeLabels,
+  feedSizeValues,
   filterLiveFeedItems,
   recentFeedItems,
 } from '../../models/deal-monitor.model';
@@ -59,6 +64,7 @@ const LIVE_QUERY_DEBOUNCE_MS = 250;
 @Component({
   selector: 'app-deal-feed-search',
   imports: [
+    AttributePickerComponent,
     ButtonComponent,
     CustomSearchInputComponent,
     DealCardComponent,
@@ -68,6 +74,7 @@ const LIVE_QUERY_DEBOUNCE_MS = 250;
     ModalShellComponent,
     NgTemplateOutlet,
     NumberInputComponent,
+    ReactiveFormsModule,
   ],
   templateUrl: './deal-feed-search.component.html',
   host: { class: '@container flex min-h-0 min-w-0 flex-col' },
@@ -102,6 +109,7 @@ export class DealFeedSearchComponent {
   };
 
   readonly liveQuery = signal('');
+  readonly sizeSelection = new FormControl('', { nonNullable: true });
   readonly liveSizes = signal<string[]>([]);
   readonly liveMinPrice = signal<number | null>(null);
   readonly liveMaxPrice = signal<number | null>(null);
@@ -109,7 +117,7 @@ export class DealFeedSearchComponent {
   private querySyncTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly priceBounds = computed(() => effectiveFeedPriceBounds(this.feed()));
-  readonly sizeChoices = computed(() => availableLiveSizes(this.feed()));
+  readonly sizeChoices = computed(() => availableLiveSizes(this.feed()).map(({ label }) => label));
   readonly showSizeFilter = computed(() => this.sizeChoices().length > 1);
   readonly filterCount = computed(
     () =>
@@ -186,6 +194,11 @@ export class DealFeedSearchComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    this.sizeSelection.valueChanges.pipe(takeUntilDestroyed()).subscribe((selection) => {
+      this.liveSizes.set(feedSizeValues(selection));
+      this.persistLiveFilters();
+      this.syncServerFilter();
+    });
     effect((onCleanup) => {
       const workspace = this.workspaceId();
       const watchlist = this.feedId();
@@ -239,18 +252,15 @@ export class DealFeedSearchComponent {
     this.syncServerFilter();
   }
 
-  toggleLiveSize(size: string): void {
-    this.liveSizes.update((current) =>
-      current.includes(size) ? current.filter((entry) => entry !== size) : [...current, size],
-    );
-    this.persistLiveFilters();
-    this.syncServerFilter();
+  private restoreSizeSelection(sizes: string[]): void {
+    this.liveSizes.set(sizes);
+    this.sizeSelection.setValue(feedSizeLabels(sizes), { emitEvent: false });
   }
 
   resetLiveFilters(): void {
     this.clearQuerySyncTimer();
     this.liveQuery.set('');
-    this.liveSizes.set([]);
+    this.restoreSizeSelection([]);
     this.liveMinPrice.set(null);
     this.liveMaxPrice.set(null);
     this.persistLiveFilters();
@@ -293,7 +303,7 @@ export class DealFeedSearchComponent {
   private restoreLiveFilters(workspaceId: string): void {
     const stored = readStoredLiveFilter(this.document.defaultView, workspaceId, this.feed());
     this.liveQuery.set(stored.query);
-    this.liveSizes.set(stored.sizes);
+    this.restoreSizeSelection(stored.sizes);
     this.liveMinPrice.set(stored.minPrice);
     this.liveMaxPrice.set(stored.maxPrice);
   }

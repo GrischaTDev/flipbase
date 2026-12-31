@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   computed,
   effect,
   inject,
@@ -10,7 +9,6 @@ import {
   output,
   resource,
   signal,
-  viewChild,
 } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import {
@@ -29,7 +27,8 @@ import { ModalShellComponent } from '../../../../shared/components/modal-shell/m
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
-import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
+import { VintedBuyerContactComponent } from '../../../marketplaces/vinted/accounts/components/vinted-buyer-contact/vinted-buyer-contact.component';
+import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import { VintedBuyerDialogComponent } from '../../../marketplaces/vinted/accounts/components/vinted-buyer-dialog/vinted-buyer-dialog.component';
 import { VintedRatingComponent } from '../../../marketplaces/vinted/accounts/components/vinted-rating/vinted-rating.component';
 import {
@@ -50,7 +49,8 @@ import { discoveryDate } from '../../utils/discovery-date';
     BadgeComponent,
     ButtonComponent,
     CustomSelectComponent,
-    NumberInputComponent,
+    VintedBuyerContactComponent,
+    ProductThumbnailComponent,
     VintedBuyerDialogComponent,
     VintedRatingComponent,
     LucideDynamicIcon,
@@ -66,6 +66,9 @@ export class DealDetailModalComponent {
 
   readonly favoritesService = inject(DealFavoritesService);
   readonly buyer = inject(DealBuyerSelection);
+  readonly accountOptions = computed(() =>
+    this.buyer.options().map(({ label, value }) => ({ label, value })),
+  );
   private readonly api = inject(VintedBuyerService);
   readonly itemId = computed(() => favoriteIdentity(this.item()));
   private readonly request = computed(() => {
@@ -98,8 +101,19 @@ export class DealDetailModalComponent {
       !this.details.isLoading() &&
       !this.item().is_hidden,
   );
-  readonly canOffer = computed(
-    () => this.canBuy() && !this.detail()?.rateLimited && this.detail()?.options?.remaining !== 0,
+  readonly canContact = computed(() => {
+    const listing = this.detail();
+    return (
+      this.canBuy() &&
+      !!listing?.sellerId &&
+      listing.sellerId !== this.buyer.selected()?.externalAccountId &&
+      listing.currency === 'EUR' &&
+      !listing.rateLimited
+    );
+  });
+  readonly canOffer = computed(() => this.canContact() && !!this.detail()?.options?.remaining);
+  readonly originalTotalCents = computed(() =>
+    this.hasOriginalPrice() ? Math.round(this.item().total_price * 100) : null,
   );
   readonly canRetry = computed(() => {
     const error = this.details.error();
@@ -107,56 +121,10 @@ export class DealDetailModalComponent {
       error instanceof VintedBuyerRateLimitError ? error.retryAt : this.detail()?.retryAt;
     return !retryAt || this.clock.now().getTime() >= Date.parse(retryAt);
   });
-  readonly negotiating = linkedSignal({ source: this.detail, computation: () => false });
-  readonly offerPrice = linkedSignal({
-    source: this.negotiating,
-    computation: (): number | null => null,
+  readonly action = linkedSignal({
+    source: this.detail,
+    computation: (): 'offer' | 'message' | 'buy' | null => null,
   });
-  private readonly priceField = viewChild(NumberInputComponent, { read: ElementRef<HTMLElement> });
-  readonly customPrice = computed(
-    () =>
-      !this.detail()?.options?.suggestions.some(
-        (suggestion) => suggestion.priceCents / 100 === this.offerPrice(),
-      ),
-  );
-  readonly offerError = computed(() => {
-    const amount = this.offerPrice();
-    const options = this.detail()?.options;
-    if (amount === null || !options) return null;
-    const cents = Math.round(amount * 100);
-    if (!Number.isSafeInteger(cents) || amount !== cents / 100)
-      return 'Gib höchstens zwei Nachkommastellen ein.';
-    const money = new Intl.NumberFormat('de-DE', { style: 'currency', currency: this.currency() });
-    if (cents < options.minCents) return 'Mindestens ' + money.format(options.minCents / 100);
-    if (cents > options.maxCents) return 'Höchstens ' + money.format(options.maxCents / 100);
-    return null;
-  });
-  readonly offerTotal = computed(() => {
-    const price = this.offerPrice();
-    if (price === null || this.offerError() || !this.detail()?.options) return null;
-    const cents = Math.round(price * 100);
-    if (
-      this.hasOriginalPrice() &&
-      price === this.item().item_price &&
-      this.item().total_price > price
-    ) {
-      const totalCents = Math.round(this.item().total_price * 100);
-      return { feeCents: totalCents - cents, totalCents, estimated: false };
-    }
-    // Vinted DE nennt 5 % + 0,70 € als Regelfall. Der endgültige Käuferschutz kann abweichen.
-    if (this.currency() !== 'EUR') return null;
-    const feeCents = 70 + Math.round(cents / 20);
-    return { feeCents, totalCents: cents + feeCents, estimated: true };
-  });
-  readonly handoff = linkedSignal({
-    source: this.request,
-    computation: (): {
-      mode: 'buy' | 'offer';
-      priceCents: number | null;
-      originalPriceCents: number;
-    } | null => null,
-  });
-
   readonly activeImageIndex = linkedSignal({ source: this.detail, computation: () => 0 });
   private readonly failedImages = signal<ReadonlySet<string>>(new Set());
 
@@ -212,29 +180,20 @@ export class DealDetailModalComponent {
     });
   }
 
-  enterCustomPrice(): void {
-    this.offerPrice.set(null);
-    this.priceField()?.nativeElement.querySelector('input')?.focus();
+  openBuyer(mode: 'buy' | 'offer' | 'message'): void {
+    if (
+      this.action() ||
+      !this.canBuy() ||
+      (mode === 'offer' && !this.canOffer()) ||
+      (mode === 'message' && !this.canContact())
+    )
+      return;
+    this.action.set(mode);
   }
 
-  openBuyer(mode: 'buy' | 'offer'): void {
-    const listing = this.detail();
-    if (!listing || this.handoff() || !this.canBuy()) return;
-    let priceCents: number | null = null;
-    if (mode === 'offer') {
-      if (!this.canOffer()) return;
-      if (listing.options) {
-        if (!this.negotiating()) {
-          this.negotiating.set(true);
-          return;
-        }
-        const price = this.offerPrice();
-        if (price === null || this.offerError()) return;
-        priceCents = Math.round(price * 100);
-      }
-    }
+  sent(): void {
     this.buyer.offerStatus.set(undefined);
-    this.handoff.set({ mode, priceCents, originalPriceCents: listing.priceCents });
+    this.closed.emit();
   }
 
   imageFailed(url: string): void {

@@ -25,7 +25,7 @@ const makeItem = (i: number) => ({
   total_price: 20 + i,
   currency: 'EUR',
   brand: 'Nike',
-  size: '42',
+  size: i === 3 ? 'M' : i === 4 ? 'L' : '42',
   condition: 'Gut',
   is_hidden: false,
   first_seen_at: new Date(Date.now() - i * 1000).toISOString(),
@@ -447,12 +447,16 @@ for (const width of [390, 1440]) {
               .querySelector('button[aria-label$="in Großansicht öffnen"]')!
               .getBoundingClientRect();
             const time = element.querySelector('time')!;
+            const title = getComputedStyle(element.querySelector('h3 button')!);
+            const prices = element.querySelector('strong')!.parentElement!.getBoundingClientRect();
             const actions = Array.from(
               element.querySelectorAll('[role="group"] :is(button,a)'),
               (button) => button.getBoundingClientRect(),
             );
             return {
               timeFits: time.scrollWidth <= time.clientWidth,
+              title: [title.whiteSpace, title.textOverflow],
+              pricesOutsideImage: prices.left >= photo.right || prices.top >= photo.bottom,
               outsideImage: actions.every(
                 (action) => action.left >= photo.right || action.top >= photo.bottom,
               ),
@@ -465,6 +469,8 @@ for (const width of [390, 1440]) {
           });
           expect(layout).toEqual({
             timeFits: true,
+            title: ['nowrap', 'ellipsis'],
+            pricesOutsideImage: true,
             outsideImage: true,
             oneRow: true,
             touchTargets: 3,
@@ -718,6 +724,12 @@ for (const [width, theme] of [
         const search = filters.getByRole('searchbox', { name: 'Im Feed suchen' });
         const minimum = filters.getByRole('spinbutton', { name: 'Min €' });
         const maximum = filters.getByRole('spinbutton', { name: 'Max €' });
+        const sizes = filters.getByRole('combobox', { name: 'Größen' });
+        await expect(sizes).toBeVisible();
+        const heights = await filters
+          .locator('.linear-input')
+          .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().height));
+        expect(heights).toEqual(Array(4).fill(width < 768 ? 44 : 28));
         if (width < 768) {
           const query = (await search.boundingBox())!;
           const first = (await minimum.boundingBox())!;
@@ -735,7 +747,17 @@ for (const [width, theme] of [
         await maximum.fill('24');
         await expect(feed.locator('article')).toHaveCount(4);
         await expect(maximum).toHaveAttribute('aria-valuemax', '40');
+        await sizes.click();
+        for (const name of ['M', 'L']) {
+          await filters.getByRole('option', { name, exact: true }).click();
+        }
+        await sizes.press('Escape');
+        await expect(feed.locator('article')).toHaveCount(2);
+        await filters.getByRole('button', { name: 'M entfernen' }).click();
+        await sizes.press('Tab');
+        await expect(feed.locator('article')).toHaveCount(1);
         await filters.getByRole('button', { name: 'Zurücksetzen', exact: true }).click();
+        await expect(filters.getByRole('button', { name: 'L entfernen' })).toHaveCount(0);
         await expect(minimum).toBeEmpty();
         await expect(maximum).toBeEmpty();
         if (width < 768)

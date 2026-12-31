@@ -1,4 +1,9 @@
 import { signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { VintedBuyerContactComponent } from '../../../accounts/components/vinted-buyer-contact/vinted-buyer-contact.component';
+import { VintedBuyerService } from '../../../accounts/services/vinted-buyer.service';
+import { VintedMessagingApiService } from '../../services/vinted-messaging-api.service';
+import { VintedBuyerOfferComponent } from '../vinted-buyer-offer/vinted-buyer-offer.component';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../../../e2e/support/marketplace-rendering';
@@ -81,6 +86,14 @@ let restore: (() => void) | undefined;
 beforeAll(async () => {
   restore = await prepareMarketplaceRendering([
     {
+      type: VintedBuyerContactComponent,
+      path: 'src/app/features/marketplaces/vinted/accounts/components/vinted-buyer-contact/vinted-buyer-contact.component.ts',
+    },
+    {
+      type: VintedBuyerOfferComponent,
+      path: 'src/app/features/marketplaces/vinted/messages/components/vinted-buyer-offer/vinted-buyer-offer.component.ts',
+    },
+    {
       type: VintedConversationOfferComponent,
       path: 'src/app/features/marketplaces/vinted/messages/components/vinted-conversation-offer/vinted-conversation-offer.component.ts',
     },
@@ -157,6 +170,77 @@ async function render() {
     element: fixture.nativeElement as HTMLElement,
   };
 }
+
+describe('Angebot zu einem fremden Artikel im Käuferchat', () => {
+  function buyerChat() {
+    account.set({ ...account(), ...{ externalAccountId: '42' } });
+    const readItem = vi.fn().mockResolvedValue({
+      available: true,
+      itemId: '123',
+      sellerId: '33',
+      currency: 'EUR',
+      priceCents: 5000,
+      images: [],
+      title: 'Hemd',
+      options: { remaining: 2, limit: 25, minCents: 3000, maxCents: 5000, suggestions: [] },
+    });
+    const send = vi.fn().mockResolvedValue({ outcome: 'sent' });
+    const syncInbox = vi.fn();
+    TestBed.overrideProvider(VintedBuyerService, { useValue: { readItem, send, syncInbox } });
+    TestBed.overrideProvider(VintedMessagingApiService, {
+      useValue: { readPermission: async () => ({ executionMode: 'cloud', allowed: true }) },
+    });
+    const fixture = TestBed.createComponent(VintedBuyerOfferComponent);
+    fixture.componentRef.setInput('conversation', {
+      ...conversation,
+      buyerConversationId: '171',
+      partnerId: '33',
+    });
+    fixture.detectChanges();
+    return { fixture, readItem, send, syncInbox };
+  }
+  it('bietet nach einer einfachen Nachricht im selben Chat und fordert dessen Aktualisierung an', async () => {
+    const { fixture, readItem, send, syncInbox } = buyerChat();
+    const sent = vi.fn();
+    fixture.componentInstance.sent.subscribe(sent);
+    expect(readItem).not.toHaveBeenCalled();
+    await fixture.componentInstance.open();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const contact = fixture.debugElement
+      .query(By.directive(VintedBuyerContactComponent))
+      .injector.get(VintedBuyerContactComponent);
+    contact.offerPrice.set(40);
+    await contact.send();
+    await contact.send();
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      account(),
+      {
+        kind: 'offer',
+        itemId: '123',
+        conversationId: '171',
+        sellerId: '33',
+        originalPriceCents: 5000,
+        currency: 'EUR',
+        priceCents: 4000,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(syncInbox).not.toHaveBeenCalled();
+    expect(api.enqueue).not.toHaveBeenCalled();
+  });
+  it('verwirft nach dem Chatwechsel die verspätete Artikelantwort', async () => {
+    const { fixture, readItem, send } = buyerChat();
+    const opening = fixture.componentInstance.open();
+    selectionVersion.update((version) => version + 1);
+    await opening;
+    expect(readItem).toHaveBeenCalledOnce();
+    expect(fixture.componentInstance.item()).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
+});
 
 describe('Angebotsknopf im bestehenden Chat', () => {
   it('öffnet ohne vorhandenes Angebot nur den kompakten Preisdialog', async () => {

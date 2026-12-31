@@ -36,6 +36,7 @@ function cents(value: unknown, currency: string | null): number | null {
   if (!parts) return null;
   return Number(parts[1]) * 100 + Number((parts[2] ?? '').padEnd(2, '0'));
 }
+export { cents as buyerPriceCents };
 
 function date(value: unknown) {
   return dateOrFallback(value, '') || null;
@@ -212,7 +213,14 @@ export function buyerListing(scripts: string[], itemId: string) {
     currency = text(price?.['currency_code']);
   const title = text(resolve(item['title'])),
     priceCents = cents(price, currency);
-  if (!title || !currency || !priceCents || !Array.isArray(plugins) || !Array.isArray(photos))
+  if (
+    !title ||
+    !currency ||
+    !priceCents ||
+    candidates.some((candidate) => cents(resolve(candidate['price']), currency) !== priceCents) ||
+    !Array.isArray(plugins) ||
+    !Array.isArray(photos)
+  )
     return invalid();
   const images = photos.flatMap((ref) => {
     const value = record(resolve(ref));
@@ -264,11 +272,13 @@ function requestForItem(response: Response, itemId: string) {
   }
 }
 
-async function readItem(
+export async function readVintedBuyerItemPage(
   page: Page,
   itemId: string,
   accountId: string,
+  includeProfile: boolean,
 ): Promise<VintedBuyerResponse> {
+  if (!id(itemId) || !id(accountId)) return invalid();
   // Die Artikelseite lädt die Optionen selbst. Keinen Chat anlegen und kein Probeangebot senden.
   const offerResponse = page
     .waitForResponse((r) => !!requestForItem(r, itemId), { timeout: 12_000 })
@@ -303,6 +313,8 @@ async function readItem(
   const item: VintedBuyerItem = {
     ...listing,
     itemId,
+    sellerId,
+    sellerAvatarUrl: null,
     publicationAgeLabel: vintedPublicationAgeLabel(age, new Date().toISOString()) ? age : null,
     sellerName: null,
     sellerRating: null,
@@ -338,7 +350,7 @@ async function readItem(
   ) {
     item.options = buyerOfferOptions(await response.json().catch(() => null), listing.currency);
   }
-  if (!item.rateLimited) {
+  if (includeProfile && !item.rateLimited) {
     const result = await readVintedJson(page, '/api/v2/users/' + sellerId).catch(
       (error: unknown) => {
         if (error instanceof VintedImportRequestError && error.reason === 'rate_limited')
@@ -349,6 +361,9 @@ async function readItem(
     const seller = record(record(result)?.['user']);
     if (seller && id(seller['id']) === sellerId) {
       item.sellerName = text(seller['login']);
+      const avatar = record(seller['photo']);
+      if (avatar && avatar['is_hidden'] !== true && avatar['hidden_at'] == null)
+        item.sellerAvatarUrl = photo(avatar['url']);
       item.sellerReviews = countOrNull(seller['feedback_count']);
       const score = seller['feedback_reputation'];
       if (item.sellerReviews && typeof score === 'number' && score >= 0 && score <= 1)
@@ -374,7 +389,8 @@ export async function readVintedBuyer(
   let result: VintedBuyerResponse;
   try {
     await checkAccount();
-    if (request.kind === 'item') result = await readItem(page, request.itemId, accountId);
+    if (request.kind === 'item')
+      result = await readVintedBuyerItemPage(page, request.itemId, accountId, true);
     else if (request.kind === 'orders') {
       const path =
         ordersUrl +

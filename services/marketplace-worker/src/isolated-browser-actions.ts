@@ -14,6 +14,8 @@ import {
 } from './browser-action-contracts.ts';
 import { commandRecord, identifier, required } from './browser-action-input.ts';
 import {
+  parseBuyerCommand,
+  parseBuyerReceipt,
   parseBuyerRequest,
   parseBuyerResponse,
 } from '../../../supabase/functions/_shared/vinted-buyer.mts';
@@ -27,6 +29,17 @@ import type { VintedLoginDiagnosticSink } from './vinted-browser-login.ts';
 import type { VintedSessionRefresh } from './vinted-session-renewal.ts';
 
 const browserActions: Readonly<BrowserActionDefinitions> = {
+  sendBuyer: {
+    argumentCounts: [2],
+    async execute(browser, args, { authorize }) {
+      return required(browser.sendBuyer)(
+        identifier(args[0]),
+        parseBuyerCommand(args[1]),
+        authorize,
+      );
+    },
+    checkResult: parseBuyerReceipt,
+  },
   readBuyer: {
     argumentCounts: [2],
     async execute(browser, args) {
@@ -86,6 +99,8 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     runBrowserCommand(transport, validateBrowserResult, name, argumentsList, authorize, callbacks);
   return {
     version: () => 'isolated-session-v1',
+    sendBuyer: async (accountId, command, authorize) =>
+      parseBuyerReceipt(await run('sendBuyer', [accountId, command], authorize)),
     readBuyer: async (accountId, request) =>
       parseBuyerResponse(await run('readBuyer', [accountId, request])),
     ...listingBrowserRequests(run),

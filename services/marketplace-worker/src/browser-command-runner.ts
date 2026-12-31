@@ -208,6 +208,7 @@ export async function runBrowserCommand(
           'sendFavoriteMessage',
           'sendFavoriteOffer',
           'sendNegotiation',
+          'sendBuyer',
           'submitListing',
         ].includes(name)
       )

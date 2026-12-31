@@ -8,7 +8,6 @@ import {
   linkedSignal,
 } from '@angular/core';
 import {
-  LucideChevronRight,
   LucideExternalLink,
   LucideMessageCircle,
   LucideRefreshCw,
@@ -50,7 +49,6 @@ interface Review {
     CardComponent,
     CurrencyPipe,
     DatePipe,
-    LucideChevronRight,
     LoadingIndicatorComponent,
     ModalShellComponent,
     ProductThumbnailComponent,
@@ -153,7 +151,7 @@ export class VintedPurchasesComponent {
     const scope = this.scope();
     const review = this.review();
     if (!scope?.available || this.busy() || !review?.draft || review.order.purchaseId) return;
-    this.busy.set('save');
+    this.busy.set(review.order.orderUuid);
     try {
       const result = await this.purchases.createPurchase(review.draft);
       if (scope !== this.scope() || this.destroy.destroyed) return;

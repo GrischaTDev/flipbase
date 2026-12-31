@@ -78,6 +78,8 @@ export interface MarketplaceEntry extends AccountScope {
   readonly itemPrice?: number | null;
   readonly itemCurrency?: string | null;
   readonly partnerId?: string | null;
+  /** Externe Vinted-Gesprächsnummer nur bei bestätigter Käuferrolle. */
+  readonly buyerConversationId?: string | null;
   readonly lastActiveAt?: string | null;
   readonly partnerFeedbackCount?: number | null;
   readonly partnerFeedbackReputation?: number | null;

@@ -80,19 +80,12 @@
                           : '–'
                       }}
                     </span>
-                    @if (busy() === order.orderUuid) {
-                      <app-loading-indicator
-                        size="md"
-                        class="text-fb-text-secondary"
-                        aria-hidden="true"
-                      />
-                    } @else {
-                      <svg
-                        lucideChevronRight
-                        class="size-4 shrink-0 text-fb-text-secondary"
-                        aria-hidden="true"
-                      ></svg>
-                    }
+                    <app-loading-indicator
+                      size="md"
+                      class="text-fb-text-secondary"
+                      [class.invisible]="busy() !== order.orderUuid"
+                      aria-hidden="true"
+                    />
                   </span>
                 </span>
               </button>
@@ -162,11 +155,12 @@
     @let order = selection.order;
     @let detail = selection.detail;
     <app-modal-shell
-      size="md"
-      presentation="adaptive"
+      presentation="drawer"
+      drawerStyle="flush-right"
+      [closeOnBackdrop]="!busy()"
       title="Bestelldetails"
       [subtitle]="current.account.displayName"
-      (closed)="!busy() && review.set(null)"
+      (closed)="review.set(null)"
     >
       <div class="flex items-center gap-3 text-body text-fb-text-primary">
         <app-product-thumbnail
@@ -190,13 +184,31 @@
           <dt>Transaktions-ID</dt>
           <dd class="text-right wrap-anywhere tabular-nums">{{ transactionId }}</dd>
         }
+        @if (detail.items.length === 1) {
+          <dt>Artikel-ID</dt>
+          <dd class="text-right wrap-anywhere tabular-nums">{{ detail.items[0].itemId }}</dd>
+        }
         <dt>Kaufdatum</dt>
         <dd class="text-right">{{ (date(order.date) | date: 'dd.MM.yyyy') || '–' }}</dd>
       </dl>
       @if (detail.items.length > 1) {
         <ul class="space-y-1 text-body text-fb-text-secondary" aria-label="Artikel im Paket">
           @for (item of detail.items; track $index) {
-            <li class="wrap-anywhere">{{ item.title }}</li>
+            <li class="flex items-start justify-between gap-3">
+              <div class="min-w-0 wrap-anywhere">
+                <p class="font-semibold text-fb-text-primary">{{ item.title }}</p>
+                <span>Artikel-ID {{ item.itemId }}</span>
+              </div>
+              @if (
+                selection.draft?.purchase_lines?.length === detail.items.length &&
+                detail.currency &&
+                item.priceCents !== null
+              ) {
+                <span class="shrink-0 tabular-nums">{{
+                  item.priceCents / 100 | currency: detail.currency
+                }}</span>
+              }
+            </li>
           }
         </ul>
       }
@@ -249,9 +261,6 @@
           }
         </p>
       }
-      <app-button modal-footer [disabled]="!!busy()" (clicked)="review.set(null)"
-        >Schließen</app-button
-      >
       @if (order.purchaseId) {
         <app-button modal-footer variant="primary" [link]="'/purchases/' + order.purchaseId"
           >Einkauf öffnen</app-button
@@ -262,7 +271,7 @@
           variant="primary"
           [icon]="icons.purchase"
           [disabled]="!selection.draft || !!busy()"
-          [loading]="busy() === 'save'"
+          [loading]="busy() === order.orderUuid"
           (clicked)="save()"
           >Als Einkauf übernehmen</app-button
         >

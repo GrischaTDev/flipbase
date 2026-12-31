@@ -71,10 +71,13 @@ export function parseVintedAccountImport(
   const profileEntry = vintedProfileEntry(identity, user, feedbackValues, observedAt);
   if (areas.feedback.status === 'failed') delete profileEntry.body['feedbacks'];
   const conversationEntries = new Map(
-    vintedConversationEntries(conversationValues, previousById, observedAt).map((entry) => [
-      entry.externalId,
-      entry,
-    ]),
+    vintedConversationEntries(
+      conversationValues,
+      previousById,
+      observedAt,
+      identity.id,
+      detailValues,
+    ).map((entry) => [entry.externalId, entry]),
   );
   const entries: VintedImportEntry[] = [
     profileEntry,

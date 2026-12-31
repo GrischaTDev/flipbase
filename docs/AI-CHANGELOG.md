@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-31 - Juna - Direkt aus dem Sniper und dem Käuferchat verhandeln
+
+- Im Feed stehen beide Preise beim einzeiligen Titel. Die Liste zeigt größere Bilder. Größen sind in einem gemeinsamen Auswahlfeld gebündelt. Die Detailansicht zeigt die kompakte Kontowahl und das Verkäuferprofil. Käufe und Verkäufe öffnen rechts die gespeicherten Details.
+- Kontoverwalter mit Cloud-Versandfreigabe können bei einzelnen Euro-Artikeln eine Nachricht oder ein Angebot senden. Der Worker prüft vor dem Versand unter anderem Käuferrolle, Gegenpartei, Artikelpreis und Berechtigung. Der Postfachabgleich folgt auf eine Bestätigung. Bei unklarem Ausgang findet kein automatischer Neuversand statt.
+- Mit Beispieldaten 23 Ansichten einschließlich AXE und des Käuferchats vor und nach dem Angebot geprüft. Dazu 26 Browserfälle zu Feed, Postfach und Vinted-Ansichten, gezielte Angular-Tests, 262 Worker-Tests, Worker-Bau, Docker-Kontext und den gemeinsamen Vertrag geprüft. Keine echten Nachrichten, Angebote oder Zahlungen. Der Live-Erstversand und der zeitliche Abstand bis zum Import bleiben offen. Für den Worker ist der separate Marketplace-Release nötig.
+
 ## 2026-12-31 - Juna - Sniper-Fotos, Verhandlung und Übernahme von Vinted-Käufen nachgebessert
 
 - Kleinere Preisschilder und Aktionen unter oder neben dem Foto schaffen auf dem Handy Platz. Die Filter zeigen Preisgrenzen nebeneinander und markierte Größen. In den Details stehen die Vorschaubilder links, die Sterne sind gelb. „Veröffentlicht“ erscheint nur mit einer Angabe von Vinted.

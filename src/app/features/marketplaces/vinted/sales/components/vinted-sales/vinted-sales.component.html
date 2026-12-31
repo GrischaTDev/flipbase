@@ -37,32 +37,41 @@
           [class.ring-fb-primary]="linked"
         >
           <app-card padding="none" contentLayout="fill" class="h-full min-w-0 overflow-hidden">
-            <div class="flex min-w-0 flex-1 flex-col">
-              <div class="relative overflow-hidden">
-                <app-product-thumbnail
-                  class="block w-full"
-                  [src]="entry.imageUrl"
-                  [alt]="entry.title"
-                  size="listing"
-                  [flush]="true"
-                />
-                <app-vinted-card-photo-overlays
-                  [accountLabel]="
-                    accountList.showAllAccounts()
-                      ? accountList.labels().get(entry.connectionId)
-                      : null
-                  "
-                >
-                  <app-badge
-                    card-primary-overlay
-                    shape="pill"
-                    size="md"
-                    [tone]="badge(entry).tone"
-                    class="shadow-xs"
-                    >{{ badge(entry).label }}</app-badge
+            <div class="relative flex min-w-0 flex-1 flex-col">
+              <button
+                type="button"
+                data-shared-ui-exception="card-action"
+                class="block w-full cursor-pointer text-left after:absolute after:inset-0 hover:after:bg-fb-surface-hover/10 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-fb-focus"
+                aria-haspopup="dialog"
+                [attr.aria-label]="'Artikeldetails zu ' + entry.title"
+                (click)="previewKey.set(entryKey(entry))"
+              >
+                <span class="relative block overflow-hidden">
+                  <app-product-thumbnail
+                    class="block w-full"
+                    [src]="entry.imageUrl"
+                    [alt]="entry.title"
+                    size="listing"
+                    [flush]="true"
+                  />
+                  <app-vinted-card-photo-overlays
+                    [accountLabel]="
+                      accountList.showAllAccounts()
+                        ? accountList.labels().get(entry.connectionId)
+                        : null
+                    "
                   >
-                </app-vinted-card-photo-overlays>
-              </div>
+                    <app-badge
+                      card-primary-overlay
+                      shape="pill"
+                      size="md"
+                      [tone]="badge(entry).tone"
+                      class="shadow-xs"
+                      >{{ badge(entry).label }}</app-badge
+                    >
+                  </app-vinted-card-photo-overlays>
+                </span>
+              </button>
               <div class="flex min-w-0 flex-1 flex-col p-3">
                 <h3
                   class="truncate text-sm leading-snug font-semibold text-fb-text-primary"
@@ -103,67 +112,151 @@
                 [accountName]="accountList.labels().get(entry.connectionId)"
                 [iconOnly]="true"
               />
-              @if (canCopy(entry)) {
-                @if (itemIds(entry).length === 1) {
+              <ng-container [ngTemplateOutlet]="saleActions" />
+            </div>
+          </app-card>
+        </article>
+        <ng-template #saleActions let-expanded="expanded">
+          @if (canCopy(entry)) {
+            @if (itemIds(entry).length === 1) {
+              <app-button
+                [variant]="expanded ? 'secondary' : 'table-action'"
+                tone="neutral"
+                size="slim"
+                [icon]="icons.relist"
+                [iconOnly]="!expanded"
+                title="Neu einstellen"
+                [ariaLabel]="entry.title + ' neu einstellen'"
+                link="/marketplaces/vinted/listings/new"
+                [queryParams]="{
+                  workspaceId: entry.workspaceId,
+                  connectionId: entry.connectionId,
+                  copySaleId: entry.id,
+                  copyItemId: itemIds(entry)[0],
+                }"
+                >{{ expanded ? 'Neu einstellen' : '' }}</app-button
+              >
+            } @else {
+              <app-table-action-menu
+                [label]="entry.title + ' neu einstellen'"
+                [triggerIcon]="icons.relist"
+              >
+                @for (itemId of itemIds(entry); track itemId; let index = $index) {
                   <app-button
-                    variant="table-action"
-                    tone="neutral"
-                    size="slim"
-                    [icon]="icons.relist"
-                    [iconOnly]="true"
-                    title="Neu einstellen"
-                    [ariaLabel]="entry.title + ' neu einstellen'"
+                    variant="list-row"
+                    density="compact"
+                    [fullWidth]="true"
+                    contentAlign="start"
                     link="/marketplaces/vinted/listings/new"
                     [queryParams]="{
                       workspaceId: entry.workspaceId,
                       connectionId: entry.connectionId,
                       copySaleId: entry.id,
-                      copyItemId: itemIds(entry)[0],
+                      copyItemId: itemId,
                     }"
-                  />
-                } @else {
-                  <app-table-action-menu
-                    [label]="entry.title + ' neu einstellen'"
-                    [triggerIcon]="icons.relist"
+                    >Artikel {{ index + 1 }} neu einstellen</app-button
                   >
-                    @for (itemId of itemIds(entry); track itemId; let index = $index) {
-                      <app-button
-                        variant="list-row"
-                        density="compact"
-                        [fullWidth]="true"
-                        contentAlign="start"
-                        link="/marketplaces/vinted/listings/new"
-                        [queryParams]="{
-                          workspaceId: entry.workspaceId,
-                          connectionId: entry.connectionId,
-                          copySaleId: entry.id,
-                          copyItemId: itemId,
-                        }"
-                        >Artikel {{ index + 1 }} neu einstellen</app-button
-                      >
-                    }
-                  </app-table-action-menu>
                 }
-              }
-              @if (entry.conversationId) {
-                <app-button
-                  variant="table-action"
-                  tone="neutral"
-                  size="slim"
-                  [icon]="icons.chat"
-                  [iconOnly]="true"
-                  title="Chat öffnen"
-                  [ariaLabel]="'Chat zu ' + entry.title + ' öffnen'"
-                  link="/marketplaces/vinted/messages"
-                  [queryParams]="{
-                    connectionId: entry.connectionId,
-                    conversationId: entry.conversationId,
-                  }"
-                />
-              }
+              </app-table-action-menu>
+            }
+          }
+          @if (entry.conversationId) {
+            <app-button
+              [variant]="expanded ? 'secondary' : 'table-action'"
+              tone="neutral"
+              size="slim"
+              [icon]="icons.chat"
+              [iconOnly]="!expanded"
+              title="Chat öffnen"
+              [ariaLabel]="'Chat zu ' + entry.title + ' öffnen'"
+              link="/marketplaces/vinted/messages"
+              [queryParams]="{
+                connectionId: entry.connectionId,
+                conversationId: entry.conversationId,
+              }"
+              >{{ expanded ? 'Chat öffnen' : '' }}</app-button
+            >
+          }
+        </ng-template>
+        @if (previewKey() === entryKey(entry)) {
+          <app-modal-shell
+            title="Artikeldetails"
+            [subtitle]="accountList.labels().get(entry.connectionId) ?? ''"
+            presentation="drawer"
+            drawerStyle="flush-right"
+            [closeOnBackdrop]="true"
+            (closed)="previewKey.set(null)"
+          >
+            @if (entry.imageUrls?.length || entry.imageUrl) {
+              <app-product-gallery
+                [images]="entry.imageUrls?.length ? entry.imageUrls! : [entry.imageUrl!]"
+                [crops]="entry.imageCrops"
+                [title]="entry.title"
+              />
+            }
+            <div class="space-y-2 text-fb-text-primary">
+              <app-badge shape="pill" [tone]="badge(entry).tone">{{
+                badge(entry).label
+              }}</app-badge>
+              <h3 class="text-title font-semibold wrap-anywhere">{{ entry.title }}</h3>
             </div>
-          </app-card>
-        </article>
+            <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-body text-fb-text-primary">
+              <dt class="font-semibold">
+                {{
+                  entry.saleState === 'cancelled' ? 'Ursprünglicher Verkaufspreis' : 'Verkaufspreis'
+                }}
+              </dt>
+              <dd class="text-right font-semibold tabular-nums">
+                {{
+                  entry.price === null
+                    ? 'Preis unbekannt'
+                    : (entry.price | currency: entry.currency)
+                }}
+              </dd>
+              @if (entry.occurredAt) {
+                <dt>Verkaufsdatum</dt>
+                <dd class="text-right tabular-nums">{{ entry.occurredAt | date: 'dd.MM.yyyy' }}</dd>
+              }
+              @if (entry.brand) {
+                <dt>Marke</dt>
+                <dd class="text-right wrap-anywhere">{{ entry.brand }}</dd>
+              }
+              @if (entry.size) {
+                <dt>Größe</dt>
+                <dd class="text-right wrap-anywhere">{{ entry.size }}</dd>
+              }
+              @if (entry.itemCount) {
+                <dt>Artikelanzahl</dt>
+                <dd class="text-right tabular-nums">{{ entry.itemCount }}</dd>
+              }
+              @if (entry.externalId) {
+                <dt>Transaktions-ID</dt>
+                <dd class="text-right wrap-anywhere tabular-nums">{{ entry.externalId }}</dd>
+              }
+              @if (itemIds(entry).length) {
+                <dt>{{ itemIds(entry).length === 1 ? 'Artikel-ID' : 'Artikel-IDs' }}</dt>
+                <dd class="text-right wrap-anywhere tabular-nums">
+                  {{ itemIds(entry).join(', ') }}
+                </dd>
+              }
+              @if (entry.shipmentStatus) {
+                <dt>Versandstatus</dt>
+                <dd class="text-right wrap-anywhere">{{ entry.shipmentStatus }}</dd>
+              }
+            </dl>
+            <ng-container
+              modal-footer
+              [ngTemplateOutlet]="saleActions"
+              [ngTemplateOutletContext]="{ expanded: true }"
+            />
+            <app-vinted-shipping-label-actions
+              modal-footer
+              class="empty:hidden"
+              [sale]="entry"
+              [accountName]="accountList.labels().get(entry.connectionId)"
+            />
+          </app-modal-shell>
+        }
       }
     </div>
   </section>

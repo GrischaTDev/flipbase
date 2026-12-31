@@ -3,7 +3,7 @@
   <article class="group flex h-full" [class.flex-col]="!list" [attr.aria-label]="item().title">
     <div
       class="relative shrink-0 overflow-hidden bg-fb-surface-hover"
-      [class]="list ? 'w-22 sm:w-26' : 'aspect-square sm:aspect-4/5'"
+      [class]="list ? 'w-27 sm:w-30' : 'aspect-square sm:aspect-4/5'"
     >
       <button
         data-shared-ui-exception="card-action"
@@ -42,11 +42,6 @@
           <app-badge tone="caution" size="compact" class="max-w-full">Noch nicht kaufbar</app-badge>
         }
       </div>
-      <p
-        class="pointer-events-none absolute bottom-1.5 left-1.5 rounded-md bg-media-ink/85 px-1.5 py-0.5 text-xs leading-4 font-bold tabular-nums text-media-light"
-      >
-        {{ item().item_price | currency: item().currency }}
-      </p>
     </div>
 
     <div class="flex min-w-0 flex-1 flex-col justify-between gap-1">
@@ -55,30 +50,21 @@
           <button
             data-shared-ui-exception="card-action"
             type="button"
-            class="line-clamp-2 cursor-pointer text-left break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
+            class="block w-full cursor-pointer truncate text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
+            [title]="item().title"
             (click)="openDetail($event)"
           >
             {{ item().title }}
           </button>
         </h3>
-        <div class="flex min-w-0 items-center justify-between gap-1 text-caption leading-4">
-          @if (item().brand) {
-            <p class="min-w-0 truncate font-medium text-fb-text-muted" [title]="item().brand">
-              <span class="sr-only">Marke: </span>{{ item().brand }}
-            </p>
-          }
-          @if (showTotalPrice()) {
-            <p
-              class="shrink-0 text-micro tabular-nums text-fb-vinted"
-              [title]="
-                'Gesamtpreis inkl. Käuferschutz: ' +
-                (item().total_price | currency: item().currency)
-              "
-            >
-              {{ item().total_price | currency: item().currency }} inkl. Schutz
-            </p>
-          }
-        </div>
+        @if (item().brand) {
+          <p
+            class="truncate text-caption leading-4 font-medium text-fb-text-muted"
+            [title]="item().brand"
+          >
+            <span class="sr-only">Marke: </span>{{ item().brand }}
+          </p>
+        }
         @if (item().condition || sizeLabel()) {
           <div class="flex min-w-0 flex-wrap items-center gap-1">
             @if (item().condition) {
@@ -98,8 +84,23 @@
           </div>
         }
       </div>
+      <p class="mt-auto flex flex-wrap items-baseline gap-x-1.5 px-2 tabular-nums">
+        <strong class="text-sm leading-4 text-fb-text-primary">
+          {{ item().item_price | currency: item().currency }}
+        </strong>
+        @if (showTotalPrice()) {
+          <span
+            class="text-micro leading-4 text-fb-vinted"
+            [title]="
+              'Gesamtpreis inkl. Käuferschutz: ' + (item().total_price | currency: item().currency)
+            "
+          >
+            {{ item().total_price | currency: item().currency }} inkl. Schutz
+          </span>
+        }
+      </p>
       <div
-        class="mt-auto flex flex-wrap items-center justify-evenly gap-2 px-1.5 pb-1.5"
+        class="flex flex-wrap items-center justify-evenly gap-2 px-1.5 pb-1.5"
         role="group"
         aria-label="Artikelaktionen"
       >

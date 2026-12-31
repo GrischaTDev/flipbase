@@ -73,6 +73,7 @@ export class MarketplaceAccountInbox {
   async refreshCloudConversation(
     id: string,
     isCurrent: () => boolean,
+    afterBuyerOffer = false,
   ): Promise<
     | { status: 'success'; observedAt: string }
     | { status: 'failed'; error: string }
@@ -105,7 +106,11 @@ export class MarketplaceAccountInbox {
       await new Promise<void>((resolve) => setTimeout(resolve, conversationSettleMs));
       if (!valid()) return { status: 'cancelled' };
       const checkedAt = this.storedConversation(id)?.detailCheckedAt;
-      if (checkedAt && Math.abs(Date.now() - Date.parse(checkedAt)) < conversationFreshMs)
+      if (
+        !afterBuyerOffer &&
+        checkedAt &&
+        Math.abs(Date.now() - Date.parse(checkedAt)) < conversationFreshMs
+      )
         return { status: 'success', observedAt: checkedAt };
       const observedAt = await this.browserApi.readConversation(
         this.selection.scope(connection),

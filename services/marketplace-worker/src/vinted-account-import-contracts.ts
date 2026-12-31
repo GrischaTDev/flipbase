@@ -61,6 +61,8 @@ export interface VintedAccountImport {
 
 export interface VintedConversationVersion {
   messagingId?: string;
+  buyerConversationId?: string;
+  partnerId?: string;
   externalId: string;
   sourceUpdatedAt: string;
   detailCheckedAt: string | null;

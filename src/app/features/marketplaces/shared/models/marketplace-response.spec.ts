@@ -20,6 +20,21 @@ const snapshot = () => ({
 const entry = (body: object = {}) => ({ ...scope, id: 'entry-a', title: 'Schal', ...body });
 
 describe('Marktplatz-Antworten', () => {
+  it('übernimmt die Käufernummer auch bei fehlender externer Gesprächsnummer und verwirft Widersprüche', () => {
+    const parse = (buyerConversationId: unknown, externalId?: string) =>
+      parseMarketplacePage(
+        {
+          items: [entry({ buyerConversationId, externalId })],
+          total: 1,
+          nextCursor: null,
+        },
+        scope,
+      ).items[0].buyerConversationId;
+    expect(parse('51')).toBe('51');
+    expect(parse('51', '51')).toBe('51');
+    expect(parse('51', '52')).toBeNull();
+    for (const value of ['0', '01', 'entry-a', 51, null]) expect(parse(value)).toBeNull();
+  });
   it('übernimmt gespeicherte Artikeldetails und weist beschädigte Daten zurück', () => {
     const listingContent = { ...emptyVintedListingContent(), categoryId: 2738, sizeLabel: '40' };
     const page = (content: unknown) =>

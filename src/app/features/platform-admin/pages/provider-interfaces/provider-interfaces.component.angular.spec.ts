@@ -67,7 +67,7 @@ describe('ProviderInterfacesComponent', () => {
   it('zeigt das Schnittstellen-Inventar barrierefrei an und öffnet den Detail-Drawer', async () => {
     const { fixture, component } = await render();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Favoriten-Gespräch anlegen');
+    expect(element.textContent).toContain('Gespräch zum Artikel anlegen');
     expect(element.textContent).toContain('Ungeprüft');
 
     component.openDrawer('favorite-inquiry');

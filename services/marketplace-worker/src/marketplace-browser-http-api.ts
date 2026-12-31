@@ -19,9 +19,9 @@ import type { VintedListingPhotoSource } from './vinted-listing-photo-source.ts'
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { BrowserInfo } from './cloud-browser-contracts.ts';
+import { buyerSessionOperation } from './marketplace-browser-buyer.ts';
 import {
   bodyLimit,
-  buyerQuery,
   inputOf,
   isRecord,
   readBody,
@@ -85,7 +85,8 @@ interface BrowserApiOptions {
   browserDialogs?: Pick<
     MarketplaceBrowserDialog,
     'connectPresence' | 'requestOpen' | 'ownsAccountSession'
-  >;
+  > &
+    Partial<Pick<MarketplaceBrowserDialog, 'claimBuyerSend'>>;
   broker: BrowserBroker;
   users: BrowserUserVerifier;
   profiles?: {
@@ -638,7 +639,7 @@ export class MarketplaceBrowserHttpApi {
         return;
       }
       const match = path.match(
-        /^\/marketplace-browser\/sessions\/([0-9a-f-]{36})\/(frame|input|login|register|registration-step|verify|identify|buyer|close)$/i,
+        /^\/marketplace-browser\/sessions\/([0-9a-f-]{36})\/(frame|input|login|register|registration-step|verify|identify|buyer|buyer-send|close)$/i,
       );
       if (!match || !uuidPattern.test(match[1] ?? '')) throw new RequestError(404);
       const sessionId = match[1]!;
@@ -663,19 +664,18 @@ export class MarketplaceBrowserHttpApi {
       if (this.inFlight.has(inFlightKey)) throw new RequestError(429);
       this.inFlight.add(inFlightKey);
       try {
-        if (match[2] === 'buyer') {
-          const accountId = body['accountId'];
-          const authorized = () =>
-            this.browserDialogs?.ownsAccountSession(scope, sessionId, accountId);
-          if (this.readOnly || scope.cloudSetup || typeof accountId !== 'string' || !authorized())
+        if (match[2] === 'buyer' || match[2] === 'buyer-send') {
+          if (this.readOnly || scope.cloudSetup || !this.browserDialogs)
             throw new RequestError(403);
-          const query = buyerQuery(body);
-          const result = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
-            if (!browser.readBuyer) throw new RequestError(503);
-            return browser.readBuyer(accountId, query);
-          });
-          if (!authorized()) throw new RequestError(403);
-          json(response, 200, result);
+          const operation = buyerSessionOperation(
+            scope,
+            sessionId,
+            body,
+            match[2] === 'buyer-send',
+            this.browserDialogs,
+            this.accountActions,
+          );
+          json(response, 200, await this.runBrowserWithPresence(scope, sessionId, operation));
           return;
         }
         if (match[2] === 'login') {

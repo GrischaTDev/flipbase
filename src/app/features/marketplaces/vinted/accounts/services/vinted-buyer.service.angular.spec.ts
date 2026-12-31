@@ -32,7 +32,7 @@ describe('VintedBuyerService', () => {
       },
     ),
     open: vi.fn(),
-    close: vi.fn(),
+    close: vi.fn(async () => undefined),
   };
   const fetchMock = vi.fn();
   const api = { listConnections: vi.fn() };
@@ -137,6 +137,69 @@ describe('VintedBuyerService', () => {
     await expect(
       service.readOrders({ ...account, connectionId: 'd', externalAccountId: '77' }, 1),
     ).resolves.toEqual({ orders: [], hasMore: false });
+  });
+
+  it('trennt eine einmalige Käuferaktion von Leseaufrufen und wiederholt bei fehlender Antwort nichts', async () => {
+    const command = {
+      kind: 'offer',
+      itemId: '7',
+      sellerId: '33',
+      conversationId: null,
+      originalPriceCents: 1200,
+      priceCents: 1080,
+      currency: 'EUR',
+    } as const;
+    const receipt = {
+      outcome: 'sent',
+      messagingId: '25000000-0000-4000-8000-000000000033',
+      conversationId: '71',
+      transactionId: '22',
+      externalMessageId: '80',
+    };
+    fetchMock.mockResolvedValueOnce(Response.json(receipt));
+    browser.close.mockRejectedValueOnce(new Error('Stoppbestätigung fehlt'));
+    const [first, second] = await Promise.all([
+      service.send(account, command),
+      service.send(account, command),
+    ]);
+    expect(first).toEqual(receipt);
+    expect(second.outcome).toBe('failed');
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/marketplace-browser/sessions/session/buyer-send',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      workspaceId: 'a',
+      connectionId: 'c',
+      accountId: '42',
+      command,
+    });
+    fetchMock.mockResolvedValueOnce(Response.json(receipt));
+    expect((await service.send(account, { ...command, conversationId: '80' })).outcome).toBe(
+      'unknown',
+    );
+    fetchMock.mockRejectedValueOnce(new Error('Netzwerkverbindung unterbrochen'));
+    await expect(service.send(account, command)).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(browser.close).toHaveBeenCalledTimes(3);
+  });
+
+  it('sperrt einen unzulässigen Empfänger und leere Nachrichten vor dem Öffnen', async () => {
+    const command = {
+      kind: 'message',
+      itemId: '7',
+      sellerId: '42',
+      conversationId: null,
+      originalPriceCents: 1200,
+      text: 'Frage',
+      currency: 'EUR',
+    } as const;
+    expect((await service.send(account, command)).outcome).toBe('failed');
+    await expect(
+      service.send(account, { ...command, sellerId: '10', text: ' ' }),
+    ).rejects.toThrow();
+    expect(browser.open).not.toHaveBeenCalled();
   });
 
   it('öffnet bei Abbruch keine neue Sitzung und liest nach einem Abbruch keine Artikeldaten', async () => {

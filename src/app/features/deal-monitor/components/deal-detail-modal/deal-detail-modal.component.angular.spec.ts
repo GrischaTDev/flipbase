@@ -4,7 +4,9 @@ import { ElementRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { By } from '@angular/platform-browser';
-import { VintedBuyerDialogComponent } from '../../../marketplaces/vinted/accounts/components/vinted-buyer-dialog/vinted-buyer-dialog.component';
+import { ToastService } from '../../../../shared/components/toast/toast.service';
+import { VintedBuyerContactComponent } from '../../../marketplaces/vinted/accounts/components/vinted-buyer-contact/vinted-buyer-contact.component';
+import { VintedMessagingApiService } from '../../../marketplaces/vinted/messages/services/vinted-messaging-api.service';
 import { MarketplaceAccountStore } from '../../../marketplaces/vinted/accounts/services/marketplace-account.store';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
 import { AuthService } from '../../../../core/services/auth.service';
@@ -58,6 +60,8 @@ describe('DealDetailModalComponent', () => {
     title: mockItem.title,
     description: 'Dünne Jacke',
     images: [...mockItem.image_urls, 'https://images1.vinted.net/3.jpg'],
+    sellerId: '33',
+    sellerAvatarUrl: 'https://images1.vinted.net/avatar.jpg',
     sellerName: 'Profil',
     sellerRating: 4.8,
     sellerReviews: 24,
@@ -78,7 +82,8 @@ describe('DealDetailModalComponent', () => {
       ],
     },
   };
-  const api = { listAccounts: vi.fn(), readItem: vi.fn() };
+  const api = { listAccounts: vi.fn(), readItem: vi.fn(), send: vi.fn(), syncInbox: vi.fn() };
+  const permission = { readPermission: vi.fn() };
   beforeAll(async () => {
     restore = await prepareMarketplaceRendering([
       {
@@ -96,6 +101,9 @@ describe('DealDetailModalComponent', () => {
     vi.resetAllMocks();
     api.listAccounts.mockResolvedValue([account, localAccount]);
     api.readItem.mockResolvedValue(item);
+    api.send.mockResolvedValue({ outcome: 'sent' });
+    api.syncInbox.mockResolvedValue(undefined);
+    permission.readPermission.mockResolvedValue({ executionMode: 'cloud', allowed: true });
     currentWorkspace = signal<{ id: string; name: string } | null>({
       id: 'ws-1',
       name: 'Test Studio',
@@ -112,6 +120,7 @@ describe('DealDetailModalComponent', () => {
         DealBuyerSelection,
         { provide: AuthService, useValue: { currentUser: signal({ id: 'user-1' }) } },
         { provide: VintedBuyerService, useValue: api },
+        { provide: VintedMessagingApiService, useValue: permission },
         { provide: DealFavoritesService, useValue: createDealFavoritesFixture() },
         {
           provide: WorkspaceService,
@@ -171,6 +180,19 @@ describe('DealDetailModalComponent', () => {
     return fixture;
   }
 
+  async function openContact(
+    fixture: Awaited<ReturnType<typeof render>>,
+    mode: 'offer' | 'message' = 'offer',
+  ) {
+    fixture.componentInstance.openBuyer(mode);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.debugElement
+      .query(By.directive(VintedBuyerContactComponent))
+      .injector.get(VintedBuyerContactComponent);
+  }
+
   it('lädt mehr Bilder und Verkäuferdaten nur mit bestätigter Kontowahl und übernimmt die Preisvorschläge in Cent', async () => {
     const fixture = await render();
     const modal = fixture.componentInstance;
@@ -184,33 +206,38 @@ describe('DealDetailModalComponent', () => {
     expect(host.textContent).toContain('24 Bewertungen');
     expect(host.textContent).toContain('3 von 25');
     expect(modal.buyer.offerStatus()?.text).toBe('3/25');
-    modal.openBuyer('offer');
-    fixture.detectChanges();
+    const contact = await openContact(fixture);
     expect(host.textContent).toContain('5 % weniger');
-    modal.openBuyer('offer');
-    expect(modal.handoff()).toBeNull();
+    expect(contact.command()).toBeNull();
     for (const price of [38.99, 365.01, 39.123]) {
-      modal.offerPrice.set(price);
-      expect(modal.offerError()).not.toBeNull();
-      expect(modal.offerTotal()).toBeNull();
-      modal.openBuyer('offer');
-      expect(modal.handoff()).toBeNull();
+      contact.offerPrice.set(price);
+      expect(contact.offerError()).not.toBeNull();
+      expect(contact.offerTotal()).toBeNull();
+      await contact.send();
+      expect(api.send).not.toHaveBeenCalled();
     }
-    modal.offerPrice.set(39);
-    expect(modal.offerError()).toBeNull();
+    contact.offerPrice.set(39);
+    expect(contact.offerError()).toBeNull();
     Array.from(host.querySelectorAll('button'))
       .find((button) => button.textContent.includes('5 % weniger'))
       ?.click();
-    modal.openBuyer('offer');
-    expect(modal.handoff()).toEqual({ mode: 'offer', priceCents: 6180, originalPriceCents: 6500 });
+    await Promise.all([contact.send(), contact.send()]);
+    expect(api.send).toHaveBeenCalledTimes(1);
+    expect(api.send).toHaveBeenCalledWith(
+      account,
+      {
+        kind: 'offer',
+        itemId: '10',
+        sellerId: '33',
+        conversationId: null,
+        currency: 'EUR',
+        priceCents: 6180,
+        originalPriceCents: 6500,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(api.syncInbox).toHaveBeenCalledWith(account);
     expect(modal.buyer.offerStatus()).toBeUndefined();
-    fixture.detectChanges();
-    const dialog = fixture.debugElement
-      .query(By.directive(VintedBuyerDialogComponent))
-      .injector.get(VintedBuyerDialogComponent);
-    expect(dialog.originalPriceCents()).toBe(6500);
-    expect(dialog.priceCents()).toBe(6180);
-    expect(dialog.account().connectionId).toBe(account.connectionId);
     fixture.destroy();
   });
 
@@ -223,20 +250,19 @@ describe('DealDetailModalComponent', () => {
       options: { ...item.options!, minCents: 720 },
     });
     const fixture = await render();
-    const modal = fixture.componentInstance;
     const host = fixture.nativeElement as HTMLElement;
     expect(host.textContent).toContain('Veröffentlicht');
     expect(host.querySelector('time')?.dateTime).toBe(publishedAt);
-    modal.openBuyer('offer');
-    expect(modal.offerTotal()).toBeNull();
-    modal.offerPrice.set(10.8);
+    const contact = await openContact(fixture);
+    expect(contact.offerTotal()).toBeNull();
+    contact.offerPrice.set(10.8);
     fixture.detectChanges();
-    expect(modal.offerTotal()).toEqual({ feeCents: 124, totalCents: 1204, estimated: true });
+    expect(contact.offerTotal()).toEqual({ feeCents: 124, totalCents: 1204, estimated: true });
     expect(host.querySelector('dl dd:last-of-type')?.textContent).toMatch(/ca\. .*12[.,]04/);
-    modal.offerPrice.set(7.3);
-    expect(modal.offerTotal()?.totalCents).toBe(837);
-    modal.offerPrice.set(7.19);
-    expect(modal.offerTotal()).toBeNull();
+    contact.offerPrice.set(7.3);
+    expect(contact.offerTotal()?.totalCents).toBe(837);
+    contact.offerPrice.set(7.19);
+    expect(contact.offerTotal()).toBeNull();
   });
 
   it('übernimmt beim unveränderten Preis den bekannten Gesamtbetrag und die relative Veröffentlichung', async () => {
@@ -248,34 +274,89 @@ describe('DealDetailModalComponent', () => {
     });
     const fixture = await render();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('vor 5 Minuten');
-    const modal = fixture.componentInstance;
-    modal.openBuyer('offer');
-    modal.offerPrice.set(35);
-    expect(modal.offerTotal()).toEqual({ feeCents: 350, totalCents: 3850, estimated: false });
+    const contact = await openContact(fixture);
+    contact.offerPrice.set(35);
+    expect(contact.offerTotal()).toEqual({ feeCents: 350, totalCents: 3850, estimated: false });
   });
 
   it('schätzt keine Eurogebühr in Fremdwährung', async () => {
     api.readItem.mockResolvedValueOnce({ ...item, currency: 'PLN' });
     const modal = (await render()).componentInstance;
     modal.openBuyer('offer');
-    modal.offerPrice.set(45);
-    expect(modal.offerTotal()).toBeNull();
+    expect(modal.action()).toBeNull();
   });
 
   it('verwirft beim Kontowechsel den Wunschpreis und startet lokal keinen Cloud-Zugriff', async () => {
     const fixture = await render();
     const modal = fixture.componentInstance;
-    modal.openBuyer('offer');
-    modal.offerPrice.set(42.5);
+    const contact = await openContact(fixture);
+    contact.offerPrice.set(42.5);
     modal.buyer.select(localAccount.connectionId);
     fixture.detectChanges();
     expect(modal.detail()).toBeNull();
-    expect(modal.negotiating()).toBe(false);
-    expect(modal.offerPrice()).toBeNull();
+    expect(modal.action()).toBeNull();
+    expect(fixture.debugElement.query(By.directive(VintedBuyerContactComponent))).toBeNull();
     modal.openBuyer('buy');
-    expect(modal.handoff()).toBeNull();
+    expect(modal.action()).toBeNull();
     expect(api.readItem).toHaveBeenCalledTimes(1);
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Konto bei Vinted prüfen');
+  });
+
+  it('warnt beim Schließen während des Versands und startet keinen neuen Versuch', async () => {
+    const fixture = await render();
+    const warning = vi.spyOn(TestBed.inject(ToastService), 'warning');
+    const contact = await openContact(fixture, 'message');
+    contact.message.setValue('Welche Länge?');
+    api.send.mockResolvedValueOnce({ outcome: 'unknown', errorCode: 'unconfirmed' });
+    const pending = contact.send();
+    fixture.destroy();
+    await pending;
+    expect(warning).toHaveBeenCalledWith(
+      expect.stringContaining('Prüfe vor einem erneuten Versand dein Postfach'),
+    );
+    expect(api.send).toHaveBeenCalledOnce();
+    warning.mockRestore();
+  });
+
+  it('sendet eine Frage erst nach Bestätigung und wiederholt bei unbekanntem Ergebnis nichts', async () => {
+    const fixture = await render();
+    const contact = await openContact(fixture, 'message');
+    contact.message.setValue('   ');
+    await contact.send();
+    expect(api.send).not.toHaveBeenCalled();
+    contact.message.setValue('  Wie lang sind die Ärmel? ');
+    api.send.mockResolvedValueOnce({ outcome: 'unknown', errorCode: 'unconfirmed' });
+    await contact.send();
+    await contact.send();
+    expect(api.send).toHaveBeenCalledTimes(1);
+    expect(api.send).toHaveBeenCalledWith(
+      account,
+      {
+        kind: 'message',
+        itemId: '10',
+        sellerId: '33',
+        conversationId: null,
+        currency: 'EUR',
+        text: 'Wie lang sind die Ärmel?',
+        originalPriceCents: 6500,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(contact.issue()).toContain('Postfach');
+    expect(api.syncInbox).not.toHaveBeenCalled();
+  });
+
+  it('sperrt den Versand ohne Cloud-Freigabe', async () => {
+    permission.readPermission.mockResolvedValueOnce({ executionMode: 'cloud', allowed: false });
+    const fixture = await render();
+    const contact = await openContact(fixture);
+    contact.offerPrice.set(45);
+    expect(contact.command()).toBeNull();
+  });
+  it('sperrt den Kontakt bei eigenem Artikel', async () => {
+    api.readItem.mockResolvedValueOnce({ ...item, sellerId: account.externalAccountId });
+    const modal = (await render()).componentInstance;
+    expect(modal.canContact()).toBe(false);
   });
 
   it('sperrt bei einer Anbieterpause den erneuten Abruf bis zum angegebenen Zeitpunkt', async () => {
@@ -298,10 +379,9 @@ describe('DealDetailModalComponent', () => {
     const modal = fixture.componentInstance;
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(reason);
     modal.openBuyer('offer');
-    expect(modal.handoff()).toBeNull();
-    expect(modal.negotiating()).toBe(false);
+    expect(modal.action()).toBeNull();
     modal.openBuyer('buy');
-    expect(modal.handoff()).toEqual({ mode: 'buy', priceCents: null, originalPriceCents: 6500 });
+    expect(modal.action()).toBe('buy');
     fixture.destroy();
   });
 
