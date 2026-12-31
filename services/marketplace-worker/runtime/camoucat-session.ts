@@ -269,6 +269,9 @@ export async function launchCamoucatSession(options: {
     // bestehenden Profilen die alten Canvas-Sperren für die Hauptseite zurücknehmen.
     canvas_noise: false,
     firefox_user_prefs: {
+      // Firefox berücksichtigt die Kapazität in KiB nur bei fester Cachegröße.
+      'browser.cache.disk.smart_size.enabled': false,
+      'browser.cache.disk.capacity': 128 * 1024,
       'privacy.baselineFingerprintingProtection.overrides':
         '+CanvasExtractionFromThirdPartiesIsBlocked',
     },
