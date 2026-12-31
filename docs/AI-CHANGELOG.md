@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-31 - Juna - HTTP-Cache der Marketplace-Browser begrenzen
+
+- Camoucat erhält beim Start eine feste Kapazität von 128 MiB je Profil. Firefox darf ältere HTTP-Einträge selbst verdrängen. Die Änderung berührt weder den Profilpfad noch die Anmeldedaten.
+- Der isolierte Sitzungstest lädt 160 MiB vom lokalen Testserver und prüft nach dem Neustart den Cache, das Anmelde-Cookie und einen gespeicherten Entwurf. Ein zweites Profil muss getrennt bleiben.
+- Typprüfung, Build und 1.255 Worker-Tests lokal bestanden, neun Tests unter Windows übersprungen. Die Prüfung des echten Sitzungsimages mit Anmeldung, Neustart und Fotoveröffentlichung läuft auf dem Linux-Runner.
+
 ## 2026-12-31 - Juna - Vinted-Markenschutz beim Bearbeiten berücksichtigen
 
 - Katalogabgleich und Markensuche speichern `is_hvf` zentral je Marken-ID. Marke und Kategorieauswahl zeigen Einschränkungen an. Bestehende Inserate dürfen die bisherige geschützte Marke in derselben Kategorie behalten. Bei Neuanlage und Relist bleibt die Wahl frei.
