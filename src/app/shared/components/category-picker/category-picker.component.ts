@@ -1,3 +1,4 @@
+import { CustomSearchInputComponent } from '../custom-search-input/custom-search-input.component';
 import { FormFieldComponent } from '../form-field/form-field.component';
 import {
   ChangeDetectionStrategy,
@@ -47,7 +48,7 @@ let nextCategoryPickerId = 0;
  */
 @Component({
   selector: 'app-category-picker',
-  imports: [LucideDynamicIcon, FormFieldComponent],
+  imports: [LucideDynamicIcon, FormFieldComponent, CustomSearchInputComponent],
   templateUrl: './category-picker.component.html',
   styleUrl: './category-picker.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,7 +71,7 @@ export class CategoryPickerComponent implements ControlValueAccessor {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
-  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
+  private readonly searchInput = viewChild(CustomSearchInputComponent);
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
   private readonly instanceId = ++nextCategoryPickerId;
@@ -281,7 +282,7 @@ export class CategoryPickerComponent implements ControlValueAccessor {
   back(): void {
     if (this.isSearching() || this.trail().length === 0) return;
     void this.showLevel(this.trail().slice(0, -1));
-    const search = this.searchInput()?.nativeElement;
+    const search = this.searchInput()?.inputElement()?.nativeElement;
     queueMicrotask(() => search?.focus());
   }
 
@@ -290,8 +291,7 @@ export class CategoryPickerComponent implements ControlValueAccessor {
     else void this.showLevel(this.trail());
   }
 
-  onSearchInput(event: Event): void {
-    const term = (event.target as HTMLInputElement).value;
+  onSearchInput(term: string): void {
     this.searchTerm.set(term);
     this.clearSearchTimer();
     if (term.trim().length < MIN_SEARCH_LENGTH) {
@@ -313,6 +313,11 @@ export class CategoryPickerComponent implements ControlValueAccessor {
   }
 
   onSearchKeydown(event: KeyboardEvent): void {
+    // Enter auf dem X leert die Suche, ohne den aktiven Treffer auszuwählen.
+    if (event.target instanceof HTMLButtonElement && event.key !== 'Escape') {
+      if (event.key === 'Tab' && !event.shiftKey) this.close(false);
+      return;
+    }
     const active = this.entries()[this.activeIndex()];
     switch (event.key) {
       case 'ArrowDown':
@@ -345,7 +350,7 @@ export class CategoryPickerComponent implements ControlValueAccessor {
         this.close();
         break;
       case 'Tab':
-        this.close(false);
+        if (event.shiftKey || !this.searchTerm()) this.close(false);
         break;
     }
   }
@@ -471,7 +476,8 @@ export class CategoryPickerComponent implements ControlValueAccessor {
         maxHeight: Math.max(0, Math.min(PANEL_MAX_HEIGHT, openAbove ? spaceAbove : spaceBelow)),
       });
     }
-    if (focusSearch) this.searchInput()?.nativeElement.focus({ preventScroll: true });
+    if (focusSearch)
+      this.searchInput()?.inputElement()?.nativeElement.focus({ preventScroll: true });
   }
 
   private clearSearchTimer(): void {

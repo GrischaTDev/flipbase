@@ -4,6 +4,11 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2026-12-31 - Juna - Kategoriesuche mit einem Fokusring und einheitlichem Löschsymbol
+
+- Die geöffnete Kategorieauswahl zeigte gleichzeitig am Auslöser und am Suchfeld einen gelben Ring. Die Suche verwendet jetzt das gemeinsame Suchfeld mit dem Flipbase-X. Der Ring folgt dem Fokus. Das Leeren der Suche erhält Kategorie und Dropdown.
+- Den doppelten Rahmen vorab im Browser reproduziert. Danach die Auswahl in der Artikelanlage, im Vinted-Entwurf und beim Bearbeiten mit acht Browserfällen sowie die Komponenten mit 70 Tests geprüft. Nach der Tastaturanpassung die sechs Vinted-Fälle mit lokalen Testdaten erneut erfolgreich geprüft, darunter Tab und Enter am Desktop und Antippen auf dem Handy. Beim lokalen Test der Artikelanlage war die Benachrichtigungsfunktion nicht erreichbar.
+
 ## 2026-12-31 - Juna - HTTP-Cache der Marketplace-Browser begrenzen
 
 - Camoucat erhält beim Start eine feste Kapazität von 128 MiB je Profil. Firefox darf ältere HTTP-Einträge selbst verdrängen. Die Änderung berührt weder den Profilpfad noch die Anmeldedaten.

@@ -1473,9 +1473,28 @@ for (const width of [1440, 390])
       const editor = page.locator('app-vinted-listing-editor');
       await editor.getByRole('textbox', { name: 'Titel', exact: true }).fill('Meine Jacke');
       await editor.getByRole('textbox', { name: 'Verkaufspreis', exact: true }).fill('20,50');
-      await editor.getByRole('button', { name: /^Kategorie (?!entfernen)/ }).click();
+      const categoryTrigger = editor.getByRole('button', { name: /^Kategorie (?!entfernen)/ });
+      await categoryTrigger.click();
       if (width === 390) await page.setViewportSize({ width: 320, height: 900 });
-      await page.getByRole('combobox', { name: 'Kategorie suchen', exact: true }).fill('Jacken');
+      const categorySearch = page.getByRole('combobox', { name: 'Kategorie suchen', exact: true });
+      await expect(categorySearch).toBeFocused();
+      await expect(categoryTrigger).toHaveCSS('box-shadow', 'none');
+      await expect(categorySearch).toHaveCSS('box-shadow', /rgb\(252, 198, 1\)/);
+      await categorySearch.fill('Jacken');
+      const clearSearch = editor
+        .locator('app-category-picker')
+        .getByRole('button', { name: 'Suche zurücksetzen' });
+      if (width === 390) {
+        await expect(clearSearch).toHaveCSS('height', '44px');
+        await clearSearch.tap();
+      } else {
+        await categorySearch.press('Tab');
+        await expect(clearSearch).toBeFocused();
+        await clearSearch.press('Enter');
+      }
+      await expect(categorySearch).toHaveValue('');
+      await expect(categorySearch).toBeFocused();
+      await categorySearch.fill('Jacken');
       await page.getByRole('option', { name: /Jacken/ }).click();
       if (width === 390) await page.setViewportSize({ width, height: 1000 });
       await saveDraft(page);

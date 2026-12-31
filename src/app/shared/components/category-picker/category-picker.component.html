@@ -70,22 +70,21 @@
         [style.width.px]="supportsPopover ? panelPosition().width : null"
         [style.max-height.px]="supportsPopover ? panelPosition().maxHeight : null"
       >
-        <input
-          #searchInput
-          type="search"
-          role="combobox"
-          autocomplete="off"
-          aria-autocomplete="list"
-          aria-expanded="true"
-          aria-label="Kategorie suchen"
-          placeholder="Kategorie suchen"
-          [attr.aria-controls]="listboxId()"
-          [attr.aria-activedescendant]="activeDescendantId()"
-          [value]="searchTerm()"
-          (input)="onSearchInput($event)"
-          (keydown)="onSearchKeydown($event)"
-          class="linear-input m-1.5 min-h-7 shrink-0 rounded-[7px] px-2.5 py-0.5 text-body text-fb-text-primary pointer-coarse:min-h-11"
-        />
+        <div class="shrink-0 p-1.5">
+          <app-custom-search-input
+            size="sm"
+            inputRole="combobox"
+            ariaLabel="Kategorie suchen"
+            placeholder="Kategorie suchen"
+            [expanded]="true"
+            [clearOnEscape]="false"
+            [controlsId]="listboxId()"
+            [activeDescendantId]="activeDescendantId()"
+            [value]="searchTerm()"
+            (valueChange)="onSearchInput($event)"
+            (keydown)="onSearchKeydown($event)"
+          />
+        </div>
 
         @if (restrictionHint()) {
           <p
