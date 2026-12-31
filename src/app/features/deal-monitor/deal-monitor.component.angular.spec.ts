@@ -13,6 +13,7 @@ import { ConfirmDialogService } from '../../shared/components/confirm-dialog/con
 import { VintedBrandSearchService } from '../../core/services/vinted-brand-search.service';
 import { VintedCategoryService } from '../../core/services/vinted-category.service';
 import { DealMonitorComponent } from './deal-monitor.component';
+import { DealBuyerSelection } from './services/deal-buyer-selection';
 import { PersonalFeed } from './models/deal-monitor.model';
 import {
   DealMonitorService,
@@ -62,6 +63,7 @@ describe('Persönliche Vinted-Feeds', () => {
     TestBed.configureTestingModule({
       providers: [
         DealMonitorComponent,
+        { provide: DealBuyerSelection, useValue: {} },
         { provide: AuthService, useValue: { currentUser } },
         { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
         {
@@ -392,6 +394,7 @@ describe('Tarifhinweis am Feed-Einstieg', () => {
         { provide: ConfirmDialogService, useValue: {} },
       ],
     });
+    TestBed.overrideProvider(DealBuyerSelection, { useValue: {} });
     const fixture = TestBed.createComponent(DealMonitorComponent);
     fixture.detectChanges();
     await fixture.whenStable();

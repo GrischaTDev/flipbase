@@ -18,6 +18,7 @@ import {
   parseVintedLoginDiagnosticContext,
 } from './vinted-login-diagnostics.ts';
 import { parseLoginObservation } from './vinted-login-observation.ts';
+import { isVintedBuyerTarget } from './vinted-buyer-item.ts';
 
 function noResult(input: unknown): null {
   if (input !== null) throw new Error('Ungültige Browserantwort');
@@ -77,6 +78,15 @@ export const loginBrowserActions = {
     argumentCounts: [1],
     async execute(browser, argumentsList) {
       await required(browser.openUsernameChange)(identifier(argumentsList[0]));
+      return null;
+    },
+    checkResult: noResult,
+  },
+  openBuyerItem: {
+    argumentCounts: [1],
+    async execute(browser, [target], { authorize }) {
+      if (!isVintedBuyerTarget(target)) throw new Error('Ungültiges Vinted-Artikelziel');
+      await required(browser.openBuyerItem)(target, authorize);
       return null;
     },
     checkResult: noResult,
@@ -240,6 +250,9 @@ export const loginBrowserRequests = (run: RunBrowserAction) =>
     },
     openUsernameChange: async (accountId) => {
       await run('openUsernameChange', [accountId]);
+    },
+    openBuyerItem: async (target, authorize) => {
+      await run('openBuyerItem', [target], authorize);
     },
     capture: async () => Buffer.from((await run('capture', [])) as string, 'base64'),
     click: async (x, y) => {

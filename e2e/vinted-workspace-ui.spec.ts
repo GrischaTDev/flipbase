@@ -415,6 +415,7 @@ for (const width of [1440, 390, 320]) {
         'Entwürfe',
         'Mediathek',
         'Statistik',
+        'Käufe',
         'Verkäufe',
         'Versandscheine',
         'Verhandlung',

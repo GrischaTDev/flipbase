@@ -2,6 +2,10 @@ import { DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { AuthService } from '../../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../../core/services/workspace.service';
 import { MarketplaceAccountStore } from './marketplace-account.store';
+import {
+  accountMatchesBrowserTarget,
+  accountPageError,
+} from '../models/marketplace-browser-contracts';
 import type { CloudSetupView } from '../models/marketplace-cloud-setup';
 import {
   vintedAccountActionStatus,
@@ -242,13 +246,7 @@ export class MarketplaceBrowserSession {
       if (loadPreview) await this.loadFrame(key, revision, scope, id, token);
     } catch (error) {
       if (this.isCurrent(key, revision) && !this.handleConfirmedEnd(error, key) && !this.error())
-        this.setError(
-          key,
-          error,
-          target === 'username_change'
-            ? 'Der Vinted-Namensdialog konnte nicht geöffnet werden.'
-            : undefined,
-        );
+        this.setError(key, error, accountPageError(target));
     } finally {
       this.finishAction(key, revision);
     }
@@ -282,9 +280,11 @@ export class MarketplaceBrowserSession {
       .catch(() => {
         if (presence.signal.aborted || this.cloudPresence !== presence) return;
         const failure = new BrowserDialogDisconnectedError(
-          target === 'username_change'
-            ? 'Die Verbindung zum Vinted-Namensdialog wurde unterbrochen. Öffne den Dialog erneut.'
-            : 'Die Verbindung zur Vinted-Anmeldung wurde unterbrochen. Öffne den Dialog erneut.',
+          target?.startsWith('vinted_')
+            ? 'Die Verbindung zum Vinted-Artikel wurde unterbrochen. Öffne den Dialog erneut.'
+            : target === 'username_change'
+              ? 'Die Verbindung zum Vinted-Namensdialog wurde unterbrochen. Öffne den Dialog erneut.'
+              : 'Die Verbindung zur Vinted-Anmeldung wurde unterbrochen. Öffne den Dialog erneut.',
         );
         rejectReady(failure);
         if (!this.destroyed && this.contextKey() === key) {
@@ -597,7 +597,7 @@ export class MarketplaceBrowserSession {
       this.cloudSetupId() !== null ||
       connection?.executionMode !== 'cloud' ||
       connection.status !== 'connected' ||
-      (target === 'username_change' && (connection.accountBanned || !connection.externalAccountId))
+      !accountMatchesBrowserTarget(target, connection)
     )
       return;
     await this.start(true, target);

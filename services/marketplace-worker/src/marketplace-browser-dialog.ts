@@ -1,4 +1,5 @@
 import type { ServerResponse } from 'node:http';
+import { isVintedBuyerTarget, type VintedBuyerTarget } from './vinted-buyer-item.ts';
 import {
   MarketplaceBrowserSessionEndedError,
   type BrowserSessionScope,
@@ -12,9 +13,9 @@ import {
 } from './supabase-marketplace-account-action-store.ts';
 
 /** Feste Ziele, die eine sichtbare Kontositzung nach dem Öffnen anzeigen darf. Keine freien Adressen. */
-export type BrowserDialogTarget = 'wallet_payout' | 'username_change';
+export type BrowserDialogTarget = 'wallet_payout' | 'username_change' | VintedBuyerTarget;
 export function isBrowserDialogTarget(value: unknown): value is BrowserDialogTarget {
-  return value === 'wallet_payout' || value === 'username_change';
+  return value === 'wallet_payout' || value === 'username_change' || isVintedBuyerTarget(value);
 }
 interface DialogPresence {
   scope: BrowserSessionScope;
@@ -24,6 +25,7 @@ interface DialogPresence {
   connected: boolean;
   heartbeat?: ReturnType<typeof setInterval>;
   sessionId?: string;
+  accountId?: string;
 }
 interface DialogOptions {
   actions: SupabaseMarketplaceAccountActionStore;
@@ -86,7 +88,7 @@ export class MarketplaceBrowserDialog {
       response,
       connected: true,
       ...(previous?.dialogId === dialogId && previous.scope.userId === scope.userId
-        ? { sessionId: previous.sessionId, target: previous.target }
+        ? { sessionId: previous.sessionId, target: previous.target, accountId: previous.accountId }
         : {}),
     };
     this.presences.set(key, presence);
@@ -142,6 +144,16 @@ export class MarketplaceBrowserDialog {
     }, 10_000);
     presence.heartbeat.unref();
   }
+  ownsAccountSession(scope: BrowserSessionScope, sessionId: string, accountId: unknown): boolean {
+    const current = this.presences.get(this.key(scope));
+    return (
+      !!current &&
+      !!current.accountId &&
+      current.accountId === accountId &&
+      current.sessionId === sessionId &&
+      this.present(current, scope, current.dialogId)
+    );
+  }
   requestOpen(
     scope: BrowserSessionScope,
     dialogId: string,
@@ -153,6 +165,8 @@ export class MarketplaceBrowserDialog {
         throw new Error('Der Anmeldedialog ist nicht verbunden.');
       if (target !== undefined && !isBrowserDialogTarget(target))
         throw new Error('Unbekanntes Ziel der Kontositzung');
+      if (isVintedBuyerTarget(presence.target) && target !== presence.target)
+        throw new Error('Artikelziel des Dialogs wurde geändert');
       // Das Ziel gilt nur für diesen verbundenen Dialog und gelangt nie in den gespeicherten Auftrag.
       if (target) presence.target = target;
       else delete presence.target;
@@ -186,6 +200,22 @@ export class MarketplaceBrowserDialog {
           await actions.finish(claim.scope, 'failed', null, 'dialog_closed');
           return;
         }
+        const target = presence.target;
+        if (isVintedBuyerTarget(target)) {
+          if (claim.target.accountId !== target.split(':')[1])
+            throw new Error('Falsches Vinted-Konto');
+          await broker.run(claim.scope, opened, async (browser) => {
+            if (!browser.openBuyerItem) throw new Error('Vinted-Artikel nicht verfügbar');
+            await browser.openBuyerItem(target, async () => {
+              const check = await actions.check(claim.scope, false);
+              if (
+                !this.present(presence, claim.scope, dialogId) ||
+                check?.target.accountId !== claim.target.accountId
+              )
+                throw new Error('Vinted-Kontositzung nicht mehr verfügbar');
+            });
+          });
+        }
         if (presence.target === 'username_change') {
           const accountId = claim.target.accountId;
           if (!accountId) throw new Error('Vinted-Konto fehlt');
@@ -212,6 +242,7 @@ export class MarketplaceBrowserDialog {
         );
         handedOff = true;
         presence.sessionId = opened;
+        presence.accountId = claim.target.accountId ?? undefined;
         finishAttempted = true;
         await actions.finish(claim.scope, 'succeeded', { id: opened });
         if (!this.present(presence, claim.scope, dialogId))

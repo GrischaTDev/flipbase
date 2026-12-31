@@ -137,7 +137,15 @@
       }
     </app-notice-banner>
   } @else if (selectedConnection || pendingAccountName()) {
-    @if (accounts.mutationError(); as error) {
+    @if (buyerPage()) {
+      <p
+        class="h-10 overflow-y-auto text-body"
+        [class.text-fb-critical]="!!buyerError()"
+        [attr.role]="buyerError() ? 'alert' : 'status'"
+      >
+        {{ buyerStatus() }}
+      </p>
+    } @else if (accounts.mutationError(); as error) {
       <app-notice-banner class="mt-4" announcement="alert">{{ error }}</app-notice-banner>
     }
     @if (
@@ -147,7 +155,7 @@
       store.cloudCompleted() ||
       store.cloudCancelled()
     ) {
-      @if (store.error(); as error) {
+      @if (!buyerPage() && store.error(); as error) {
         <app-notice-banner class="mt-4" announcement="alert">{{ error }}</app-notice-banner>
       }
       @if (store.interactionRequired() && !accountPage()) {
@@ -239,11 +247,7 @@
         }
       </div>
     } @else if (accountPage(); as page) {
-      @if (
-        store.readOnly() ||
-        (page === 'username_change' &&
-          (selectedConnection?.accountBanned || !selectedConnection?.externalAccountId))
-      ) {
+      @if (store.readOnly() || !accountMatchesBrowserTarget(page, selectedConnection)) {
         <app-notice-banner
           >Diese Aktion ist für das Konto derzeit nicht verfügbar.</app-notice-banner
         >
@@ -253,7 +257,7 @@
         </app-notice-banner>
       } @else if (store.session()) {
         <ng-container *ngTemplateOutlet="sessionView" />
-      } @else if (store.busy() && !store.error()) {
+      } @else if (!buyerPage() && store.busy() && !store.error()) {
         <p role="status" class="text-sm text-fb-text-secondary">
           {{ store.progress() ?? pageLabels()?.loading }}
         </p>
@@ -674,12 +678,11 @@
   }
 </ng-template>
 
-<!-- Theater-Browser: Randlose Vollbildansicht mit schmaler Kopf- und Command-Dock-Leiste -->
 <ng-template #sessionView>
   @if (store.session(); as session) {
     @if (session.frameUrl) {
       <div #browserPreview tabindex="-1" aria-label="Vinted-Browseransicht" class="space-y-2.5">
-        @if (store.error(); as error) {
+        @if (!buyerPage() && store.error(); as error) {
           <app-notice-banner announcement="alert">{{ error }}</app-notice-banner>
         }
         @if (store.registration()) {
@@ -750,7 +753,6 @@
           }
         }
 
-        <!-- Kompakte 1-Zeilen-Status- und Steuerleiste -->
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-2 text-xs text-fb-text-secondary">
             <span
@@ -777,7 +779,6 @@
           </div>
         </div>
 
-        <!-- Maximales, randloses Browserfenster -->
         <div class="max-w-full overflow-hidden rounded-xl border border-fb-border bg-fb-well">
           <button
             data-shared-ui-exception="media-control"
@@ -809,7 +810,6 @@
           </button>
         </div>
 
-        <!-- Schwebende Command-Dock-Leiste: Texteingabe + eindeutiger Haupt-Button -->
         <div
           class="flex flex-wrap items-end justify-between gap-2 rounded-xl border border-fb-line bg-fb-subtle p-2.5"
         >
@@ -848,7 +848,7 @@
             @if (store.accountPage()) {
               <app-button
                 variant="primary"
-                [attr.data-account-page-finish]="store.accountPage()"
+                [attr.data-account-page-finish]="store.accountPage()?.split(':')?.[0]"
                 [disabled]="store.busy()"
                 (clicked)="finishAccountPage()"
               >

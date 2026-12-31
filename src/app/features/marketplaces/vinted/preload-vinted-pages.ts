@@ -86,6 +86,7 @@ export type VintedPage =
   | 'listings'
   | 'listing-drafts'
   | 'media'
+  | 'purchases'
   | 'sales'
   | 'shipping-labels'
   | 'statistics'
@@ -162,6 +163,7 @@ export async function preloadVintedPage(
     listings: [preloadWardrobe],
     'listing-drafts': [preloadDrafts, preloadProviderDrafts],
     media: [preloadMediaLibrary],
+    purchases: [],
     sales: [preloadSales],
     'shipping-labels': [preloadShippingLabels],
     statistics: [preloadStatistics, loadBarChart],

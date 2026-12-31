@@ -163,7 +163,8 @@ export async function readVintedJson(
       if (!response.ok) return failure('invalid_response', 'http_status', response.status);
       if (
         origin !==
-        (requestPath.startsWith('https://api.vinted.de/messaging/main/')
+        (requestPath.startsWith('https://api.vinted.de/messaging/main/') ||
+        requestPath.startsWith('https://api.vinted.de/escrow-orders/api/v2/')
           ? 'https://api.vinted.de'
           : 'https://www.vinted.de')
       )

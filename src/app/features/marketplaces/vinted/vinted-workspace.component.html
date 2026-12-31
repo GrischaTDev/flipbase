@@ -85,7 +85,12 @@
   [class.mt-4]="!showingDraftWorkspace() && !showingAccounts() && !wardrobeOwnsHeader()"
 >
   @if (
-    accountTab() || showingMedia() || showingDraftList() || showingListings() || showingStatistics()
+    accountTab() ||
+    showingMedia() ||
+    showingDraftList() ||
+    showingListings() ||
+    showingStatistics() ||
+    showingPurchases()
   ) {
     <aside
       class="pointer-events-none fixed bottom-20 right-4 z-40 max-w-[min(30rem,calc(100%-2rem))]"
@@ -158,7 +163,7 @@
       [canSync]="canSync()"
       [allowAllAccounts]="allowsAllAccounts()"
       [allAccountsSelected]="viewingAllAccounts()"
-      [chooserOnly]="showingDraftList() || showingShippingLabels()"
+      [chooserOnly]="showingDraftList() || showingShippingLabels() || showingPurchases()"
       [refreshing]="store.busy() || local.busy()"
       [loading]="store.loadingSnapshot()"
       [inbox]="showingMessages() && account.executionMode === 'local'"

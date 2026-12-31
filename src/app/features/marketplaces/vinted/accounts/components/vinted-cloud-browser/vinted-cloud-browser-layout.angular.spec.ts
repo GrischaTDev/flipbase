@@ -18,6 +18,7 @@ import { CustomCheckboxComponent } from '../../../../../../shared/components/cus
 import { FormFieldComponent } from '../../../../../../shared/components/form-field/form-field.component';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedCloudBrowserStore } from '../../services/vinted-cloud-browser.store';
+import type { BrowserSessionTarget } from '../../models/marketplace-browser-contracts';
 import { createMarketplaceFixtures } from '../../../../shared/testing/marketplace-fixtures';
 import { VintedCloudBrowserComponent, nationalPhoneNumber } from './vinted-cloud-browser.component';
 
@@ -30,7 +31,7 @@ const cloudCompleted = signal(false);
 const presenceLost = signal(false);
 const awaitingVerification = signal(false);
 const syncState = signal<'succeeded' | 'running' | 'failed'>('succeeded');
-const accountPage = signal<'wallet_payout' | 'username_change' | null>(null);
+const accountPage = signal<BrowserSessionTarget | null>(null);
 const startAccountPage = vi.fn().mockResolvedValue(undefined);
 const finishAccountPage = vi.fn().mockResolvedValue(true);
 let restoreRendering: (() => void) | undefined;
@@ -59,7 +60,7 @@ beforeEach(async () => {
   const browserStore = {
     session,
     error,
-    connection: signal(createMarketplaceFixtures().connections[0]),
+    connection: signal({ ...createMarketplaceFixtures().connections[0], externalAccountId: '123' }),
     availabilityChecked: signal(true),
     available: signal(true),
     outdated: signal(false),
@@ -397,6 +398,32 @@ it('zeigt im Auszahlmodus nur die Live-Ansicht mit Fertig statt der Anmeldung', 
     rules: { 'color-contrast': { enabled: false } },
   });
   expect(result.violations).toEqual([]);
+});
+
+it('öffnet Artikel nur im gewählten Konto und gibt den Wunschpreis als Entwurf weiter', () => {
+  session.set(null);
+  error.set(null);
+  const fixture = TestBed.createComponent(VintedCloudBrowserComponent);
+  const target = signal<BrowserSessionTarget>('vinted_buy:999:456');
+  vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
+  vi.spyOn(fixture.componentInstance, 'accountPage').mockImplementation(target);
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  expect(startAccountPage).not.toHaveBeenCalled();
+  expect(root.textContent).toContain('nicht verfügbar');
+  target.set('vinted_offer:123:456:890:1200');
+  fixture.detectChanges();
+  fixture.detectChanges();
+  expect(startAccountPage).toHaveBeenCalledExactlyOnceWith('vinted_offer:123:456:890:1200');
+  expect(root.textContent).toContain('Verhandeln öffnen');
+  expect(root.querySelector('form')).toBeNull();
+  const status = root.querySelector('[role="status"]');
+  const openButton = root.querySelector('button');
+  error.set('Inserat nicht verfügbar.');
+  fixture.detectChanges();
+  expect(root.querySelector('[role="alert"]')).toBe(status);
+  expect(status?.textContent).toContain('Inserat nicht verfügbar.');
+  expect(root.querySelector('button')).toBe(openButton);
 });
 
 it('öffnet die Auszahlseite einmal automatisch und bietet danach nur einen erneuten Start an', () => {

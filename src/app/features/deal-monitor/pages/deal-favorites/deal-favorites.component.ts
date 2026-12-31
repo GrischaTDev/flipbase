@@ -15,11 +15,13 @@ import { ModalShellComponent } from '../../../../shared/components/modal-shell/m
 import { DealCardComponent } from '../../components/deal-card/deal-card.component';
 import { DealDetailModalComponent } from '../../components/deal-detail-modal/deal-detail-modal.component';
 import { DealFavoritesService } from '../../services/deal-favorites.service';
+import { DealBuyerSelection } from '../../services/deal-buyer-selection';
 import { FeedItem } from '../../models/deal-monitor.model';
 import { matchesSize } from '../../utils/size-matcher';
 
 @Component({
   selector: 'app-deal-favorites',
+  providers: [DealBuyerSelection],
   imports: [
     RouterLink,
     UpperCasePipe,

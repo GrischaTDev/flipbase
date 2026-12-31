@@ -342,6 +342,14 @@ export const MARKETPLACES_ROUTES: Routes = [
           ),
       },
       {
+        path: 'purchases',
+        resolve: vintedPage('purchases'),
+        loadComponent: () =>
+          import('./vinted/purchases/components/vinted-purchases/vinted-purchases.component').then(
+            (module) => module.VintedPurchasesComponent,
+          ),
+      },
+      {
         path: 'shipping-labels',
         resolve: vintedPage('shipping-labels'),
         loadComponent: () =>

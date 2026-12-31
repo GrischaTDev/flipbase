@@ -12,6 +12,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import {
   LucideDynamicIcon,
   LucideEdit2,
@@ -63,6 +65,8 @@ const LIVE_QUERY_DEBOUNCE_MS = 250;
     DealDetailModalComponent,
     FormFieldComponent,
     LucideDynamicIcon,
+    ModalShellComponent,
+    NgTemplateOutlet,
     NumberInputComponent,
   ],
   templateUrl: './deal-feed-search.component.html',
@@ -73,6 +77,7 @@ export class DealFeedSearchComponent {
   readonly workspaceId = input.required<string>();
   readonly feed = input.required<PersonalFeed>();
   readonly compact = input(false);
+  readonly mobile = input(false);
   readonly cardStyle = input<FeedCardStyle>('photo');
   readonly editFeed = output<void>();
   private readonly feedId = computed(() => this.feed().id);
@@ -106,13 +111,15 @@ export class DealFeedSearchComponent {
   readonly priceBounds = computed(() => effectiveFeedPriceBounds(this.feed()));
   readonly sizeChoices = computed(() => availableLiveSizes(this.feed()));
   readonly showSizeFilter = computed(() => this.sizeChoices().length > 1);
-  readonly hasLiveFilters = computed(
+  readonly filterCount = computed(
     () =>
-      this.liveQuery().trim().length > 0 ||
-      this.liveSizes().length > 0 ||
-      this.liveMinPrice() !== null ||
-      this.liveMaxPrice() !== null,
+      [
+        this.liveQuery().trim().length > 0,
+        this.liveMinPrice() !== null,
+        this.liveMaxPrice() !== null,
+      ].filter(Boolean).length + this.liveSizes().length,
   );
+  readonly hasLiveFilters = computed(() => this.filterCount() > 0);
   readonly showFilterPanel = computed(() => !this.compact() || this.compactFiltersOpen());
 
   readonly priceBoundHint = computed(() => {

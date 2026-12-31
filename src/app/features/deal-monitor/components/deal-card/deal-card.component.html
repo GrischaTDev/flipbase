@@ -1,8 +1,8 @@
-<app-card padding="none" class="h-full">
+<app-card variant="subtle" padding="none" class="h-full">
   @if (cardStyle() === 'list') {
     <!-- Variante A: Horizontaler Sniper-Streifen (Listen-Stil) -->
     <article class="group flex h-full items-stretch" [attr.aria-label]="item().title">
-      <div class="relative w-24 shrink-0 overflow-hidden bg-fb-surface-hover sm:w-26">
+      <div class="relative w-28 shrink-0 overflow-hidden bg-fb-surface-hover">
         <button
           data-shared-ui-exception="card-action"
           type="button"
@@ -45,26 +45,25 @@
             </app-badge>
           }
         </div>
+        <div class="absolute bottom-1 inset-x-1 flex justify-center items-center gap-2">
+          <ng-container [ngTemplateOutlet]="imageActions" />
+        </div>
       </div>
 
-      <div class="flex min-w-0 flex-1 flex-col justify-between gap-1.5 p-2.5">
+      <div class="flex min-w-0 flex-1 flex-col justify-between gap-1 p-2">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0 flex-1">
             <h3
               class="line-clamp-2 min-h-8 min-w-0 text-xs leading-snug font-semibold text-fb-text-primary sm:min-h-10 sm:text-sm"
             >
-              @if (link(); as href) {
-                <a
-                  [href]="href"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-                  >{{ item().title
-                  }}<span class="sr-only"> – auf Vinted öffnen (neuer Tab)</span></a
-                >
-              } @else {
+              <button
+                data-shared-ui-exception="card-action"
+                type="button"
+                class="block cursor-pointer text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
+                (click)="openDetail($event)"
+              >
                 {{ item().title }}
-              }
+              </button>
             </h3>
             @if (item().brand) {
               <p
@@ -98,7 +97,7 @@
           </div>
         </div>
 
-        <div class="mt-auto flex items-center justify-between gap-2 pt-0.5">
+        <div class="flex items-center justify-between gap-2">
           <div class="flex min-h-4 min-w-0 flex-wrap items-center gap-1">
             @if (item().condition) {
               <app-badge [tone]="conditionTone()" size="compact" class="min-w-0 max-w-full">
@@ -115,39 +114,14 @@
               </app-badge>
             }
           </div>
-
-          <div class="flex shrink-0 items-center gap-1">
-            <app-button
-              variant="favorite"
-              size="slim"
-              [icon]="icons.heart"
-              [iconOnly]="true"
-              [ariaPressed]="isFavorite()"
-              [disabled]="!favoritesService.ready() || favoritesService.busy()"
-              [ariaLabel]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
-              [title]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
-              (clicked)="toggleFavorite($event)"
-            />
-            @if (link(); as href) {
-              <app-button
-                variant="brand-hover"
-                size="slim"
-                [href]="href"
-                target="_blank"
-                [icon]="icons.external"
-                [iconOnly]="true"
-                [ariaLabel]="item().title + ' – auf Vinted ansehen (neuer Tab)'"
-                title="Auf Vinted ansehen"
-              />
-            }
-          </div>
         </div>
+        <ng-container [ngTemplateOutlet]="buyerAction" />
       </div>
     </article>
   } @else {
     <!-- Variante B: Photo-Hero mit Preis-Pill auf dem Bild -->
     <article class="group flex h-full flex-col" [attr.aria-label]="item().title">
-      <div class="relative aspect-4/5 overflow-hidden bg-fb-surface-hover">
+      <div class="relative aspect-square sm:aspect-4/5 overflow-hidden bg-fb-surface-hover">
         <!-- Die Bildvorschau ist eine eigene Aktion; die Bildbuttons liegen daneben. -->
         <button
           data-shared-ui-exception="card-action"
@@ -180,7 +154,7 @@
         ></div>
 
         <div
-          class="pointer-events-none absolute top-2 right-18 left-2 flex flex-col items-start gap-1 sm:top-2.5 sm:right-19 sm:left-2.5"
+          class="pointer-events-none absolute top-2 right-27 left-2 flex flex-col items-start gap-1 sm:top-2.5 pointer-fine:sm:right-20 sm:left-2.5"
         >
           <app-badge [tone]="isFresh() ? 'success' : 'neutral'" size="compact" class="max-w-full">
             <time
@@ -197,36 +171,9 @@
           }
         </div>
 
-        <div
-          class="pointer-events-auto absolute top-2 right-2 flex items-center gap-1 sm:top-2.5 sm:right-2.5"
-        >
-          @if (link(); as href) {
-            <app-button
-              variant="image-overlay"
-              density="compact"
-              size="md"
-              [href]="href"
-              target="_blank"
-              [icon]="icons.external"
-              [iconOnly]="true"
-              [ariaLabel]="item().title + ' – auf Vinted ansehen (neuer Tab)'"
-              title="Auf Vinted ansehen"
-            />
-          }
-          <app-button
-            variant="image-overlay"
-            density="compact"
-            size="md"
-            [icon]="icons.heart"
-            [iconOnly]="true"
-            [ariaPressed]="isFavorite()"
-            [disabled]="!favoritesService.ready() || favoritesService.busy()"
-            [ariaLabel]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
-            [title]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
-            (clicked)="toggleFavorite($event)"
-          />
+        <div class="absolute top-2 right-2 flex items-center gap-2">
+          <ng-container [ngTemplateOutlet]="imageActions" />
         </div>
-
         <div class="pointer-events-none absolute right-2 bottom-2 left-2 flex items-end">
           <div
             class="inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-lg bg-media-ink/85 px-2 py-1 text-white shadow-sm backdrop-blur-xs"
@@ -254,17 +201,14 @@
           <h3
             class="line-clamp-2 min-h-8 min-w-0 text-xs leading-snug font-semibold text-fb-text-primary sm:min-h-10 sm:text-sm"
           >
-            @if (link(); as href) {
-              <a
-                [href]="href"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-                >{{ item().title }}<span class="sr-only"> – auf Vinted öffnen (neuer Tab)</span></a
-              >
-            } @else {
+            <button
+              data-shared-ui-exception="card-action"
+              type="button"
+              class="block cursor-pointer text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
+              (click)="openDetail($event)"
+            >
               {{ item().title }}
-            }
+            </button>
           </h3>
           @if (item().brand) {
             <p
@@ -296,7 +240,48 @@
             }
           </div>
         }
+        <ng-container [ngTemplateOutlet]="buyerAction" />
       </div>
     </article>
   }
 </app-card>
+<ng-template #buyerAction>
+  <app-button
+    class="mt-auto block min-w-0"
+    variant="brand-hover"
+    size="slim"
+    [fullWidth]="true"
+    [wrapLabel]="true"
+    [disabled]="!link() || item().is_hidden"
+    (clicked)="openDetail($event)"
+    >Kaufen / Verhandeln</app-button
+  >
+</ng-template>
+
+<ng-template #imageActions>
+  @if (link(); as href) {
+    <app-button
+      variant="image-overlay"
+      density="compact"
+      size="md"
+      [href]="href"
+      target="_blank"
+      [icon]="icons.external"
+      [iconOnly]="true"
+      [ariaLabel]="item().title + ' – auf Vinted ansehen (neuer Tab)'"
+      title="Auf Vinted ansehen"
+    />
+  }
+  <app-button
+    variant="image-overlay"
+    density="compact"
+    size="md"
+    [icon]="icons.heart"
+    [iconOnly]="true"
+    [ariaPressed]="isFavorite()"
+    [disabled]="!favoritesService.ready() || favoritesService.busy()"
+    [ariaLabel]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
+    [title]="isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'"
+    (clicked)="toggleFavorite($event)"
+  />
+</ng-template>

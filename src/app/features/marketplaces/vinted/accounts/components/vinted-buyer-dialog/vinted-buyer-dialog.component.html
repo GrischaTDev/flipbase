@@ -1,0 +1,25 @@
+<app-modal-shell
+  [title]="(mode() === 'offer' ? 'Verhandeln' : 'Kaufen') + ' · ' + account().displayName"
+  size="2xl"
+  mobileLayout="fullscreen"
+  [hasFooter]="false"
+  (closed)="closed.emit()"
+>
+  @if (target(); as page) {
+    <app-vinted-cloud-browser
+      [compact]="true"
+      [accountPage]="page"
+      (accountPageFinished)="closed.emit()"
+    />
+  } @else {
+    <div class="grid min-h-64 place-items-center text-sm">
+      @if (accounts.loading() || confirmed()) {
+        <span role="status">Konto wird geprüft …</span>
+      } @else {
+        <span role="alert" class="text-fb-critical"
+          >Das gewählte Vinted-Konto ist nicht verfügbar.</span
+        >
+      }
+    </div>
+  }
+</app-modal-shell>

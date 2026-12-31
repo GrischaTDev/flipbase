@@ -48,7 +48,7 @@ COPY --from=extension vinted-local-inbox-events.js /tools/flipbase-extension/
 COPY --from=shared marketplace-inbox-notification-kinds.mjs /supabase/functions/_shared/
 COPY --from=shared vinted-selling-tree.mjs /supabase/functions/_shared/
 COPY --from=extension vinted-listing-runtime.js /tools/flipbase-extension/
-COPY --from=shared vinted-listing-photo-renderer.mts kleinanzeigen-listing-validation.mts vinted-profile-details.mts vinted-publication-status.mts /supabase/functions/_shared/
+COPY --from=shared vinted-listing-photo-renderer.mts kleinanzeigen-listing-validation.mts vinted-buyer.mts vinted-profile-details.mts vinted-publication-status.mts /supabase/functions/_shared/
 ENV CAMOUCAT_FPGEN_DATA=/opt/camoucat-fpgen
 ENV DISPLAY=:99 HOME=/home/node TZ=Europe/Berlin LANG=de_DE.UTF-8 LANGUAGE=de_DE:de
 USER node

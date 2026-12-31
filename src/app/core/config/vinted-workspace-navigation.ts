@@ -45,8 +45,9 @@ export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[
   },
   {
     id: 'shipping',
-    label: 'Verkauf & Versand',
+    label: 'Bestellungen & Versand',
     items: [
+      { path: '/marketplaces/vinted/purchases', label: 'Käufe', icon: 'shoppingBag' },
       { path: '/marketplaces/vinted/sales', label: 'Verkäufe', icon: 'trendingUp' },
       { path: '/marketplaces/vinted/shipping-labels', label: 'Versandscheine', icon: 'truck' },
     ],

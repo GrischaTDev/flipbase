@@ -10,7 +10,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
 import { LucideExternalLink, LucideHeart } from '@lucide/angular';
 import { isImagePreloaded } from '../../../../core/utils/preload-image';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -32,7 +32,14 @@ import type { FeedCardStyle } from '../../utils/feed-view';
 
 @Component({
   selector: 'app-deal-card',
-  imports: [CardComponent, BadgeComponent, ButtonComponent, CurrencyPipe, DatePipe],
+  imports: [
+    CardComponent,
+    BadgeComponent,
+    ButtonComponent,
+    CurrencyPipe,
+    DatePipe,
+    NgTemplateOutlet,
+  ],
   templateUrl: './deal-card.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block h-full min-w-0' },

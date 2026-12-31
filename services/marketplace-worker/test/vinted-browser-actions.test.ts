@@ -8,6 +8,122 @@ import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
 import { isolatedBrowserActions } from '../src/isolated-browser-actions.ts';
 import type { VintedLoginDiagnosticEvent } from '../src/vinted-browser-login.ts';
 
+function buyerBrowser(
+  accountIds = ['123', '123'],
+  destination = 'https://www.vinted.de/items/456-jacke',
+  rateLimitedAt?: 'item' | 'options' | 'inquiry',
+) {
+  const actions: string[] = [];
+  let url = 'https://www.vinted.de/';
+  type Listener = (response: { status(): number; url(): string }) => void;
+  let onResponse: Listener | undefined;
+  const page = {
+    url: () => url,
+    on: (_name: string, handler: Listener) => {
+      onResponse = handler;
+    },
+    off: (_name: string, handler: Listener) => {
+      if (onResponse === handler) onResponse = undefined;
+    },
+    evaluate: async (_fn: unknown, purpose: unknown) =>
+      purpose === 'identify' ? { user: { id: accountIds.shift(), login: 'test' } } : false,
+    goto: async (address: string) => {
+      actions.push(address);
+      url = destination;
+      return { ok: () => rateLimitedAt !== 'item' };
+    },
+    getByRole: (role: string, options: { name: string; exact: boolean }) => ({
+      waitFor: async () => {
+        if (rateLimitedAt === 'options')
+          onResponse?.({
+            status: () => 429,
+            url: () => 'https://core.vinted.de/api/v2/offers/request_options',
+          });
+      },
+      click: async () => actions.push([role, options.name, options.exact].join(':')),
+    }),
+    getByText: (text: string) => ({
+      isVisible: async () => text.replace(/\s/g, ' ') === 'Artikelpreis: 12,00 €',
+    }),
+    locator: (selector: string) => ({
+      waitFor: async () => {
+        if (rateLimitedAt === 'inquiry')
+          onResponse?.({
+            status: () => 429,
+            url: () => 'https://api.vinted.de/messaging/main/inquiries',
+          });
+      },
+      fill: async (value: string) => actions.push([selector, value].join(':')),
+    }),
+  };
+  const browser = vintedBrowserActions({
+    version: () => 'fixture',
+    close: async () => undefined,
+    contexts: () => [{ pages: () => [page] }],
+  } as unknown as import('../src/cloud-browser-contracts.ts').BrowserConnection);
+  return { actions, browser: isolatedBrowserActions(new BrowserSessionCommands(browser)) };
+}
+
+test('öffnet nur den Artikel oder den Angebotsentwurf, ohne etwas zu senden', async () => {
+  const article = 'https://www.vinted.de/items/456';
+  const buy = buyerBrowser();
+  await buy.browser.openBuyerItem!('vinted_buy:123:456', async () => undefined);
+  assert.deepEqual(buy.actions, [article]);
+  const offer = buyerBrowser();
+  await offer.browser.openBuyerItem!('vinted_offer:123:456:890:1200', async () => undefined);
+  assert.deepEqual(offer.actions, [
+    article,
+    'button:Verhandeln:true',
+    'input#offer[type="number"]:8.90',
+  ]);
+  const changed = buyerBrowser();
+  await changed.browser.openBuyerItem!('vinted_offer:123:456:890:1300', async () => undefined);
+  assert.deepEqual(changed.actions, [article, 'button:Verhandeln:true']);
+});
+
+test('hält bei 429 an, ohne Folgeklick, Vorbelegung oder zweiten Versuch', async () => {
+  for (const stage of ['item', 'options', 'inquiry'] as const) {
+    const { browser, actions } = buyerBrowser(undefined, undefined, stage);
+    await assert.rejects(
+      browser.openBuyerItem!('vinted_offer:123:456:890:1200', async () => undefined),
+    );
+    assert.deepEqual(actions, [
+      'https://www.vinted.de/items/456',
+      ...(stage === 'inquiry' ? ['button:Verhandeln:true'] : []),
+    ]);
+  }
+});
+
+test('verweigert fremde Konten, Adressen und Artikel vor dem Öffnen des Verhandlungsdialogs', async () => {
+  const invalid = buyerBrowser();
+  await assert.rejects(
+    invalid.browser.openBuyerItem!('vinted_offer:123:456/checkout', async () => undefined),
+  );
+  assert.deepEqual(invalid.actions, []);
+  for (const { browser, actions } of [
+    buyerBrowser(['999']),
+    buyerBrowser(['123', '999']),
+    buyerBrowser(undefined, 'https://www.vinted.de/items/4561-jacke'),
+    buyerBrowser(undefined, 'https://www.vinted.de.example.org/items/456-jacke'),
+  ]) {
+    await assert.rejects(
+      browser.openBuyerItem!('vinted_offer:123:456:890:1200', async () => undefined),
+    );
+    assert.ok(actions.every((action) => action === 'https://www.vinted.de/items/456'));
+  }
+});
+
+test('öffnet bei entzogener Freigabe nach dem Laden des Artikels kein Gespräch', async () => {
+  const { browser, actions } = buyerBrowser();
+  await assert.rejects(
+    browser.openBuyerItem!('vinted_offer:123:456', async () => {
+      if (actions.length) throw new Error('Dialog geschlossen');
+    }),
+    /Dialog geschlossen/,
+  );
+  assert.deepEqual(actions, ['https://www.vinted.de/items/456']);
+});
+
 test('direct and isolated login actions preserve the helper attempt and relative elapsed time', async () => {
   for (const isolated of [false, true]) {
     const page = {

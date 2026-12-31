@@ -386,6 +386,7 @@ for (const width of [390, 1440]) {
     test('scrollt nur im jeweiligen Feed', async ({ page }) => {
       await page.setViewportSize({ width, height: 780 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.addInitScript(() => localStorage.setItem('flipbase_theme', 'dark'));
       const mock = await fixture(page, new Map(), undefined, 32);
       mock.addFeed('Weitere Sneaker');
       await page.goto('/vinted-bot');
@@ -429,6 +430,26 @@ for (const width of [390, 1440]) {
       const firstList = lists.first();
       const lastArticle = firstList.getByRole('article').last();
       await expect(firstList.getByRole('article')).toHaveCount(32);
+      const card = firstList.locator('app-card').first();
+      const surfaces = await card.evaluate((element) => {
+        const panel = element.closest('[data-feed-grid] > section')!;
+        return [getComputedStyle(element).backgroundColor, getComputedStyle(panel).backgroundColor];
+      });
+      expect(surfaces[0]).not.toBe(surfaces[1]);
+      if (mobile) {
+        const bottom = await firstList.evaluate((list) => list.getBoundingClientRect().bottom);
+        const rowTop = await firstList
+          .getByRole('article')
+          .nth(2)
+          .evaluate((row) => row.getBoundingClientRect().top);
+        expect(bottom - rowTop).toBeGreaterThan(80);
+        await page.getByRole('button', { name: 'Weitere Optionen', exact: true }).click();
+        await page.getByRole('button', { name: 'Kompakte Liste', exact: true }).click();
+        const third = firstList.getByRole('article').nth(2);
+        await expect
+          .poll(() => third.evaluate((row) => row.getBoundingClientRect().bottom))
+          .toBeLessThanOrEqual(bottom + 1);
+      }
       await expect(lastArticle).not.toBeInViewport();
       const pageScrollRange = () =>
         page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight);
@@ -644,26 +665,37 @@ for (const [width, theme] of [
         ).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(preview).toBeFocused();
+        await card.getByRole('button', { name: 'Kaufen / Verhandeln', exact: true }).click();
+        const details = page.getByRole('dialog');
+        await expect(details.getByRole('button', { name: 'Kaufen', exact: true })).toBeDisabled();
+        await expect(
+          details.getByRole('button', { name: 'Verhandeln', exact: true }),
+        ).toBeDisabled();
+        await page.keyboard.press('Escape');
 
         const feed = page.locator('app-deal-feed-search');
         if (width < 768) {
           // Auf dem Handy liegen die Live-Filter eingeklappt hinter „Filtern“.
           await feed.getByRole('button', { name: 'Filtern', exact: true }).click();
         }
-        const search = feed.getByRole('searchbox', { name: 'Im Feed suchen' });
-        const minimum = feed.getByRole('spinbutton', { name: 'Min €' });
-        const maximum = feed.getByRole('spinbutton', { name: 'Max €' });
+        const filters =
+          width < 768 ? page.getByRole('dialog', { name: 'Filtern', exact: true }) : feed;
+        const search = filters.getByRole('searchbox', { name: 'Im Feed suchen' });
+        const minimum = filters.getByRole('spinbutton', { name: 'Min €' });
+        const maximum = filters.getByRole('spinbutton', { name: 'Max €' });
         await search.fill('Nike 2');
-        await expect(items.getByRole('article')).toHaveCount(1);
-        await expect(items.getByRole('article', { name: 'Nike Sneaker 2' })).toBeVisible();
+        await expect(feed.locator('article')).toHaveCount(1);
+        await expect(feed.locator('article[aria-label="Nike Sneaker 2"]')).toBeVisible();
         await search.clear();
         await minimum.fill('20,50');
         await maximum.fill('24');
-        await expect(items.getByRole('article')).toHaveCount(4);
+        await expect(feed.locator('article')).toHaveCount(4);
         await expect(maximum).toHaveAttribute('aria-valuemax', '40');
-        await feed.getByRole('button', { name: 'Zurücksetzen', exact: true }).click();
+        await filters.getByRole('button', { name: 'Zurücksetzen', exact: true }).click();
         await expect(minimum).toBeEmpty();
         await expect(maximum).toBeEmpty();
+        if (width < 768)
+          await filters.getByRole('button', { name: '8 Treffer', exact: true }).click();
         await expect(items.getByRole('article')).toHaveCount(8);
 
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
