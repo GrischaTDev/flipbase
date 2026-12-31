@@ -35,7 +35,8 @@ button.linear-input:hover:not(:disabled) {
   --fb-control-focus: var(--fb-color-brand);
   --fb-border-focus: var(--fb-color-brand);
 }
-:where(app-custom-select, app-attribute-picker, app-brand-picker, app-category-picker)
+/* Die Kategorieauswahl hat ein eigenes Suchfeld. Dort folgt der Ring allein dem Fokus. */
+:where(app-custom-select, app-attribute-picker, app-brand-picker)
   :is(.linear-input, .fb-select-trigger):is(
     :focus-within,
     [aria-expanded='true'],

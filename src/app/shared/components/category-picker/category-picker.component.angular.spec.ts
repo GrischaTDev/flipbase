@@ -1,16 +1,11 @@
 import '@angular/compiler';
-import { ɵresolveComponentResources } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import axe from 'axe-core';
-import { readFile } from 'node:fs/promises';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { prepareMarketplaceRendering } from '../../../../../e2e/support/marketplace-rendering';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductCategory } from '../../../core/models/product-category.models';
 import type { CategoryPickerSource } from '../../../core/models/category-picker-source';
 import { CategoryPickerComponent } from './category-picker.component';
-
-interface ComponentMetadata {
-  ɵcmp: { inputs: Record<string, unknown>; declaredInputs: Record<string, string> };
-}
 
 const electronics: ProductCategory = {
   id: 'el',
@@ -58,48 +53,26 @@ const service = {
   getById: vi.fn(async (id: string) => all.find((category) => category.id === id) ?? null),
 } satisfies CategoryPickerSource;
 
-const inputNames = [
-  'source',
-  'label',
-  'labelHidden',
-  'placeholder',
-  'suggestion',
-  'helpText',
-  'id',
-];
-let restoreMetadata = (): void => undefined;
+let restore: (() => void) | undefined;
 
 beforeAll(async () => {
-  await ɵresolveComponentResources((url) => readFile(new URL(url, import.meta.url), 'utf8'));
+  restore = await prepareMarketplaceRendering([
+    {
+      type: CategoryPickerComponent,
+      path: 'src/app/shared/components/category-picker/category-picker.component.ts',
+    },
+  ]);
 });
+afterAll(() => restore?.());
 
 beforeEach(() => {
   vi.clearAllMocks();
-  const metadata = (CategoryPickerComponent as unknown as ComponentMetadata).ɵcmp;
-  const inputs = metadata.inputs;
-  const declared = metadata.declaredInputs;
-  metadata.inputs = { ...inputs };
-  metadata.declaredInputs = { ...declared };
-  for (const name of inputNames) {
-    metadata.inputs[name] = [name, 1, null];
-    metadata.declaredInputs[name] = name;
-  }
-  restoreMetadata = () => {
-    metadata.inputs = inputs;
-    metadata.declaredInputs = declared;
-  };
   TestBed.resetTestingModule();
-  TestBed.configureTestingModule({
-    imports: [CategoryPickerComponent],
-  });
+  TestBed.configureTestingModule({ imports: [CategoryPickerComponent] });
 });
 
 afterEach(() => {
-  try {
-    TestBed.resetTestingModule();
-  } finally {
-    restoreMetadata();
-  }
+  TestBed.resetTestingModule();
 });
 
 async function settle(fixture: ComponentFixture<CategoryPickerComponent>): Promise<void> {
@@ -307,6 +280,21 @@ describe('CategoryPickerComponent', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('leert nur die Suche und behält die gewählte Kategorie', async () => {
+    const { fixture, changes } = create({ value: laptops.id, suggestion: 'Laptop' });
+    await settle(fixture);
+    trigger(fixture).click();
+    await settle(fixture);
+    expect(search(fixture).value).toBe('Laptop');
+    element(fixture).querySelector<HTMLButtonElement>('[title="Suche zurücksetzen"]')!.click();
+    await settle(fixture);
+    expect(search(fixture).value).toBe('');
+    expect(fixture.componentInstance.value()).toBe(laptops.id);
+    expect(changes).toEqual([]);
+    expect(trigger(fixture).getAttribute('aria-expanded')).toBe('true');
+    expect(service.loadChildren).toHaveBeenCalledWith(null);
   });
 
   it('meldet mehr als 50 Treffer', async () => {
