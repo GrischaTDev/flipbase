@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { readdir, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { sessionReady } from '../runtime/chromium-session.ts';
+import { mock } from 'node:test';
+import { firefox } from 'playwright';
 
 async function checkProfileCache(context, phase) {
-  const prefs = await readFile('/profile/camoucat/user.js', 'utf8');
-  assert.ok(prefs.includes('user_pref("browser.cache.disk.smart_size.enabled", false);'));
-  assert.ok(prefs.includes('user_pref("browser.cache.disk.capacity", 131072);'));
-
   // Dieselbe lokale Origin nach dem Containerwechsel. Routing über Playwright würde den Cache deaktivieren.
   const chunk = Buffer.alloc(1024 * 1024, 42);
   const server = createServer((request, response) => {
@@ -53,6 +50,7 @@ async function checkProfileCache(context, phase) {
       );
       const mib = sizes.reduce((sum, size) => sum + size, 0) / 1024 ** 2;
       assert.ok(mib > 64 && mib < 136, `Unerwartete Cachegröße: ${mib} MiB`);
+      console.log(`Camoucat: ${mib.toFixed(1)} MiB nach 160 MiB Testdaten und Neustart`);
     }
   } finally {
     await page.close();
@@ -61,11 +59,19 @@ async function checkProfileCache(context, phase) {
 }
 
 const phase = process.argv[2];
+// Der echte Start läuft unverändert durch. user.js ist danach nicht mehr zuverlässig vorhanden.
+const launch = mock.method(firefox, 'launchPersistentContext');
+const { sessionReady } = await import('../runtime/chromium-session.ts');
 const session = await sessionReady.catch(() => undefined);
+launch.mock.restore();
 if (!session) {
   assert.equal(phase, 'blocked');
 } else {
   assert.notEqual(phase, 'blocked');
+  assert.equal(launch.mock.callCount(), 1);
+  const prefs = launch.mock.calls[0].arguments[1].firefoxUserPrefs;
+  assert.equal(prefs['browser.cache.disk.smart_size.enabled'], false);
+  assert.equal(prefs['browser.cache.disk.capacity'], 131072);
   const { context, desktop } = session;
   const marker = (await context.cookies('https://fixture.invalid')).find(
     (cookie) => cookie.name === 'fixture_marker',
