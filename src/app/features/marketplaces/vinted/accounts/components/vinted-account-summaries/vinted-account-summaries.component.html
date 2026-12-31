@@ -71,6 +71,11 @@
           }
           <app-vinted-feedback-list
             [profile]="profile ?? null"
+            [targetFeedbackId]="
+              reviewTarget()?.connectionId === tile.connection.connectionId
+                ? reviewTarget()?.feedbackId
+                : null
+            "
             [isConnected]="tile.connection.status === 'connected'"
           />
         }

@@ -415,15 +415,7 @@ export class VintedMessagesComponent {
     afterBuyerOffer = false,
   ): Promise<void> {
     this.favoriteDraftOpen.set(false);
-    if (this.query().has('favoriteId')) {
-      this.favoriteQuery = null;
-      void this.router.navigate([], {
-        relativeTo: this.route,
-        queryParams: { favoriteId: null },
-        queryParamsHandling: 'merge',
-        replaceUrl: true,
-      });
-    }
+    this.clearPreviousLink(entry);
     const revision = ++this.openRevision;
     if (
       this.accountList.showAllAccounts() &&
@@ -586,7 +578,26 @@ export class VintedMessagesComponent {
     });
   }
 
+  // Ein stehen gebliebener Direktlink würde beim nächsten Klick dieselbe URL erneut öffnen.
+  private clearPreviousLink(entry?: MarketplaceEntry): void {
+    const query = this.query();
+    const previous = query.get('conversationId');
+    if (
+      !query.has('favoriteId') &&
+      (!previous || (previous === entry?.id && query.get('connectionId') === entry.connectionId))
+    )
+      return;
+    this.favoriteQuery = null;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { favoriteId: null, conversationId: null, connectionId: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
   backToList(): void {
+    this.clearPreviousLink();
     this.openRevision++;
     this.chat.openingConversation.set(null);
     const entry = this.chat.conversation();

@@ -46,6 +46,9 @@ describe('Gespeicherte Nachrichteneingänge', () => {
         offers: true,
         orders: false,
         shipping: true,
+        ready_for_pickup: true,
+        delivered: true,
+        order_completed: true,
         payments: false,
         feedback: true,
         other: false,
@@ -106,10 +109,17 @@ describe('Gespeicherte Nachrichteneingänge', () => {
           : notificationKind === 'offer_received'
             ? 'offer_request_message'
             : 'status_message';
-      const system = { ...item, eventKind, senderName: null, notificationKind };
+      const system = {
+        ...item,
+        eventKind,
+        senderName: null,
+        notificationKind,
+        itemImageUrl: 'https://images1.vinted.net/item.jpg',
+      };
       const parsed = parseMessageNotificationFeed({ ...feed, items: [system] }, 'workspace-a');
       expect(messageNotificationToInbox(parsed.items[0])).toMatchObject({
         type: notificationKind === 'sale_sold' ? 'sale' : 'alert',
+        thumbnailUrl: system.itemImageUrl,
         title,
         message: 'Vinted-Konto: Testkonto.',
       });

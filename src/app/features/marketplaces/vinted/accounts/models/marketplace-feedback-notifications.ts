@@ -1,6 +1,9 @@
 import type { AppNotification } from '../../../../../core/models/webhook.models';
 import { MarketplaceResponseError } from '../../../shared/models/marketplace-response';
+import { favoriteListingImageUrl } from '../../messages/models/marketplace-favorite-notifications';
 export interface FeedbackNotification {
+  readonly feedbackId?: string;
+  readonly itemImageUrl?: string;
   readonly id: string;
   readonly connectionId: string;
   readonly accountName: string;
@@ -54,6 +57,8 @@ export function parseFeedbackNotificationFeed(
       throw new MarketplaceResponseError();
     return {
       id: text(item['id']),
+      feedbackId: item['feedbackId'] == null ? undefined : text(item['feedbackId']),
+      itemImageUrl: favoriteListingImageUrl(item['itemImageUrl']),
       connectionId: text(item['connectionId']),
       accountName: text(item['accountName']),
       observedAt,
@@ -81,13 +86,20 @@ export function feedbackNotificationToInbox(item: FeedbackNotification): AppNoti
   return {
     id: 'marketplace-feedback:' + item.id,
     type: 'alert',
+    ...(item.itemImageUrl ? { thumbnailUrl: item.itemImageUrl } : {}),
     title: 'Neue Bewertung · ' + item.accountName,
     message: source + (item.rating === null ? '.' : ' · ' + item.rating + ' von 5 Sternen.'),
     timestamp: item.observedAt,
     read: item.read,
-    link:
-      '/marketplaces/vinted/profile?connectionId=' +
-      encodeURIComponent(item.connectionId) +
-      '#reviews',
+    link: feedbackNotificationLink(item.connectionId, item.feedbackId),
   };
+}
+
+export function feedbackNotificationLink(connectionId: string, feedbackId?: string): string {
+  return (
+    '/marketplaces/vinted/profile?connectionId=' +
+    encodeURIComponent(connectionId) +
+    (feedbackId ? '&feedbackId=' + encodeURIComponent(feedbackId) : '') +
+    '#reviews'
+  );
 }

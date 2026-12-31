@@ -452,6 +452,7 @@ export class VintedWorkspaceComponent {
         if (overview) void this.applyOverviewAccount(id);
         else if (this.store.selectedConnection()?.connectionId !== id)
           void this.store.selectConnection(id);
+        if (!overview && params.has('feedbackId')) return;
         const destination = this.router.parseUrl(this.currentUrl());
         delete destination.queryParams['connectionId'];
         void this.router.navigateByUrl(destination, { replaceUrl: true });
@@ -495,6 +496,7 @@ export class VintedWorkspaceComponent {
     ) {
       const destination = this.router.parseUrl(currentUrl);
       delete destination.queryParams['saleId'];
+      delete destination.queryParams['feedbackId'];
       delete destination.queryParams['conversationId'];
       delete destination.queryParams['favoriteId'];
       delete destination.queryParams['connectionId'];

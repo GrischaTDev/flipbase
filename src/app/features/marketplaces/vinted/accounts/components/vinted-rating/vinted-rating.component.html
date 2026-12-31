@@ -3,7 +3,7 @@
     @if (score() !== null) {
       <svg
         [lucideIcon]="starIcon"
-        class="size-3 shrink-0 fill-current text-fb-brand-strong"
+        class="size-3.5 shrink-0 fill-current text-fb-brand-strong stroke-fb-text-secondary dark:stroke-fb-brand-strong"
         aria-hidden="true"
       ></svg>
       <span class="font-bold text-fb-text-primary tabular-nums"
@@ -30,7 +30,9 @@
           <svg
             [lucideIcon]="starIcon"
             [class]="
-              star <= filledStars() ? 'size-3.5 fill-current text-fb-brand-strong' : 'size-3.5'
+              star <= filledStars()
+                ? 'size-3.5 fill-current text-fb-brand-strong stroke-fb-text-secondary dark:stroke-fb-brand-strong'
+                : 'size-3.5 text-fb-text-secondary'
             "
             aria-hidden="true"
           ></svg>

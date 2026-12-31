@@ -3,16 +3,22 @@ import type {
   NotificationCategory,
 } from '../../../../../core/models/webhook.models';
 import { MarketplaceResponseError } from '../../../shared/models/marketplace-response';
-import type { VintedNotificationScope } from './marketplace-favorite-notifications';
+import {
+  favoriteListingImageUrl,
+  type VintedNotificationScope,
+} from './marketplace-favorite-notifications';
 
 export const vintedNotificationCategories = [
   { key: 'messages', label: 'Neue Nachrichten' },
   { key: 'offers', label: 'Preisvorschläge' },
   { key: 'orders', label: 'Bestellungen und Verkäufe' },
-  { key: 'shipping', label: 'Versand und Zustellung' },
+  { key: 'shipping', label: 'Versandlabel, Versand und Rückversand' },
+  { key: 'ready_for_pickup', label: 'Sendung abholbereit' },
+  { key: 'delivered', label: 'Sendung zugestellt' },
+  { key: 'order_completed', label: 'Bestellung abgeschlossen' },
   { key: 'payments', label: 'Zahlungen und Rückerstattungen' },
   { key: 'feedback', label: 'Neue Bewertungen' },
-  { key: 'other', label: 'Weitere Statusmeldungen' },
+  { key: 'other', label: 'Supportchat beendet und sonstige Vinted-Updates' },
 ] as const;
 export type VintedNotificationCategory = (typeof vintedNotificationCategories)[number]['key'];
 export type VintedNotificationCategorySettings = Readonly<
@@ -103,6 +109,9 @@ export function messageNotificationCategorySettings(
       offers: settings.enabled,
       orders: settings.enabled,
       shipping: settings.enabled,
+      ready_for_pickup: settings.enabled,
+      delivered: settings.enabled,
+      order_completed: settings.enabled,
       payments: settings.enabled,
       feedback: settings.enabled,
       other: settings.enabled,
@@ -136,6 +145,9 @@ export function parseMessageNotificationSettings(
       offers: boolean(source['offers']),
       orders: boolean(source['orders']),
       shipping: boolean(source['shipping']),
+      ready_for_pickup: boolean(source['ready_for_pickup']),
+      delivered: boolean(source['delivered']),
+      order_completed: boolean(source['order_completed']),
       payments: boolean(source['payments']),
       feedback: boolean(source['feedback']),
       other: boolean(source['other']),
@@ -187,6 +199,7 @@ export function parseMessageNotificationFeed(
       read: boolean(item['read']),
       senderName: item['senderName'] === null ? null : text(item['senderName']),
       conversationId: text(item['conversationId']),
+      itemImageUrl: favoriteListingImageUrl(item['itemImageUrl']),
       eventKind,
       ...(notificationKind == null
         ? {}
@@ -241,16 +254,21 @@ export function messageNotificationToInbox(item: MessageNotification): AppNotifi
   return {
     id: 'marketplace-message:' + item.id,
     type: kind === 'sale_sold' ? 'sale' : 'alert',
-    ...(kind === 'sale_sold' && item.itemImageUrl ? { thumbnailUrl: item.itemImageUrl } : {}),
+    ...(item.itemImageUrl ? { thumbnailUrl: item.itemImageUrl } : {}),
     category: notificationCategories[kind],
     title: title + (sender ? ' von ' + sender : ''),
     message: 'Vinted-Konto: ' + item.accountName + '.',
     timestamp: item.observedAt,
     read: item.read,
-    link:
-      '/marketplaces/vinted/messages?connectionId=' +
-      encodeURIComponent(item.connectionId) +
-      '&conversationId=' +
-      encodeURIComponent(item.conversationId),
+    link: messageNotificationLink(item.connectionId, item.conversationId),
   };
+}
+
+export function messageNotificationLink(connectionId: string, conversationId: string): string {
+  return (
+    '/marketplaces/vinted/messages?connectionId=' +
+    encodeURIComponent(connectionId) +
+    '&conversationId=' +
+    encodeURIComponent(conversationId)
+  );
 }

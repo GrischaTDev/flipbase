@@ -445,6 +445,34 @@ describe('HeaderComponent', () => {
     await fixture.whenStable();
     const entry = header.notifications().find((row) => row.id === 'team:73')!;
     expect(entry.link).toBe('/fulfillment?platform=vinted&filter=issue');
+    const photo = 'https://images1.vinted.net/hat.jpg';
+    listTeam.mockResolvedValue([
+      {
+        ...known,
+        category: 'messages',
+        connection_id: 'account-a',
+        conversation_id: 'chat-1',
+        item_image_url: photo,
+      },
+      {
+        ...known,
+        id: 74,
+        category: 'feedback',
+        connection_id: 'account-b',
+        feedback_id: 'review-1',
+        item_image_url: photo,
+      },
+    ]);
+    header.teamFeed.reload();
+    await fixture.whenStable();
+    expect(header.notifications().find((row) => row.id === 'team:73')).toMatchObject({
+      link: '/marketplaces/vinted/messages?connectionId=account-a&conversationId=chat-1',
+      thumbnailUrl: photo,
+    });
+    expect(header.notifications().find((row) => row.id === 'team:74')).toMatchObject({
+      link: '/marketplaces/vinted/profile?connectionId=account-b&feedbackId=review-1#reviews',
+      thumbnailUrl: photo,
+    });
     await header.openNotification(entry);
     expect(workspace.selectAccount).toHaveBeenCalledWith('workspace-2', entry.link);
   });
@@ -734,9 +762,7 @@ describe('HeaderComponent', () => {
     fixture.detectChanges();
     expect(
       element
-        .querySelector<HTMLAnchorElement>(
-          '#header-notification-menu a:not([href="/settings/notifications"])',
-        )
+        .querySelector<HTMLAnchorElement>('#header-notification-menu section a')
         ?.getAttribute('href'),
     ).toBe(incoming.link);
     const messages = TestBed.inject(MarketplaceMessageNotificationStore);
@@ -762,9 +788,7 @@ describe('HeaderComponent', () => {
       .click();
     fixture.detectChanges();
     const links = [
-      ...element.querySelectorAll<HTMLAnchorElement>(
-        '#header-notification-menu a:not([href="/settings/notifications"])',
-      ),
+      ...element.querySelectorAll<HTMLAnchorElement>('#header-notification-menu section a'),
     ];
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/marketplaces/vinted/listings?connectionId=account-b',
@@ -780,12 +804,13 @@ describe('HeaderComponent', () => {
     const bell = bellArea.querySelector('button')!;
     bell.click();
     fixture.detectChanges();
-    const items = [
-      ...element.querySelectorAll(
-        '#header-notification-menu a:not([href="/settings/notifications"])',
-      ),
-    ];
+    const items = [...element.querySelectorAll('#header-notification-menu section a')];
     expect(items).toHaveLength(2);
+    const menu = element.querySelector('#header-notification-menu')!;
+    expect(menu.textContent).not.toContain('71 neu');
+    expect(
+      menu.querySelector('a[href="/marketplaces/vinted/settings#notifications"]')?.textContent,
+    ).toContain('Vinted-Filter');
     expect(items[0].textContent).toContain('Neue Favoriten');
     expect(items[1].textContent).toContain('Allgemeiner Hinweis');
     expect(TestBed.inject(MarketplaceFavoriteNotificationStore).reload).toHaveBeenCalledOnce();
@@ -807,11 +832,7 @@ describe('HeaderComponent', () => {
       .querySelector<HTMLButtonElement>('button[aria-controls="header-notification-menu"]')!
       .click();
     fixture.detectChanges();
-    const items = [
-      ...element.querySelectorAll(
-        '#header-notification-menu a:not([href="/settings/notifications"])',
-      ),
-    ];
+    const items = [...element.querySelectorAll('#header-notification-menu section a')];
     expect(items).toHaveLength(50);
     expect(items[0].textContent).toContain('Favoriten 52');
     expect(element.querySelector('[data-notification-bell]')?.textContent).toContain('54');

@@ -87,6 +87,27 @@ $$;
 revoke all on function public.marketplace_record_feedback_notifications() from public, anon, authenticated;
 create trigger marketplace_record_feedback_notifications after insert or update on public.marketplace_account_entries for each row execute function public.marketplace_record_feedback_notifications();
 
+create or replace function public.marketplace_feedback_item_image(p_workspace_id uuid,p_connection_id uuid,p_feedback_id text)
+returns text language sql stable security invoker set search_path = '' as $$
+  select coalesce(nullif(f.entry->>'itemImageUrl',''),p.body->>'imageUrl',chat.body->>'itemImageUrl')
+  from public.marketplace_connections c
+  left join public.marketplace_account_entries profile on profile.workspace_id=c.workspace_id and profile.connection_id=c.id
+    and profile.kind='profile' and profile.external_id=c.external_account_id
+  left join lateral (
+    select entry from jsonb_array_elements(case when jsonb_typeof(profile.body->'feedbacks')='array'
+      then profile.body->'feedbacks' else '[]'::jsonb end) entry
+    where entry->>'id'=p_feedback_id limit 1
+  ) f on true
+  left join public.marketplace_account_entries chat on chat.workspace_id=c.workspace_id and chat.connection_id=c.id
+    and chat.kind='conversation' and chat.external_id=f.entry->>'conversationId'
+    and (f.entry->>'itemId' is null or chat.body->>'itemId'=f.entry->>'itemId')
+  left join public.marketplace_account_entries p on p.workspace_id=c.workspace_id and p.connection_id=c.id
+    and p.kind='publication' and p.external_id=coalesce(f.entry->>'itemId',chat.body->>'itemId')
+  where c.workspace_id=p_workspace_id and c.id=p_connection_id and c.marketplace='vinted';
+$$;
+revoke all on function public.marketplace_feedback_item_image(uuid,uuid,text) from public,anon;
+grant execute on function public.marketplace_feedback_item_image(uuid,uuid,text) to authenticated;
+
 create or replace function public.marketplace_read_feedback_notifications(p_workspace_id uuid)
 returns jsonb language plpgsql stable security invoker set search_path = '' as $$
 declare v_items jsonb; v_unread bigint;
@@ -99,6 +120,7 @@ begin
     where n.workspace_id = p_workspace_id and n.notified_at is not null and n.cleared_at is null order by n.notified_at desc,n.id desc limit 50
   )
   select coalesce(jsonb_agg(jsonb_build_object('id',n.id::text,'connectionId',n.connection_id,'accountName',n.display_name,
+    'feedbackId',n.external_feedback_id,'itemImageUrl',public.marketplace_feedback_item_image(n.workspace_id,n.connection_id,n.external_feedback_id),
     'observedAt',n.notified_at,'read',n.read,'authorName',n.author_name,'rating',n.rating,'isAutomatic',n.is_automatic)
     order by n.notified_at desc,n.id desc),'[]'::jsonb) into v_items from latest n;
   return jsonb_build_object('workspaceId',p_workspace_id,'items',v_items,'unreadCount',v_unread);

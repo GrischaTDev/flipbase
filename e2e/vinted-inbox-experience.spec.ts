@@ -835,6 +835,7 @@ for (const width of [1440, 390]) {
               senderName: 'Anna',
               eventKind: 'status_message',
               notificationKind: 'order_cancelled',
+              itemImageUrl: imageUrl,
               observedAt: new Date().toISOString(),
               read: readIds.has('8'),
             },
@@ -863,6 +864,13 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', { name: 'Benachrichtigungen', exact: true }).click();
     const notifications = page.locator('#header-notification-menu');
     await expect(notifications).toContainText('Bestellung storniert');
+    await expect(notifications).not.toContainText('3 neu');
+    await expect(
+      notifications
+        .getByRole('link')
+        .filter({ hasText: 'Bestellung storniert' })
+        .locator('app-product-thumbnail img'),
+    ).toHaveAttribute('src', imageUrl);
     await expect(notifications).toContainText('Rückerstattung abgeschlossen');
     await expect(notifications).toContainText('Vinted-Konto: Cloud-Testkonto.');
     await expect(notifications).not.toContainText('Neue Postfachmeldung');
@@ -947,6 +955,17 @@ for (const width of [1440, 390]) {
     });
     expect(marks).toHaveLength(1);
     expect(marks[0]).toMatchObject({ p_workspace_id: workspaceId, p_notification_id: '7' });
+    await expect(header.locator('app-vinted-rating svg')).toHaveCSS('fill', 'rgb(252, 198, 1)');
+    if (width === 390) {
+      await conversation.getByRole('button', { name: 'Zur Gesprächsliste' }).click();
+      await expect(conversation).not.toBeVisible();
+    } else {
+      await page.locator(`[data-conversation-row="${secondConversationId}"]`).click();
+      await expect(conversation.getByRole('heading', { name: 'Ben', exact: true })).toBeVisible();
+    }
+    await page.getByRole('button', { name: 'Benachrichtigungen', exact: true }).click();
+    await notifications.getByRole('link').filter({ hasText: 'Bestellung storniert' }).click();
+    await expect(conversation.getByRole('heading', { name: 'Anna', exact: true })).toBeVisible();
     expect(fixture.bridgeCalls.filter((type) => type.includes('LOCAL_'))).toEqual([]);
     expect(fixture.providerRequests).toBe(0);
     await checkAxe(page);

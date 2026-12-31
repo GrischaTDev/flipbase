@@ -76,6 +76,12 @@ begin
       event:=event||':'||new.state;
     when 'vinted_sale_draft_sources' then
       if tg_op='UPDATE' and old.sale_state=new.sale_state then return new; end if;
+      -- Die Ersatzmeldung darf eine abgewählte Bestellstation nicht erneut melden.
+      if exists(select from public.marketplace_connections c where c.workspace_id=new.workspace_id
+        and c.marketplace='vinted' and c.external_account_id=new.seller_account_id
+        and not public.marketplace_notification_enabled(new.workspace_id,c.id,
+          case new.sale_state when 'completed' then 'order_completed' when 'shipped' then 'shipping' else 'orders' end))
+      then return new; end if;
       area:='sales';
       label:=case new.sale_state when 'sold' then 'Neuer Verkauf' when 'completed' then 'Verkauf abgeschlossen'
         when 'shipped' then 'Artikel verschickt' when 'relisted' then 'Artikel wieder eingestellt' else 'Verkauf storniert' end;
@@ -93,7 +99,9 @@ begin
     when 'marketplace_native_favorite_notifications' then
       if new.cleared or new.evidence_conflict then return new; end if;
       area:='favorites';label:='Neuer Favorit';
-    when 'marketplace_feedback_notifications' then area:='feedback';label:='Neue Bewertung';
+    when 'marketplace_feedback_notifications' then
+      if new.notified_at is null then return new; end if;
+      area:='feedback';label:='Neue Bewertung';
   end case;
   insert into public.team_notifications(member_id,marketplace,category,event_key,title)
     select m.id,market,area,event,label from public.workspace_members m
@@ -175,10 +183,74 @@ $$;
 revoke all on function public.vinted_shipment_has_chat_alert(bigint) from public,anon;
 grant execute on function public.vinted_shipment_has_chat_alert(bigint) to authenticated;
 
+-- Nur das eigene Ereignis auflösen. Händler- und Transaktionsnummern bleiben privat.
+create function public.vinted_team_notification_target(p_notification_id bigint)
+returns table(connection_id uuid,conversation_id uuid,feedback_id text,item_image_url text)
+language plpgsql stable security definer set search_path = '' as $$
+declare v_workspace uuid; v_key text; v_source text;
+begin
+  select m.workspace_id,n.event_key into v_workspace,v_key
+  from public.team_notifications n join public.workspace_members m on m.id=n.member_id
+  where n.id=p_notification_id and n.marketplace='vinted' and m.user_id=(select auth.uid())
+    and public.team_has_permission(m.workspace_id,'vinted') and public.team_can_sell(m.workspace_id);
+  if not found then return; end if;
+  v_source:=split_part(v_key,':',2);
+  case split_part(v_key,':',1)
+    when 'marketplace_message_notifications' then
+      return query
+        select c.id,e.id,null::text,coalesce(nullif(e.body->>'itemImageUrl',''),p.body->>'imageUrl')
+        from public.marketplace_message_notifications msg
+        join public.marketplace_connections c on c.id=msg.connection_id and c.workspace_id=msg.workspace_id
+          and c.external_account_id=msg.external_account_id and c.marketplace='vinted'
+        join public.marketplace_account_entries e on e.id=msg.conversation_id and e.workspace_id=msg.workspace_id
+          and e.connection_id=c.id and e.kind='conversation'
+        left join public.marketplace_account_entries p on p.workspace_id=msg.workspace_id and p.connection_id=c.id
+          and p.kind='publication' and p.external_id=e.body->>'itemId'
+        where msg.id=v_source::bigint and msg.workspace_id=v_workspace and msg.notified_at is not null;
+    when 'marketplace_feedback_notifications' then
+      return query
+        select f.connection_id,null::uuid,f.external_feedback_id,
+          public.marketplace_feedback_item_image(f.workspace_id,f.connection_id,f.external_feedback_id)
+        from public.marketplace_feedback_notifications f
+        where f.id=v_source::bigint and f.workspace_id=v_workspace and f.notified_at is not null;
+    when 'marketplace_native_favorite_notifications' then
+      return query
+        select p.connection_id,null::uuid,null::text,p.body->>'imageUrl'
+        from public.marketplace_native_favorite_notifications fav
+        join public.marketplace_account_entries p on p.id=fav.entry_id and p.workspace_id=fav.workspace_id
+          and p.connection_id=fav.connection_id and p.kind='publication' and p.external_id=fav.item_id
+        where fav.id=v_source::uuid and fav.workspace_id=v_workspace and not fav.evidence_conflict;
+    when 'vinted_sale_draft_sources','vinted_shipping' then
+      return query
+        select sale.connection_id,null::uuid,null::text,coalesce(nullif(sale.body->>'imageUrl',''),p.body->>'imageUrl')
+        from (
+          select e.id from public.vinted_sale_draft_sources d
+          join public.marketplace_connections c on c.workspace_id=d.workspace_id and c.marketplace='vinted'
+            and c.external_account_id=d.seller_account_id
+          join public.marketplace_account_entries e on e.workspace_id=d.workspace_id and e.connection_id=c.id
+            and e.kind='sale' and e.external_id=d.transaction_id and e.body->>'sellerId'=d.seller_account_id
+          where d.workspace_id=v_workspace and d.id=case when v_key like 'vinted_sale_draft_sources:%' then v_source::uuid end
+          union all
+          select shipment.sale_id from public.vinted_shipments shipment
+          where shipment.workspace_id=v_workspace and shipment.id=case when v_key like 'vinted_shipping:%' then v_source::bigint end
+        ) source
+        join public.marketplace_account_entries sale on sale.id=source.id and sale.workspace_id=v_workspace and sale.kind='sale'
+        left join public.marketplace_account_entries p on p.workspace_id=v_workspace and p.connection_id=sale.connection_id
+          and p.kind='publication' and sale.body->>'itemCount'='1' and p.external_id=sale.body#>>'{itemIds,0}'
+        limit 1;
+    else return;
+  end case;
+end;
+$$;
+revoke all on function public.vinted_team_notification_target(bigint) from public,anon;
+grant execute on function public.vinted_team_notification_target(bigint) to authenticated;
+
 create function public.list_team_notifications()
-returns table(id bigint,workspace_id uuid,marketplace text,category text,title text,created_at timestamptz,read boolean)
+returns table(id bigint,workspace_id uuid,marketplace text,category text,title text,created_at timestamptz,read boolean,
+  connection_id uuid,conversation_id uuid,feedback_id text,item_image_url text)
 language sql stable security invoker set search_path = '' as $$
-  select n.id,m.workspace_id,n.marketplace,n.category,n.title,n.created_at,n.read
+  select n.id,m.workspace_id,n.marketplace,n.category,n.title,n.created_at,n.read,
+    target.connection_id,target.conversation_id,target.feedback_id,target.item_image_url
     from public.workspace_members m cross join lateral (
       select * from public.team_notifications where member_id=m.id
         -- Frühere Meldungen zu bestätigten und geprüften Inseraten bleiben gespeichert, aber ausgeblendet.
@@ -187,7 +259,9 @@ language sql stable security invoker set search_path = '' as $$
           or (category='shipping' and split_part(event_key,':',3) in ('Problem gemeldet','Rücksendung unterwegs')))
           and public.vinted_shipment_has_chat_alert(id))
         order by created_at desc,id desc limit 50
-    ) n where m.user_id=(select auth.uid()) order by n.created_at desc,n.id desc;
+    ) n
+    left join lateral public.vinted_team_notification_target(n.id) target on n.marketplace='vinted'
+    where m.user_id=(select auth.uid()) order by n.created_at desc,n.id desc;
 $$;
 revoke all on function public.list_team_notifications() from public,anon;
 grant execute on function public.list_team_notifications() to authenticated;

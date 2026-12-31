@@ -147,6 +147,27 @@ for (const [width, theme] of [
           },
         });
       });
+      await page.route('**/rest/v1/rpc/marketplace_read_feedback_notifications', (route) =>
+        route.fulfill({
+          json: {
+            workspaceId,
+            unreadCount: 1,
+            items: [
+              {
+                id: '31',
+                connectionId: accountIds[0],
+                accountName: 'Testkonto A',
+                authorName: 'Lina',
+                rating: 5,
+                isAutomatic: false,
+                feedbackId: 'member-review',
+                observedAt: new Date().toISOString(),
+                read: false,
+              },
+            ],
+          },
+        }),
+      );
       await page.goto('/marketplaces/vinted/overview');
       const header = page.locator('app-vinted-account-header');
       const tabs = page.getByRole('navigation', { name: 'Kontobereiche' });
@@ -197,6 +218,29 @@ for (const [width, theme] of [
       await filter.getByRole('button', { name: 'Von Mitgliedern' }).click();
       await expect(page.getByText('Schneller Versand.', { exact: true })).toBeVisible();
       await filter.getByRole('button', { name: 'Alle', exact: true }).click();
+      await filter.getByRole('button', { name: 'Automatisch' }).click();
+      await page.getByRole('button', { name: 'Benachrichtigungen', exact: true }).click();
+      await page
+        .locator('#header-notification-menu')
+        .getByRole('link')
+        .filter({ hasText: 'Neue Bewertung' })
+        .click();
+      const review = page.locator('article[data-feedback-id="member-review"]');
+      await expect(review).toBeFocused();
+      await expect(review).toBeInViewport();
+      await expect(review).toHaveClass(/ring-fb-brand-strong/);
+      await expect(review.locator('svg.fill-current').first()).toHaveCSS(
+        'fill',
+        'rgb(252, 198, 1)',
+      );
+      expect(
+        await review.evaluate(
+          (el) =>
+            getComputedStyle(el).backgroundColor !==
+            getComputedStyle(el.parentElement!).backgroundColor,
+        ),
+      ).toBe(true);
+      await expect(review).not.toHaveClass(/ring-fb-brand-strong/);
       await checkSurface(page, 'app-vinted-profile');
       await screenshot(page, `vinted-reviews-${width}-${theme}`, 'app-vinted-workspace');
       await page

@@ -8,7 +8,7 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 
 - Im Feed stehen beide Preise beim einzeiligen Titel. Die Liste zeigt größere Bilder. Größen sind in einem gemeinsamen Auswahlfeld gebündelt. Die Detailansicht zeigt die kompakte Kontowahl und das Verkäuferprofil. Käufe und Verkäufe öffnen rechts die gespeicherten Details.
 - Kontoverwalter mit Cloud-Versandfreigabe können bei einzelnen Euro-Artikeln eine Nachricht oder ein Angebot senden. Der Worker prüft vor dem Versand unter anderem Käuferrolle, Gegenpartei, Artikelpreis und Berechtigung. Der Postfachabgleich folgt auf eine Bestätigung. Bei unklarem Ausgang findet kein automatischer Neuversand statt.
-- Mit Beispieldaten 23 Ansichten einschließlich AXE und des Käuferchats vor und nach dem Angebot geprüft. Dazu 26 Browserfälle zu Feed, Postfach und Vinted-Ansichten, gezielte Angular-Tests, 262 Worker-Tests, Worker-Bau, Docker-Kontext und den gemeinsamen Vertrag geprüft. Keine echten Nachrichten, Angebote oder Zahlungen. Der Live-Erstversand und der zeitliche Abstand bis zum Import bleiben offen. Für den Worker ist der separate Marketplace-Release nötig.
+- Mit Beispieldaten 23 Ansichten einschließlich AXE und des Käuferchats vor und nach dem Angebot geprüft. Dazu 26 Browserfälle zu Feed, Postfach und Vinted-Ansichten, gezielte Angular-Tests, 273 Worker-Tests einschließlich Profilimport, Worker-Bau, Docker-Kontext und den gemeinsamen Vertrag geprüft. Keine echten Nachrichten, Angebote oder Zahlungen. Der Live-Erstversand und der zeitliche Abstand bis zum Import bleiben offen. Für den Worker ist der separate Marketplace-Release nötig.
 
 ## 2026-12-31 - Juna - Sniper-Fotos, Verhandlung und Übernahme von Vinted-Käufen nachgebessert
 
@@ -23,6 +23,12 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Karten getrennt, mobile Bedienelemente verdichtet und Kontowahl pro Nutzer und Arbeitsbereich gespeichert. Der Cloud-Dialog prüft Artikel und Identität, zeigt Preise, Verkäufer, Galerie, Tageskontingent und Anfragesperren. Der Originaldialog von Vinted übernimmt die Bestätigung. Lokale Sitzungen bleiben manuell.
 - Neue Kaufansicht mit Chatzuordnung und freiwilliger Übernahme eines abgeschlossenen, bestätigten EUR-Kaufs als Einkauf. Dieselbe Bestell-UUID verhindert doppelte Einkaufsentwürfe. Der Adressabgleich hat zusätzlich einen fehlenden Eintrag für Kategoriemarken aufgedeckt.
 - Gezielte Angular- und Worker-Tests, Worker-Bau, Docker-Kontext und 13 Browserfälle mit Testdaten geprüft. Die sechs unter Windows fehlgeschlagenen Workflow-Fälle liefen anschließend mit Linux bzw. gestartetem Docker erfolgreich. Die produktive Anbindung und ein realer Erstversand mit anschließender Postfachsynchronisation sind offen.
+
+## 2026-12-31 - Juna - Artikelbilder, Versandfilter und direkte Bewertungslinks in der Vinted-Glocke
+
+- Die Glocke nutzt für Meldungen aus Chats, Bewertungen und dem Team das eindeutig zugehörige Artikelfoto, sofern es vorliegt. Die Bewertungsmeldung führt zur markierten Bewertung des richtigen Kontos. Nach dem Wechsel in ein anderes Gespräch oder zurück zur Liste lässt sich derselbe Chatlink erneut öffnen.
+- Abholbereitschaft, Zustellung und Bestellabschluss sind separat schaltbar. Die Migration übernimmt bisherige Einstellungen und Zeitgrenzen. Die Glocke zeigt die Zahl einmal und verlinkt direkt zu den Vinted-Filtern. Die Bewertungskarten sind getrennt und gefüllte Sterne auch im Chat gelb.
+- Geprüft mit lokaler Migration und Schemaabgleich, Datenbankfällen zu Filtern, Rechten, Bildern und Ersatzmeldungen, Worker-Tests und Browserfällen mit Testdaten für Glocke, Chat, Bewertungen und Einstellungen. Keine Änderungen an echten Konten. Neue Zuordnungen aus dem Bewertungsimport kommen mit dem aktualisierten Worker und dem nächsten Profilabgleich.
 
 ## 2026-12-31 - Juna - Kategoriesuche mit einem Fokusring und einheitlichem Löschsymbol
 

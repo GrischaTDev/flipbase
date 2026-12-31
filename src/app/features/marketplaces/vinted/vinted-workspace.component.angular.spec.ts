@@ -582,7 +582,7 @@ describe('Vinted-Bereich in Flipbase', () => {
       'Versand für alle Vinted-Konten',
     );
     expect(settings?.querySelector('[role="combobox"]')).toBeNull();
-    expect(settings?.querySelectorAll('[role="switch"]').length).toBe(11);
+    expect(settings?.querySelectorAll('[role="switch"]')).toHaveLength(14);
     expect(
       TestBed.inject(MarketplaceFavoriteNotificationApiService).readSettings,
     ).toHaveBeenCalledWith({

@@ -205,11 +205,15 @@ begin
   if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   select count(*) into v_unread from public.marketplace_message_notifications n join public.marketplace_connections c on c.workspace_id=n.workspace_id and c.id=n.connection_id and c.external_account_id=n.external_account_id where n.workspace_id=p_workspace_id and n.notified_at is not null and n.cleared_at is null and n.conversation_id is not null and not n.read;
   with latest as (
-    select n.*,c.display_name,e.body->>'title' as sender_name from public.marketplace_message_notifications n
+    select n.*,c.display_name,e.body->>'title' as sender_name,
+      coalesce(nullif(e.body->>'itemImageUrl',''),p.body->>'imageUrl') as item_image_url
+    from public.marketplace_message_notifications n
     join public.marketplace_connections c on c.workspace_id=n.workspace_id and c.id=n.connection_id and c.external_account_id=n.external_account_id
     join public.marketplace_account_entries e on e.workspace_id=n.workspace_id and e.connection_id=n.connection_id and e.id=n.conversation_id and e.kind='conversation'
+    left join public.marketplace_account_entries p on p.workspace_id=n.workspace_id and p.connection_id=n.connection_id
+      and p.kind='publication' and p.external_id=e.body->>'itemId'
     where n.workspace_id=p_workspace_id and n.notified_at is not null and n.cleared_at is null order by n.notified_at desc,n.id desc limit 50
-  ) select coalesce(jsonb_agg(jsonb_build_object('id',n.id::text,'connectionId',n.connection_id,'conversationId',n.conversation_id,'accountName',n.display_name,'senderName',n.sender_name,
+  ) select coalesce(jsonb_agg(jsonb_build_object('id',n.id::text,'connectionId',n.connection_id,'conversationId',n.conversation_id,'accountName',n.display_name,'senderName',n.sender_name,'itemImageUrl',n.item_image_url,
     'eventKind',split_part(n.external_event_id,':',1),'notificationKind',n.notification_kind,'observedAt',n.notified_at,'read',n.read) order by n.notified_at desc,n.id desc),'[]'::jsonb) into v_items from latest n;
   return jsonb_build_object('workspaceId',p_workspace_id,'items',v_items,'unreadCount',v_unread);
 end;

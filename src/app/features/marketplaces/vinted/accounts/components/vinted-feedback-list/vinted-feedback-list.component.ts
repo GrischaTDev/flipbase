@@ -1,7 +1,17 @@
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
 import { vintedRatingScore } from '../../models/vinted-rating';
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import {
   LucideBot,
   LucideDynamicIcon,
@@ -51,7 +61,43 @@ export class VintedFeedbackListComponent {
     { value: 'member', label: 'Von Mitgliedern' },
     { value: 'automatic', label: 'Automatisch' },
   ] as const;
-  readonly activeFilter = signal<FeedbackFilter>('all');
+  readonly targetFeedbackId = input<string | null>();
+  readonly activeFilter = linkedSignal({
+    source: this.targetFeedbackId,
+    computation: (): FeedbackFilter => 'all',
+  });
+  readonly highlightedId = signal<string | null>(null);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  constructor() {
+    let focusedId: string | null = null;
+    afterRenderEffect((onCleanup) => {
+      const id = this.targetFeedbackId();
+      if (!id) {
+        focusedId = null;
+        return;
+      }
+      if (focusedId === id) return;
+      this.filteredFeedbacks();
+      const article = [
+        ...this.host.nativeElement.querySelectorAll<HTMLElement>('[data-feedback-id]'),
+      ].find((node) => node.dataset['feedbackId'] === id);
+      if (!article) {
+        // Ältere Bewertungen können im aktuellen Profil fehlen.
+        this.host.nativeElement.closest<HTMLElement>('[id^="reviews"]')?.focus();
+        return;
+      }
+      focusedId = id;
+      article.focus({ preventScroll: true });
+      article.scrollIntoView?.({ block: 'center' });
+      this.highlightedId.set(id);
+      const timer = setTimeout(() => this.highlightedId.set(null), 2500);
+      onCleanup(() => {
+        clearTimeout(timer);
+        this.highlightedId.set(null);
+      });
+    });
+  }
 
   readonly starIcon = LucideStar;
   readonly userIcon = LucideUser;
