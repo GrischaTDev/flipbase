@@ -201,6 +201,24 @@ export function buyerOfferOptions(payload: unknown, currency: string): VintedOff
   return { minCents, maxCents, limit, remaining, suggestions };
 }
 
+function sellerProfile(name: unknown, data: Record<string, unknown>, picture: unknown) {
+  const avatar = record(picture);
+  const sellerReviews = countOrNull(data['feedback_count']);
+  const score = data['feedback_reputation'];
+  return {
+    sellerName: text(name),
+    sellerAvatarUrl:
+      avatar && avatar['is_hidden'] !== true && avatar['hidden_at'] == null
+        ? photo(avatar['url'])
+        : null,
+    sellerReviews,
+    sellerRating:
+      sellerReviews && typeof score === 'number' && score >= 0 && score <= 1
+        ? Math.round(score * 50) / 10
+        : null,
+  };
+}
+
 export function buyerListing(scripts: string[], itemId: string) {
   const { candidates, resolve } = readVintedListingDocument(scripts, itemId);
   const item = candidates[0] ?? invalid();
@@ -229,11 +247,17 @@ export function buyerListing(scripts: string[], itemId: string) {
     return url ? [url] : [];
   });
   let description: string | null = null;
+  let profile: ReturnType<typeof sellerProfile> | undefined;
   for (const entry of plugins) {
     const plugin = record(resolve(entry));
-    if (plugin?.['type'] !== 'description' && plugin?.['name'] !== 'description') continue;
+    if (!plugin) continue;
+    const type = plugin['type'] ?? plugin['name'];
+    if (type !== 'description' && type !== 'user_info_header') continue;
     const data = record(resolve(plugin['data']));
-    if (id(data?.['item_id']) === itemId) description = text(resolve(data?.['description']));
+    if (!data || id(data['item_id']) !== itemId) continue;
+    if (type === 'description') description = text(resolve(data['description']));
+    else if (id(data['seller_id']) === sellerId)
+      profile = sellerProfile(resolve(data['name']), data, resolve(data['photo']));
   }
   // Artikel- und Fotoerstellung können vor der tatsächlichen Veröffentlichung liegen.
   const observedAt = new Date().toISOString();
@@ -242,6 +266,7 @@ export function buyerListing(scripts: string[], itemId: string) {
     pastTimestampOrNull(resolve(item['published_at_ts']), observedAt);
   return {
     sellerId,
+    profile,
     priceCents,
     currency,
     title,
@@ -302,7 +327,7 @@ export async function readVintedBuyerItemPage(
     /^\/items\/(\d+)(?:-|\/?$)/.exec(address.pathname)?.[1] !== itemId
   )
     return invalid();
-  const { sellerId, ...listing } = buyerListing(
+  const { sellerId, profile, ...listing } = buyerListing(
     await page.locator('script:not([src])').allTextContents(),
     itemId,
   );
@@ -314,11 +339,11 @@ export async function readVintedBuyerItemPage(
     ...listing,
     itemId,
     sellerId,
-    sellerAvatarUrl: null,
+    sellerAvatarUrl: profile?.sellerAvatarUrl ?? null,
     publicationAgeLabel: vintedPublicationAgeLabel(age, new Date().toISOString()) ? age : null,
-    sellerName: null,
-    sellerRating: null,
-    sellerReviews: null,
+    sellerName: profile?.sellerName ?? null,
+    sellerRating: profile?.sellerRating ?? null,
+    sellerReviews: profile?.sellerReviews ?? null,
     available:
       sellerId !== accountId &&
       (await page
@@ -350,7 +375,7 @@ export async function readVintedBuyerItemPage(
   ) {
     item.options = buyerOfferOptions(await response.json().catch(() => null), listing.currency);
   }
-  if (includeProfile && !item.rateLimited) {
+  if (includeProfile && !item.rateLimited && (!item.sellerName || item.sellerReviews === null)) {
     const result = await readVintedJson(page, '/api/v2/users/' + sellerId).catch(
       (error: unknown) => {
         if (error instanceof VintedImportRequestError && error.reason === 'rate_limited')
@@ -360,14 +385,13 @@ export async function readVintedBuyerItemPage(
     );
     const seller = record(record(result)?.['user']);
     if (seller && id(seller['id']) === sellerId) {
-      item.sellerName = text(seller['login']);
-      const avatar = record(seller['photo']);
-      if (avatar && avatar['is_hidden'] !== true && avatar['hidden_at'] == null)
-        item.sellerAvatarUrl = photo(avatar['url']);
-      item.sellerReviews = countOrNull(seller['feedback_count']);
-      const score = seller['feedback_reputation'];
-      if (item.sellerReviews && typeof score === 'number' && score >= 0 && score <= 1)
-        item.sellerRating = Math.round(score * 50) / 10;
+      const current = sellerProfile(seller['login'], seller, seller['photo']);
+      item.sellerName ??= current.sellerName;
+      item.sellerAvatarUrl ??= current.sellerAvatarUrl;
+      if (item.sellerReviews === null) {
+        item.sellerReviews = current.sellerReviews;
+        item.sellerRating = current.sellerRating;
+      }
     }
   }
   return parseBuyerResponse({ kind: 'item', item });

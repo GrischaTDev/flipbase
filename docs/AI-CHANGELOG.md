@@ -13,6 +13,13 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Der vollständige Ablauf ohne vorhandenes Konto bestand im Browser mit nachgebauter Erweiterung am Desktop und bei 390 px einschließlich AXE. Kein Test mit der Erweiterung aus dem Store und einem echten Vinted-Konto.
 - Offen: Der Store-Link funktioniert erst nach der Freigabe durch Google, deshalb vorher nicht ausliefern. Die Freigabe gilt weiterhin 24 Stunden ohne automatische Verlängerung. Die Testanleitung für die Prüfer ist in der Dokumentation angepasst, im Dashboard noch nicht.
 
+## 2027-01-01 - Juna - Vinted-Inserate wieder vollständig laden und die Kasse direkt öffnen
+
+- Die beiden beobachteten Kontositzungen endeten laut Serverprotokoll sauber. Ein erneuter Stopp verdeckte den Lesefehler. Der bisherige Leser brach bei aktuellen öffentlichen Inseraten an wiederverwendeten Stream-Kennungen ab und erkannte Kategoriekennungen als Text nicht.
+- Der Leser trennt Next-Streams von Artikeldaten und prüft das zugehörige Verkäuferprofil direkt auf der Seite. Ohne gespeicherte Auswahl ist das erste Konto vorbelegt. Foto und Titel zeigen die Details. „Verhandeln“ öffnet die Preiswahl und „Kaufen“ öffnet die Vinted-Kasse ohne konkurrierende Lesesitzung.
+- Drei aktuelle öffentliche Artikeldokumente mit simulierter Identität im isolierten Leser geprüft. Alle lieferten Profil, Bewertung und drei bis vier Fotos. In Firefox den Kaufklick vor der Weiterleitung abgefangen. Keine echte Kasse, Zahlung, Nachricht oder Angebot ausgelöst.
+- Sieben Browserfälle zum Feed, zusätzliche Desktop- und Handyabläufe mit AXE, 70 Angular- und 54 Worker-Tests sowie den Firefox-Fall zum Lesen verkaufter Artikel geprüft. Der erste Aufruf der angemeldeten Kasse nach Veröffentlichung bleibt offen.
+
 ## 2027-01-01 - Juna - Paket und Angaben für den Chrome Web Store
 
 - Ein Supportfall zeigte: Die App beschreibt die Installation der Erweiterung, bietet aber keinen Download. Der Einrichtungsablauf steht an vier Stellen, legt das Konto vor der Installation an und erkennt die Erweiterung erst nach dem Neuladen.

@@ -170,7 +170,7 @@ describe('DealCardComponent', () => {
     ).toBe(true);
     expect(card.textContent).toContain('inkl. Schutz');
     expect(card.querySelector('time')?.getAttribute('datetime')).toBe(item.first_seen_at);
-    expect(card.querySelectorAll('app-button')).toHaveLength(3);
+    expect(card.querySelectorAll('app-button')).toHaveLength(4);
     expect((await axe.run(card)).violations).toEqual([]);
   });
 
@@ -199,7 +199,7 @@ describe('DealCardComponent', () => {
     expect(card.textContent).toContain('Gr. 42');
     expect(card.textContent).toContain('Sehr gut');
     expect(card.textContent).toContain('inkl. Schutz');
-    expect(card.querySelectorAll('app-button')).toHaveLength(3);
+    expect(card.querySelectorAll('app-button')).toHaveLength(4);
     expect((await axe.run(card)).violations).toEqual([]);
   });
 
@@ -231,12 +231,13 @@ describe('DealCardComponent', () => {
       expect(card.querySelector('h3 button')?.getAttribute('title')).toBe(item.title);
       const actions = card.querySelector('[aria-label="Artikelaktionen"]')!;
       expect(actions.previousElementSibling?.textContent).toMatch(/15.*18.*inkl\. Schutz/s);
-      expect(actions.querySelectorAll('app-button')).toHaveLength(3);
-      expect(actions.querySelector('button[aria-label="Kaufen / Verhandeln"]')).not.toBeNull();
+      expect(actions.querySelectorAll('app-button')).toHaveLength(4);
+      expect(actions.querySelector('button[aria-label="Kaufen"]')).not.toBeNull();
+      expect(actions.querySelector('button[aria-label="Verhandeln"]')).not.toBeNull();
     },
   );
 
-  it('öffnet Details über Bild, Titel und Kaufaktion, aber nicht beim Merken', () => {
+  it('trennt Bild und Titel von Kasse und Verhandlung und öffnet beim Merken nichts', () => {
     const fixture = TestBed.createComponent(DealCardComponent);
     fixture.componentRef.setInput('item', item);
     const inspected = vi.fn();
@@ -248,9 +249,14 @@ describe('DealCardComponent', () => {
     expect(inspected).not.toHaveBeenCalled();
     card.querySelector<HTMLButtonElement>('button[aria-label$="in Großansicht öffnen"]')?.click();
     card.querySelector<HTMLButtonElement>('h3 button')?.click();
-    card.querySelector<HTMLButtonElement>('button[aria-label="Kaufen / Verhandeln"]')?.click();
-    expect(inspected).toHaveBeenCalledTimes(3);
-    expect(inspected).toHaveBeenCalledWith(item);
+    card.querySelector<HTMLButtonElement>('button[aria-label="Kaufen"]')?.click();
+    card.querySelector<HTMLButtonElement>('button[aria-label="Verhandeln"]')?.click();
+    expect(inspected.mock.calls).toEqual([
+      [{ item, action: null }],
+      [{ item, action: null }],
+      [{ item, action: 'buy' }],
+      [{ item, action: 'offer' }],
+    ]);
   });
 
   it('ersetzt ein defektes Hauptbild durch das nächste sichere Bild und zeigt danach den Leerzustand', () => {

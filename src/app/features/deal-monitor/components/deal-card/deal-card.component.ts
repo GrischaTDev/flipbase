@@ -11,7 +11,12 @@ import {
   signal,
 } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { LucideExternalLink, LucideHeart, LucideShoppingCart } from '@lucide/angular';
+import {
+  LucideExternalLink,
+  LucideHandshake,
+  LucideHeart,
+  LucideShoppingCart,
+} from '@lucide/angular';
 import { isImagePreloaded } from '../../../../core/utils/preload-image';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import {
@@ -21,6 +26,7 @@ import {
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import {
   FRESH_ARTICLE_MS,
+  DealSelection,
   FeedItem,
   safeVintedImage,
   safeVintedLink,
@@ -40,7 +46,7 @@ import type { FeedCardStyle } from '../../utils/feed-view';
 export class DealCardComponent {
   readonly item = input.required<FeedItem>();
   readonly cardStyle = input<FeedCardStyle>('photo');
-  readonly inspect = output<FeedItem>();
+  readonly inspect = output<DealSelection>();
   protected readonly isPreloaded = isImagePreloaded;
 
   readonly favoritesService = inject(DealFavoritesService);
@@ -55,6 +61,7 @@ export class DealCardComponent {
   );
   readonly icons = {
     cart: LucideShoppingCart,
+    offer: LucideHandshake,
     external: LucideExternalLink,
     heart: LucideHeart,
   };
@@ -129,8 +136,8 @@ export class DealCardComponent {
     void this.favoritesService.toggle(this.item());
   }
 
-  openDetail(event?: Event): void {
+  openDetail(event?: Event, action: DealSelection['action'] = null): void {
     event?.stopPropagation();
-    this.inspect.emit(this.item());
+    this.inspect.emit({ item: this.item(), action });
   }
 }

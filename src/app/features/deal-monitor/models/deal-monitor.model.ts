@@ -37,6 +37,10 @@ export interface FeedItem {
   catalog_id: number | null;
   category_path: string | null;
 }
+export interface DealSelection {
+  item: FeedItem;
+  action: 'buy' | 'offer' | null;
+}
 export interface FeedPage {
   items: FeedItem[];
   covered: boolean;

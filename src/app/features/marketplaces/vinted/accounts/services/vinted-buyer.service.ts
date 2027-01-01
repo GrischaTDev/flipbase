@@ -197,7 +197,6 @@ export class VintedBuyerService {
     const presence = new AbortController();
     const connected = signal ? AbortSignal.any([signal, presence.signal]) : presence.signal;
     let session: string | undefined;
-    let receiptReceived = false;
     try {
       await new Promise<void>((ready, reject) => {
         const timeout = setTimeout(() => {
@@ -234,11 +233,16 @@ export class VintedBuyerService {
           signal: AbortSignal.any([connected, AbortSignal.timeout(sending ? 90_000 : 45_000)]),
         },
       );
+      // Nach einem abgebrochenen Browserauftrag hat der Worker die Sitzung schon beendet.
+      if (result.status === 410) {
+        session = undefined;
+        if (sending) return { outcome: 'unknown', errorCode: 'unconfirmed' };
+        throw new Error('Die Vinted-Sitzung wurde beendet. Bitte lade die Daten erneut.');
+      }
       if (sending) {
         if (!result.ok) return { outcome: 'unknown', errorCode: 'unconfirmed' };
         const receipt = parseBuyerReceipt(await result.json());
         if (!active()) throw new Error('Die Kontoauswahl hat sich geändert.');
-        receiptReceived = true;
         return receipt;
       }
       if (!result.ok) throw new Error('Die Vinted-Daten sind gerade nicht verfügbar.');
@@ -252,10 +256,8 @@ export class VintedBuyerService {
     } finally {
       try {
         if (session) {
-          const closing = this.browser.close(scope, session, token);
-          // Eine fehlende Stoppbestätigung ändert den bereits geprüften Versandbeleg nicht.
-          if (receiptReceived) await closing.catch(() => undefined);
-          else await closing;
+          // Weder geprüfte Daten noch der ursprüngliche Fehler dürfen beim Aufräumen verloren gehen.
+          await this.browser.close(scope, session, token).catch(() => undefined);
         }
       } finally {
         presence.abort();

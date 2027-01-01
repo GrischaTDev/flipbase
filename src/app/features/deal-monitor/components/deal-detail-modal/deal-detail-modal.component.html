@@ -1,10 +1,11 @@
 @let account = buyer.selected();
 @let listing = detail();
 @let mode = action();
-@if (account && listing && mode === 'buy') {
+@let checkout = checkoutItemId() || (mode === 'buy' ? listing?.itemId : null);
+@if (account && checkout) {
   <app-vinted-buyer-dialog
     [account]="account"
-    [itemId]="listing.itemId"
+    [itemId]="checkout"
     mode="buy"
     (closed)="closed.emit()"
   />
@@ -91,6 +92,10 @@
             >
           } @else if (!buyer.options().length) {
             <span>Kein verbundenes Käuferkonto verfügbar</span>
+          } @else if (!account) {
+            <span role="alert"
+              >Das gespeicherte Konto ist nicht verfügbar. Wähle ein Käuferkonto.</span
+            >
           } @else if (account?.executionMode === 'local') {
             <span>Konto bei Vinted prüfen · {{ account?.displayName }}</span>
           } @else if ((listing && !listing.available) || item().is_hidden) {
