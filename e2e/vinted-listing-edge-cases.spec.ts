@@ -2090,7 +2090,26 @@ async function shirtPhoto(page: Page, cast: readonly [number, number, number], s
   );
 }
 
-test('Farben eines veröffentlichten Inserats an ein Referenzfoto angleichen und speichern @marketplace-preview', async ({
+/** PNG im Hochformat der Bild-KI, auf Wunsch gleichmäßig heller. */
+async function asPng(page: Page, source: string, brightness = 1): Promise<string> {
+  return page.evaluate(
+    async ({ source, brightness }) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 1536;
+      const context = canvas.getContext('2d')!;
+      context.filter = `brightness(${brightness})`;
+      context.drawImage(image, 0, 0, 1024, 1536);
+      return canvas.toDataURL('image/png').split(',')[1]!;
+    },
+    { source, brightness },
+  );
+}
+
+test('Studiolicht und Tragebild ergänzen ein veröffentlichtes Inserat @marketplace-preview', async ({
   page,
 }) => {
   const { content } = listingCurrentContentFixture();
@@ -2140,12 +2159,35 @@ test('Farben eines veröffentlichten Inserats an ein Referenzfoto angleichen und
       },
     }),
   );
+  // Die Bild-KI liefert dasselbe Motiv heller; das Tragebild ist ein eigenes Foto.
+  const worn = await asPng(
+    page,
+    'data:image/jpeg;base64,' + (await shirtPhoto(page, [0.4, 1, 0.4], 60)).toString('base64'),
+  );
+  const requests: Record<string, string>[] = [];
+  await page.route('**/functions/v1/vinted-photo-background-mask', async (route) => {
+    const request = route.request().postDataJSON() as Record<string, string>;
+    requests.push(request);
+    const light = request['action'] === 'studio-light';
+    return route.fulfill({
+      json: {
+        imageMimeType: 'image/png',
+        imageBase64: light ? await asPng(page, request['imageDataUrl']!, 1.3) : worn,
+      },
+    });
+  });
   const reservations: Record<string, unknown>[] = [];
   await page.route('**/rest/v1/rpc/marketplace_reserve_listing_edit_image', (route) => {
     reservations.push(route.request().postDataJSON());
-    return route.fulfill({ json: { id: '8', storagePath: localImage('8').storagePath } });
+    const id = String(7 + reservations.length);
+    return route.fulfill({ json: { id, storagePath: localImage(id).storagePath } });
   });
-  let uploaded: Buffer | undefined;
+  const media: Record<string, unknown>[] = [];
+  await page.route('**/rest/v1/vinted_media_library*', (route) => {
+    if (route.request().method() === 'POST') media.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: [] });
+  });
+  const uploads = new Map<string, Buffer>();
   await page.route('**/storage/v1/**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -2168,11 +2210,9 @@ test('Farben eines veröffentlichten Inserats an ein Referenzfoto angleichen und
       body: new Uint8Array(request.postDataBuffer()!),
     }).formData();
     const file = Array.from(form.values()).find((value) => typeof value !== 'string');
-    if (!file || typeof file === 'string') throw new Error('Angeglichenes Foto fehlt.');
-    uploaded = Buffer.from(await file.arrayBuffer());
-    return route.fulfill({
-      json: { Key: 'marketplace-listing-media/' + localImage('8').storagePath },
-    });
+    if (!file || typeof file === 'string') throw new Error('Hochgeladenes Foto fehlt.');
+    uploads.set(path.split('/object/').at(-1)!, Buffer.from(await file.arrayBuffer()));
+    return route.fulfill({ json: { Key: path.split('/object/').at(-1) } });
   });
   const intents: VintedListingEditIntent[] = [];
   await page.route('**/marketplace-browser/listings/edit/intent', (route) => {
@@ -2186,65 +2226,117 @@ test('Farben eines veröffentlichten Inserats an ein Referenzfoto angleichen und
   const save = detail.getByRole('button', { name: 'Speichern', exact: true });
   await expect(save).toBeDisabled();
   await detail.getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true }).click();
-  await detail.getByRole('tab', { name: 'Optik', exact: true }).click();
-  const match = detail.getByRole('region', { name: 'Farben angleichen', exact: true });
-  await expect(match.getByRole('combobox', { name: 'Referenzfoto', exact: true })).toContainText(
-    'Titelbild',
-  );
-  await match.getByRole('button', { name: 'Angleichen', exact: true }).click();
-  await expect(match.getByRole('listitem')).toHaveCount(2);
-  await expect(match.getByText('Unsicher', { exact: true })).toHaveCount(0);
-  for (const width of [390, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    await match.scrollIntoViewIfNeeded();
-    await page.evaluate(axe.source);
-    expect(
-      await match.evaluate(
-        async (element) =>
-          (await (window as unknown as { axe: typeof axe }).axe.run(element as HTMLElement))
-            .violations,
-      ),
-    ).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
-  }
-  await match.getByRole('checkbox', { name: 'Foto 3', exact: true }).click();
-  await match.getByRole('button', { name: 'Übernehmen', exact: true }).click();
-  await expect(match.getByRole('listitem')).toHaveCount(0);
-  await expect(detail.getByText('Fotoanpassungen aktiv', { exact: true })).toBeVisible();
-  await detail.getByRole('button', { name: 'Fertig & zurück', exact: true }).click();
+  const areas = detail.getByRole('tablist', { name: 'Bereiche im KI-Fotostudio', exact: true });
+  await areas.getByRole('tab', { name: 'KI-Studiolicht', exact: true }).click();
+  const light = detail.getByRole('region', { name: 'KI-Studiolicht', exact: true });
+  await expect(light.getByText('30 Credits · 3 Fotos', { exact: true })).toBeVisible();
+  const studio = detail.locator('app-vinted-photo-studio');
+  const checkStudio = async () => {
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await areas.scrollIntoViewIfNeeded();
+      for (const tab of await areas.getByRole('tab').all()) await expect(tab).toBeInViewport();
+      await page.evaluate(axe.source);
+      expect(
+        await studio.evaluate(
+          async (element) =>
+            (await (window as unknown as { axe: typeof axe }).axe.run(element as HTMLElement))
+              .violations,
+        ),
+      ).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+    }
+  };
+  await checkStudio();
+  await light.getByRole('button', { name: 'Studiolicht anwenden', exact: true }).click();
+  await expect(light.getByText('3 Fotos fertig', { exact: true })).toBeVisible();
+  // Ohne Referenz gibt das erste Ergebnis das Licht der übrigen Fotos vor.
+  expect(
+    requests.map(({ action, lightReferenceDataUrl }) => [action, !!lightReferenceDataUrl]),
+  ).toEqual([
+    ['studio-light', false],
+    ['studio-light', true],
+    ['studio-light', true],
+  ]);
+  await expect.poll(() => media.length).toBe(3);
+  await checkStudio();
+  await light
+    .getByRole('button', { name: 'Foto 3 von der Übernahme ausschließen', exact: true })
+    .click();
+
+  const back = detail.getByRole('button', { name: 'Fertig & zurück', exact: true });
+  await areas.getByRole('tab', { name: 'Optik', exact: true }).click();
+  await back.click();
+  const dialog = page.getByRole('dialog', { name: 'KI-Bilder nicht übernommen' });
+  await dialog.getByRole('button', { name: 'Ergebnis ansehen', exact: true }).click();
+  await light.getByRole('button', { name: '2 Bilder übernehmen', exact: true }).click();
+  await expect(
+    light.getByText('Studiolicht für 2 Fotos übernommen.', { exact: true }),
+  ).toBeVisible();
+
+  await areas.getByRole('tab', { name: 'KI-Tragebild', exact: true }).click();
+  await detail.locator('[data-tryon-generate] button').click();
+  await detail
+    .getByRole('button', { name: 'Als zusätzliches Foto übernehmen', exact: true })
+    .click();
+  await expect.poll(() => media.length).toBe(4);
+  await back.click();
+  await expect(studio).toHaveCount(0);
   await save.click();
   await expect(page.locator('app-toast-container')).toContainText(
     'Inserat erfolgreich aktualisiert',
   );
-  expect(reservations).toHaveLength(1);
-  expect(reservations[0]).toMatchObject({
-    p_entry_id: entryId,
-    p_look: { resize: null, photoAdjustments: { '2': { sharpness: 0, flipX: false } } },
-  });
-  expect(reservations[0]).not.toHaveProperty('p_crop');
   const base = ['fb:1', 'fb:2', 'fb:3'];
-  expect(intents[0]?.photos).toEqual({ base, desired: base, replacements: { 'fb:2': 'fb:8' } });
-  // Dieselbe Stelle des Untergrunds stimmt danach mit dem Referenzfoto überein.
-  const background = (photo: Buffer) =>
-    page.evaluate(async (base64) => {
-      const image = new Image();
-      image.src = 'data:image/jpeg;base64,' + base64;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.naturalWidth;
-      canvas.height = image.naturalHeight;
-      const context = canvas.getContext('2d')!;
-      context.drawImage(image, 0, 0);
-      return [...context.getImageData(20, 20, 1, 1).data.slice(0, 3)];
-    }, photo.toString('base64'));
-  const distance = async (photo: Buffer) => {
-    const [reference, color] = [await background(photos[0]!), await background(photo)];
-    return Math.max(...color.map((value, index) => Math.abs(value - reference[index]!)));
+  const photosIntent = intents[0]!.photos!;
+  expect(photosIntent.base).toEqual(base);
+  expect(photosIntent.desired).toHaveLength(4);
+  const added = photosIntent.desired[3]!;
+  expect(photosIntent.desired.slice(0, 3)).toEqual(base);
+  expect(Object.keys(photosIntent.replacements ?? {}).sort()).toEqual(['fb:1', 'fb:2']);
+  expect([...Object.values(photosIntent.replacements!), added].sort()).toEqual([
+    'fb:10',
+    'fb:8',
+    'fb:9',
+  ]);
+  const color = (photo: Buffer, x: number, y: number) =>
+    page.evaluate(
+      async ({ base64, x, y }) => {
+        const image = new Image();
+        image.src = 'data:image/jpeg;base64,' + base64;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+      },
+      { base64: photo.toString('base64'), x, y },
+    );
+  const uploaded = (key: string) => {
+    const upload = uploads.get('marketplace-listing-media/' + localImage(key.slice(3)).storagePath);
+    if (!upload) throw new Error('Kein Upload zu ' + key);
+    return upload;
   };
-  expect(await distance(photos[1]!)).toBeGreaterThan(12);
-  expect(await distance(uploaded!)).toBeLessThanOrEqual(5);
+  // Foto 2 wird überall heller, der Artikel behält seine Farbe.
+  const relit = uploaded(photosIntent.replacements!['fb:2']!);
+  for (const [x, y] of [
+    [20, 20],
+    [280, 380],
+    [150, 200],
+  ] as const) {
+    const before = await color(photos[1]!, x, y);
+    const after = await color(relit, x, y);
+    for (const channel of [0, 1, 2]) {
+      const gain = after[channel]! / before[channel]!;
+      expect(gain).toBeGreaterThan(1.1);
+      expect(gain).toBeLessThan(1.45);
+    }
+  }
+  const tryon = await color(uploaded(added), 20, 20);
+  expect(tryon[1]! - tryon[0]!).toBeGreaterThan(40);
   await checkPage(page, errors);
 });
 
@@ -3842,6 +3934,9 @@ for (const [width, theme] of [
         const tryonTab = editor.getByRole('tab', { name: 'KI-Tragebild', exact: true });
         await expect(tryonTab).toBeFocused();
         await tryonTab.press('ArrowRight');
+        const lightTab = editor.getByRole('tab', { name: 'KI-Studiolicht', exact: true });
+        await expect(lightTab).toBeFocused();
+        await lightTab.press('ArrowRight');
         const opticsTab = editor.getByRole('tab', { name: 'Optik', exact: true });
         await expect(opticsTab).toBeFocused();
         const opticsPreview = editor.getByRole('img', { name: /^Vorschau für / });
@@ -4038,7 +4133,7 @@ for (const [width, theme] of [
       await expect(apply).toHaveCount(0);
       await expect(backgroundEditor).toBeVisible();
       expect(uploadCount).toBe(0);
-      const remove = editor.getByRole('button', { name: 'KI-Hintergrund entfernen', exact: true });
+      const remove = editor.getByRole('button', { name: 'KI-Bearbeitung entfernen', exact: true });
       const galleryPhoto = editor.getByRole('img', { name: /^Vorschau für / });
       await expect(remove).toBeEnabled();
       await expect(galleryPhoto).toHaveAttribute('src', /^blob:/);
@@ -4518,7 +4613,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   expect(saved.size).toBe(0);
 
   const galleryPhoto = editor.getByRole('img', { name: /^Vorschau für / });
-  const remove = editor.getByRole('button', { name: 'KI-Hintergrund entfernen', exact: true });
+  const remove = editor.getByRole('button', { name: 'KI-Bearbeitung entfernen', exact: true });
   for (const [index, photo] of fixtures.entries()) {
     await galleryButton(index).tap();
     await expect(galleryPhoto).toHaveAttribute('src', /^blob:/);

@@ -5,16 +5,26 @@ import {
   computed,
   contentChild,
   effect,
+  inject,
   input,
   linkedSignal,
   output,
   signal,
   viewChild,
 } from '@angular/core';
-import { LucideCrop, LucideFlipHorizontal2, LucideRotateCw } from '@lucide/angular';
+import {
+  LucideCrop,
+  LucideFlipHorizontal2,
+  LucideImage,
+  LucideLightbulb,
+  LucideRotateCw,
+  LucideShirt,
+  LucideSlidersHorizontal,
+} from '@lucide/angular';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
 import { MobileSaveBarComponent } from '../../../../../../shared/components/mobile-save-bar/mobile-save-bar.component';
 import { CardComponent } from '../../../../../../shared/components/card/card.component';
+import { ConfirmDialogService } from '../../../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { CustomSelectComponent } from '../../../../../../shared/components/custom-select/custom-select.component';
 import { EntryPageLayoutComponent } from '../../../../../../shared/components/entry-page-layout/entry-page-layout.component';
 import type { ListingImageDraft } from '../../../../../../shared/components/listing-image-editor/listing-image-draft';
@@ -31,24 +41,26 @@ import {
   LIGHT_COLOR_SLIDERS,
   type VintedPhotoSliderKey,
 } from '../../models/vinted-photo-adjustment-sliders';
+import type { RelistBackgroundReplacement } from '../../models/relist-photo-background-style';
+import type { VintedStudioResult } from '../../services/vinted-photo-studio-archive';
 import type { VintedListingPhotoScope } from '../../services/vinted-listing-photo-source.service';
 import { RelistPhotoBackgroundEditorComponent } from '../relist-photo-background-editor/relist-photo-background-editor.component';
 import {
   VintedListingPhotoPreviewComponent,
   type VintedListingPhotoPreviewFullscreenRequest,
 } from '../../../listings/components/vinted-listing-editor/vinted-listing-photo-preview.component';
-import { VintedPhotoColorMatchComponent } from './vinted-photo-color-match.component';
 import { VintedPhotoOrderComponent, type VintedPhotoMove } from './vinted-photo-order.component';
 import {
   VintedPhotoStudioLightboxComponent,
   type VintedPhotoLightboxInitialMode,
   type VintedPhotoLightboxItem,
 } from './vinted-photo-studio-lightbox.component';
+import { VintedPhotoStudioLightComponent } from './vinted-photo-studio-light.component';
 import { VintedPhotoStudioTryonComponent } from './vinted-photo-studio-tryon.component';
 
 type StudioLightboxState =
   | {
-      readonly source: 'background-tiles';
+      readonly source: 'background-tiles' | 'light-tiles';
       readonly key: string;
       readonly initialMode: VintedPhotoLightboxInitialMode;
     }
@@ -63,7 +75,7 @@ type StudioLightboxState =
       readonly initialMode: VintedPhotoLightboxInitialMode;
     };
 
-export type VintedPhotoStudioTab = 'background' | 'adjust' | 'tryon';
+export type VintedPhotoStudioTab = 'background' | 'tryon' | 'light' | 'adjust';
 
 @Component({
   selector: 'app-vinted-photo-studio',
@@ -76,8 +88,8 @@ export type VintedPhotoStudioTab = 'background' | 'adjust' | 'tryon';
     EntryPageLayoutComponent,
     NgTemplateOutlet,
     VintedListingPhotoPreviewComponent,
-    VintedPhotoColorMatchComponent,
     VintedPhotoOrderComponent,
+    VintedPhotoStudioLightComponent,
     VintedPhotoStudioLightboxComponent,
     VintedPhotoStudioTryonComponent,
   ],
@@ -112,9 +124,10 @@ export class VintedPhotoStudioComponent {
   readonly cropEditorOpen = input(false);
   readonly cropError = input<string | null>(null);
   readonly previewOverrides = input<Readonly<Record<string, string>>>({});
-  readonly mediaFolderId = input<string | null>(null);
-  /** Bei bestehenden Inseraten landen KI-Bilder in der Mediathek, nur die Optik gehört zum Inserat. */
-  readonly libraryOnly = input(false);
+  /** Sichert jedes fertige KI-Bild, noch bevor es übernommen oder verworfen wird. */
+  readonly storeResult = input<(result: VintedStudioResult) => void>();
+  /** Bei veröffentlichten Inseraten liegen Zuschnitt und Reihenfolge in der Fotobox. */
+  readonly canArrange = input(true);
   readonly initialTab = input<VintedPhotoStudioTab>('background');
 
   readonly closed = output<void>();
@@ -128,12 +141,14 @@ export class VintedPhotoStudioComponent {
   readonly sliderChange = output<{ key: VintedPhotoSliderKey; value: string }>();
   readonly sliderWheel = output<{ key: VintedPhotoSliderKey; event: WheelEvent }>();
   readonly sliderReset = output<VintedPhotoSliderKey>();
-  readonly colorsMatched = output<Readonly<Record<string, VintedListingPhotoAdjustment>>>();
   readonly rotate90 = output<void>();
   readonly flipX = output<void>();
   readonly cropRequested = output<void>();
   readonly backgroundReplacementRemoved = output<void>();
+  readonly lightAccepted = output<readonly RelistBackgroundReplacement[]>();
   readonly photoAdded = output<File>();
+
+  private readonly confirm = inject(ConfirmDialogService);
 
   protected readonly icons = {
     rotate: LucideRotateCw,
@@ -142,8 +157,19 @@ export class VintedPhotoStudioComponent {
   };
 
   protected readonly activeTab = linkedSignal<VintedPhotoStudioTab>(() => this.initialTab());
+  /** Einmal geöffnete Bereiche bleiben bestehen, damit ein Wechsel kein Ergebnis verwirft. */
+  protected readonly openedTabs = linkedSignal<VintedPhotoStudioTab, ReadonlySet<string>>({
+    source: this.activeTab,
+    computation: (tab, previous) => new Set([...(previous?.value ?? []), tab]),
+  });
   protected readonly backgroundEditor = contentChild(RelistPhotoBackgroundEditorComponent);
   private readonly tryonEditor = viewChild(VintedPhotoStudioTryonComponent);
+  private readonly lightEditor = viewChild(VintedPhotoStudioLightComponent);
+  /** Bereich mit Fotoauswahl, der gerade offen ist. */
+  protected readonly seriesEditor = computed(() => {
+    if (this.activeTab() === 'background') return this.backgroundEditor();
+    return this.activeTab() === 'light' ? this.lightEditor() : undefined;
+  });
   protected readonly lightboxState = signal<StudioLightboxState | null>(null);
   protected readonly lightboxItems = computed<readonly VintedPhotoLightboxItem[]>(() => {
     const state = this.lightboxState();
@@ -151,11 +177,14 @@ export class VintedPhotoStudioComponent {
     if (state.source === 'background-tiles') {
       return this.backgroundEditor()?.doneLightboxItems() ?? [];
     }
+    if (state.source === 'light-tiles') {
+      return this.lightEditor()?.doneLightboxItems() ?? [];
+    }
     if (state.source === 'tryon') {
       const item = this.tryonEditor()?.lightboxItem();
       return item ? [item] : [];
     }
-    return [state.item];
+    return state.source === 'preview' ? [state.item] : [];
   });
   protected readonly lightboxActiveKey = computed(() => {
     const state = this.lightboxState();
@@ -165,25 +194,26 @@ export class VintedPhotoStudioComponent {
   protected readonly lightboxInitialMode = computed<VintedPhotoLightboxInitialMode>(
     () => this.lightboxState()?.initialMode ?? 'compare',
   );
-  protected readonly backgroundBusy = computed(() => this.backgroundEditor()?.busy() ?? false);
-  protected readonly tryonBusy = computed(() => this.tryonEditor()?.generating() ?? false);
+  protected readonly generating = computed(
+    () =>
+      !!this.backgroundEditor()?.busy() ||
+      !!this.tryonEditor()?.generating() ||
+      !!this.lightEditor()?.busy(),
+  );
   protected readonly temporaryPreview = computed(() => {
-    if (this.activeTab() === 'background') return this.backgroundEditor()?.previewUrl() ?? null;
+    const editor = this.seriesEditor();
+    if (editor) return editor.previewUrl();
     if (this.activeTab() === 'tryon') return this.tryonEditor()?.generatedPreviewUrl() ?? null;
     return null;
   });
   protected readonly workspaceLocked = computed(
-    () =>
-      this.busy() ||
-      this.backgroundBusy() ||
-      this.tryonBusy() ||
-      this.loadingCropPhoto() ||
-      this.cropEditorOpen(),
+    () => this.busy() || this.generating() || this.loadingCropPhoto() || this.cropEditorOpen(),
   );
   protected readonly tabs = [
-    { value: 'background', label: 'KI-Hintergrund' },
-    { value: 'tryon', label: 'KI-Tragebild' },
-    { value: 'adjust', label: 'Optik' },
+    { value: 'background', label: 'KI-Hintergrund', icon: LucideImage },
+    { value: 'tryon', label: 'KI-Tragebild', icon: LucideShirt },
+    { value: 'light', label: 'KI-Studiolicht', icon: LucideLightbulb },
+    { value: 'adjust', label: 'Optik', icon: LucideSlidersHorizontal },
   ] as const;
 
   protected readonly photoSizeOptions = [
@@ -226,7 +256,7 @@ export class VintedPhotoStudioComponent {
   protected readonly studioSummary = computed(() => {
     const replaced = this.effectiveReplacedCount();
     if (replaced > 0) {
-      return replaced === 1 ? '1 KI-Hintergrund aktiv' : `${replaced} KI-Hintergründe aktiv`;
+      return replaced === 1 ? '1 KI-Bild aktiv' : `${replaced} KI-Bilder aktiv`;
     }
     return this.hasAnyEdits() ? 'Fotoanpassungen aktiv' : 'Originale unverändert';
   });
@@ -236,28 +266,19 @@ export class VintedPhotoStudioComponent {
       const editor = this.backgroundEditor();
       if (!editor) return;
       const subscription = editor.tileLightboxRequested.subscribe((key) =>
-        this.lightboxState.set({
-          source: 'background-tiles',
-          key,
-          initialMode: 'compare',
-        }),
+        this.openTileLightbox(key),
       );
       onCleanup(() => subscription.unsubscribe());
     });
   }
 
   protected openPreviewLightbox(request: VintedListingPhotoPreviewFullscreenRequest): void {
-    const backgroundItems =
-      this.activeTab() === 'background' ? (this.backgroundEditor()?.doneLightboxItems() ?? []) : [];
+    const resultItems = this.seriesEditor()?.doneLightboxItems() ?? [];
     if (
       request.viewMode !== 'original' &&
-      backgroundItems.some((item) => item.key === request.photo.key)
+      resultItems.some((item) => item.key === request.photo.key)
     ) {
-      this.lightboxState.set({
-        source: 'background-tiles',
-        key: request.photo.key,
-        initialMode: 'compare',
-      });
+      this.openTileLightbox(request.photo.key);
       return;
     }
 
@@ -287,6 +308,14 @@ export class VintedPhotoStudioComponent {
     });
   }
 
+  protected openTileLightbox(key: string): void {
+    this.lightboxState.set({
+      source: this.activeTab() === 'light' ? 'light-tiles' : 'background-tiles',
+      key,
+      initialMode: 'compare',
+    });
+  }
+
   protected openTryonLightbox(): void {
     const item = this.tryonEditor()?.lightboxItem();
     if (!item) return;
@@ -299,7 +328,7 @@ export class VintedPhotoStudioComponent {
 
   protected onLightboxKeyChange(key: string): void {
     const state = this.lightboxState();
-    if (!state || state.source !== 'background-tiles') return;
+    if (!state || state.source === 'tryon' || state.source === 'preview') return;
     this.lightboxState.set({ ...state, key });
     if (!this.workspaceLocked()) {
       const target = this.lightboxItems().find((item) => item.key === key);
@@ -318,8 +347,32 @@ export class VintedPhotoStudioComponent {
     if (!this.workspaceLocked() && match) this.activeTab.set(match.value);
   }
 
-  protected closeStudio(): void {
-    if (!this.backgroundBusy() && !this.tryonBusy()) this.closed.emit();
+  /** Bezahlte Ergebnisse gehen beim Verlassen nicht unbemerkt am Inserat vorbei. */
+  protected async closeStudio(): Promise<void> {
+    if (this.generating()) return;
+    const open = [
+      { tab: 'background' as const, count: this.backgroundEditor()?.openResultCount() ?? 0 },
+      { tab: 'tryon' as const, count: this.tryonEditor()?.generatedPreviewUrl() ? 1 : 0 },
+      { tab: 'light' as const, count: this.lightEditor()?.openResultCount() ?? 0 },
+    ].filter(({ count }) => count > 0);
+    const count = open.reduce((sum, entry) => sum + entry.count, 0);
+    if (count) {
+      const leave = await this.confirm.ask({
+        title: count === 1 ? 'KI-Bild nicht übernommen' : 'KI-Bilder nicht übernommen',
+        text:
+          count === 1
+            ? 'Ein fertiges KI-Bild ist noch nicht im Inserat. Ohne Übernahme findest du es nur in deiner Mediathek.'
+            : `${count} fertige KI-Bilder sind noch nicht im Inserat. Ohne Übernahme findest du sie nur in deiner Mediathek.`,
+        confirmLabel: 'Ohne Übernahme verlassen',
+        cancelLabel: 'Ergebnis ansehen',
+        keepEditingPrimary: true,
+      });
+      if (!leave) {
+        if (!open.some(({ tab }) => tab === this.activeTab())) this.selectTab(open[0]!.tab);
+        return;
+      }
+    }
+    this.closed.emit();
   }
 
   protected sliderValue(key: VintedPhotoSliderKey): number {

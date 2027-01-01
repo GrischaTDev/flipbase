@@ -138,7 +138,7 @@ select throws_ok($$select pg_temp.prepare(external_id => '32')$$, '42501', null,
 select throws_ok($$select pg_temp.prepare(pg_temp.replacements('other'))$$, '42501', null, 'Gleicher Entwurf gibt keine fremde Veröffentlichung frei');
 select throws_ok($$select pg_temp.prepare(base => '{78102,78101}')$$, '40001', null, 'Basis verlangt die tatsächliche Reihenfolge');
 select throws_ok($$select pg_temp.prepare(desired => '{78101,78101}')$$, '22023', null, 'Doppelte Position abgelehnt');
-select throws_ok($$select pg_temp.prepare(desired => '{78101,999}')$$, '22023', null, 'Fremde Zielkennung abgelehnt');
+select throws_ok($$select pg_temp.prepare(desired => '{78101,999}')$$, '42501', null, 'Fremde Zielkennung abgelehnt');
 select throws_ok($$select pg_temp.prepare(desired => '{78102}')$$, '22023', null, 'Kein Ersatz für ein entferntes Bild');
 select throws_ok($$select pg_temp.prepare('{"78101":4}')$$, '22023', null, 'Bildkennungen müssen Text bleiben');
 select throws_ok($$select pg_temp.prepare('{"78101":"4","78102":"4"}')$$, '22023', null, 'Ein Upload darf nur einmal verwendet werden');
@@ -200,6 +200,32 @@ select is(public.marketplace_account_action_public(jsonb_populate_record(a,
 select set_config('request.jwt.claim.sub','78100000-0000-4000-8000-000000000001',true);
 select is(public.marketplace_account_action_public(jsonb_populate_record(a,'{"state":"failed"}'))->>'canRetryPhotoEdit',
   'false', 'Andere Benutzer dürfen den lokalen Arbeitsstand nicht fortsetzen') from public.marketplace_account_actions a where kind='listing_edit_intent';
+-- Ein zusätzliches Foto steht mit der Kennung seiner Datei direkt in der gewünschten Reihenfolge.
+select is(public.marketplace_account_action_public(jsonb_populate_record(a, jsonb_build_object('payload',
+  jsonb_set(a.payload, '{intent,photos}', jsonb_build_object('base', array['fb:78101','fb:78102'],
+    'desired', array['fb:'||(e.v->>'id'),'fb:78101'])))))->>'coverStoragePath', e.v->>'storagePath',
+  'Laufende Aktion zeigt ein zusätzliches Foto als Titelbild')
+  from public.marketplace_account_actions a, edits e where a.kind='listing_edit_intent' and e.k='admin';
+-- Der angenommene Auftrag ist unveränderlich; nur dieser Testfall tauscht ihn kurz aus.
+reset role;
+set local session_replication_role = replica;
+update public.marketplace_listing_images set edit_crop='{}' where id=(select (v->>'id')::bigint from edits where k='admin');
+insert into edits select 'payload', payload from public.marketplace_account_actions where kind='listing_edit_intent';
+update public.marketplace_account_actions a set payload=jsonb_set(payload,'{intent,photos}',jsonb_build_object(
+  'base',array['fb:78101','fb:78102'],'desired',array['fb:78102','fb:'||(e.v->>'id'),'fb:78101'])) from edits e
+  where a.kind='listing_edit_intent' and e.k='admin';
+set local session_replication_role = origin;
+set local role service_role;
+select ok(not pg_temp.receipt('["https://images1.vinted.net/b.jpg","https://images1.vinted.net/a.jpg","https://images1.vinted.net/c.jpg"]'),
+  'Ein bisheriges Foto belegt kein zusätzliches');
+select ok(pg_temp.receipt('["https://images1.vinted.net/b.jpg","https://images1.vinted.net/c.jpg","https://images1.vinted.net/a.jpg"]'),
+  'Zusätzliches Foto ohne Ersetzung vor dem Klick sichern');
+reset role;
+set local session_replication_role = replica;
+update public.marketplace_account_actions set payload=(select v from edits where k='payload') where kind='listing_edit_intent';
+update public.marketplace_listing_images set edit_crop=null where id=(select (v->>'id')::bigint from edits where k='admin');
+set local session_replication_role = origin;
+set local role service_role;
 insert into edits values ('proof', jsonb_build_array('id:' || repeat('x',33),'https://images1.vinted.net/b.jpg'));
 select ok(not pg_temp.receipt(v, gen_random_uuid()),'Fremder Claim darf keinen Beleg hinterlegen') from edits where k='proof';
 select ok(not pg_temp.receipt('["https://images1.vinted.net/c.jpg"]'),'Keine unvollständige Galerie');

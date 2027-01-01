@@ -3,7 +3,11 @@ import type {
   VintedListingPhotoOptions,
 } from '../models/vinted-listing-photo-options';
 import type { ImageCrop } from '../../../../../core/models/image-crop';
-import type { VintedListingPhotoLook } from '../../../../../../../supabase/functions/_shared/marketplace-listing-contracts';
+import type {
+  VintedListingPhotoAdjustment,
+  VintedListingPhotoLook,
+} from '../../../../../../../supabase/functions/_shared/marketplace-listing-contracts';
+import { isAddedPhoto } from '../models/vinted-added-listing-photo';
 import type { VintedPhotoSeriesLook } from '../models/vinted-photo-series-look';
 import {
   renderVintedListingPhoto,
@@ -35,6 +39,8 @@ export interface VintedStagedPhoto {
   readonly look?: VintedPhotoSeriesLook;
   /** Gleichzeitig neu zugeschnittenes Original ohne Optik. */
   readonly original?: { readonly file: File; readonly crop: ImageCrop };
+  /** Eigene Farbwerte eines zusätzlichen Fotos; es hat vor dem Hochladen noch keine Bildkennung. */
+  readonly ownAdjustment?: VintedListingPhotoAdjustment;
 }
 
 export function vintedDraftImageError(file: File): string | null {
@@ -223,10 +229,12 @@ export class VintedListingImageService {
     const staged = new Map<string, string>();
     const replacements: Record<string, string> = {};
     try {
-      for (const [key, { file, crop, look, original }] of Object.entries(photos)) {
-        if (!key.startsWith('fb:'))
-          throw new Error('Das Foto konnte nicht sicher zugeordnet werden.');
-        listingIdentifier(key.slice(3));
+      for (const [key, { file, crop, look, original, ownAdjustment }] of Object.entries(photos)) {
+        if (!isAddedPhoto(key)) {
+          if (!key.startsWith('fb:'))
+            throw new Error('Das Foto konnte nicht sicher zugeordnet werden.');
+          listingIdentifier(key.slice(3));
+        }
         const originalId =
           original &&
           (await this.stageEditImage(scope, original.file, staged, { p_crop: original.crop }));
@@ -234,7 +242,20 @@ export class VintedListingImageService {
           'fb:' +
           (await this.stageEditImage(scope, file, staged, {
             ...(crop ? { p_crop: crop } : {}),
-            ...(look ? { p_look: look } : {}),
+            ...(look
+              ? {
+                  p_look:
+                    originalId && ownAdjustment
+                      ? {
+                          ...look,
+                          photoAdjustments: {
+                            ...look.photoAdjustments,
+                            [originalId]: ownAdjustment,
+                          },
+                        }
+                      : look,
+                }
+              : {}),
             ...(originalId ? { p_original_image_id: originalId } : {}),
           }));
       }
@@ -243,6 +264,23 @@ export class VintedListingImageService {
       await Promise.all([...staged].map(([id, path]) => this.discardImage(id, path)));
       throw error;
     }
+  }
+
+  /** Fertiges JPEG für ein importiertes Inserat; der Dienst lädt es erst beim Speichern. */
+  async uploadEditAsset(workspaceId: string, file: File): Promise<string> {
+    await this.validateEditFile(file);
+    const id = crypto.randomUUID();
+    const { error } = await this.client.storage
+      .from(this.backgroundBucket)
+      .upload(`${workspaceId}/${id}.jpg`, file, { contentType: file.type, upsert: false });
+    if (error) throw new Error('Das fertige Foto konnte nicht hochgeladen werden.');
+    return id;
+  }
+
+  private async validateEditFile(file: File): Promise<void> {
+    if (file.type !== 'image/jpeg' || file.size > MAX_REPLACEMENT_BYTES)
+      throw new Error('Das fertige Foto muss als JPEG mit höchstens 15 MB vorliegen.');
+    await this.validateImage(file);
   }
 
   private async stageEditImage(
@@ -255,9 +293,7 @@ export class VintedListingImageService {
       readonly p_original_image_id?: string;
     },
   ): Promise<string> {
-    if (file.type !== 'image/jpeg' || file.size > MAX_REPLACEMENT_BYTES)
-      throw new Error('Das fertige Foto muss als JPEG mit höchstens 15 MB vorliegen.');
-    await this.validateImage(file);
+    await this.validateEditFile(file);
     const reservation = listingResponse(
       await this.client.rpc('marketplace_reserve_listing_edit_image', {
         p_workspace_id: scope.workspaceId,

@@ -16,7 +16,6 @@ import {
   LucideAlertCircle,
   LucideCheck,
   LucideDynamicIcon,
-  LucideMaximize2,
   LucideRefreshCw,
   LucideSparkles,
   LucideTrash2,
@@ -36,29 +35,20 @@ import {
   type RelistBackgroundTemplateSettings,
 } from '../../models/relist-photo-background-style';
 import { VintedPhotoBackgroundEditService } from '../../services/vinted-photo-background-edit.service';
+import type { VintedStudioResult } from '../../services/vinted-photo-studio-archive';
 import type { VintedPhotoLightboxItem } from '../vinted-photo-studio/vinted-photo-studio-lightbox.component';
+import {
+  VintedPhotoResultTilesComponent,
+  type VintedPhotoResultTile,
+} from '../vinted-photo-studio/vinted-photo-result-tiles.component';
 import { RelistPhotoBackgroundSeries } from './relist-photo-background-series';
 import { VintedBackgroundTemplatesComponent } from './vinted-background-templates.component';
 
 type BackgroundScope = 'single' | 'selection' | 'all';
 type BackgroundSelection = RelistBackgroundStyle | 'title';
 type BackgroundViewState = 'configure' | 'processing' | 'review';
-type StageTileStatus = 'queued' | 'processing' | 'done' | 'failed';
-
-export interface RelistBackgroundStageTile {
-  readonly key: string;
-  readonly label: string;
-  readonly index: number;
-  readonly originalPreviewUrl: string | null;
-  readonly resultPreviewUrl: string | null;
-  readonly status: StageTileStatus;
-  readonly errorReason: string;
-  readonly included: boolean;
-  readonly canToggle: boolean;
-}
 
 const titleStyle = { value: 'title' as const, label: 'Vom Titelbild', description: '' };
-const defaultAcceptLabel = 'Hintergrund übernehmen';
 
 // Bis zu 20 Credits pro Foto für Artikelerkennung und Hintergrunderstellung.
 const automaticBackgroundCreditsPerPhoto = 20;
@@ -78,6 +68,7 @@ export interface RelistBackgroundSource {
     LucideDynamicIcon,
     TextFieldComponent,
     VintedBackgroundTemplatesComponent,
+    VintedPhotoResultTilesComponent,
   ],
   templateUrl: './relist-photo-background-editor.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -99,7 +90,8 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
   readonly accepting = input(false);
   readonly acceptError = input<string | null>(null);
   readonly savedStatus = input('');
-  readonly acceptLabel = input(defaultAcceptLabel);
+  /** Sichert jedes fertige Bild genau einmal, noch bevor es übernommen oder verworfen wird. */
+  readonly storeResult = input<(result: VintedStudioResult) => void>();
   readonly accepted = output<RelistBackgroundReplacement>();
   readonly seriesAccepted = output<readonly RelistBackgroundReplacement[]>();
   readonly previewDiscarded = output<void>();
@@ -113,6 +105,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
     (RelistBackgroundReplacement & { description: string }) | null
   >(null);
   private readonly excludedResultKeys = signal<ReadonlySet<string>>(new Set());
+  private readonly announced = new WeakSet<Blob>();
   private generation: AbortController | null = null;
   private styleChosen = false;
 
@@ -123,7 +116,6 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
     discard: LucideTrash2,
     alert: LucideAlertCircle,
     close: LucideX,
-    expand: LucideMaximize2,
   };
   protected readonly processingSteps = ['Erkennen', 'Licht', 'Erstellen'] as const;
 
@@ -226,6 +218,10 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
   protected readonly selectedReplacementCount = computed(() =>
     this.batchScope() ? this.includedSeriesReplacements().length : this.selectedResult() ? 1 : 0,
   );
+  /** Fertige Bilder, die noch nicht ins Inserat übernommen sind. */
+  readonly openResultCount = computed(() =>
+    this.batchScope() ? this.seriesReplacements().length : this.singleResult() ? 1 : 0,
+  );
   protected readonly readyToAccept = computed(() =>
     this.batchScope()
       ? this.photoCount() > 0 && this.series.results().length === this.photoCount()
@@ -255,7 +251,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
       this.seriesPhotoKeys().length > 1
     );
   });
-  protected readonly stageTiles = computed<readonly RelistBackgroundStageTile[]>(() => {
+  protected readonly stageTiles = computed<readonly VintedPhotoResultTile[]>(() => {
     const previews = this.resultPreviewUrls();
     const photos = this.photos();
     const excluded = this.excludedResultKeys();
@@ -278,7 +274,6 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
           originalPreviewUrl: photo?.originalPreviewUrl ?? photo?.previewUrl ?? null,
           resultPreviewUrl: previews[key] ?? null,
           status: this.phase() !== null ? 'processing' : done ? 'done' : 'queued',
-          errorReason: '',
           included: done,
           canToggle: false,
         },
@@ -302,7 +297,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
               : 'Foto';
       const result = resultsByKey.get(key);
       const failure = failures.get(key);
-      let status: StageTileStatus = 'queued';
+      let status: VintedPhotoResultTile['status'] = 'queued';
       if (result) status = 'done';
       else if (failure) status = 'failed';
       else if (this.phase() !== null && activeKey === key) status = 'processing';
@@ -314,7 +309,6 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
         originalPreviewUrl: photo?.originalPreviewUrl ?? photo?.previewUrl ?? null,
         resultPreviewUrl: previews[key] ?? null,
         status,
-        errorReason: failure?.reason ?? '',
         included: status === 'done' && !isReusedTitle && !excluded.has(key),
         canToggle: status === 'done' && !isReusedTitle && canToggle,
       };
@@ -352,11 +346,9 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
       this.activeStepIndex() === 2 ? 0.72 : this.activeStepIndex() === 1 ? 0.42 : 0.16;
     return Math.min(96, Math.max(10, Math.round(((completed + stepFraction) / total) * 100)));
   });
-  protected readonly resolvedAcceptLabel = computed(() => {
-    const configured = this.acceptLabel();
-    if (configured !== defaultAcceptLabel) return configured;
+  protected readonly acceptLabel = computed(() => {
     const count = this.selectedReplacementCount();
-    return count > 1 ? `${count} Bilder übernehmen` : defaultAcceptLabel;
+    return count > 1 ? `${count} Bilder übernehmen` : 'Hintergrund übernehmen';
   });
   protected readonly selectedStyleLabel = computed(
     () => this.styles().find((option) => option.value === this.style())?.label ?? '',
@@ -411,6 +403,17 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
       onCleanup(() => {
         for (const url of Object.values(urls)) URL.revokeObjectURL(url);
       });
+    });
+    effect(() => {
+      const single = this.singleResult();
+      const files = [...(single ? [single] : []), ...this.seriesReplacements()];
+      for (const { file } of files) {
+        if (this.announced.has(file)) continue;
+        this.announced.add(file);
+        const series = this.batchScope() && this.photoCount() > 1;
+        const store = this.storeResult();
+        untracked(() => store?.({ file, source: 'ai_background', series }));
+      }
     });
     effect(() => {
       this.targetKeys();
@@ -589,14 +592,14 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
     this.excludedResultKeys.set(next);
   }
 
-  protected inspectTile(tile: RelistBackgroundStageTile): void {
+  protected inspectTile(tile: VintedPhotoResultTile): void {
     if (tile.index >= 0) this.photoSelected.emit(tile.index);
     if (tile.status === 'done' && tile.resultPreviewUrl) {
       this.tileLightboxRequested.emit(tile.key);
     }
   }
 
-  protected openTileLightbox(tile: RelistBackgroundStageTile): void {
+  protected openTileLightbox(tile: VintedPhotoResultTile): void {
     if (tile.status === 'done' && tile.resultPreviewUrl) {
       this.tileLightboxRequested.emit(tile.key);
     }

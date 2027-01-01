@@ -19,8 +19,11 @@ import type {
   RelistBackgroundReplacement,
 } from '../../../photos/models/relist-photo-background-style';
 import { MarketplaceAccountStore } from '../../../accounts/services/marketplace-account.store';
-import { formatAiListingFolderName } from '../../../photos/models/vinted-media-library';
 import { VintedMediaLibraryService } from '../../../photos/services/vinted-media-library.service';
+import {
+  VintedPhotoStudioArchive,
+  type VintedStudioResult,
+} from '../../../photos/services/vinted-photo-studio-archive';
 import type { VintedPhotoStudioTab } from '../../../photos/components/vinted-photo-studio/vinted-photo-studio.component';
 import type { VintedMediaPickerResult } from '../../../photos/components/vinted-media-library/vinted-media-picker-modal.component';
 import type { VintedPhotoMove } from '../../../photos/components/vinted-photo-studio/vinted-photo-order.component';
@@ -30,6 +33,7 @@ import type { VintedListingDraftPhotos } from './vinted-listing-draft-photos';
 
 export class VintedListingPhotoStudio {
   readonly mediaLibrary = inject(VintedMediaLibraryService);
+  private readonly archive = new VintedPhotoStudioArchive();
   private readonly store = inject(MarketplaceAccountStore);
   private readonly toast = inject(ToastService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
@@ -64,11 +68,14 @@ export class VintedListingPhotoStudio {
   readonly loadingCropPhoto = signal(false);
   readonly cropPhotoError = signal<string | null>(null);
   private readonly sliderWheel = new PhotoSliderWheel();
-  private readonly aiListingFolderId = signal<string | null>(null);
-  private aiListingFolderPromise: Promise<string | null> | null = null;
-  readonly currentAiListingFolderId = this.aiListingFolderId.asReadonly();
   readonly prepareStudioBackground = (targetKeys: readonly string[] | null) =>
     this.openBackgroundEditor(targetKeys);
+
+  readonly storeStudioResult = (result: VintedStudioResult): void => {
+    const workspaceId = this.session.workspaceId();
+    if (workspaceId)
+      void this.archive.store(workspaceId, this.fields.form.controls.title.value, result);
+  };
 
   selectPhotoSize(value: number | string | null): void {
     this.photos.photoSize.set(
@@ -184,8 +191,8 @@ export class VintedListingPhotoStudio {
     photo: ListingImageDraft,
     scope = this.photos.photoScope(),
   ): Promise<Blob> => {
-    // Solange ein KI-Ersatz in derselben Sitzung noch ungespeichert ist, bleibt das Original für weitere KI-Läufe die Quelle.
-    const source = this.photos.directBackgroundOriginals()[photo.key] ?? photo;
+    // Ein noch ungespeicherter Hintergrund wird ersetzt und nicht noch einmal bearbeitet.
+    const source = this.photos.beforeBackground()[photo.key] ?? photo;
     const originals = this.photoStudioOriginals;
     const generation = this.session.generation;
     const canReuse = () =>
@@ -303,10 +310,6 @@ export class VintedListingPhotoStudio {
     this.savingBackgroundPhoto.set(true);
     this.backgroundPhotoError.set(null);
     try {
-      const shouldGroup =
-        photos.length > 1 || editor.seriesPhotos.length > 1 || this.aiListingFolderId() !== null;
-      const folderId = shouldGroup ? await this.ensureAiListingFolder(editor.workspaceId) : null;
-      if (!active()) return;
       const replacements: { key: string; file: Blob }[] = [];
       for (const { key, file } of photos) {
         if (
@@ -316,15 +319,9 @@ export class VintedListingPhotoStudio {
         ) {
           throw new Error('Das bearbeitete Foto konnte nicht gespeichert werden.');
         }
-        const title = this.fields.form.controls.title.value.trim();
-        void this.mediaLibrary.saveBestEffort(editor.workspaceId, file, {
-          source: 'ai_background',
-          label: title ? `KI-Hintergrund · ${title}` : 'KI-Hintergrund',
-          ...(folderId ? { folderId } : {}),
-        });
         replacements.push({ key, file });
       }
-      this.photos.replaceWithAiBackgrounds(replacements);
+      this.photos.replaceWithAiPhotos(replacements, 'background');
       this.backgroundEditor.set(null);
       this.backgroundPhotoStatus.set(status);
       this.fields.markChanged();
@@ -340,6 +337,12 @@ export class VintedListingPhotoStudio {
     }
   }
 
+  acceptStudioLight(photos: readonly RelistBackgroundReplacement[]): void {
+    if (!photos.length || this.session.saving() || this.session.preparingPhotos()) return;
+    this.photos.replaceWithAiPhotos(photos, 'light');
+    this.fields.markChanged();
+  }
+
   closeBackgroundEditor(): void {
     if (this.savingBackgroundPhoto()) return;
     this.backgroundEditor.set(null);
@@ -350,7 +353,7 @@ export class VintedListingPhotoStudio {
     const photo = this.photos.selectedPhoto();
     if (!photo || !this.photos.activePhotoBackgroundReplacement() || this.session.saving()) return;
     this.photos.clearBackgroundReplacement(photo.key);
-    this.backgroundPhotoStatus.set('KI-Hintergrund entfernt.');
+    this.backgroundPhotoStatus.set('KI-Bearbeitung entfernt.');
     this.fields.markChanged();
   }
 
@@ -376,13 +379,6 @@ export class VintedListingPhotoStudio {
       this.updatePhotoAdjustment({
         [key]: photoSliderValue(key, (this.photos.activePhotoAdjustment()[key] ?? 0) + steps),
       });
-  }
-
-  /** Übernimmt angeglichene Farben je Foto; alle übrigen Fotos bleiben unverändert. */
-  applyColorMatch(adjustments: Readonly<Record<string, VintedListingPhotoAdjustment>>): void {
-    if (this.session.saving() || this.session.preparingPhotos()) return;
-    this.photos.perPhotoAdjustments.update((current) => ({ ...current, ...adjustments }));
-    this.fields.markChanged();
   }
 
   resetSinglePhotoSlider(key: VintedPhotoSliderKey): void {
@@ -546,7 +542,7 @@ export class VintedListingPhotoStudio {
     this.photos.photoAdjustments.set(emptyVintedListingPhotoAdjustment());
     this.photos.perPhotoAdjustments.set({});
     this.photos.photoBackgroundReplacements.set({});
-    this.photos.restoreAllDirectBackgroundOriginals();
+    this.photos.restoreAiPhotoOriginals();
     this.photos.photoBackgroundCalm.set({});
     this.photos.images.update((list) => list.map((item) => (item.crop ? resetCrop(item) : item)));
     this.fields.markChanged();
@@ -571,35 +567,8 @@ export class VintedListingPhotoStudio {
     this.session.imageEditing.set(editing);
   }
 
-  private async ensureAiListingFolder(workspaceId: string): Promise<string | null> {
-    const existing = this.aiListingFolderId();
-    if (existing) return existing;
-    if (this.aiListingFolderPromise) return this.aiListingFolderPromise;
-    const generation = this.session.generation;
-    const context = this.session.loadedContext;
-    const folderName = formatAiListingFolderName(this.fields.form.controls.title.value);
-    const pending = Promise.resolve(
-      this.mediaLibrary.createFolderBestEffort?.(workspaceId, folderName, 'ai_listing') ?? null,
-    )
-      .then((folder) => {
-        const id = folder?.id ?? null;
-        if (id && this.session.current(generation, context)) {
-          this.aiListingFolderId.set(id);
-        }
-        return id;
-      })
-      .finally(() => {
-        if (this.aiListingFolderPromise === pending) {
-          this.aiListingFolderPromise = null;
-        }
-      });
-    this.aiListingFolderPromise = pending;
-    return pending;
-  }
-
   resetForLoad(): void {
-    this.aiListingFolderId.set(null);
-    this.aiListingFolderPromise = null;
+    this.archive.reset();
     this.backgroundEditor.set(null);
     this.loadingBackgroundPhoto.set(false);
     this.savingBackgroundPhoto.set(false);

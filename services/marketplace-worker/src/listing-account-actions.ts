@@ -30,6 +30,7 @@ import {
   savedPhotosMatch,
 } from './vinted-listing-edit-source.ts';
 import { prepareLocalListingPhotos } from './vinted-local-listing-photos.ts';
+import { loadUploadedListingPhotos } from './vinted-uploaded-listing-photos.ts';
 
 async function readListingFields({ account, external, browser }: AccountActionRun) {
   return { fields: await required(browser.readListingEdit)(external, account) };
@@ -311,6 +312,9 @@ async function saveListingEdit({
         )
       : undefined;
   if (local === null) return { status: 'conflict' };
+  const uploaded = local
+    ? undefined
+    : await loadUploadedListingPhotos(options, scope, resolved.photos, authorize);
   const categoryPath = await loadEditCategoryPath(
     options,
     authorize,
@@ -325,8 +329,8 @@ async function saveListingEdit({
     resolved.base,
     resolved.content,
     authorize,
-    local?.photos ?? resolved.photos ?? undefined,
-    local?.files,
+    (local ?? uploaded)?.photos ?? resolved.photos ?? undefined,
+    (local ?? uploaded)?.files,
     (urls) => {
       confirmed = urls;
     },

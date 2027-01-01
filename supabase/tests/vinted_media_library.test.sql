@@ -109,6 +109,17 @@ select throws_ok(
   'Speicherlimit von 500 MiB wird serverseitig durchgesetzt'
 );
 
+-- Alle KI-Quellen zählen als KI-Bild.
+reset role;
+update public.vinted_media_library set source='ai_studio_light' where label='fill-1';
+select is(
+  (public.vinted_media_library_usage('61100000-0000-4000-8000-000000000011')->>'aiCount')::integer,
+  (select count(*)::integer from public.vinted_media_library
+    where workspace_id='61100000-0000-4000-8000-000000000011' and source<>'upload'),
+  'KI-Studiolicht zählt zu den KI-Bildern'
+);
+set local role authenticated;
+
 -- Mandantentrennung
 select set_config('request.jwt.claims', '{"sub":"61100000-0000-4000-8000-000000000002","role":"authenticated"}', true);
 select is(

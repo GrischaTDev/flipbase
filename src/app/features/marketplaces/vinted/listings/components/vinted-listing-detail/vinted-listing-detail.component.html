@@ -19,12 +19,18 @@
 } @else if (editing() && photoStudioOpen() && photoStudioScope(); as scope) {
   <app-vinted-existing-listing-photo-studio
     [scope]="scope"
-    [photos]="photoDrafts()"
-    [readOriginal]="readPhotoForCrop"
+    [photos]="photos.drafts()"
+    [replacedKeys]="photos.replacedKeys()"
+    [readCurrent]="photos.readCurrent"
+    [readBeforeBackground]="photos.readBeforeBackground"
     [listingTitle]="fields.form.controls.title.value"
-    [look]="photoLook.current()"
-    [backgroundReplacements]="photoLook.backgroundReplacements()"
-    (lookChange)="onPhotoLookChanged($event)"
+    [look]="photos.look.current()"
+    [backgroundReplacements]="photos.look.backgroundReplacements()"
+    (lookChange)="photos.changeLook($event)"
+    (backgroundsAccepted)="photos.replaceWithAiPhotos($event, 'background')"
+    (lightAccepted)="photos.replaceWithAiPhotos($event, 'light')"
+    (replacementRemoved)="photos.restoreReplaced($event)"
+    (photoAdded)="photos.addAiPhoto($event)"
     (closed)="closePhotoStudio()"
   />
 } @else if (editing() && entry(); as item) {
@@ -55,18 +61,18 @@
         <div main class="space-y-4">
           <app-card title="Fotos" data-listing-check-field="photos">
             <app-product-media-editor
-              [images]="photoDrafts()"
+              [images]="photos.drafts()"
               [disabled]="!canArrangePhotos()"
               [canAdd]="false"
               [canCrop]="canArrangePhotos()"
               [preserveOriginal]="true"
-              [readCropFile]="readPhotoForCrop"
+              [readCropFile]="photos.readForCrop"
               [cropAspectRatio]="2 / 3"
               cropTitle="Bild für Vinted zuschneiden"
               [canOpenDetails]="false"
               [canDescribe]="false"
               [minimumImages]="1"
-              (imagesChange)="onPhotoDraftsChanged($event)"
+              (imagesChange)="photos.arrange($event)"
             />
             @if (!fields.current()) {
               <p class="mt-3 text-xs text-fb-text-muted">
@@ -107,7 +113,7 @@
             />
           }
           <app-vinted-photo-studio-launcher
-            [photoCount]="photos().length"
+            [photoCount]="photos.keys().length"
             [disabled]="busy() || !photoStudioScope()"
             (opened)="openPhotoStudio()"
           />
@@ -286,7 +292,7 @@
 } @else if (entry(); as item) {
   <!-- Leseansicht nur für Konten, die sich hier nicht bearbeiten lassen. -->
   <div class="mx-auto grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
-    <app-product-gallery [images]="photos()" [crops]="item.imageCrops" [title]="item.title" />
+    <app-product-gallery [images]="photos.keys()" [crops]="item.imageCrops" [title]="item.title" />
     <app-card class="min-w-0">
       <h2 class="break-words text-xl font-semibold text-fb-text-primary">{{ item.title }}</h2>
       @if (accountBanned()) {

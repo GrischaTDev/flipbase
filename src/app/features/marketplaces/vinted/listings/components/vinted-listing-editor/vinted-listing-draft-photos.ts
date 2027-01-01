@@ -49,7 +49,7 @@ export class VintedListingDraftPhotos {
     for (const key of Object.keys(this.photoBackgroundReplacements())) {
       if (keys.has(key)) replaced.add(key);
     }
-    for (const key of Object.keys(this.directBackgroundOriginals())) {
+    for (const key of Object.keys(this.aiPhotoOriginals())) {
       if (keys.has(key)) replaced.add(key);
     }
     return replaced.size;
@@ -72,13 +72,15 @@ export class VintedListingDraftPhotos {
   );
   readonly photoBackgroundReplacements = signal<Readonly<Record<string, string>>>({});
   /** In der laufenden Sitzung direkt ersetzte Fotos für ein sofortiges Rückgängig vor dem Speichern. */
-  readonly directBackgroundOriginals = signal<Readonly<Record<string, ListingImageDraft>>>({});
+  readonly aiPhotoOriginals = signal<Readonly<Record<string, ListingImageDraft>>>({});
+  /** Stand vor einem neuen Hintergrund; weitere Hintergründe beginnen wieder dort. */
+  readonly beforeBackground = signal<Readonly<Record<string, ListingImageDraft>>>({});
   readonly activePhotoBackgroundReplacement = computed(() => {
     const photo = this.selectedPhoto();
     if (!photo) return undefined;
     return (
       this.photoBackgroundReplacements()[photo.key] ??
-      (this.directBackgroundOriginals()[photo.key] ? 'direct' : undefined)
+      (this.aiPhotoOriginals()[photo.key] ? 'direct' : undefined)
     );
   });
   readonly hasPhotosWithoutBackgroundReplacement = computed(() => {
@@ -113,7 +115,7 @@ export class VintedListingDraftPhotos {
   >(() => {
     const title = this.images()[0];
     if (!title || title !== this.backgroundSeriesPhotos()[0]) return undefined;
-    if (this.directBackgroundOriginals()[title.key]) {
+    if (this.beforeBackground()[title.key]) {
       const file = title.originalFile ?? title.file;
       if (file) return { kind: 'file', file };
     }
@@ -141,7 +143,7 @@ export class VintedListingDraftPhotos {
         ) ||
         !!this.photoBackgroundCalm()[current.key] ||
         !!this.photoBackgroundReplacements()[current.key] ||
-        !!this.directBackgroundOriginals()[current.key]
+        !!this.aiPhotoOriginals()[current.key]
       );
     }
     return (
@@ -150,19 +152,22 @@ export class VintedListingDraftPhotos {
     );
   });
 
-  replaceWithAiBackgrounds(
+  replaceWithAiPhotos(
     replacements: readonly {
       readonly key: string;
       readonly file: Blob;
     }[],
+    kind: 'background' | 'light',
   ): void {
     const byKey = new Map(replacements.map((entry) => [entry.key, entry]));
-    const currentOriginals = this.directBackgroundOriginals();
+    const currentOriginals = this.aiPhotoOriginals();
     const nextOriginals: Record<string, ListingImageDraft> = { ...currentOriginals };
+    const beforeBackground = { ...this.beforeBackground() };
     const nextImages = this.images().map((photo) => {
       const replacement = byKey.get(photo.key);
       if (!replacement) return photo;
-      if (!nextOriginals[photo.key]) nextOriginals[photo.key] = photo;
+      nextOriginals[photo.key] ??= photo;
+      if (kind === 'background') beforeBackground[photo.key] ??= photo;
       const baseName = photo.fileName.replace(/\.[^.]+$/, '') || 'foto';
       const type = replacement.file.type || 'image/png';
       const extension = type === 'image/jpeg' ? 'jpg' : type === 'image/webp' ? 'webp' : 'png';
@@ -178,7 +183,8 @@ export class VintedListingDraftPhotos {
         previewUrl,
       } satisfies ListingImageDraft;
     });
-    this.directBackgroundOriginals.set(nextOriginals);
+    this.aiPhotoOriginals.set(nextOriginals);
+    this.beforeBackground.set(beforeBackground);
     this.images.set(nextImages);
     this.perPhotoAdjustments.update((map) => {
       const copy = { ...map };
@@ -197,22 +203,24 @@ export class VintedListingDraftPhotos {
     });
   }
 
-  clearDirectBackgroundOriginal(photoKey: string): void {
-    if (!this.directBackgroundOriginals()[photoKey]) return;
-    this.directBackgroundOriginals.update((map) => {
+  forgetAiPhotoOriginal(photoKey: string): void {
+    if (!this.aiPhotoOriginals()[photoKey]) return;
+    const forget = (map: Readonly<Record<string, ListingImageDraft>>) => {
       const remaining = { ...map };
       delete remaining[photoKey];
       return remaining;
-    });
+    };
+    this.aiPhotoOriginals.update(forget);
+    this.beforeBackground.update(forget);
   }
 
   clearBackgroundReplacement(photoKey: string): void {
-    const previous = this.directBackgroundOriginals()[photoKey];
+    const previous = this.aiPhotoOriginals()[photoKey];
     if (previous) {
       this.images.update((list) =>
         list.map((image) => (image.key === photoKey ? previous : image)),
       );
-      this.clearDirectBackgroundOriginal(photoKey);
+      this.forgetAiPhotoOriginal(photoKey);
     }
     this.photoBackgroundReplacements.update((map) => {
       const remaining = { ...map };
@@ -221,11 +229,12 @@ export class VintedListingDraftPhotos {
     });
   }
 
-  restoreAllDirectBackgroundOriginals(): void {
-    const originals = this.directBackgroundOriginals();
+  restoreAiPhotoOriginals(): void {
+    const originals = this.aiPhotoOriginals();
     if (!Object.keys(originals).length) return;
     this.images.update((list) => list.map((image) => originals[image.key] ?? image));
-    this.directBackgroundOriginals.set({});
+    this.aiPhotoOriginals.set({});
+    this.beforeBackground.set({});
   }
 
   private readonly photoUrls = new Set<string>();
@@ -263,7 +272,7 @@ export class VintedListingDraftPhotos {
           : entry,
       ),
     );
-    this.clearDirectBackgroundOriginal(image.key);
+    this.forgetAiPhotoOriginal(image.key);
     const move = <T>(
       map: Readonly<Record<string, T>>,
       keep = true,
@@ -404,7 +413,8 @@ export class VintedListingDraftPhotos {
     this.perPhotoAdjustments.set({});
     this.photoBackgroundCalm.set({});
     this.photoBackgroundReplacements.set({});
-    this.directBackgroundOriginals.set({});
+    this.aiPhotoOriginals.set({});
+    this.beforeBackground.set({});
     this.selectedPhotoIndex.set(0);
     this.photoEditTarget.set('all');
     this.images.set([]);
@@ -432,6 +442,7 @@ export class VintedListingDraftPhotos {
     this.perPhotoAdjustments.set(draft.photoOptions?.photoAdjustments ?? {});
     this.photoBackgroundCalm.set(draft.photoOptions?.backgroundCalm ?? {});
     this.photoBackgroundReplacements.set(draft.photoOptions?.backgroundReplacements ?? {});
-    this.directBackgroundOriginals.set({});
+    this.aiPhotoOriginals.set({});
+    this.beforeBackground.set({});
   }
 }

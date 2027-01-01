@@ -71,11 +71,26 @@ verbunden (`edit_original_id`). Nach der Bestätigung durch Vinted hält
 `saved_photo_options` die Einstellungen fest; die Ausgabedatei wird freigegeben.
 Importierte Vinted-Fotos ohne eigenes Original bearbeitet der Worker beim Speichern.
 
-„Farben angleichen“ vergleicht die Farbverteilung verkleinerter Fotos mit einem
-Referenzfoto und setzt je Foto Belichtung, Farbtemperatur und Tönung. Der Vergleich
-läuft im Browser ohne KI-Dienst. Teilen sich zwei Fotos zu wenige Farben, etwa bei
-einem Etikett, ist das Foto als „Unsicher“ markiert und nicht vorausgewählt. Fertige
-KI-Hintergründe bleiben unverändert.
+## KI-Bilder
+
+Das KI-Fotostudio steht beim Erstellen und beim Bearbeiten eines Inserats bereit.
+
+- **KI-Studiolicht** kostet 10 Credits je Foto. Die Bild-KI entwirft nur die neue
+  Beleuchtung. Flipbase misst daraus die Helligkeits- und Farbänderung und wendet sie
+  im Browser auf das Originalfoto an. Form, Schrift und Muster des Artikels stammen
+  deshalb immer aus dem Original. Ein Referenzfoto ist freiwillig; ohne Auswahl gibt
+  das erste Ergebnis das Licht der übrigen Fotos vor.
+- **KI-Hintergrund** und **KI-Studiolicht** ersetzen das jeweilige Foto.
+- Ein **KI-Tragebild** kommt als zusätzliches Foto hinzu, höchstens bis zu 20 Fotos.
+
+Jedes fertige KI-Bild liegt sofort in der Mediathek. Wer das Studio mit einem offenen
+Ergebnis verlässt, wird vorher gefragt.
+
+Ein zusätzliches Foto trägt bis zum Speichern einen Schlüssel `added:<uuid>`. Bei
+Flipbase-Inseraten wird es beim Speichern als Bild des Entwurfs reserviert und steht mit
+seiner Kennung `fb:<id>` in `desired`. Bei Inseraten, deren Fotos nur bei Vinted liegen,
+verweist `assets` auf eine fertige JPEG-Datei im privaten Bereich
+`marketplace-listing-backgrounds`. Zuschnitt und Farben sind darin schon enthalten.
 
 ## Zugriff und Nachweise
 

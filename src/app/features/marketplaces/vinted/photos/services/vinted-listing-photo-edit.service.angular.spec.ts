@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarketplaceEntry } from '../../../shared/models/marketplace-read.models';
 import type { ProductImageDraft } from '../../../../../core/models/product-media.models';
 import { emptyVintedListingPhotoAdjustment } from '../models/vinted-listing-photo-options';
-import { NEUTRAL_PHOTO_LOOK } from '../models/vinted-photo-series-look';
+import { FULL_PHOTO_CROP, NEUTRAL_PHOTO_LOOK } from '../models/vinted-photo-series-look';
 import { VintedListingImageService } from './vinted-listing-image.service';
 import {
   VintedListingPhotoEditService,
@@ -21,6 +21,7 @@ const images = {
   renderLook: vi.fn(),
   renderSavedCrop: vi.fn(),
   stageEditImages: vi.fn(),
+  uploadEditAsset: vi.fn(),
 };
 const entry = {
   id: 'entry',
@@ -39,6 +40,7 @@ const changes = (extra: Partial<VintedListingPhotoChanges> = {}): VintedListingP
   base: ['fb:1', 'fb:2'],
   desired: ['fb:1', 'fb:2'],
   cropped: {},
+  aiKeys: [],
   savedLook: NEUTRAL_PHOTO_LOOK,
   look: NEUTRAL_PHOTO_LOOK,
   ...extra,
@@ -106,6 +108,67 @@ describe('Fotoänderungen eines bestehenden Inserats', () => {
     await service.prepare(changes({ cropped: { 'fb:2': draft('fb:2') } }));
     expect(images.stageEditImages.mock.calls[0]![1]).toEqual({ 'fb:2': { file: cropped, crop } });
     expect(images.renderLook).not.toHaveBeenCalled();
+  });
+
+  it('lädt ein zusätzliches KI-Bild als JPEG hoch und ordnet es mit seiner neuen Kennung ein', async () => {
+    const png = new File(['ki'], 'tragebild.png', { type: 'image/png' });
+    images.stageEditImages.mockResolvedValue({ 'added:neu': 'fb:22' });
+    const photo = { ...draft('added:neu', png), crop: FULL_PHOTO_CROP };
+    const added = {
+      desired: ['fb:2', 'added:neu', 'fb:1'],
+      cropped: { 'added:neu': photo },
+      aiKeys: ['added:neu'],
+    };
+    expect(await service.prepare(changes(added))).toEqual({
+      base: ['fb:1', 'fb:2'],
+      desired: ['fb:2', 'fb:22', 'fb:1'],
+    });
+    expect(images.renderLook).toHaveBeenCalledExactlyOnceWith(
+      png,
+      NEUTRAL_PHOTO_LOOK,
+      null,
+      'workspace-a',
+    );
+    expect(images.stageEditImages.mock.calls[0]![1]).toEqual({
+      'added:neu': { file: rendered, crop: FULL_PHOTO_CROP },
+    });
+    // Eigene Farbwerte reisen mit, obwohl das Foto noch keine Bildkennung hat.
+    await service.prepare(
+      changes({ ...added, look: { resize: null, photoAdjustments: { 'added:neu': warm } } }),
+    );
+    expect(images.stageEditImages.mock.calls[1]![1]).toEqual({
+      'added:neu': {
+        file: rendered,
+        look: NEUTRAL_PHOTO_LOOK,
+        original: { file: rendered, crop: FULL_PHOTO_CROP },
+        ownAdjustment: warm,
+      },
+    });
+  });
+
+  it('lädt KI-Bilder eines importierten Inserats samt Optik als fertige Dateien hoch', async () => {
+    const url = 'https://images1.vinted.net/a.webp';
+    const other = 'https://images1.vinted.net/b.webp';
+    images.uploadEditAsset.mockResolvedValueOnce('asset-1').mockResolvedValueOnce('asset-2');
+    const look = { resize: null, adjustments: warm };
+    const result = await service.prepare(
+      changes({
+        base: [url, other],
+        desired: [url, 'added:neu', other],
+        cropped: { [url]: draft(url), 'added:neu': draft('added:neu') },
+        aiKeys: [url, 'added:neu'],
+        look,
+      }),
+    );
+    expect(result).toEqual({
+      base: [url, other],
+      desired: [url, 'added:neu', other],
+      crops: { [other]: { ...FULL_PHOTO_CROP, look } },
+      assets: { [url]: 'asset-1', 'added:neu': 'asset-2' },
+    });
+    expect(images.renderLook).toHaveBeenCalledWith(cropped, look, null, 'workspace-a');
+    expect(images.uploadEditAsset).toHaveBeenCalledWith('workspace-a', rendered);
+    expect(images.stageEditImages).not.toHaveBeenCalled();
   });
 
   it('lässt fertige KI-Hintergründe bei einer Farbänderung aus', async () => {
