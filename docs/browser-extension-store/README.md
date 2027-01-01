@@ -17,7 +17,7 @@ Chrome verteilt die freigegebene Version danach automatisch.
 | ------------ | -------------------------------------------------- |
 | Händlerkonto | Ja, Flipbase wird gewerblich angeboten             |
 | Publisher    | Flipbase                                           |
-| Kontakt      | `kontakt@flipbase.de`                              |
+| Kontakt      | `hello@flipbase.de`                                |
 | Anschrift    | wie im [Impressum](https://flipbase.de/impressum/) |
 
 ## Store-Eintrag

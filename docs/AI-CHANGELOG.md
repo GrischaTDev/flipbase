@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Erreichbare Kontaktadresse in Rechtstexten und Vertragsmails
+
+- Website, Musterformular und Vertragsmails nannten `kontakt@flipbase.de`. Dieses Postfach ist beim Mailanbieter nicht angelegt. Alle Stellen nennen jetzt `hello@flipbase.de`, auch die Rückfalladresse für eingehende Kündigungen und Widerrufe sowie die Store-Angaben.
+- Impressum, AGB und Widerrufsbelehrung tragen den Stand 1. Januar 2027. Die Fassung für die Zustimmung bleibt bei `2026-12-12`, weil sich nur die Kontaktadresse geändert hat.
+- Bereits verschickte Vertragsmails enthalten weiterhin die alte Adresse.
+
 ## 2027-01-01 - Juna - Direktabruf, Kaufwahl und Kasse im Vinted Sniper
 
 - Für jedes geöffnete Inserat startete bisher ein Cloud-Browser. Die Vorschau liest jetzt zuerst direkt im bestätigten Konto, verwirft fremde Identitäten und speichert erfolgreiche Details für 30 Sekunden im Arbeitsspeicher. Bei einem Fehler kann der bisherige Leser übernehmen. Bei einer Anfragesperre bleibt die Pause erhalten. Der Discord-Bot ergänzt Treffer mit Abstand, ein zweiter Bot für den gesamten Feed entfällt.
