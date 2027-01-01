@@ -885,7 +885,7 @@
     }
     if (bytes > 400 * 1024)
       throw new Error(
-        'Die Gesprächsliste überschreitet die maximale Größe dieses Lesepiloten. Es wurde nichts importiert.',
+        'Die Gesprächsliste überschreitet die maximale Größe für einen Abruf. Es wurde nichts importiert.',
       );
     return batch;
   }

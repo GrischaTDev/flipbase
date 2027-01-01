@@ -246,7 +246,7 @@
       const serializedBody = JSON.stringify(body);
       if (new TextEncoder().encode(serializedBody).length > 768 * 1024)
         throw new Error(
-          'Die Daten überschreiten die maximale Größe dieses Lesepiloten. Es wurde nichts importiert.',
+          'Die Daten überschreiten die maximale Größe für einen Abruf. Es wurde nichts importiert.',
         );
       const timeoutMs = Math.min(6_000, operationDeadline - now());
       if (timeoutMs <= 0)
