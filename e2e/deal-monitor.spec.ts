@@ -709,7 +709,11 @@ for (const [width, theme] of [
         await expect(card.getByRole('button', { name: 'Verhandeln', exact: true })).toBeVisible();
         await card.getByRole('button', { name: 'Kaufen', exact: true }).click();
         const details = page.getByRole('dialog');
-        await expect(details.getByRole('button', { name: 'Kaufen', exact: true })).toBeDisabled();
+        await expect(details.getByText('Nike Sneaker 1', { exact: true })).toBeVisible();
+        await expect(details.locator('app-vinted-cloud-browser')).toHaveCount(0);
+        await expect(
+          details.getByRole('button', { name: 'Sofort kaufen', exact: true }),
+        ).toBeDisabled();
         await expect(
           details.getByRole('button', { name: 'Verhandeln', exact: true }),
         ).toBeDisabled();

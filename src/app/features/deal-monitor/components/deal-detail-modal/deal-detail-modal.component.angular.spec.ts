@@ -296,7 +296,9 @@ describe('DealDetailModalComponent', () => {
     modal.openBuyer('buy');
     expect(modal.action()).toBeNull();
     expect(api.readItem).toHaveBeenCalledTimes(1);
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Konto bei Vinted prüfen');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Wähle für den Kauf in Flipbase ein Cloud-Konto.',
+    );
   });
 
   it('warnt beim Schließen während des Versands und startet keinen neuen Versuch', async () => {
@@ -382,7 +384,7 @@ describe('DealDetailModalComponent', () => {
     fixture.destroy();
   });
 
-  it('öffnet vom Warenkorb aus direkt die Kasse des richtigen Kontos ohne parallele Lesesitzung', async () => {
+  it('zeigt vor dem Kauf Artikel und Auswahl, ohne die Kasse zu öffnen', async () => {
     const fixture = TestBed.createComponent(DealDetailModalComponent);
     fixture.componentRef.setInput('item', mockItem);
     fixture.componentRef.setInput('initialAction', 'buy');
@@ -390,9 +392,17 @@ describe('DealDetailModalComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const dialog = fixture.nativeElement.querySelector('app-vinted-buyer-dialog');
-    expect(dialog).not.toBeNull();
-    expect(fixture.componentInstance.checkoutItemId()).toBe('10');
-    expect(api.readItem).not.toHaveBeenCalled();
+    expect(dialog).toBeNull();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain(item.title);
+    expect(host.textContent).toContain('Verhandeln');
+    expect(host.textContent).toContain('Sofort kaufen');
+    expect(host.querySelector('app-vinted-cloud-browser')).toBeNull();
+    expect(api.readItem).toHaveBeenCalledExactlyOnceWith(account, '10', expect.any(AbortSignal));
+    fixture.componentInstance.openBuyer('offer');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(host.querySelector('app-vinted-buyer-contact')).not.toBeNull();
     expect(api.send).not.toHaveBeenCalled();
   });
 

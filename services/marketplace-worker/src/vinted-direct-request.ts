@@ -6,7 +6,9 @@ import { pathToFileURL } from 'node:url';
 import type { ShippingOrder, ShippingTarget } from './chromium-broker-client.ts';
 import { Impit } from 'impit';
 import {
+  buyerOptionsUrl,
   isVintedDirectReadPath,
+  type BuyerOptionsRead,
   type VintedDirectResponse,
 } from './vinted-direct-allowed-addresses.ts';
 
@@ -24,9 +26,15 @@ export interface DirectReadCookie {
 
 export type DirectReadBrowser = 'firefox';
 
-interface LabelWrite {
+interface VintedRequestBody {
   token: string;
-  body: ShippingOrder;
+  body:
+    | ShippingOrder
+    | {
+        item_ids: [number];
+        seller_id: number;
+        price: { amount: string; currency_code: string };
+      };
 }
 function success(response: VintedDirectResponse) {
   return (
@@ -35,7 +43,7 @@ function success(response: VintedDirectResponse) {
 }
 
 // Wie in der Seite nur Metadaten und JSON lesen, keine fremden Skripte ausführen.
-function shippingCsrfToken(html: string): string | null {
+function pageCsrfToken(html: string): string | null {
   const valid = (value: unknown): value is string =>
     typeof value === 'string' && /^[\x21-\x7e]{1,512}$/.test(value);
   const meta = html.match(
@@ -63,7 +71,7 @@ export type DirectRequest = (
   headers: Record<string, string>,
   proxy: DirectReadProxy,
   browser?: DirectReadBrowser,
-  order?: LabelWrite,
+  payload?: VintedRequestBody,
 ) => Promise<VintedDirectResponse>;
 
 const sessionLifetimeMs = 5 * 60_000;
@@ -127,33 +135,43 @@ function proxyUrl(proxy: DirectReadProxy): string {
   return address.href;
 }
 
-/** Nur die freigegebene Versandscheinanforderung schreibt. Weiterleitungen sind gesperrt. */
+/** Nur die freigegebene Versandscheinanforderung schreibt. */
 export const requestThroughProxy: DirectRequest = async (
   url,
   headers,
   proxy,
   browser = 'firefox',
-  order,
+  payload,
 ) => {
   try {
     const impit = new Impit({
       browser,
       proxyUrl: proxyUrl(proxy),
     });
-    const response = await impit.fetch(url, {
-      method: order ? 'PUT' : 'GET',
-      headers: order
-        ? {
-            ...headers,
-            Origin: 'https://www.vinted.de',
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': order.token,
-          }
-        : headers,
-      ...(order ? { body: JSON.stringify(order.body) } : {}),
-      redirect: 'manual',
-      timeout: requestTimeoutMs,
-    });
+    const request = (address: string) =>
+      impit.fetch(address, {
+        method: payload ? (url === buyerOptionsUrl ? 'POST' : 'PUT') : 'GET',
+        headers: payload
+          ? {
+              ...headers,
+              Origin: 'https://www.vinted.de',
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': payload.token,
+            }
+          : headers,
+        ...(payload ? { body: JSON.stringify(payload.body) } : {}),
+        redirect: 'manual',
+        timeout: requestTimeoutMs,
+      });
+
+    let response = await request(url);
+    // Vinted ergänzt bei einer reinen Artikel-ID einmal den Titel. Kein anderes Ziel zulassen.
+    const item = !payload && /^https:\/\/www\.vinted\.de(\/items\/[1-9]\d{0,31})$/.exec(url)?.[1];
+    if (item && response.status === 307 && response.headers.get('cf-mitigated') === null) {
+      const location = response.headers.get('location')?.replace(/^https:\/\/www\.vinted\.de/, '');
+      if (isVintedDirectReadPath(location) && location.startsWith(item + '-'))
+        response = await request('https://www.vinted.de' + location);
+    }
 
     const decoder = new TextDecoder('utf-8', { fatal: true });
     let length = 0;
@@ -196,6 +214,7 @@ export const requestThroughProxy: DirectRequest = async (
 };
 
 interface DirectReadSession {
+  preview?: { itemId: string; token: string };
   shipping?: ShippingTarget & {
     shipmentId?: string;
     prepared?: { token: string; addresses: string[] };
@@ -247,12 +266,54 @@ export class VintedDirectRequests {
     return session;
   }
 
-  async read(profileId: string, sessionId: string, path: unknown): Promise<VintedDirectResponse> {
+  async read(
+    profileId: string,
+    sessionId: string,
+    path: unknown,
+    offer?: unknown,
+  ): Promise<VintedDirectResponse> {
     const session = this.session(profileId, sessionId);
     const target = session.shipping;
+    if (offer !== undefined) {
+      const input = offer as BuyerOptionsRead | null;
+      const preview = session.preview;
+      if (
+        target ||
+        path !== buyerOptionsUrl ||
+        !preview ||
+        !input ||
+        Object.keys(input).length !== 4 ||
+        input.itemId !== preview.itemId ||
+        !Number.isSafeInteger(Number(input.itemId)) ||
+        typeof input.sellerId !== 'string' ||
+        !/^[1-9]\d{0,15}$/.test(input.sellerId) ||
+        !Number.isSafeInteger(Number(input.sellerId)) ||
+        input.currency !== 'EUR' ||
+        !Number.isSafeInteger(input.priceCents) ||
+        input.priceCents < 1 ||
+        input.priceCents > 999999999
+      )
+        throw new Error('Ungültiger Abruf der Preisvorschläge');
+      delete session.preview;
+      return this.send(session, buyerOptionsUrl, {
+        token: preview.token,
+        body: {
+          item_ids: [Number(input.itemId)],
+          seller_id: Number(input.sellerId),
+          price: { amount: (input.priceCents / 100).toFixed(2), currency_code: input.currency },
+        },
+      });
+    }
     if (!target) {
       if (!isVintedDirectReadPath(path)) throw new Error('Nicht erlaubte Leseadresse');
-      return this.send(session, path);
+      delete session.preview;
+      const itemId = /^\/items\/([1-9]\d{0,31})$/.exec(path)?.[1];
+      const response = await this.send(session, path);
+      if (itemId && success(response) && response.isHtml) {
+        const token = pageCsrfToken(response.body);
+        if (token) session.preview = { itemId, token };
+      }
+      return response;
     }
     if (path === '/api/v2/users/current') return this.send(session, path);
     if (path === '/api/v2/transactions/' + target.transactionId) {
@@ -290,7 +351,7 @@ export class VintedDirectRequests {
           // Die Freigabe der angemeldeten Seite bleibt auf dem Host und gilt nur für diese Bestellung.
           const page = await this.send(session, '/');
           if (!success(page)) return { ...page, body: '' };
-          const token = shippingCsrfToken(page.body);
+          const token = pageCsrfToken(page.body);
           if (!token) throw new Error('Versandfreigabe fehlt');
           target.prepared = { token, addresses: choices.map((a) => String(a.id)) };
         }
@@ -338,7 +399,7 @@ export class VintedDirectRequests {
   private send(
     session: DirectReadSession,
     path: string,
-    order?: LabelWrite,
+    payload?: VintedRequestBody,
   ): Promise<VintedDirectResponse> {
     const isMessaging = path.startsWith('https://');
     const isDocument = path === '/' || path.startsWith('/items/');
@@ -360,7 +421,7 @@ export class VintedDirectRequests {
       },
       session.proxy,
       'firefox',
-      order,
+      payload,
     );
   }
 

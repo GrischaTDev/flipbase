@@ -1,28 +1,65 @@
 import {
+  type CheckoutState,
   parseBuyerCommand,
   parseBuyerReceipt,
   type VintedBuyerReceipt,
   type VintedBuyerResponse,
 } from '../../../supabase/functions/_shared/vinted-buyer.mts';
-import type { BrowserInfo } from './cloud-browser-contracts.ts';
+import type { BrowserInfo, CloudBrowserHandle } from './cloud-browser-contracts.ts';
+import { checkoutOperation } from './marketplace-browser-checkout.ts';
 import type { MarketplaceBrowserDialog } from './marketplace-browser-dialog.ts';
 import { buyerQuery, isRecord, RequestError } from './marketplace-browser-request.ts';
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
 import type { SupabaseMarketplaceAccountActionStore } from './supabase-marketplace-account-action-store.ts';
 
+export type BuyerPreviewTarget = `vinted_preview:${string}`;
+export function isBuyerPreview(value: unknown): value is BuyerPreviewTarget {
+  return typeof value === 'string' && /^vinted_preview:[1-9]\d{0,31}:[1-9]\d{0,31}$/.test(value);
+}
+
+/** Auch beim Wechsel zum Browser darf die Vorschau nur den gewählten Artikel lesen. */
+export function buyerPreviewSession(
+  handle: CloudBrowserHandle,
+  target: BuyerPreviewTarget,
+): CloudBrowserHandle {
+  let started = false;
+  return {
+    close: () => handle.close(),
+    run: (operation) =>
+      handle.run((browser) =>
+        operation({
+          version: () => browser.version(),
+          readBuyer: async (accountId, query) => {
+            if (
+              started ||
+              query.kind !== 'item' ||
+              target !== `vinted_preview:${accountId}:${query.itemId}` ||
+              !browser.readBuyer
+            )
+              throw new RequestError(403);
+            started = true;
+            return browser.readBuyer(accountId, query);
+          },
+        }),
+      ),
+  };
+}
+
 export function buyerSessionOperation(
   scope: BrowserSessionScope,
   sessionId: string,
   body: Record<string, unknown>,
-  send: boolean,
+  route: 'buyer' | 'buyer-send' | 'buyer-checkout',
   dialogs: Pick<MarketplaceBrowserDialog, 'ownsAccountSession'> &
     Partial<Pick<MarketplaceBrowserDialog, 'claimBuyerSend'>>,
   actions?: Pick<SupabaseMarketplaceAccountActionStore, 'rpc'>,
-): (browser: BrowserInfo) => Promise<VintedBuyerResponse | VintedBuyerReceipt> {
+): (browser: BrowserInfo) => Promise<VintedBuyerResponse | VintedBuyerReceipt | CheckoutState> {
+  if (route === 'buyer-checkout')
+    return checkoutOperation(scope, sessionId, body, dialogs, actions);
   const accountId = body['accountId'];
   const present = () => dialogs.ownsAccountSession(scope, sessionId, accountId);
   if (typeof accountId !== 'string' || !present()) throw new RequestError(403);
-  if (!send) {
+  if (route === 'buyer') {
     const query = buyerQuery(body);
     return async (browser: BrowserInfo) => {
       if (!browser.readBuyer) throw new RequestError(503);

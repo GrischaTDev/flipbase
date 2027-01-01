@@ -639,7 +639,7 @@ export class MarketplaceBrowserHttpApi {
         return;
       }
       const match = path.match(
-        /^\/marketplace-browser\/sessions\/([0-9a-f-]{36})\/(frame|input|login|register|registration-step|verify|identify|buyer|buyer-send|close)$/i,
+        /^\/marketplace-browser\/sessions\/([0-9a-f-]{36})\/(frame|input|login|register|registration-step|verify|identify|buyer|buyer-send|buyer-checkout|close)$/i,
       );
       if (!match || !uuidPattern.test(match[1] ?? '')) throw new RequestError(404);
       const sessionId = match[1]!;
@@ -664,14 +664,14 @@ export class MarketplaceBrowserHttpApi {
       if (this.inFlight.has(inFlightKey)) throw new RequestError(429);
       this.inFlight.add(inFlightKey);
       try {
-        if (match[2] === 'buyer' || match[2] === 'buyer-send') {
+        if (match[2] === 'buyer' || match[2] === 'buyer-send' || match[2] === 'buyer-checkout') {
           if (this.readOnly || scope.cloudSetup || !this.browserDialogs)
             throw new RequestError(403);
           const operation = buyerSessionOperation(
             scope,
             sessionId,
             body,
-            match[2] === 'buyer-send',
+            match[2],
             this.browserDialogs,
             this.accountActions,
           );

@@ -1,5 +1,6 @@
 import type { Page, Response } from 'playwright';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
+import { buyerListing } from './vinted-buyer-read.ts';
 import { beforeVintedWrite } from './vinted-write-authorization.ts';
 
 export type VintedBuyerTarget = `vinted_buy:${string}` | `vinted_offer:${string}`;
@@ -17,6 +18,7 @@ export async function openVintedBuyerItem(
   page: Page,
   target: VintedBuyerTarget,
   authorize: () => Promise<void>,
+  expected?: { sellerId: string; priceCents: number },
 ): Promise<void> {
   if (!isVintedBuyerTarget(target)) throw new Error('Ungültiges Vinted-Artikelziel');
   const [action, accountId, itemId, priceCents, originalPriceCents] = target.split(':');
@@ -61,6 +63,21 @@ export async function openVintedBuyerItem(
     verifyItem();
     await verifyAccount();
     verifyItem();
+    if (expected && itemId) {
+      const listing = buyerListing(
+        await page.locator('script:not([src])').allTextContents(),
+        itemId,
+      );
+      if (
+        !checkout ||
+        listing.currency !== 'EUR' ||
+        listing.priceCents !== expected.priceCents ||
+        listing.sellerId === accountId ||
+        listing.sellerId !== expected.sellerId ||
+        listing.canBuy === false
+      )
+        throw new Error('Das Inserat hat sich geändert.');
+    }
     // Schon das Öffnen eines Entwurfs kann bei Vinted einen Vorgang vorbereiten.
     await beforeVintedWrite(authorize);
     verifyItem();

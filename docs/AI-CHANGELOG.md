@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Direktabruf, Kaufwahl und Kasse im Vinted Sniper
+
+- Für jedes geöffnete Inserat startete bisher ein Cloud-Browser. Die Vorschau liest jetzt zuerst direkt im bestätigten Konto, verwirft fremde Identitäten und speichert erfolgreiche Details für 30 Sekunden im Arbeitsspeicher. Bei einem Fehler kann der bisherige Leser übernehmen. Bei einer Anfragesperre bleibt die Pause erhalten. Der Discord-Bot ergänzt Treffer mit Abstand, ein zweiter Bot für den gesamten Feed entfällt.
+- „Kaufen“ zeigt Artikel, Preis, Konto und die Wahl zwischen Verhandeln und Sofortkauf. Die Kasse verwendet Flipbase-Felder für Versand, Abholstelle und Zahlungsart. Der isolierte Worker bedient das Anbieterformular im Hintergrund. Vor der einmaligen Zahlung werden Inhaber, Konto, Artikel und Bestellsumme einschließlich Guthaben geprüft. Eine unbestätigte Belastung löst keine Wiederholung aus.
+- Die echte Kassenvorschau mit Hauslieferung und Abholstellen geprüft und die Versandwahl wiederhergestellt. Keine echte Zahlung, Nachricht oder Angebot ausgelöst. Öffentliche Artikelseite mit simulierten Kontodaten, isolierte Firefox-Kasse mit nachgestellten Anbieterdaten, Berechtigungsfälle sowie Handy und Desktop mit AXE geprüft. Live-Laufzeit im Cloud-Konto und externe Zahlungsfreigaben bleiben offen.
+
 ## 2027-01-01 - Juna - Vinted-Inserate wieder vollständig laden und die Kasse direkt öffnen
 
 - Die beiden beobachteten Kontositzungen endeten laut Serverprotokoll sauber. Ein erneuter Stopp verdeckte den Lesefehler. Der bisherige Leser brach bei aktuellen öffentlichen Inseraten an wiederverwendeten Stream-Kennungen ab und erkannte Kategoriekennungen als Text nicht.

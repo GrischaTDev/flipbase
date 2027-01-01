@@ -72,8 +72,8 @@ function fixture(startGate?: Promise<void>, navigation?: () => Promise<void>) {
       calls.push('wake');
     },
     broker: {
-      open: async () => {
-        calls.push('start');
+      open: async (_scope, mode) => {
+        calls.push(mode ?? 'start');
         await startGate;
         return sessionId;
       },
@@ -237,6 +237,26 @@ test('übergibt nur das Artikelziel des bestätigten Kontos und schließt bei Fe
     f.response.end();
   }
 });
+test('bindet den direkten Vorschauauftrag vor dem Start an das bestätigte Konto und genau einen Artikel', async () => {
+  const preview = 'vinted_preview:123:456';
+  for (const accountId of ['123', '124']) {
+    const f = fixture();
+    f.claim.target.accountId = accountId;
+    await f.service.connectPresence(f.scope, dialogId, f.response as unknown as ServerResponse);
+    await f.service.requestOpen(f.scope, dialogId, preview);
+    await assert.rejects(
+      f.service.requestOpen(f.scope, dialogId, 'vinted_preview:123:789'),
+      /Artikelziel/,
+    );
+    await f.service.run(f.claim);
+    assert.equal(f.calls.includes(preview), accountId === '123');
+    assert.equal(f.calls.includes('handoff'), accountId === '123');
+    assert.equal(f.calls.includes('start'), false);
+    assert.equal(f.service.claimBuyerSend(f.scope, sessionId, '123'), false);
+    f.response.end();
+  }
+});
+
 test('a failed payout page jump still keeps the opened session usable', async () => {
   const f = fixture(undefined, async () => {
     throw new Error('Startseite nicht geladen');

@@ -1,4 +1,5 @@
 import { IsolatedChromiumBrowser } from '../src/isolated-chromium-browser.ts';
+import { buyerPreviewSession } from '../src/marketplace-browser-buyer.ts';
 import { parseVintedDirectResponse } from '../src/vinted-direct-allowed-addresses.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
@@ -291,6 +292,187 @@ test('returns a redirect without requesting its destination', async () => {
   assert.equal(requests, 1);
   assert.equal(response.status, 302);
   assert.equal(response.body, '');
+});
+
+test('liest eine gebundene Artikelvorschau samt Preisvorschlägen über den Host ohne Browserstart', async (t) => {
+  const root = await profileRoot(Date.now() + 3600000);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const operations = chromiumHostOperations(
+    { inspectProfileProcesses: async () => [] } as unknown as ChromiumContainerLauncher,
+    root,
+    1,
+  );
+  const command = (action: string, data: Record<string, unknown> = {}) =>
+    dispatchChromiumHostCommand({ action, profileId, ...data }, operations);
+  const calls: string[] = [];
+  const eur = (amount: string) => ({ amount, currency_code: 'EUR' });
+  const listing = {
+    id: '41',
+    catalog_id: '13',
+    seller_id: '9',
+    title: 'Jacke',
+    price: eur('12.10'),
+    can_buy: true,
+    photos: [
+      { url: 'https://images1.vinted.net/1.jpeg' },
+      { url: 'https://images1.vinted.net/2.jpeg' },
+    ],
+    plugins: [
+      { type: 'make_offer', data: { item_id: 41 } },
+      {
+        type: 'user_info_header',
+        data: {
+          item_id: 41,
+          seller_id: 9,
+          name: 'test',
+          feedback_count: 5,
+          feedback_reputation: 1,
+        },
+      },
+    ],
+  };
+  const html =
+    '<meta name="csrf-token" content="fixture"><script>self.__next_f.push(' +
+    JSON.stringify([1, '0:' + JSON.stringify(listing) + '\n']) +
+    ')</script><span data-testid="item-shipping-banner-price">ab 5,45 €</span>';
+  const optionsUrl = 'https://core.vinted.de/api/v2/offers/request_options';
+  const accountUrl = 'https://www.vinted.de/api/v2/users/current';
+  const itemUrl = 'https://www.vinted.de/items/41';
+  t.mock.method(Impit.prototype, 'fetch', async (url: string, init: RequestInit) => {
+    calls.push(init.method + ' ' + url);
+    assert.equal(init.redirect, 'manual');
+    if (url === accountUrl) return Response.json({ user: { id: 123, login: 'testkonto' } });
+    if (url === itemUrl) return Response.redirect(itemUrl + '-jacke', 307);
+    if (url === itemUrl + '-jacke')
+      return new Response(html, { headers: { 'content-type': 'text/html' } });
+    assert.equal(url, optionsUrl);
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get('X-CSRF-Token'), 'fixture');
+    assert.doesNotMatch(headers.get('Cookie') ?? '', /anon_id|-secret/);
+    assert.deepEqual(JSON.parse(String(init.body)), {
+      item_ids: [41],
+      seller_id: 9,
+      price: eur('12.10'),
+    });
+    return Response.json({
+      request_options: {
+        min_price: eur('7.26'),
+        max_price: eur('50'),
+        max_offer_count: 25,
+        remaining_offer_count: 19,
+      },
+    });
+  });
+  const browser = new IsolatedChromiumBrowser({
+    profiles: {
+      acquire: async () => ({
+        directory: join(root, profileId),
+        confirmStopped: async () => undefined,
+      }),
+      prepareStopped: async () => join(root, profileId),
+      recoverStopped: async () => undefined,
+    },
+    network: { resolve: async () => ({ kind: 'proxy', ...proxy }) },
+    launcher: {
+      launch: async () => assert.fail('Kein Browserstart'),
+      recover: async () => undefined,
+      openDirectRead: async () => {
+        const { session, accessExpiresAt } = (await command('openDirectRead', { proxy })) as {
+          session: string;
+          accessExpiresAt: number;
+        };
+        const read = async (path: string, offer?: unknown) =>
+          parseVintedDirectResponse(await command('directRead', { session, path, offer }));
+        return {
+          accessExpiresAt,
+          read,
+          close: async () => {
+            await command('closeDirectRead');
+          },
+        };
+      },
+    },
+  });
+  const session = buyerPreviewSession(
+    await browser.openDirectFirst(profileId, 'connection', 'listing', async () =>
+      assert.fail('kein Browserplatz'),
+    ),
+    'vinted_preview:123:41',
+  );
+  await session.run(async (source) => {
+    assert.equal(source.sendBuyer, undefined);
+    assert.equal(source.capture, undefined);
+    await assert.rejects(source.readBuyer!('456', { kind: 'item', itemId: '41' }));
+    await assert.rejects(source.readBuyer!('123', { kind: 'item', itemId: '40' }));
+    await assert.rejects(source.readBuyer!('123', { kind: 'orders', page: 1 }));
+    const read = () => source.readBuyer!('123', { kind: 'item', itemId: '41' });
+    const result = await read();
+    assert.ok(result.kind === 'item');
+    assert.equal(result.item.sellerName, 'test');
+    assert.equal(result.item.sellerRating, 5);
+    assert.equal(result.item.available, true);
+    assert.equal(result.item.images.length, 2);
+    assert.equal(result.item.shippingLabel, 'ab 5,45 €');
+    assert.equal(result.item.options?.remaining, 19);
+    await assert.rejects(read());
+  });
+  await session.close();
+  assert.deepEqual(calls, [
+    'GET ' + accountUrl,
+    'GET ' + itemUrl,
+    'GET ' + itemUrl + '-jacke',
+    'POST ' + optionsUrl,
+    'GET ' + accountUrl,
+  ]);
+});
+
+test('folgt weder anderen Artikeln noch anderen Ursprüngen oder freien Weiterleitungen', async (t) => {
+  const url = 'https://www.vinted.de/items/41';
+  for (const location of [
+    '/items/42-jacke',
+    'https://example.com/items/41-jacke',
+    '/items/41-jacke?ziel=2',
+    '/items/41-jacke/../login',
+    '//example.org/items/41-jacke',
+  ]) {
+    let calls = 0;
+    const mock = t.mock.method(Impit.prototype, 'fetch', async () => {
+      calls++;
+      return new Response('', { status: 307, headers: { location } });
+    });
+    assert.equal((await requestThroughProxy(url, {}, proxy)).status, 307);
+    assert.equal(calls, 1);
+    mock.mock.restore();
+  }
+});
+
+test('Preisoptionen dürfen nur einmal für den gerade geladenen Artikel abgerufen werden', async (t) => {
+  const root = await profileRoot(Date.now() + 3600000);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const direct = new VintedDirectRequests(async () => ({
+    ...answer,
+    isHtml: true,
+    body: '<meta name="csrf-token" content="fixture">',
+  }));
+  const { session } = direct.open(profileId, join(root, profileId), proxy);
+  const offer = { itemId: '41', sellerId: '12', currency: 'EUR', priceCents: 1234 };
+  const url = 'https://core.vinted.de/api/v2/offers/request_options';
+  const fetchOptions = (extra = {}, path = url) =>
+    direct.read(profileId, session, path, { ...offer, ...extra });
+  await assert.rejects(fetchOptions());
+  await direct.read(profileId, session, '/items/41');
+  await assert.rejects(fetchOptions({}, '/api/v2/users/current'));
+  for (const field of [
+    { itemId: '8' },
+    { sellerId: '17.5' },
+    { currency: 'abc' },
+    { priceCents: 4.5 },
+    { extra: 1 },
+  ]) {
+    await assert.rejects(fetchOptions(field));
+  }
+  await fetchOptions();
+  await assert.rejects(fetchOptions());
 });
 
 test('direct requests leave only through the account proxy', async () => {

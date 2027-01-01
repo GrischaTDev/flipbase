@@ -40,7 +40,12 @@ export interface ChromiumHostOperations {
     session: string,
     order: unknown,
   ): Promise<VintedDirectResponse>;
-  directRead?(profileId: string, session: string, path: unknown): Promise<VintedDirectResponse>;
+  directRead?(
+    profileId: string,
+    session: string,
+    path: unknown,
+    offer?: unknown,
+  ): Promise<VintedDirectResponse>;
   closeDirectRead?(profileId: string): void;
 }
 
@@ -154,9 +159,9 @@ export function chromiumHostOperations(
       if (contexts.has(profileId)) throw new Error('Browserprofil ist noch geöffnet');
       return directReads.orderShippingLabel(profileId, session, order);
     },
-    directRead: async (profileId, session, path) => {
+    directRead: async (profileId, session, path, offer) => {
       if (contexts.has(profileId)) throw new Error('Browserprofil ist noch geöffnet');
-      return directReads.read(profileId, session, path);
+      return directReads.read(profileId, session, path, offer);
     },
     closeDirectRead: (profileId) => directReads.close(profileId),
   };
@@ -239,7 +244,7 @@ export async function dispatchChromiumHostCommand(
     invoke: ['session', 'command'],
     openDirectRead: ['proxy', 'shipping'],
     orderShippingLabel: ['session', 'order'],
-    directRead: ['session', 'path'],
+    directRead: ['session', 'path', 'offer'],
     closeDirectRead: [],
     recover: [],
     inspect: [],
@@ -302,7 +307,7 @@ export async function dispatchChromiumHostCommand(
       !/^[0-9a-f-]{36}$/.test(request.session)
     )
       throw new Error('Ungültige Sitzungsberechtigung');
-    return operations.directRead(profileId, request.session, request.path);
+    return operations.directRead(profileId, request.session, request.path, request.offer);
   }
   if (action === 'closeDirectRead') {
     operations.closeDirectRead?.(profileId);

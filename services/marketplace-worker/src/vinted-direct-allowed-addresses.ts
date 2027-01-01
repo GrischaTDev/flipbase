@@ -11,6 +11,14 @@ export interface VintedDirectResponse {
   readonly body: string;
 }
 
+export const buyerOptionsUrl = 'https://core.vinted.de/api/v2/offers/request_options';
+export interface BuyerOptionsRead {
+  itemId: string;
+  sellerId: string;
+  priceCents: number;
+  currency: string;
+}
+
 const id = '[1-9][0-9]{0,31}';
 const itemSlug = '(?:-[A-Za-z0-9._~%-]{1,200})?';
 const messagingId = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';

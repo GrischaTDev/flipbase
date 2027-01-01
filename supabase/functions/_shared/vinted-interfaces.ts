@@ -86,7 +86,7 @@ export const vintedInterfaces: readonly VintedInterface[] = [
     method: 'POST',
     url: 'https://core.vinted.de/api/v2/offers/request_options',
     writes: false,
-    headers: ['content-type'],
+    headers: ['content-type', 'x-csrf-token'],
     fields: [
       'request_options.offer_suggestions',
       'request_options.min_price',
@@ -95,7 +95,7 @@ export const vintedInterfaces: readonly VintedInterface[] = [
       'request_options.remaining_offer_count',
     ],
     note: 'Liest die Antwort der Artikelseite im gewählten Konto ohne Versand eines Angebots.',
-    usedIn: [`${worker}vinted-buyer-read.ts`],
+    usedIn: [`${worker}vinted-buyer-read.ts`, `${worker}vinted-direct-allowed-addresses.ts`],
   },
   {
     id: 'buyer-orders',

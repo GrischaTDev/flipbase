@@ -1,5 +1,9 @@
 import type { VintedDirectReadSession } from './chromium-broker-client.ts';
-import type { VintedDirectResponse } from './vinted-direct-allowed-addresses.ts';
+import {
+  buyerOptionsUrl,
+  type BuyerOptionsRead,
+  type VintedDirectResponse,
+} from './vinted-direct-allowed-addresses.ts';
 
 /** Warum ein direkter Abruf an den Browser übergeben wird. */
 export type VintedDirectRejection =
@@ -25,6 +29,7 @@ export interface VintedDirectReadStep {
 function stepLabel(path: string): string {
   const page = /[?&]page=(\d+)/.exec(path)?.[1] ?? '1';
   if (path === '/api/v2/users/current') return 'konto';
+  if (path === buyerOptionsUrl) return 'angebote';
   if (path.startsWith('/api/v2/users/')) return 'nutzer';
   if (path.startsWith('/api/v2/wardrobe/')) return 'schrank' + page;
   if (path.startsWith('/api/v2/item_upload/')) return 'inserat';
@@ -60,13 +65,13 @@ export class VintedDirectReader {
 
   async read(
     path: string,
-    options?: { readonly optional?: boolean },
+    options?: { readonly optional?: boolean; readonly offer?: BuyerOptionsRead },
   ): Promise<VintedDirectResponse> {
     if (this.rejected) throw this.rejected;
     const startedAt = performance.now();
     let response: VintedDirectResponse;
     try {
-      response = await this.session.read(path);
+      response = await this.session.read(path, options?.offer);
     } catch {
       if (options?.optional)
         return {
@@ -86,12 +91,12 @@ export class VintedDirectReader {
         ms: Math.round(performance.now() - startedAt),
         ...(response.isChallenge ? { mitigated: 'challenge' } : {}),
       });
-    if (response.isChallenge) throw this.reject('blocked');
+    if (response.status === 429) this.limited = true;
+    if (response.isChallenge && response.status !== 429) throw this.reject('blocked');
     if (response.status === 401) throw this.reject('unauthorized');
     if (response.status === 403 && !options?.optional) throw this.reject('forbidden');
     // Ohne bestätigtes Konto sagt ein Verbindungsfehler nichts über die übrigen Daten.
     if (response.failure && path === '/api/v2/users/current') throw this.reject('network');
-    if (response.status === 429) this.limited = true;
     return response;
   }
 
