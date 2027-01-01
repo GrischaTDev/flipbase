@@ -60,7 +60,7 @@ describe('DealFavoritesComponent', () => {
     registerSignalInputs(BadgeComponent, ['tone']);
     registerSignalInputs(CustomSelectComponent, ['options', 'triggerId', 'ariaLabel']);
     registerSignalInputs(DealCardComponent, ['item', 'featured']);
-    registerSignalInputs(DealDetailModalComponent, ['item']);
+    registerSignalInputs(DealDetailModalComponent, ['item', 'initialAction']);
   });
 
   let comp: DealFavoritesComponent;

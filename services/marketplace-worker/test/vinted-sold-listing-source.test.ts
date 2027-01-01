@@ -178,6 +178,22 @@ test('liest alle Artikeldaten trotz wiederholter unnummerierter Next-Ladehinweis
   assert.deepEqual(source, parseVintedSoldListingDocument(fixture(), '456', '123'));
 });
 
+test('lässt nur vollständig begrenzte Next-Streams zu und verwechselt sie nicht mit Artikeln', () => {
+  const read = (stream: string) =>
+    parseVintedSoldListingDocument(fixture({}, undefined, stream), '456', '123');
+  assert.deepEqual(read('5:X\n5:300\n5:C\n'), read(''));
+  for (const stream of [
+    '5:X\n',
+    '5:C\n',
+    '5:X\n5:X\n5:C\n',
+    '5:X\n5:123\n5:C\n5:400\n',
+    '5:1\n5:2\n',
+    '5:X\n5:[invalid]\n5:C\n',
+    '5:X\n5:C\n5:C\n',
+  ])
+    assert.throws(() => read(stream));
+});
+
 test('verwirft ungültige oder abgeschnittene unnummerierte Ladehinweise', () => {
   for (const hints of [':HL[invalid]\n', ':HL{}\n', ':HL["style"]', ':[]\n', ':HL["style"]\n:[]\n'])
     assert.throws(() =>

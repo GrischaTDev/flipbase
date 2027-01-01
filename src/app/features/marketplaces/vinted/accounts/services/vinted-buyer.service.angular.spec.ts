@@ -116,6 +116,25 @@ describe('VintedBuyerService', () => {
     expect(signal.aborted).toBe(true);
   });
 
+  it('fordert für eine vom Worker beendete Sitzung keinen zweiten Stopp an', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 410 }));
+    await expect(service.readItem(account, '2')).rejects.toThrow(/Sitzung wurde beendet/);
+    expect(browser.close).not.toHaveBeenCalled();
+    expect(browser.listenBrowserSessionPresence.mock.calls[0][4].aborted).toBe(true);
+  });
+
+  it('erhält geprüfte Daten und den ursprünglichen Fehler bei fehlender Stoppbestätigung', async () => {
+    browser.close.mockRejectedValueOnce(new Error('Browser-Stopp konnte nicht bestätigt werden'));
+    await expect(service.readOrders(account, 1)).resolves.toEqual({ orders: [], hasMore: false });
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 502 }));
+    browser.close.mockRejectedValueOnce(new Error('Browser-Stopp konnte nicht bestätigt werden'));
+    await expect(service.readItem(account, '2')).rejects.toThrow(/Vinted-Daten/);
+    expect(browser.close).toHaveBeenCalledTimes(2);
+    expect(browser.listenBrowserSessionPresence.mock.calls.every((call) => call[4].aborted)).toBe(
+      true,
+    );
+  });
+
   it('verwirft Antworten nach einem Wechsel und schließt die Sitzung auch bei Fehlern', async () => {
     fetchMock.mockImplementationOnce(async () => {
       workspaceId = 'b';

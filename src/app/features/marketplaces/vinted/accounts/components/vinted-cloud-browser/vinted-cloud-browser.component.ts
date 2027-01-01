@@ -121,12 +121,19 @@ export class VintedCloudBrowserComponent {
       case null:
         return null;
       default:
-        return {
-          open: target.startsWith('vinted_offer:') ? 'Verhandeln öffnen' : 'Artikel öffnen',
-          loading: 'Vinted-Artikel wird geöffnet …',
-          frame: 'Aktuelles Browserbild des Vinted-Artikels',
-          close: 'Artikel schließen',
-        };
+        return target.startsWith('vinted_offer:')
+          ? {
+              open: 'Verhandeln öffnen',
+              loading: 'Vinted-Artikel wird geöffnet …',
+              frame: 'Aktuelles Browserbild des Vinted-Artikels',
+              close: 'Artikel schließen',
+            }
+          : {
+              open: 'Kasse öffnen',
+              loading: 'Vinted-Kasse wird geöffnet …',
+              frame: 'Aktuelles Browserbild der Vinted-Kasse',
+              close: 'Kasse schließen',
+            };
     }
   });
   /** Zeigt statt der Anmeldung die Registrierung eines neuen Vinted-Kontos. */

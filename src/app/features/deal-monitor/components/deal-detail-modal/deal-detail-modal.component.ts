@@ -37,7 +37,12 @@ import {
 } from '../../../marketplaces/vinted/accounts/services/vinted-buyer.service';
 import { favoriteIdentity } from '../../models/account-favorites';
 import { DealBuyerSelection } from '../../services/deal-buyer-selection';
-import { FeedItem, safeVintedImage, safeVintedLink } from '../../models/deal-monitor.model';
+import {
+  DealSelection,
+  FeedItem,
+  safeVintedImage,
+  safeVintedLink,
+} from '../../models/deal-monitor.model';
 import { DealFavoritesService } from '../../services/deal-favorites.service';
 import { FeedClockService } from '../../services/feed-clock.service';
 import { discoveryDate } from '../../utils/discovery-date';
@@ -62,6 +67,7 @@ import { discoveryDate } from '../../utils/discovery-date';
 })
 export class DealDetailModalComponent {
   readonly item = input.required<FeedItem>();
+  readonly initialAction = input<DealSelection['action']>(null);
   readonly closed = output<void>();
 
   readonly favoritesService = inject(DealFavoritesService);
@@ -71,7 +77,16 @@ export class DealDetailModalComponent {
   );
   private readonly api = inject(VintedBuyerService);
   readonly itemId = computed(() => favoriteIdentity(this.item()));
+  readonly checkoutItemId = computed(() =>
+    this.initialAction() === 'buy' &&
+    !this.item().is_hidden &&
+    this.buyer.selected()?.executionMode === 'cloud'
+      ? this.itemId()
+      : null,
+  );
   private readonly request = computed(() => {
+    // Die Kasse nutzt das Kontoprofil selbst. Keine zweite Sitzung für eine Vorschau öffnen.
+    if (this.checkoutItemId()) return undefined;
     const account = this.buyer.selected();
     const itemId = this.itemId();
     return account?.executionMode === 'cloud' && itemId ? { account, itemId } : undefined;
@@ -123,7 +138,8 @@ export class DealDetailModalComponent {
   });
   readonly action = linkedSignal({
     source: this.detail,
-    computation: (): 'offer' | 'message' | 'buy' | null => null,
+    computation: (): 'offer' | 'message' | 'buy' | null =>
+      this.initialAction() === 'offer' && this.canOffer() ? 'offer' : null,
   });
   readonly activeImageIndex = linkedSignal({ source: this.detail, computation: () => 0 });
   private readonly failedImages = signal<ReadonlySet<string>>(new Set());

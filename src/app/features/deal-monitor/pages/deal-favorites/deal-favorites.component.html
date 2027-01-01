@@ -119,7 +119,11 @@
 </div>
 
 @if (selectedDeal(); as deal) {
-  <app-deal-detail-modal [item]="deal" (closed)="selectedDeal.set(null)" />
+  <app-deal-detail-modal
+    [item]="deal.item"
+    [initialAction]="deal.action"
+    (closed)="selectedDeal.set(null)"
+  />
 }
 
 @if (confirmClear()) {

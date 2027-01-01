@@ -31,7 +31,7 @@ import { CustomSearchInputComponent } from '../../../../shared/components/custom
 import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import {
-  FeedItem,
+  DealSelection,
   FeedPage,
   LiveFeedFilter,
   PersonalFeed,
@@ -99,7 +99,7 @@ export class DealFeedSearchComponent {
   readonly state = new DealFeedState((request) =>
     this.preparedReads.read(feedPreparedReadKeys.page(request), () => this.api.feed(request)),
   );
-  readonly selectedDeal = signal<FeedItem | null>(null);
+  readonly selectedDeal = signal<DealSelection | null>(null);
   readonly icons = {
     edit: LucideEdit2,
     filter: LucideSlidersHorizontal,
