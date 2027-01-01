@@ -283,6 +283,36 @@ describe('DealDetailModalComponent', () => {
     expect(modal.action()).toBeNull();
   });
 
+  it.each(['offer', 'message'] as const)(
+    'erhält bei erneut gelesenen Daten den aktiven Entwurf für %s',
+    async (mode) => {
+      const fixture = await render();
+      const modal = fixture.componentInstance;
+      const contact = await openContact(fixture, mode);
+      contact.message.setValue('Welche Länge?');
+      contact.offerPrice.set(42.5);
+      api.listAccounts.mockResolvedValueOnce([{ ...account }, localAccount]);
+      modal.buyer.accounts.reload();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(api.readItem).toHaveBeenCalledOnce();
+      api.readItem.mockResolvedValueOnce({ ...item });
+      modal.details.reload();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(modal.action()).toBe(mode);
+      const active = fixture.debugElement.query(
+        By.directive(VintedBuyerContactComponent),
+      ).componentInstance;
+      expect(active).toBe(contact);
+      expect(contact.offerPrice()).toBe(42.5);
+      expect(contact.message.value).toBe('Welche Länge?');
+      expect(api.send).not.toHaveBeenCalled();
+    },
+  );
+
   it('verwirft beim Kontowechsel den Wunschpreis und startet lokal keinen Cloud-Zugriff', async () => {
     const fixture = await render();
     const modal = fixture.componentInstance;
@@ -389,11 +419,21 @@ describe('DealDetailModalComponent', () => {
     fixture.componentRef.setInput('item', mockItem);
     fixture.componentRef.setInput('initialAction', 'buy');
     fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[role=status] app-loading-indicator'),
+    ).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('img')).toBeNull();
     await fixture.whenStable();
     fixture.detectChanges();
     const dialog = fixture.nativeElement.querySelector('app-vinted-buyer-dialog');
     expect(dialog).toBeNull();
     const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('app-loading-indicator')).toBeNull();
+    expect(host.querySelector('app-product-thumbnail img')?.getAttribute('src')).toBe(
+      item.sellerAvatarUrl,
+    );
+    expect(host.textContent).toContain('24 Bewertungen');
+    expect(host.textContent).toContain('3 von 25');
     expect(host.textContent).toContain(item.title);
     expect(host.textContent).toContain('Verhandeln');
     expect(host.textContent).toContain('Sofort kaufen');

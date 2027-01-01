@@ -4,14 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
-## 2027-01-01 - Juna - Lokales Vinted-Konto in einem Dialog einrichten
+## 2027-01-01 - Juna - Offene Sniper-Dialoge beim Aktualisieren erhalten
 
-- Der Dialog „Konto hinzufügen“ führt jetzt durch Installation, Erkennung und Verbindung. Nach der Rückkehr aus dem Chrome Web Store lädt Flipbase einmal selbst neu und macht an derselben Stelle weiter, weil Chrome eine neue Erweiterung nicht in offene Seiten einbindet.
-- Das Konto entsteht erst, wenn die Erweiterung das angemeldete Vinted-Konto gelesen hat. Statt drei Klicks auf einer eigenen Seite genügt „Konto verbinden“ samt Bestätigung im Fenster der Erweiterung. Danach folgt die Übernahme der Daten von selbst.
-- Die Kontoseite nutzt für abgelaufene Freigaben denselben Baustein. Die lange Einrichtungsseite und die Entwicklermodus-Anleitungen sind entfallen, `/marketplaces/vinted/setup` leitet zu den Konten weiter. Auch die Kleinanzeigen-Hilfe verlinkt den Store.
-- Ein Kontowechsel bricht die allgemeine Statusabfrage der Erweiterung nicht mehr ab. Vorher erschien beim Anlegen die Meldung „geschlossen oder gewechselt“.
-- Der vollständige Ablauf ohne vorhandenes Konto bestand im Browser mit nachgebauter Erweiterung am Desktop und bei 390 px einschließlich AXE. Kein Test mit der Erweiterung aus dem Store und einem echten Vinted-Konto.
-- Offen: Der Store-Link funktioniert erst nach der Freigabe durch Google, deshalb vorher nicht ausliefern. Die Freigabe gilt weiterhin 24 Stunden ohne automatische Verlängerung. Die Testanleitung für die Prüfer ist in der Dokumentation angepasst, im Dashboard noch nicht.
+- Eine erneuerte Anmeldung desselben Nutzers entfernte den Feed samt Dialog. Der Feed reagiert jetzt nur auf einen tatsächlichen Wechsel von Nutzer oder Arbeitsbereich. Neue Antworten zum selben Konto und Artikel erhalten den Entwurf beim Verhandeln und Schreiben. Ein Kontowechsel verwirft ihn weiterhin.
+- Artikeldetails, Kaufwahl und Kasse zeigen während des ersten Abrufs eine mittige Ladeanzeige. Die Kaufwahl verwendet dieselbe Verkäuferansicht mit Bild, Sternen und Bewertungen wie die Details.
+- Der Kaufknopf kann sichtbar sein, bevor er auf Klicks reagiert. Der Worker berücksichtigt den Abruf der Preisoptionen für den gewählten Artikel, prüft das Konto erneut und klickt einmal. Preisübersicht und Identität laden parallel. Bei vollständiger Zahlung aus dem Guthaben ist die Auskunft zur Zahlungsmethode keine Auswahl. Fehler beim Öffnen, bei der Identität und der Preisprüfung sind getrennt erkennbar.
+- Feed-Rücksetzung und verfrühten Klick vor der Korrektur reproduziert. Angular- und Worker-Tests, isolierte Firefox-Kasse, Handy und Desktop mit nachgestellten Daten und AXE geprüft. Die echte Vinted-Kasse bis zur Preisübersicht angesehen. Keine Zahlung, kein Angebot und keine Nachricht ausgelöst. Die Ursache des konkreten Live-Abbruchs war im Serverprotokoll nicht ausgewiesen. Die korrigierte Cloud-Kasse ist noch nicht produktiv geprüft.
 
 ## 2027-01-01 - Juna - Erreichbare Kontaktadresse in Rechtstexten und Vertragsmails
 
@@ -24,6 +22,15 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Für jedes geöffnete Inserat startete bisher ein Cloud-Browser. Die Vorschau liest jetzt zuerst direkt im bestätigten Konto, verwirft fremde Identitäten und speichert erfolgreiche Details für 30 Sekunden im Arbeitsspeicher. Bei einem Fehler kann der bisherige Leser übernehmen. Bei einer Anfragesperre bleibt die Pause erhalten. Der Discord-Bot ergänzt Treffer mit Abstand, ein zweiter Bot für den gesamten Feed entfällt.
 - „Kaufen“ zeigt Artikel, Preis, Konto und die Wahl zwischen Verhandeln und Sofortkauf. Die Kasse verwendet Flipbase-Felder für Versand, Abholstelle und Zahlungsart. Der isolierte Worker bedient das Anbieterformular im Hintergrund. Vor der einmaligen Zahlung werden Inhaber, Konto, Artikel und Bestellsumme einschließlich Guthaben geprüft. Eine unbestätigte Belastung löst keine Wiederholung aus.
 - Die echte Kassenvorschau mit Hauslieferung und Abholstellen geprüft und die Versandwahl wiederhergestellt. Keine echte Zahlung, Nachricht oder Angebot ausgelöst. Öffentliche Artikelseite mit simulierten Kontodaten, isolierte Firefox-Kasse mit nachgestellten Anbieterdaten, Berechtigungsfälle sowie Handy und Desktop mit AXE geprüft. Live-Laufzeit im Cloud-Konto und externe Zahlungsfreigaben bleiben offen.
+
+## 2027-01-01 - Juna - Lokales Vinted-Konto in einem Dialog einrichten
+
+- Der Dialog „Konto hinzufügen“ führt jetzt durch Installation, Erkennung und Verbindung. Nach der Rückkehr aus dem Chrome Web Store lädt Flipbase einmal selbst neu und macht an derselben Stelle weiter, weil Chrome eine neue Erweiterung nicht in offene Seiten einbindet.
+- Das Konto entsteht erst, wenn die Erweiterung das angemeldete Vinted-Konto gelesen hat. Statt drei Klicks auf einer eigenen Seite genügt „Konto verbinden“ samt Bestätigung im Fenster der Erweiterung. Danach folgt die Übernahme der Daten von selbst.
+- Die Kontoseite nutzt für abgelaufene Freigaben denselben Baustein. Die lange Einrichtungsseite und die Entwicklermodus-Anleitungen sind entfallen, `/marketplaces/vinted/setup` leitet zu den Konten weiter. Auch die Kleinanzeigen-Hilfe verlinkt den Store.
+- Ein Kontowechsel bricht die allgemeine Statusabfrage der Erweiterung nicht mehr ab. Vorher erschien beim Anlegen die Meldung „geschlossen oder gewechselt“.
+- Der vollständige Ablauf ohne vorhandenes Konto bestand im Browser mit nachgebauter Erweiterung am Desktop und bei 390 px einschließlich AXE. Kein Test mit der Erweiterung aus dem Store und einem echten Vinted-Konto.
+- Offen: Der Store-Link funktioniert erst nach der Freigabe durch Google, deshalb vorher nicht ausliefern. Die Freigabe gilt weiterhin 24 Stunden ohne automatische Verlängerung. Die Testanleitung für die Prüfer ist in der Dokumentation angepasst, im Dashboard noch nicht.
 
 ## 2027-01-01 - Juna - Vinted-Inserate wieder vollständig laden und die Kasse direkt öffnen
 

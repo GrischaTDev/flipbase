@@ -109,9 +109,10 @@ export class DealMonitorComponent implements UnsavedEntryPage {
   private readonly document = inject(DOCUMENT);
   private readonly workspace = inject(WorkspaceService).currentWorkspace;
   private readonly currentUser = inject(AuthService).currentUser;
+  private readonly userId = computed(() => this.currentUser()?.id);
   private readonly layout = inject(PageLayoutService);
   private readonly editor = viewChild(PersonalFeedEditorComponent);
-  readonly workspaceId = computed(() => (this.currentUser() && this.workspace()?.id) || null);
+  readonly workspaceId = computed(() => (this.userId() && this.workspace()?.id) || null);
   readonly icons = {
     feed: LucideBot,
     add: LucidePlus,
@@ -211,7 +212,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     this.watchMultiView();
     effect(() => {
       const workspaceId = this.workspaceId();
-      const user = this.currentUser()?.id;
+      const user = this.userId();
       untracked(() => {
         this.workspaceGeneration++;
         this.listGeneration++;

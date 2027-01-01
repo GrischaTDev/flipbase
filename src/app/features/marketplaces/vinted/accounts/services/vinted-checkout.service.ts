@@ -4,6 +4,7 @@ import type { MarketplaceConnection } from '../../../shared/models/marketplace.m
 import {
   parseCheckoutCommand,
   parseCheckoutState,
+  VintedCheckoutError,
   type CheckoutCommand,
   type CheckoutState,
   type CheckoutStep,
@@ -76,12 +77,20 @@ export class VintedCheckoutService {
     this.busy = true;
     try {
       const result = await session.post('buyer-checkout', { command });
-      if (!result.ok)
+      if (!result.ok) {
+        const code = (await result.json().catch(() => null))?.code;
+        const issue = VintedCheckoutError.fromCode(code);
+        if (issue && command.kind === 'open') throw issue;
+        if (result.status === 403) throw new Error('Der Zugriff auf die Kasse wurde verweigert.');
+        if (result.status === 410) throw new Error('Die Kassensitzung ist abgelaufen.');
+        if (code === 'vinted_interaction_required' || code === 'vinted_verification_required')
+          throw new Error('Vinted verlangt eine Bestätigung für dieses Konto.');
         throw new Error(
-          result.status === 403
-            ? 'Der Zugriff auf die Kasse wurde verweigert.'
+          command.kind === 'open'
+            ? 'Die Vinted-Kasse konnte nicht geladen werden.'
             : 'Vinted konnte die Auswahl nicht bestätigen. Bitte öffne die Kasse erneut.',
         );
+      }
       const next = parseCheckoutState(await result.json());
       if (paying !== (next.phase === 'submitted' || next.phase === 'unknown'))
         throw new Error('Die Zahlungsbestätigung fehlt.');

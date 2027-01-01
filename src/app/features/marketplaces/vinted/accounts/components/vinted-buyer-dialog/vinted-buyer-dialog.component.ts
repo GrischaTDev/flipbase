@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { LucideShoppingBag } from '@lucide/angular';
+import { LoadingIndicatorComponent } from '../../../../../../shared/components/loading-indicator/loading-indicator.component';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
 import { ConfirmDialogService } from '../../../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import {
@@ -34,7 +35,13 @@ const money = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR
 @Component({
   selector: 'app-vinted-buyer-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonComponent, CurrencyPipe, CustomSelectComponent, ModalShellComponent],
+  imports: [
+    LoadingIndicatorComponent,
+    ButtonComponent,
+    CurrencyPipe,
+    CustomSelectComponent,
+    ModalShellComponent,
+  ],
   providers: [VintedCheckoutService],
   templateUrl: './vinted-buyer-dialog.component.html',
 })

@@ -1,3 +1,4 @@
+import { VintedCheckoutError } from '../../../supabase/functions/_shared/vinted-buyer.mts';
 import type { BrowserActionEvent } from './browser-action-contracts.ts';
 import { text } from './browser-action-input.ts';
 import { VintedImportReadError, VintedImportRequestError } from './vinted-account-import-errors.ts';
@@ -17,6 +18,7 @@ import {
 } from './vinted-listing-read-error.ts';
 
 export function browserActionError(error: unknown): BrowserActionEvent {
+  if (error instanceof VintedCheckoutError) return { kind: 'error', code: error.code };
   if (error instanceof VintedImportRequestError)
     return {
       kind: 'error',
@@ -60,6 +62,8 @@ export function browserActionError(error: unknown): BrowserActionEvent {
 
 /** Baut auf der Steuerseite den ursprünglichen Fehlertyp wieder auf. */
 export function throwBrowserError(event: Record<string, unknown>): never {
+  const checkout = VintedCheckoutError.fromCode(event.code);
+  if (checkout) throw checkout;
   if (event.code === 'interaction_required') throw new VintedInteractionRequiredError();
   if (event.code === 'login_pending') throw new VintedLoginPendingError();
   if (event.code === 'login_rejected') throw new VintedLoginRejectedError();
