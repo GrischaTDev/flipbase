@@ -78,16 +78,19 @@ describe('VintedBuyerDialogComponent', () => {
     return { fixture, root, button, settle, dialog: TestBed.inject(ConfirmDialogService) };
   }
 
-  it('zeigt sofort Artikel und Konto, ohne Fernsteuerung und ohne freigegebene Zahlung', async () => {
+  it('zeigt beim Öffnen die Ladeanzeige und erst danach Artikel und Versand', async () => {
     service.open.mockResolvedValue({ ...review, shipping: null, canPay: false });
     const { button, root, settle } = render();
     expect(service.open).toHaveBeenCalledExactlyOnceWith(account, listing);
+    expect(root.querySelector('[role=status] app-loading-indicator')).not.toBeNull();
+    expect(root.textContent).not.toContain('Zahlungsart');
+    expect(button('Zahlen').disabled).toBe(true);
+    await settle();
+    expect(root.querySelector('app-loading-indicator')).toBeNull();
     expect(root.textContent).toContain(listing.title);
     expect(root.textContent).toContain(account.displayName);
     expect(root.querySelector('img')?.src).toBe(listing.images[0]);
     expect(root.querySelector('app-vinted-cloud-browser, iframe')).toBeNull();
-    expect(button('Zahlen').disabled).toBe(true);
-    await settle();
     expect(button('Zahlen').disabled).toBe(true);
     expect(root.textContent).toContain('Wähle eine Versandoption');
     expect(service.step).not.toHaveBeenCalled();
@@ -172,6 +175,7 @@ describe('VintedBuyerDialogComponent', () => {
     const { button, dialog, root, settle } = render();
     await settle();
     expect(root.textContent).toMatch(/Noch zu zahlen\s*[^\d]*0[,.]00/);
+    expect(button('Zahlungsart auswählen').disabled).toBe(true);
     button('Zahlen').click();
     expect(dialog.request()?.text).toContain('insgesamt 63,64');
     expect(dialog.request()?.text).toMatch(/63,64\s*€ aus deinem Vinted-Guthaben/);

@@ -81,6 +81,20 @@ describe('Persönliche Vinted-Feeds', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('behält den Feed samt offenen Dialogen bei erneuerter Sitzung desselben Nutzers', async () => {
+    api.personalFeeds.mockResolvedValue([pausedFeed]);
+    TestBed.tick();
+    await Promise.resolve();
+    expect(page.selectedFeed()?.id).toBe(pausedFeed.id);
+    currentUser.set({ id: 'user-1' });
+    TestBed.tick();
+    expect(page.selectedFeed()?.id).toBe(pausedFeed.id);
+    expect(api.personalFeeds).toHaveBeenCalledTimes(1);
+    currentUser.set({ id: 'user-2' });
+    TestBed.tick();
+    expect(page.selectedFeed()).toBeUndefined();
+  });
+
   it('behält gespeicherte Feeds bei einer Tarifsperre und lädt sie nach Freischaltung wieder', async () => {
     api.personalFeeds.mockRejectedValueOnce(new FeedPlanRequiredError());
     TestBed.tick();

@@ -46,6 +46,63 @@ function change(){setCarrier(pickup.checked?'Abholstelle auswählen':'DHL 5,19 �
 function pick(){if(pickup.checked){map.hidden=false}else{carrier.hidden=true;alternative.hidden=false}}
 </script>`;
 
+test('wartet auf die aktive Kaufaktion und erkennt eine vollständig aus dem Geldbeutel bezahlbare Bestellung', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await browser.newPage();
+    const article = { ...listing, plugins: [{ type: 'make_offer', data: { item_id: 88 } }] };
+    const markup = `<script>self.__next_f.push(${JSON.stringify([1, '0:' + JSON.stringify(article) + '\n'])})</script>
+      <button data-testid="item-buy-button" id="buy">Kaufen</button>
+      <script>
+      setTimeout(() => {
+        buy.onclick=()=>location.href='/checkout?purchase_id=fixture&order_id=11&order_type=transaction';
+        fetch('https://core.vinted.de/api/v2/offers/request_options',{method:'POST',body:JSON.stringify({item_ids:[88]})});
+      },650);
+      </script>`;
+    const wallet = checkoutPage
+      .replace(
+        /<button id="payment".*?<\/button>/,
+        '<span>Vinted-Geldbeutel</span><button>Informationen zur Zahlungsmethode</button>',
+      )
+      .replace(
+        '<p>Vinted-Gebühr</p>',
+        '<p>Vinted-Gebühr</p><button>Informationen zur Vinted-Gebühr</button>',
+      )
+      .replace('-24,00 €', '-63,64 €')
+      .replace('39,64 €', '0,00 €');
+    let payments = 0;
+    await page.route('**/*', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/result') payments++;
+      if (path === '/api/v2/users/current')
+        return route.fulfill({ json: { user: { id: 123, login: 'fixture' } } });
+      if (path.endsWith('/request_options'))
+        return route.fulfill({
+          json: {},
+          headers: { 'access-control-allow-origin': 'https://www.vinted.de' },
+        });
+      return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: path === '/items/88' ? markup : path === '/checkout' ? wallet : '<main>Test</main>',
+      });
+    });
+    await page.goto('https://www.vinted.de/');
+    const actions = vintedBrowserActions(browser);
+    const review = await actions.checkout!(
+      '123',
+      { kind: 'open', sellerId: '4', priceCents: 5500, itemId: '88' },
+      async () => undefined,
+    );
+    assert.equal(review.canPay, true);
+    assert.equal(review.balanceCents, 6364);
+    assert.equal(review.totalCents, 0);
+    assert.equal(review.payment, null);
+    assert.equal(payments, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('isolierte Kasse bindet Versandwahl, Zahlungsart und einmalige Freigabe an die aktuelle Summe', async () => {
   const browser = await firefox.launch();
   try {

@@ -1,13 +1,17 @@
 import {
   parseCheckoutCommand,
   parseCheckoutState,
+  VintedCheckoutError,
   type CheckoutState,
 } from '../../../supabase/functions/_shared/vinted-buyer.mts';
 import type { BrowserInfo } from './cloud-browser-contracts.ts';
 import type { MarketplaceBrowserDialog } from './marketplace-browser-dialog.ts';
 import { RequestError } from './marketplace-browser-request.ts';
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
-import type { SupabaseMarketplaceAccountActionStore } from './supabase-marketplace-account-action-store.ts';
+import {
+  AccountActionRequestError,
+  type SupabaseMarketplaceAccountActionStore,
+} from './supabase-marketplace-account-action-store.ts';
 
 export function checkoutOperation(
   scope: BrowserSessionScope,
@@ -44,7 +48,13 @@ export function checkoutOperation(
   return async (browser) => {
     if (!browser.checkout) throw new RequestError(503);
     await authorize();
-    const result = parseCheckoutState(await browser.checkout(accountId, command, authorize));
+    const result = parseCheckoutState(
+      await browser.checkout(accountId, command, authorize).catch((error: unknown) => {
+        if (error instanceof VintedCheckoutError && command.kind === 'open')
+          throw new AccountActionRequestError(422, error.code, error.message);
+        throw error;
+      }),
+    );
     if (!present()) throw new RequestError(403);
     return result;
   };

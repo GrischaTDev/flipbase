@@ -1,187 +1,204 @@
 @let listing = item();
 @let checkout = state();
 <app-modal-shell title="Kasse" [icon]="icon" size="md" mobileLayout="fullscreen" (closed)="close()">
-  <div class="space-y-2">
-    <div class="flex items-center gap-3">
-      @if (listing.images[0]; as image) {
-        <img [src]="image" alt="" class="h-20 w-16 shrink-0 rounded-lg object-contain" />
-      }
-      <div class="min-w-0">
-        <h3 class="line-clamp-2 font-semibold text-fb-text-primary">{{ listing.title }}</h3>
-        <p class="truncate text-body text-fb-text-secondary">
-          {{ listing.priceCents / 100 | currency: 'EUR' }}
-          @if (listing.sellerName) {
-            · {{ listing.sellerName }}
-          }
-        </p>
-        <p class="truncate text-label text-fb-text-secondary">
-          Käuferkonto · {{ account().displayName }}
-        </p>
-      </div>
-    </div>
+  @if (pending() === 'open' || (!checkout && issue())) {
     <div
-      class="h-6 overflow-y-auto text-body leading-5 text-fb-text-secondary"
-      aria-live="polite"
-      aria-atomic="true"
+      class="flex h-full min-h-80 flex-col items-center justify-center gap-3 text-center text-body text-fb-text-secondary"
     >
-      @if (checkout?.phase === 'unknown') {
-        <span role="alert" class="text-fb-critical"
-          >Zahlung unklar. Prüfe deine Vinted-Käufe, bevor du erneut bestellst.</span
-        >
-      } @else if (issue(); as error) {
-        <span role="alert" class="text-fb-critical">{{ error }}</span>
-      } @else if (checkout?.phase === 'submitted') {
-        <span role="status">Die Bestellung wurde an Vinted übermittelt.</span>
-      } @else if (pending() === 'open') {
-        <span role="status">Versand und Zahlung werden geladen …</span>
-      } @else if (pending() === 'change') {
-        <span role="status">Deine Auswahl wird aktualisiert …</span>
-      } @else if (pending() === 'pay') {
-        <span role="status">Die Bestellung wird übermittelt …</span>
-      } @else if (checkout?.phase === 'review' && !canPay() && !pending()) {
-        @if (checkout.itemCents !== listing.priceCents) {
-          <span role="alert" class="text-fb-critical"
-            >Der Preis hat sich geändert. Öffne den Artikel erneut.</span
-          >
-        } @else if (!checkout.address) {
-          <span role="alert" class="text-fb-critical"
-            >Eine gültige Lieferadresse fehlt bei Vinted.</span
-          >
-        } @else if (!checkout.delivery || !checkout.shipping) {
-          Wähle eine Versandoption.
-        } @else if (!checkout.payment) {
-          Wähle eine verfügbare Zahlungsart.
-        } @else {
-          <span role="alert" class="text-fb-critical"
-            >Vinted gibt die Zahlung für diese Auswahl nicht frei.</span
-          >
-        }
-      }
-    </div>
-  </div>
-
-  @if (checkout && selecting()) {
-    <div class="space-y-2">
-      <h3 class="text-title font-semibold text-fb-text-primary">
-        {{
-          checkout.phase === 'payment'
-            ? 'Zahlungsart'
-            : checkout.delivery === 'pickup'
-              ? 'Abholstelle'
-              : 'Versanddienst'
-        }}
-      </h3>
-      @for (choice of checkout.choices; track choice) {
-        <app-button
-          variant="secondary"
-          [fullWidth]="true"
-          [wrapLabel]="true"
-          contentAlign="start"
-          [disabled]="locked()"
-          (clicked)="change({ kind: 'choose', choice })"
-          >{{ choice }}</app-button
-        >
-      } @empty {
-        <span role="alert" class="text-fb-critical"
-          >Für diese Bestellung gibt es keine weitere Auswahl.</span
-        >
+      @if (issue(); as error) {
+        <p role="alert" class="max-w-sm text-fb-critical">{{ error }}</p>
+      } @else {
+        <div role="status" class="flex flex-col items-center gap-3">
+          <app-loading-indicator
+            size="md"
+            class="my-3 scale-175 text-fb-text-primary dark:text-fb-brand-strong"
+          />
+          Versand und Zahlung werden geladen …
+        </div>
       }
     </div>
   } @else {
-    <div class="space-y-4 text-body">
-      <div>
-        <h3 class="font-medium text-fb-text-primary">Adresse</h3>
-        <p class="break-words text-fb-text-secondary">{{ checkout?.address || '–' }}</p>
-      </div>
-      <app-custom-select
-        label="Versandart"
-        ariaLabel="Versandart"
-        placeholder="Versandart wählen"
-        [options]="deliveryOptions()"
-        [disabled]="locked() || !deliveryOptions().length"
-        [value]="checkout?.delivery ?? null"
-        (valueChange)="chooseDelivery($event)"
-      />
-      <div class="flex items-center justify-between gap-3">
+    <div class="space-y-2">
+      <div class="flex items-center gap-3">
+        @if (listing.images[0]; as image) {
+          <img [src]="image" alt="" class="h-20 w-16 shrink-0 rounded-lg object-contain" />
+        }
         <div class="min-w-0">
-          <h3 class="font-medium text-fb-text-primary">
-            {{ checkout?.delivery === 'pickup' ? 'Abholstelle' : 'Versanddienst' }}
-          </h3>
-          <p class="break-words text-fb-text-secondary">{{ checkout?.shipping || '–' }}</p>
-        </div>
-        <app-button
-          variant="secondary"
-          class="shrink-0"
-          ariaLabel="Versanddetails auswählen"
-          [disabled]="locked() || !checkout?.delivery"
-          (clicked)="change({ kind: 'shipping' })"
-          >Auswählen</app-button
-        >
-      </div>
-      <div class="flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <h3 class="font-medium text-fb-text-primary">Zahlungsart</h3>
-          <p class="break-words text-fb-text-secondary">
-            {{ checkout?.payment || (checkout?.totalCents === 0 ? 'Vinted-Guthaben' : '–') }}
+          <h3 class="line-clamp-2 font-semibold text-fb-text-primary">{{ listing.title }}</h3>
+          <p class="truncate text-body text-fb-text-secondary">
+            {{ listing.priceCents / 100 | currency: 'EUR' }}
+            @if (listing.sellerName) {
+              · {{ listing.sellerName }}
+            }
+          </p>
+          <p class="truncate text-label text-fb-text-secondary">
+            Käuferkonto · {{ account().displayName }}
           </p>
         </div>
-        <app-button
-          variant="secondary"
-          class="shrink-0"
-          ariaLabel="Zahlungsart auswählen"
-          [disabled]="locked()"
-          (clicked)="change({ kind: 'payment' })"
-          >Auswählen</app-button
-        >
+      </div>
+      <div
+        class="h-6 overflow-y-auto text-body leading-5 text-fb-text-secondary"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        @if (checkout?.phase === 'unknown') {
+          <span role="alert" class="text-fb-critical"
+            >Zahlung unklar. Prüfe deine Vinted-Käufe, bevor du erneut bestellst.</span
+          >
+        } @else if (issue(); as error) {
+          <span role="alert" class="text-fb-critical">{{ error }}</span>
+        } @else if (checkout?.phase === 'submitted') {
+          <span role="status">Die Bestellung wurde an Vinted übermittelt.</span>
+        } @else if (pending() === 'change') {
+          <span role="status">Deine Auswahl wird aktualisiert …</span>
+        } @else if (pending() === 'pay') {
+          <span role="status">Die Bestellung wird übermittelt …</span>
+        } @else if (checkout?.phase === 'review' && !canPay() && !pending()) {
+          @if (checkout.itemCents !== listing.priceCents) {
+            <span role="alert" class="text-fb-critical"
+              >Der Preis hat sich geändert. Öffne den Artikel erneut.</span
+            >
+          } @else if (!checkout.address) {
+            <span role="alert" class="text-fb-critical"
+              >Eine gültige Lieferadresse fehlt bei Vinted.</span
+            >
+          } @else if (!checkout.delivery || !checkout.shipping) {
+            Wähle eine Versandoption.
+          } @else if (!checkout.payment) {
+            Wähle eine verfügbare Zahlungsart.
+          } @else {
+            <span role="alert" class="text-fb-critical"
+              >Vinted gibt die Zahlung für diese Auswahl nicht frei.</span
+            >
+          }
+        }
       </div>
     </div>
 
-    <dl
-      class="grid grid-cols-1 auto-cols-max gap-x-3 gap-y-1.5 border-t border-fb-line pt-4 text-body text-fb-text-secondary tabular-nums"
-      aria-live="polite"
-      aria-atomic="true"
-    >
-      <dt>Artikel</dt>
-      <dd class="col-start-2 text-right">
-        {{ (checkout?.itemCents ?? listing.priceCents) / 100 | currency: 'EUR' }}
-      </dd>
-      <dt>Vinted-Käuferschutz</dt>
-      <dd class="col-start-2 text-right">
-        {{ checkout ? (checkout.feeCents / 100 | currency: 'EUR') : '–' }}
-      </dd>
-      <dt>Versand</dt>
-      <dd class="col-start-2 text-right">
-        {{
-          checkout && checkout.shippingCents !== null
-            ? (checkout.shippingCents / 100 | currency: 'EUR')
-            : '–'
-        }}
-      </dd>
-      @if (checkout && checkout.balanceCents) {
-        <dt>Zwischensumme</dt>
+    @if (checkout && selecting()) {
+      <div class="space-y-2">
+        <h3 class="text-title font-semibold text-fb-text-primary">
+          {{
+            checkout.phase === 'payment'
+              ? 'Zahlungsart'
+              : checkout.delivery === 'pickup'
+                ? 'Abholstelle'
+                : 'Versanddienst'
+          }}
+        </h3>
+        @for (choice of checkout.choices; track choice) {
+          <app-button
+            variant="secondary"
+            [fullWidth]="true"
+            [wrapLabel]="true"
+            contentAlign="start"
+            [disabled]="locked()"
+            (clicked)="change({ kind: 'choose', choice })"
+            >{{ choice }}</app-button
+          >
+        } @empty {
+          <span role="alert" class="text-fb-critical"
+            >Für diese Bestellung gibt es keine weitere Auswahl.</span
+          >
+        }
+      </div>
+    } @else {
+      <div class="space-y-4 text-body">
+        <div>
+          <h3 class="font-medium text-fb-text-primary">Adresse</h3>
+          <p class="break-words text-fb-text-secondary">{{ checkout?.address || '–' }}</p>
+        </div>
+        <app-custom-select
+          label="Versandart"
+          ariaLabel="Versandart"
+          placeholder="Versandart wählen"
+          [options]="deliveryOptions()"
+          [disabled]="locked() || !deliveryOptions().length"
+          [value]="checkout?.delivery ?? null"
+          (valueChange)="chooseDelivery($event)"
+        />
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h3 class="font-medium text-fb-text-primary">
+              {{ checkout?.delivery === 'pickup' ? 'Abholstelle' : 'Versanddienst' }}
+            </h3>
+            <p class="break-words text-fb-text-secondary">{{ checkout?.shipping || '–' }}</p>
+          </div>
+          <app-button
+            variant="secondary"
+            class="shrink-0"
+            ariaLabel="Versanddetails auswählen"
+            [disabled]="locked() || !checkout?.delivery"
+            (clicked)="change({ kind: 'shipping' })"
+            >Auswählen</app-button
+          >
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h3 class="font-medium text-fb-text-primary">Zahlungsart</h3>
+            <p class="break-words text-fb-text-secondary">
+              {{ checkout?.payment || (checkout?.totalCents === 0 ? 'Vinted-Guthaben' : '–') }}
+            </p>
+          </div>
+          <app-button
+            variant="secondary"
+            class="shrink-0"
+            ariaLabel="Zahlungsart auswählen"
+            [disabled]="locked() || checkout?.totalCents === 0"
+            (clicked)="change({ kind: 'payment' })"
+            >Auswählen</app-button
+          >
+        </div>
+      </div>
+
+      <dl
+        class="grid grid-cols-1 auto-cols-max gap-x-3 gap-y-1.5 border-t border-fb-line pt-4 text-body text-fb-text-secondary tabular-nums"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        <dt>Artikel</dt>
+        <dd class="col-start-2 text-right">
+          {{ (checkout?.itemCents ?? listing.priceCents) / 100 | currency: 'EUR' }}
+        </dd>
+        <dt>Vinted-Käuferschutz</dt>
+        <dd class="col-start-2 text-right">
+          {{ checkout ? (checkout.feeCents / 100 | currency: 'EUR') : '–' }}
+        </dd>
+        <dt>Versand</dt>
         <dd class="col-start-2 text-right">
           {{
-            checkout.totalCents !== null
-              ? ((checkout.totalCents + checkout.balanceCents) / 100 | currency: 'EUR')
+            checkout && checkout.shippingCents !== null
+              ? (checkout.shippingCents / 100 | currency: 'EUR')
               : '–'
           }}
         </dd>
-        <dt>Vinted-Guthaben</dt>
-        <dd class="col-start-2 text-right">{{ -checkout.balanceCents / 100 | currency: 'EUR' }}</dd>
-      }
-      <dt class="mt-1 text-title font-semibold text-fb-text-primary">
-        {{ checkout?.balanceCents ? 'Noch zu zahlen' : 'Gesamtpreis' }}
-      </dt>
-      <dd class="col-start-2 mt-1 text-right text-title font-semibold text-fb-text-primary">
-        {{
-          checkout && checkout.totalCents !== null
-            ? (checkout.totalCents / 100 | currency: 'EUR')
-            : '–'
-        }}
-      </dd>
-    </dl>
+        @if (checkout && checkout.balanceCents) {
+          <dt>Zwischensumme</dt>
+          <dd class="col-start-2 text-right">
+            {{
+              checkout.totalCents !== null
+                ? ((checkout.totalCents + checkout.balanceCents) / 100 | currency: 'EUR')
+                : '–'
+            }}
+          </dd>
+          <dt>Vinted-Guthaben</dt>
+          <dd class="col-start-2 text-right">
+            {{ -checkout.balanceCents / 100 | currency: 'EUR' }}
+          </dd>
+        }
+        <dt class="mt-1 text-title font-semibold text-fb-text-primary">
+          {{ checkout?.balanceCents ? 'Noch zu zahlen' : 'Gesamtpreis' }}
+        </dt>
+        <dd class="col-start-2 mt-1 text-right text-title font-semibold text-fb-text-primary">
+          {{
+            checkout && checkout.totalCents !== null
+              ? (checkout.totalCents / 100 | currency: 'EUR')
+              : '–'
+          }}
+        </dd>
+      </dl>
+    }
   }
-
   <div modal-footer class="flex w-full justify-end gap-2">
     @if (complete()) {
       <app-button variant="primary" (clicked)="close()">Fertig</app-button>

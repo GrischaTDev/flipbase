@@ -4,6 +4,7 @@ import type { ServerResponse } from 'node:http';
 import { test, type TestContext } from 'node:test';
 import type { AddressInfo } from 'node:net';
 import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
+import { VintedCheckoutError } from '../../../supabase/functions/_shared/vinted-buyer.mts';
 import {
   executeBrowserAction,
   isolatedBrowserActions,
@@ -139,6 +140,7 @@ async function buyerSession(
     wrongChat?: boolean;
     fixedTarget?: boolean;
     disconnect?: boolean;
+    checkoutFailed?: boolean;
   } = {},
 ) {
   const scope = { workspaceId, connectionId, userId, userAccessToken: 'fixture' };
@@ -231,6 +233,7 @@ async function buyerSession(
       checkout: async (accountId, command, authorize) => {
         assert.equal(accountId, '42');
         await beforeVintedWrite(authorize);
+        if (options.checkoutFailed) throw new VintedCheckoutError('checkout_navigation');
         writes.push(command);
         return {
           phase: 'review',
@@ -306,6 +309,14 @@ async function buyerSession(
       }),
   };
 }
+
+test('meldet einen fehlenden Kassenwechsel über den isolierten Transport ohne Seiteninhalte', async (t) => {
+  const f = await buyerSession(t, { checkoutFailed: true });
+  const result = await f.checkout({ kind: 'open', sellerId: '11', itemId: '7', priceCents: 1200 });
+  assert.equal(result.status, 422);
+  assert.equal((await result.json()).code, 'checkout_navigation');
+  assert.deepEqual(f.writes, []);
+});
 
 test('bindet die Kasse an Inhaber, Cloud-Berechtigung, Konto und festgelegte Schritte', async (t) => {
   const command = { kind: 'open', sellerId: '11', itemId: '7', priceCents: 1200 };

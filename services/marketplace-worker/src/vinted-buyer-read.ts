@@ -300,7 +300,7 @@ export function offerRetryAt(value: string | null, now = Date.now()): string | n
   return time > now && time <= now + 7 * 86400000 ? new Date(time).toISOString() : null;
 }
 
-function requestForItem(response: Response, itemId: string) {
+export function requestForItem(response: Response, itemId: string) {
   if (response.url() !== buyerOptionsUrl || response.request().method() !== 'POST') return null;
   try {
     const body = record(response.request().postDataJSON()),
