@@ -38,7 +38,7 @@ create or replace function public.marketplace_notification_category(p_kind text)
 returns text language sql immutable set search_path = '' as $$
   select case
     when p_kind = 'message' then 'messages'
-    when p_kind = 'offer_received' then 'offers'
+    when p_kind in ('offer_received','offer_rejected') then 'offers'
     when p_kind in ('sale_sold','purchase_created','order_cancelled','transaction_cancelled','item_relisted','order_suspended','issue_reported') then 'orders'
     when p_kind in ('ready_for_pickup','delivered','order_completed') then p_kind
     when p_kind in ('shipping_label_ready','shipment_sent','return_shipped') then 'shipping'

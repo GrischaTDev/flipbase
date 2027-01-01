@@ -40,7 +40,7 @@ test('Vinted notification catalog agrees across database, bell, and safe push ti
     ]),
   );
   databaseCatalog.other_status = /else '([^']+)' end/.exec(titleFunction)[1];
-  assert.equal(Object.keys(catalog).length, 23);
+  assert.equal(Object.keys(catalog).length, 24);
   assert.deepEqual(catalog, databaseCatalog);
   for (const title of Object.values(catalog)) {
     const worker = createWorker();
@@ -234,6 +234,7 @@ test('Vinted message statuses use only the fixed notification titles and safe lo
   for (const title of [
     'Neue Nachricht',
     'Neuer Preisvorschlag',
+    'Preisvorschlag abgelehnt',
     'Artikel verkauft',
     'Artikel gekauft',
     'Bestellung storniert',

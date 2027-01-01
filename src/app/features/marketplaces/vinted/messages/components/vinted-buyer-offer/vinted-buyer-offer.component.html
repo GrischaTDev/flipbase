@@ -16,7 +16,7 @@
       mode="offer"
       [conversationId]="conversation().buyerConversationId ?? null"
       (closed)="item.set(null)"
-      (sent)="item.set(null); sent.emit()"
+      (offerStarted)="trackOffer($event)"
     />
   }
 }

@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { By } from '@angular/platform-browser';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
+import { VintedBuyerOfferStore } from '../../../marketplaces/vinted/actions/services/vinted-buyer-offer.store';
 import { VintedBuyerContactComponent } from '../../../marketplaces/vinted/accounts/components/vinted-buyer-contact/vinted-buyer-contact.component';
 import { VintedMessagingApiService } from '../../../marketplaces/vinted/messages/services/vinted-messaging-api.service';
 import { MarketplaceAccountStore } from '../../../marketplaces/vinted/accounts/services/marketplace-account.store';
@@ -44,6 +45,7 @@ const mockItem: FeedItem = {
 describe('DealDetailModalComponent', () => {
   let restore: () => void;
   const account = {
+    workspaceId: 'ws-1',
     connectionId: 'cloud-1',
     externalAccountId: '123',
     displayName: 'Käufer 1',
@@ -226,19 +228,15 @@ describe('DealDetailModalComponent', () => {
       ?.click();
     await Promise.all([contact.send(), contact.send()]);
     expect(api.send).toHaveBeenCalledTimes(1);
-    expect(api.send).toHaveBeenCalledWith(
-      account,
-      {
-        kind: 'offer',
-        itemId: '10',
-        sellerId: '33',
-        conversationId: null,
-        currency: 'EUR',
-        priceCents: 6180,
-        originalPriceCents: 6500,
-      },
-      expect.any(AbortSignal),
-    );
+    expect(api.send).toHaveBeenCalledWith(account, {
+      kind: 'offer',
+      itemId: '10',
+      sellerId: '33',
+      conversationId: null,
+      currency: 'EUR',
+      priceCents: 6180,
+      originalPriceCents: 6500,
+    });
     expect(api.syncInbox).toHaveBeenCalledWith(account);
     expect(modal.buyer.offerStatus()).toBeUndefined();
     fixture.destroy();
@@ -400,7 +398,7 @@ describe('DealDetailModalComponent', () => {
     );
   });
 
-  it('setzt die genaue Preisuntergrenze und zeigt erst nach Bestätigung einen Haken', async () => {
+  it('schließt beim Maximalrabatt sofort und führt den Versand nach dem Schließen zu Ende', async () => {
     api.readItem.mockResolvedValueOnce({ ...item, options: { ...item.options!, minCents: 4225 } });
     const fixture = await render();
     const contact = await openContact(fixture);
@@ -413,15 +411,21 @@ describe('DealDetailModalComponent', () => {
     expect(contact.offerPrice()).toBe(42.25);
     expect(contact.command()).toMatchObject({ priceCents: 4225 });
     expect(api.send).not.toHaveBeenCalled();
+    const closed = vi.fn();
+    fixture.componentInstance.closed.subscribe(closed);
+    const offers = TestBed.inject(VintedBuyerOfferStore);
     const pending = contact.send();
-    fixture.detectChanges();
-    expect(host.querySelector('[role=status]')?.textContent).toContain('Angebot wird gesendet');
+    expect(closed).toHaveBeenCalledOnce();
+    expect(offers.groups()[0].actions[0]).toMatchObject({
+      kind: 'send_offer',
+      state: 'running',
+      priceCents: 4225,
+    });
     expect(contact.command()).toBeNull();
-    await Promise.resolve();
-    fixture.detectChanges();
-    expect(host.querySelector('[role=status]')?.textContent).toContain('Angebot gesendet');
-    expect(host.querySelector('app-action-status-indicator .animate-checkmark-pop')).not.toBeNull();
+    fixture.destroy();
     await pending;
+    expect(offers.groups()[0].actions[0].state).toBe('succeeded');
+    expect(api.syncInbox).toHaveBeenCalledWith(account);
     expect(api.send).toHaveBeenCalledOnce();
   });
 
@@ -429,12 +433,45 @@ describe('DealDetailModalComponent', () => {
     const fixture = await render();
     const contact = await openContact(fixture);
     contact.offerPrice.set(40);
+    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
     api.send.mockResolvedValueOnce({ outcome: 'failed', errorCode: 'offer_price' });
     await contact.send();
     fixture.detectChanges();
-    expect(contact.issue()).toContain('Angebotspreis');
-    expect(contact.issue()).toContain('nichts gesendet');
+    expect(error).toHaveBeenCalledWith(
+      expect.stringMatching(/Angebotspreis.*nichts gesendet/),
+      account.displayName,
+    );
+    expect(TestBed.inject(VintedBuyerOfferStore).groups()[0].actions[0].state).toBe('failed');
     expect(fixture.nativeElement.querySelector('app-action-status-indicator')).toBeNull();
+    expect(api.syncInbox).not.toHaveBeenCalled();
+  });
+
+  it('wiederholt ein unbestätigtes Angebot nicht und weist auf das Postfach hin', async () => {
+    const fixture = await render();
+    const contact = await openContact(fixture);
+    const warning = vi.spyOn(TestBed.inject(ToastService), 'warning');
+    api.send.mockRejectedValueOnce(new Error('offline'));
+    contact.offerPrice.set(40);
+    await contact.send();
+    await contact.send();
+    expect(TestBed.inject(VintedBuyerOfferStore).groups()[0].actions[0].state).toBe(
+      'outcome_unknown',
+    );
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('Postfach'), account.displayName);
+    expect(api.send).toHaveBeenCalledOnce();
+    expect(api.syncInbox).not.toHaveBeenCalled();
+  });
+
+  it('übernimmt laufende Angebote und verspätete Bestätigungen nicht in einen anderen Arbeitsbereich', async () => {
+    const fixture = await render();
+    const contact = await openContact(fixture);
+    const success = vi.spyOn(TestBed.inject(ToastService), 'success');
+    contact.offerPrice.set(40);
+    const pending = contact.send();
+    currentWorkspace.set({ id: 'ws-2', name: 'Anderes Team' });
+    await pending;
+    expect(TestBed.inject(VintedBuyerOfferStore).groups()).toHaveLength(0);
+    expect(success).not.toHaveBeenCalled();
     expect(api.syncInbox).not.toHaveBeenCalled();
   });
 
@@ -543,7 +580,7 @@ describe('DealDetailModalComponent', () => {
     expect(host.textContent).toContain('3 von 25');
     expect(host.textContent).toContain(item.title);
     expect(host.textContent).toContain('Verhandeln');
-    expect(host.textContent).toContain('Sofort kaufen');
+    expect(host.textContent).toContain('Zur Kasse');
     expect(host.querySelector('app-vinted-cloud-browser')).toBeNull();
     expect(api.readItem).toHaveBeenCalledExactlyOnceWith(account, '10', expect.any(AbortSignal));
     fixture.componentInstance.openBuyer('offer');

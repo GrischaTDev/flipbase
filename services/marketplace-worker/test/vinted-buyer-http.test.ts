@@ -12,11 +12,16 @@ import {
 } from '../src/isolated-browser-actions.ts';
 import { MarketplaceBrowserDialog } from '../src/marketplace-browser-dialog.ts';
 import { MarketplaceBrowserHttpApi } from '../src/marketplace-browser-http-api.ts';
+import { MarketplaceBrowserSessionBroker } from '../src/marketplace-browser-session-broker.ts';
 import {
   parseAccountActionClaim,
   SupabaseMarketplaceAccountActionStore,
 } from '../src/supabase-marketplace-account-action-store.ts';
 import { beforeVintedWrite } from '../src/vinted-write-authorization.ts';
+import {
+  VintedInteractionRequiredError,
+  VintedLoginPendingError,
+} from '../src/vinted-browser-reader.ts';
 
 const workspaceId = '57200000-0000-4000-8000-000000000001';
 const connectionId = '57200000-0000-4000-8000-000000000002';
@@ -140,7 +145,10 @@ async function buyerSession(
     wrongChat?: boolean;
     fixedTarget?: boolean;
     disconnect?: boolean;
-    checkoutFailed?: boolean;
+    checkout?: boolean;
+    checkoutFailure?: Error;
+    expired?: boolean;
+    stopFailed?: boolean;
   } = {},
 ) {
   const scope = { workspaceId, connectionId, userId, userAccessToken: 'fixture' };
@@ -175,11 +183,40 @@ async function buyerSession(
   };
   store.finish = async () => undefined;
   store.enqueue = async () => ({ action: { id: dialogId, state: 'queued' } });
+  let active = true;
+  let releases = 0;
+  const checkoutBroker = options.checkout
+    ? new MarketplaceBrowserSessionBroker({
+        leases: {
+          acquire: async (scope) => ({
+            scope,
+            id: sessionId,
+            active: true,
+            expiresAt: Date.now() + 90_000,
+          }),
+          assertActive: async () => active,
+          release: async () => {
+            releases++;
+          },
+        },
+        profiles: { resolve: async () => 'fixture' },
+        recovery: { recover: async () => undefined },
+        browsers: {
+          open: async () => ({
+            run: async (operation) => operation(browser),
+            close: async () => {
+              if (options.stopFailed) throw new Error('Nicht bestätigter Browserstopp');
+            },
+          }),
+          stop: async () => undefined,
+        },
+      })
+    : undefined;
   const dialogs = new MarketplaceBrowserDialog({
     actions: store,
     profiles: { prepare: async () => undefined },
     wake: () => undefined,
-    broker: {
+    broker: checkoutBroker ?? {
       open: async () => sessionId,
       close: async () => undefined,
       discardUnstartedAction: async () => undefined,
@@ -225,6 +262,7 @@ async function buyerSession(
     ),
   );
   assert.ok(dialogs.ownsAccountSession(scope, sessionId, '42'));
+  if (options.expired) active = false;
 
   // Der echte isolierte Transport reicht die Freigabe vom HTTP-Auftrag bis zum Schreibzeitpunkt durch.
   const browser = isolatedBrowserActions(
@@ -233,7 +271,7 @@ async function buyerSession(
       checkout: async (accountId, command, authorize) => {
         assert.equal(accountId, '42');
         await beforeVintedWrite(authorize);
-        if (options.checkoutFailed) throw new VintedCheckoutError('checkout_navigation');
+        if (options.checkoutFailure) throw options.checkoutFailure;
         writes.push(command);
         return {
           phase: 'review',
@@ -270,7 +308,7 @@ async function buyerSession(
     readOnly: options.readOnly,
     browserDialogs: dialogs,
     accountActions: store,
-    broker: {
+    broker: checkoutBroker ?? {
       open: async () => {
         throw new Error('Unerwartete Sitzung');
       },
@@ -284,6 +322,7 @@ async function buyerSession(
     'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/marketplace-browser/sessions/';
   return {
     writes,
+    releases: () => releases,
     opened: () => opened,
     reconnect: async () => {
       stream = await connect();
@@ -310,22 +349,79 @@ async function buyerSession(
   };
 }
 
-test('meldet einen fehlenden Kassenwechsel über den isolierten Transport ohne Seiteninhalte', async (t) => {
-  const f = await buyerSession(t, { checkoutFailed: true });
-  const result = await f.checkout({ kind: 'open', sellerId: '11', itemId: '7', priceCents: 1200 });
-  assert.equal(result.status, 422);
-  assert.equal((await result.json()).code, 'checkout_navigation');
+const open = { kind: 'open', sellerId: '11', itemId: '7', priceCents: 1200 };
+test('meldet definierte Kassenfehler nach echter Broker-Bereinigung ohne Seiteninhalte', async (t) => {
+  for (const code of [
+    'checkout_navigation',
+    'checkout_account',
+    'checkout_item',
+    'checkout_summary',
+  ] as const) {
+    const checkoutFailure = new VintedCheckoutError(code);
+    checkoutFailure.message = 'Vertrauliche Seiteninhalte';
+    const f = await buyerSession(t, { checkout: true, checkoutFailure });
+    const result = await f.checkout(open);
+    assert.equal(result.status, 422);
+    assert.deepEqual(await result.json(), { code, error: new VintedCheckoutError(code).message });
+    assert.deepEqual(f.writes, []);
+    assert.equal(f.releases(), 1);
+  }
+});
+
+test('unterscheidet unerwartete Kassenfehler von abgelaufenen Browsersitzungen', async (t) => {
+  const checkoutFailure = new Error('Vertrauliche Seiteninhalte');
+  for (const expired of [false, true]) {
+    const f = await buyerSession(t, { checkout: true, checkoutFailure, expired });
+    const result = await f.checkout(open);
+    assert.equal(result.status, expired ? 410 : 502);
+    assert.doesNotMatch(await result.text(), /Vertrauliche/);
+    assert.equal(f.releases(), 1);
+    assert.deepEqual(f.writes, []);
+  }
+});
+
+test('gibt eine Anmeldeprüfung erst nach dem bestätigten Stopp an die Kasse zurück', async (t) => {
+  for (const [checkoutFailure, code] of [
+    [new VintedInteractionRequiredError(), 'vinted_interaction_required'],
+    [new VintedLoginPendingError(), 'checkout_account'],
+  ] as const) {
+    const f = await buyerSession(t, { checkout: true, checkoutFailure });
+    const result = await f.checkout(open);
+    assert.equal(result.status, 422);
+    assert.equal((await result.json()).code, code);
+    assert.equal(f.releases(), 1);
+  }
+  const f = await buyerSession(t, {
+    checkout: true,
+    checkoutFailure: new VintedCheckoutError('checkout_navigation'),
+    stopFailed: true,
+  });
+  const result = await f.checkout(open);
+  assert.equal(result.status, 409);
+  assert.doesNotMatch(await result.text(), /checkout_navigation/);
+  assert.equal(f.releases(), 0);
+});
+
+test('gibt einen Fehler beim Zahlungsschritt nicht als wiederholbare Öffnung aus', async (t) => {
+  const f = await buyerSession(t, {
+    checkout: true,
+    checkoutFailure: new VintedCheckoutError('checkout_navigation'),
+  });
+  const result = await f.checkout({ kind: 'pay', quote: dialogId });
+  assert.equal(result.status, 410);
+  assert.doesNotMatch(await result.text(), /checkout_navigation/);
   assert.deepEqual(f.writes, []);
+  assert.equal(f.releases(), 1);
 });
 
 test('bindet die Kasse an Inhaber, Cloud-Berechtigung, Konto und festgelegte Schritte', async (t) => {
   const command = { kind: 'open', sellerId: '11', itemId: '7', priceCents: 1200 };
   for (const options of [{ owner: false }, { manage: false }, { readOnly: true }]) {
-    const fixture = await buyerSession(t, options);
+    const fixture = await buyerSession(t, { checkout: true, ...options });
     assert.equal((await fixture.checkout(command)).status, 403);
     assert.deepEqual(fixture.writes, []);
   }
-  const fixture = await buyerSession(t);
+  const fixture = await buyerSession(t, { checkout: true });
   assert.equal((await fixture.checkout(command, '43')).status, 403);
   assert.equal((await fixture.checkout({ ...command, sellerId: '42' })).status, 403);
   assert.equal((await fixture.checkout({ ...command, url: 'https://example.test/' })).status, 400);

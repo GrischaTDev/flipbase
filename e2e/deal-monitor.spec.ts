@@ -49,9 +49,10 @@ async function fixture(
       return;
     }
     const index = Number(/-(\d+)\.svg$/.exec(route.request().url())?.[1] ?? 1);
+    const height = [500, 400, 540, 800][index - 1] ?? 500;
     await route.fulfill({
       contentType: 'image/svg+xml',
-      body: `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500" viewBox="0 0 400 500"><rect width="400" height="500" fill="#e8e5df"/><g transform="translate(${index === 2 ? -40 : 0},${index === 3 ? -160 : 0}) scale(${index === 1 ? 1 : 1.4})"><path d="M100 230 165 210 210 255 300 290 330 335 315 370 85 370 65 345Z" fill="#444b50"/><path d="M70 340H326L315 370H85Z" fill="#fafafa"/><path d="m165 244 48 20m-34-6 48 20m-34-6 48 20" stroke="#ddd" stroke-width="6"/></g><text x="20" y="40" fill="#444" font-family="sans-serif" font-size="22">Testbild ${index}</text></svg>`,
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="${height}" viewBox="0 0 400 ${height}"><rect width="400" height="${height}" fill="#e8e5df"/><g transform="translate(${index === 2 ? -40 : 0},${index === 3 ? -160 : 0}) scale(${index === 1 ? 1 : 1.4})"><path d="M100 230 165 210 210 255 300 290 330 335 315 370 85 370 65 345Z" fill="#444b50"/><path d="M70 340H326L315 370H85Z" fill="#fafafa"/><path d="m165 244 48 20m-34-6 48 20m-34-6 48 20" stroke="#ddd" stroke-width="6"/></g><text x="20" y="40" fill="#444" font-family="sans-serif" font-size="22">Testbild ${index}</text></svg>`,
     });
   });
   const user = {
@@ -701,9 +702,28 @@ for (const [width, theme] of [
         });
         const preview = card.getByRole('button', { name: /in Großansicht öffnen/ });
         await preview.click();
-        await expect(
-          page.getByRole('dialog').getByRole('img', { name: 'Großansicht: Nike Sneaker 1' }),
-        ).toBeVisible();
+        const image = page
+          .getByRole('dialog')
+          .getByRole('img', { name: 'Großansicht: Nike Sneaker 1' });
+        for (const index of [1, 2, 3, 4]) {
+          if (index > 1)
+            await page
+              .getByRole('button', { name: 'Bild ' + index + ' anzeigen', exact: true })
+              .click();
+          await expect(image).toHaveAttribute('src', new RegExp('1-' + index + '[.]svg$'));
+          const size = await image.evaluate(async (element: HTMLImageElement) => {
+            await element.decode();
+            return {
+              width: element.clientWidth,
+              height: element.clientHeight,
+              ratio: element.naturalWidth / element.naturalHeight,
+              frameWidth: element.parentElement!.clientWidth,
+            };
+          });
+          expect(size.width).toBeGreaterThan(0);
+          expect(Math.abs(size.width - size.height * size.ratio)).toBeLessThan(2);
+          expect(Math.abs(size.frameWidth - size.width)).toBeLessThan(2);
+        }
         await page.keyboard.press('Escape');
         await expect(preview).toBeFocused();
         await expect(card.getByRole('button', { name: 'Verhandeln', exact: true })).toBeVisible();
@@ -712,7 +732,7 @@ for (const [width, theme] of [
         await expect(details.getByText('Nike Sneaker 1', { exact: true })).toBeVisible();
         await expect(details.locator('app-vinted-cloud-browser')).toHaveCount(0);
         await expect(
-          details.getByRole('button', { name: 'Sofort kaufen', exact: true }),
+          details.getByRole('button', { name: 'Zur Kasse', exact: true }),
         ).toBeDisabled();
         await expect(
           details.getByRole('button', { name: 'Verhandeln', exact: true }),
@@ -731,10 +751,14 @@ for (const [width, theme] of [
         const maximum = filters.getByRole('spinbutton', { name: 'Max €' });
         const sizes = filters.getByRole('combobox', { name: 'Größen' });
         await expect(sizes).toBeVisible();
-        const heights = await filters
-          .locator('.linear-input')
-          .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().height));
-        expect(heights).toEqual(Array(4).fill(width < 768 ? 44 : 28));
+        // Während der Öffnungsanimation ist der Dialog noch auf 97 % skaliert.
+        await expect
+          .poll(() =>
+            filters
+              .locator('.linear-input')
+              .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().height)),
+          )
+          .toEqual(Array(4).fill(width < 768 ? 44 : 28));
         if (width < 768) {
           const query = (await search.boundingBox())!;
           const first = (await minimum.boundingBox())!;

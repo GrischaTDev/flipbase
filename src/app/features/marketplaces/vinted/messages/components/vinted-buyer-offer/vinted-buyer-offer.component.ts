@@ -67,6 +67,12 @@ export class VintedBuyerOfferComponent {
     computation: (): VintedBuyerItem | null => null,
   });
   readonly loading = linkedSignal({ source: this.key, computation: () => false });
+  async trackOffer(result: Promise<boolean>): Promise<void> {
+    const key = this.key();
+    this.item.set(null);
+    if ((await result) && !this.destroy.destroyed && key === this.key()) this.sent.emit();
+  }
+
   async open(): Promise<void> {
     const account = this.account();
     const chat = this.conversation();

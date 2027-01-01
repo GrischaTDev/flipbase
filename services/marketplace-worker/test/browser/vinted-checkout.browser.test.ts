@@ -194,11 +194,11 @@ test('wartet auf die aktive Kaufaktion und erkennt eine vollständig aus dem Gel
       <button data-testid="item-buy-button" id="buy">Kaufen</button>
       <script>
       setTimeout(() => {
-        buy.onclick=()=>location.href='/checkout?purchase_id=fixture&order_id=11&order_type=transaction';
+        buy.onclick=()=>location.href='/checkout?purchase_id=fixture&order_type=transaction';
         fetch('https://core.vinted.de/api/v2/offers/request_options',{method:'POST',body:JSON.stringify({item_ids:[88]})});
       },650);
       </script>`;
-    const wallet = checkoutPage
+    let wallet = checkoutPage
       .replace(
         /<button id="payment".*?<\/button>/,
         '<span>Vinted-Geldbeutel</span><button>Informationen zur Zahlungsmethode</button>',
@@ -208,7 +208,18 @@ test('wartet auf die aktive Kaufaktion und erkennt eine vollständig aus dem Gel
         '<p>Vinted-Gebühr</p><button>Informationen zur Vinted-Gebühr</button>',
       )
       .replace('-24,00 €', '-63,64 €')
-      .replace('39,64 €', '0,00 €');
+      .replace('39,64 €', '0,00 €')
+      .replace(/<\/?p>/g, (tag) => tag.replace('p', 'span'))
+      .replace('<aside>', '<aside hidden id="summary"><h2>Preisübersicht</h2>')
+      .replace(
+        '</aside>',
+        `</aside><script>
+        setTimeout(() => {
+          history.replaceState(null, '', location.href + '&order_id=11');
+          summary.hidden=false;
+        }, 450);
+      </script>`,
+      );
     let payments = 0;
     await page.route('**/*', async (route) => {
       const path = new URL(route.request().url()).pathname;
@@ -236,6 +247,20 @@ test('wartet auf die aktive Kaufaktion und erkennt eine vollständig aus dem Gel
     assert.equal(review.balanceCents, 6364);
     assert.equal(review.totalCents, 0);
     assert.equal(review.payment, null);
+    assert.equal(payments, 0);
+    wallet = wallet.replace(
+      "location.href + '&order_id=11'",
+      "location.href.replace('fixture', 'other')",
+    );
+    await page.goto('https://www.vinted.de/');
+    await assert.rejects(
+      vintedBrowserActions(browser).checkout!(
+        '123',
+        { kind: 'open', sellerId: '4', priceCents: 5500, itemId: '88' },
+        async () => undefined,
+      ),
+      { code: 'checkout_navigation' },
+    );
     assert.equal(payments, 0);
   } finally {
     await browser.close();

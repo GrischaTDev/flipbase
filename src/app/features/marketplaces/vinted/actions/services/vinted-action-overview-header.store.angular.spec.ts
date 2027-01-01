@@ -76,7 +76,10 @@ beforeEach(() => {
   TestBed.configureTestingModule({
     providers: [
       { provide: AuthService, useValue: { currentUser: user, session: signal(null) } },
-      { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
+      {
+        provide: WorkspaceService,
+        useValue: { currentWorkspace: workspace, canManageMarketplaceAccounts: signal(true) },
+      },
       { provide: AppDisplayPreferencesService, useValue: { actionOverviewEnabled: enabled } },
       { provide: MarketplaceApiService, useValue: { listConnections: list } },
       { provide: VintedActionOverviewApiService, useValue: { read } },
@@ -615,7 +618,10 @@ describe('Appweite laufende Vinted-Aktionen', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: AuthService, useValue: { currentUser: user, session: signal(null) } },
-        { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
+        {
+          provide: WorkspaceService,
+          useValue: { currentWorkspace: workspace, canManageMarketplaceAccounts: signal(true) },
+        },
         { provide: AppDisplayPreferencesService, useValue: { actionOverviewEnabled: enabled } },
         { provide: MarketplaceApiService, useValue: { listConnections: list } },
         { provide: VintedActionOverviewApiService, useValue: { read } },

@@ -17,6 +17,7 @@ import {
   MarketplaceApiError,
   MarketplaceApiService,
 } from '../../../shared/services/marketplace-api.service';
+import { VintedBuyerOfferStore } from './vinted-buyer-offer.store';
 import { VintedActionOverviewApiService } from './vinted-action-overview-api.service';
 import { VintedListingOperationStore } from '../../listings/services/vinted-listing-operation.store';
 import { VintedListingJobService } from '../../listings/services/vinted-listing-job.service';
@@ -87,13 +88,15 @@ export class VintedActionOverviewHeaderStore {
     const context = this.context();
     return context ? JSON.stringify([context, this.listingDraftIds()]) : null;
   });
+  private readonly buyerOffers = inject(VintedBuyerOfferStore);
+  private readonly remoteGroups = computed(() => {
+    return this.context() && this.snapshot()?.context === this.context()
+      ? (this.snapshot()?.groups ?? [])
+      : [];
+  });
   readonly groups = computed(() => {
     const dismissed = this.dismissed();
-    const groups =
-      this.context() && this.snapshot()?.context === this.context()
-        ? (this.snapshot()?.groups ?? [])
-        : [];
-    return groups.flatMap((group) => {
+    return [...this.buyerOffers.groups(), ...this.remoteGroups()].flatMap((group) => {
       const actions = group.actions.filter(
         (action) => !dismissed.has(vintedActionDismissKey(group.scope.connectionId, action)),
       );
@@ -242,7 +245,7 @@ export class VintedActionOverviewHeaderStore {
       ]);
       if (!isCurrent()) return;
       let hasError = false;
-      const previous = this.groups();
+      const previous = this.remoteGroups();
       const previousSyncStates =
         this.syncStates?.context === context ? this.syncStates.states : null;
       const syncStates = new Map(previousSyncStates ?? []);
@@ -388,7 +391,9 @@ export class VintedActionOverviewHeaderStore {
         this.snapshot.set({
           context,
           groups:
-            error instanceof MarketplaceApiError && error.code === 'forbidden' ? [] : this.groups(),
+            error instanceof MarketplaceApiError && error.code === 'forbidden'
+              ? []
+              : this.remoteGroups(),
           listings:
             this.snapshot()?.context === context &&
             !(error instanceof MarketplaceApiError && error.code === 'forbidden')

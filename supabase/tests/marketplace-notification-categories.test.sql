@@ -131,6 +131,7 @@ reset role;
 create temporary table notification_catalog(kind text,category text,title text);
 insert into notification_catalog values
  ('message','messages','Neue Nachricht'),('offer_received','offers','Neuer Preisvorschlag'),
+ ('offer_rejected','offers','Preisvorschlag abgelehnt'),
  ('sale_sold','orders','Artikel verkauft'),('purchase_created','orders','Artikel gekauft'),
  ('order_cancelled','orders','Bestellung storniert'),('transaction_cancelled','orders','Transaktion abgebrochen'),
  ('item_relisted','orders','Artikel wieder eingestellt'),('shipping_label_ready','shipping','Versandlabel verfügbar'),
@@ -145,7 +146,7 @@ insert into notification_catalog values
 select ok(not exists(select 1 from notification_catalog where public.marketplace_notification_category(kind)<>category),'Every kind belongs to the agreed independent category');
 select ok(not exists(select 1 from notification_catalog where public.marketplace_notification_title(kind)<>title),'Every kind has a controlled readable title');
 select ok(not exists(select 1 from notification_catalog where not public.marketplace_notification_kind_valid(
- case kind when 'message' then 'message:11' when 'offer_received' then 'offer_request_message:11' else 'payment_message:11' end,kind)),'Full enum survives the database boundary');
+ case kind when 'message' then 'message:11' when 'offer_received' then 'offer_request_message:11' when 'offer_rejected' then 'offer_rejected:11' else 'payment_message:11' end,kind)),'Full enum survives the database boundary');
 
 -- An old client retains its former master switch, including a preserved explicit review choice.
 set local role authenticated;
