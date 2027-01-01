@@ -4,6 +4,11 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Beträge der Vinted-Kasse einzeln prüfen
+
+- Vinted blendet den Hilfetext zwischen Gebührenlabel und Betrag über die Deckkraft aus. Die bisherige Textauswertung las ihn mit und brach deshalb die Vorbereitung der Kasse ab. Der Worker liest Artikel, Gebühr, Versand, Zwischensumme, Guthabenabzug und Restbetrag über die von Vinted gekennzeichneten Felder. Bei älteren Ansichten ignoriert er ausgeblendete Texte und Tooltips.
+- In Brave die bestehende Übersicht ohne Zahlung geprüft. Mit der anonymisierten Seitenstruktur im isolierten Firefox den Fehler reproduziert und durch Weglassen nur des Hinweises eingegrenzt. Nach der Korrektur lief die Vorbereitung in beiden Varianten durch. Geänderte Versandkosten vor der Bestätigung, unplausible Summen und ungültige Beträge bleiben gesperrt. Kein Kauf und kein Test des geänderten Workers im Livebetrieb.
+
 ## 2027-01-01 - Juna - Gesperrte Vinted-Konten im Kleiderschrank erkennen
 
 - Unter „Alle Konten“ steht im Dropdown und in der mobilen Auswahl ein kleines rotes „Gesperrt“ hinter dem Kontonamen. Im geschlossenen Filter behält der Name seine Breite. Die Auswahl und das Einblenden gesperrter Inserate funktionieren wie bisher.
