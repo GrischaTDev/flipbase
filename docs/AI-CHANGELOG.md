@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Langsame Worker-Browsergruppe in der CI aufgeteilt
+
+- Die Gruppe 1/4 der Worker-Browsertests wurde nach 15 Minuten abgebrochen, obwohl alle 58 Tests bestanden waren. Ursache war eine einzelne Testdatei mit rund 850 Sekunden Laufzeit, die intern nacheinander läuft. Sie ist jetzt fachlich in fünf Dateien geteilt: Veröffentlichen, Relist, Bestätigung, Speicherantwort und getrennter Tab.
+- Die Gewichte der Gruppen beruhen auf gemessenen CI-Zeiten. Ein Vertragstest meldet ungleiche Gruppen und Gewichte ohne Testdatei.
+- Geprüft: alle 39 Testfälle vorher und nachher vorhanden und lokal grün.
+
 ## 2027-01-01 - Juna - Fotofarben angleichen und Optik beim Bearbeiten
 
 - Die Belichtungsautomatik des Handys färbt Fotos desselben Artikels unterschiedlich. Im Reiter „Optik“ gleicht „Farben angleichen“ Farbton und Helligkeit an ein Referenzfoto an, mit Vorher-/Nachher-Ansicht und Auswahl je Foto. Die Berechnung läuft im Browser ohne KI-Dienst und Credits. Neuer Regler „Tönung“ für grünliche und rötliche Fotos.

@@ -98,10 +98,10 @@ Funktionsstand auf dem Server per SHA-256 mit `master` vergleichen.
 - Bekannte Infrastrukturfehler, bei denen ein einmaliges Wiederholen des
   fehlgeschlagenen Jobs reicht: Registry-Anmeldung mit `EOF`, Docker-Netzwerk
   beim Start der lokalen Supabase („failed to set up container networking“).
-- „Native marketplace worker browser 1/4“ mit Status „cancelled“: Die Gruppe braucht
-  11 bis 14 von 15 erlaubten Minuten. Sind im Protokoll alle Tests bestanden und auch
-  unberührte Fälle langsamer als in früheren Läufen, war der CI-Rechner langsam;
-  dann nur diesen Job wiederholen.
+- „Native marketplace worker browser“ mit Status „cancelled“ trotz bestandener Tests:
+  Der Job hat seine 15 Minuten überschritten. Eine Testdatei läuft intern
+  nacheinander, deshalb die längste Datei fachlich teilen und die gemessenen Zeiten in
+  `workerBrowserWeights` (`scripts/run-marketplace-checks.mjs`) nachziehen.
 - „Marketplace-Serverzugang ist noch nicht freigeschaltet“ im Marketplace-Release
   ist erwartet, solange `MARKETPLACE_DEPLOY_ENABLED` fehlt, und kein PR-Fehler.
 - Jede neue Fehlerursache, die nicht in dieser Liste steht, als Zeile in
