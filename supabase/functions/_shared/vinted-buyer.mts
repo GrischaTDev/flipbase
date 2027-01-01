@@ -101,6 +101,30 @@ export type VintedBuyerResponse =
   | { kind: 'order'; order: VintedBuyerOrderDetail }
   | { kind: 'rate_limited'; retryAt: string | null };
 
+const checkoutIssues = {
+  checkout_item:
+    'Der Artikel ist nicht mehr zum angezeigten Preis verfügbar. Lade die Artikeldetails neu.',
+  checkout_navigation: 'Vinted hat die Kasse nicht geöffnet. Es wurde keine Zahlung ausgelöst.',
+  checkout_summary:
+    'Die Bestellsumme oder der Versand konnte nicht geprüft werden. Es wurde keine Zahlung ausgelöst.',
+  checkout_account: 'Die Kasse gehört nicht zum gewählten Konto oder die Sitzung ist abgelaufen.',
+} as const;
+
+export class VintedCheckoutError extends Error {
+  readonly code: keyof typeof checkoutIssues;
+
+  constructor(code: keyof typeof checkoutIssues) {
+    super(checkoutIssues[code]);
+    this.code = code;
+  }
+
+  static fromCode(code: unknown): VintedCheckoutError | null {
+    return typeof code === 'string' && Object.hasOwn(checkoutIssues, code)
+      ? new VintedCheckoutError(code as keyof typeof checkoutIssues)
+      : null;
+  }
+}
+
 export type CheckoutState = {
   phase: 'review' | 'shipping' | 'payment' | 'submitted' | 'unknown';
   quote: string;

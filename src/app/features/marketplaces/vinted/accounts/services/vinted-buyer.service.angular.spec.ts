@@ -163,6 +163,18 @@ describe('VintedBuyerService', () => {
     }
   });
 
+  it('meldet den gescheiterten Kassenwechsel, ohne Anbietertexte zu übernehmen', async () => {
+    const checkout = TestBed.inject(VintedCheckoutService);
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ code: 'checkout_navigation', error: 'Intern' }, { status: 422 }),
+    );
+    await expect(checkout.open(account, item)).rejects.toThrow(
+      'Vinted hat die Kasse nicht geöffnet',
+    );
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(browser.close).toHaveBeenCalledOnce();
+  });
+
   it('öffnet eine Kasse genau einmal und wiederholt eine unklare Abbuchung nicht', async () => {
     const quote = crypto.randomUUID();
     const checkout = TestBed.inject(VintedCheckoutService);

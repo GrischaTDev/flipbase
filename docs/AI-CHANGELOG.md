@@ -4,6 +4,13 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Offene Sniper-Dialoge beim Aktualisieren erhalten
+
+- Eine erneuerte Anmeldung desselben Nutzers entfernte den Feed samt Dialog. Der Feed reagiert jetzt nur auf einen tatsächlichen Wechsel von Nutzer oder Arbeitsbereich. Neue Antworten zum selben Konto und Artikel erhalten den Entwurf beim Verhandeln und Schreiben. Ein Kontowechsel verwirft ihn weiterhin.
+- Artikeldetails, Kaufwahl und Kasse zeigen während des ersten Abrufs eine mittige Ladeanzeige. Die Kaufwahl verwendet dieselbe Verkäuferansicht mit Bild, Sternen und Bewertungen wie die Details.
+- Der Kaufknopf kann sichtbar sein, bevor er auf Klicks reagiert. Der Worker berücksichtigt den Abruf der Preisoptionen für den gewählten Artikel, prüft das Konto erneut und klickt einmal. Preisübersicht und Identität laden parallel. Bei vollständiger Zahlung aus dem Guthaben ist die Auskunft zur Zahlungsmethode keine Auswahl. Fehler beim Öffnen, bei der Identität und der Preisprüfung sind getrennt erkennbar.
+- Feed-Rücksetzung und verfrühten Klick vor der Korrektur reproduziert. Angular- und Worker-Tests, isolierte Firefox-Kasse, Handy und Desktop mit nachgestellten Daten und AXE geprüft. Die echte Vinted-Kasse bis zur Preisübersicht angesehen. Keine Zahlung, kein Angebot und keine Nachricht ausgelöst. Die Ursache des konkreten Live-Abbruchs war im Serverprotokoll nicht ausgewiesen. Die korrigierte Cloud-Kasse ist noch nicht produktiv geprüft.
+
 ## 2027-01-01 - Juna - Erreichbare Kontaktadresse in Rechtstexten und Vertragsmails
 
 - Website, Musterformular und Vertragsmails nannten `kontakt@flipbase.de`. Dieses Postfach ist beim Mailanbieter nicht angelegt. Alle Stellen nennen jetzt `hello@flipbase.de`, auch die Rückfalladresse für eingehende Kündigungen und Widerrufe sowie die Store-Angaben.

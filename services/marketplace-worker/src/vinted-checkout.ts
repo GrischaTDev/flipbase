@@ -3,6 +3,7 @@ import type { Locator, Page } from 'playwright';
 import {
   parseCheckoutCommand,
   parseCheckoutState,
+  VintedCheckoutError,
   type CheckoutCommand,
   type CheckoutState,
 } from '../../../supabase/functions/_shared/vinted-buyer.mts';
@@ -51,7 +52,7 @@ function changeButton(page: Page, kind: Method) {
 }
 
 export function checkoutAmounts(raw: string) {
-  const text = clean(raw);
+  const text = clean(raw).replace(/Informationen (?:zur Vinted-Gebühr|zum Käuferschutz) /gi, '');
   const amount = (label: string) => {
     const matches = [
       ...text.matchAll(
@@ -132,8 +133,11 @@ async function review(page: Page, address: string, quote: string): Promise<Check
   const delivery = isHome && !isPickup ? 'home' : isPickup && !isHome ? 'pickup' : null;
   const selected = (text: string | null) =>
     text && !/(?:wählen|hinzufügen|eintragen|auswählen)$/i.test(text) ? text : null;
-  const shipping = selected(shippingText),
-    payment = selected(paymentText);
+  const shipping = selected(shippingText);
+  const payment =
+    amounts.totalCents === 0 || paymentText?.startsWith('Informationen zur Zahlung')
+      ? null
+      : selected(paymentText);
   const canPay = !!(
     enabled &&
     delivery &&
@@ -311,15 +315,29 @@ export function createVintedCheckout(currentPage: () => Page) {
         authorize,
         command,
       );
-      await page.waitForURL(
-        (url) => url.origin === 'https://www.vinted.de' && url.pathname === '/checkout',
-        { waitUntil: 'domcontentloaded', timeout: 15000 },
-      );
+      try {
+        await page.waitForURL(
+          (url) => url.origin === 'https://www.vinted.de' && url.pathname === '/checkout',
+          { waitUntil: 'domcontentloaded', timeout: 15000 },
+        );
+      } catch {
+        throw new VintedCheckoutError('checkout_navigation');
+      }
       const address = page.url();
-      await summary(page).waitFor({ state: 'visible', timeout: 12000 });
-      if ((await readVintedAccountIdentity(page))?.id !== accountId) return invalid();
-      const current = await changedReview(page, address);
-      if (current.itemCents !== command.priceCents) return invalid();
+      verify(page, address);
+      const [identity] = await Promise.all([
+        readVintedAccountIdentity(page),
+        summary(page)
+          .waitFor({ state: 'visible', timeout: 12000 })
+          .catch(() => {
+            throw new VintedCheckoutError('checkout_summary');
+          }),
+      ]);
+      if (identity?.id !== accountId) throw new VintedCheckoutError('checkout_account');
+      const current = await changedReview(page, address).catch(() => {
+        throw new VintedCheckoutError('checkout_summary');
+      });
+      if (current.itemCents !== command.priceCents) throw new VintedCheckoutError('checkout_item');
       session = { accountId, target: command, page, address, current };
       page.once('close', () => {
         session = undefined;
@@ -374,11 +392,12 @@ export function createVintedCheckout(currentPage: () => Page) {
       active.current = await changedReview(page, address, current);
       if (active.current.delivery !== command.delivery) return invalid();
     } else {
+      if (command.kind === 'payment' && current.totalCents === 0) return invalid();
       const button = changeButton(page, command.kind);
       const label = await labelOf(button);
       if (
         !label ||
-        /zahlen|zahlungspflichtig|bestellen|abschließen/i.test(label) ||
+        /zahlen|zahlungspflichtig|bestellen|abschließen|Informationen zur Zahlung/i.test(label) ||
         (await button.evaluate((node) => !!node.closest('aside,[role="complementary"]')))
       )
         return invalid();

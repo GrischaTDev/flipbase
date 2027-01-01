@@ -10,7 +10,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   LucideChevronLeft,
   LucideChevronRight,
@@ -25,6 +25,7 @@ import {
   LucideTag,
 } from '@lucide/angular';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
+import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
@@ -52,6 +53,8 @@ import { discoveryDate } from '../../utils/discovery-date';
   selector: 'app-deal-detail-modal',
   imports: [
     ModalShellComponent,
+    LoadingIndicatorComponent,
+    NgTemplateOutlet,
     BadgeComponent,
     ButtonComponent,
     CustomSelectComponent,
@@ -79,17 +82,27 @@ export class DealDetailModalComponent {
   private readonly api = inject(VintedBuyerService);
   readonly itemId = computed(() => favoriteIdentity(this.item()));
   readonly choosing = computed(() => this.initialAction() === 'buy');
-  private readonly request = computed(() => {
-    const account = this.buyer.selected();
-    const itemId = this.itemId();
-    return account?.executionMode === 'cloud' && itemId ? { account, itemId } : undefined;
-  });
+  private readonly request = computed(
+    () => {
+      const account = this.buyer.selected();
+      const itemId = this.itemId();
+      return account?.executionMode === 'cloud' && itemId ? { account, itemId } : undefined;
+    },
+    {
+      equal: (a, b) =>
+        a?.itemId === b?.itemId &&
+        a?.account.workspaceId === b?.account.workspaceId &&
+        a?.account.connectionId === b?.account.connectionId &&
+        a?.account.externalAccountId === b?.account.externalAccountId,
+    },
+  );
   readonly details = resource({
     params: this.request,
     loader: ({ params, abortSignal }) =>
       this.api.readItem(params.account, params.itemId, abortSignal),
   });
   readonly detail = computed(() => (this.details.hasValue() ? this.details.value() : null));
+  readonly loading = computed(() => this.buyer.accounts.isLoading() || this.details.isLoading());
   readonly issue = computed(() => {
     const error = this.details.error();
     return error instanceof Error ? error.message : 'Das Inserat konnte nicht geladen werden.';
@@ -109,7 +122,7 @@ export class DealDetailModalComponent {
       !!this.detail()?.sellerId &&
       this.detail()?.sellerId !== this.buyer.selected()?.externalAccountId &&
       this.currency() === 'EUR' &&
-      !this.details.isLoading() &&
+      !this.loading() &&
       !this.item().is_hidden,
   );
   readonly canContact = computed(() => this.canBuy() && !this.detail()?.rateLimited);
@@ -123,10 +136,24 @@ export class DealDetailModalComponent {
       error instanceof VintedBuyerRateLimitError ? error.retryAt : this.detail()?.retryAt;
     return !retryAt || this.clock.now().getTime() >= Date.parse(retryAt);
   });
-  readonly action = linkedSignal({
-    source: this.detail,
-    computation: (): 'offer' | 'message' | 'buy' | null =>
-      this.initialAction() === 'offer' && this.canOffer() ? 'offer' : null,
+  readonly action = linkedSignal<string | null, 'offer' | 'message' | 'buy' | null>({
+    source: () => {
+      const account = this.buyer.selected();
+      const item = this.detail();
+      return account && item
+        ? JSON.stringify([
+            account.workspaceId,
+            account.connectionId,
+            account.externalAccountId,
+            item.itemId,
+            item.sellerId,
+          ])
+        : null;
+    },
+    computation: (identity, previous) => {
+      if (identity && identity === previous?.source) return previous.value;
+      return this.initialAction() === 'offer' && this.canOffer() ? 'offer' : null;
+    },
   });
   readonly activeImageIndex = linkedSignal({ source: this.detail, computation: () => 0 });
   private readonly failedImages = signal<ReadonlySet<string>>(new Set());
