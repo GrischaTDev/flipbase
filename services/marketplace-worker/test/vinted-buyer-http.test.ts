@@ -1,0 +1,376 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import type { ServerResponse } from 'node:http';
+import { test, type TestContext } from 'node:test';
+import type { AddressInfo } from 'node:net';
+import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
+import {
+  executeBrowserAction,
+  isolatedBrowserActions,
+  validateBrowserResult,
+} from '../src/isolated-browser-actions.ts';
+import { MarketplaceBrowserDialog } from '../src/marketplace-browser-dialog.ts';
+import { MarketplaceBrowserHttpApi } from '../src/marketplace-browser-http-api.ts';
+import {
+  parseAccountActionClaim,
+  SupabaseMarketplaceAccountActionStore,
+} from '../src/supabase-marketplace-account-action-store.ts';
+import { beforeVintedWrite } from '../src/vinted-write-authorization.ts';
+
+const workspaceId = '57200000-0000-4000-8000-000000000001';
+const connectionId = '57200000-0000-4000-8000-000000000002';
+const userId = '57200000-0000-4000-8000-000000000003';
+const sessionId = '57200000-0000-4000-8000-000000000004';
+const dialogId = '57200000-0000-4000-8000-000000000005';
+const workerId = '57200000-0000-4000-8000-000000000006';
+const runnerId = '57200000-0000-4000-8000-000000000007';
+
+test('gibt Käuferdaten nur mit bestätigter Kontositzung vor und nach dem Lesen frei', async () => {
+  let present = true,
+    disconnect = false,
+    reads = 0;
+  const server = new MarketplaceBrowserHttpApi({
+    users: { userId: async () => userId },
+    browserDialogs: {
+      async connectPresence() {
+        throw new Error('unexpected');
+      },
+      async requestOpen() {
+        throw new Error('unexpected');
+      },
+      ownsAccountSession(scope, session, accountId) {
+        return (
+          present &&
+          scope.userId === userId &&
+          scope.workspaceId === workspaceId &&
+          scope.connectionId === connectionId &&
+          session === sessionId &&
+          accountId === '42'
+        );
+      },
+    },
+    broker: {
+      async open() {
+        throw new Error('unexpected');
+      },
+      async close() {
+        throw new Error('unexpected');
+      },
+      async run(_scope, _session, operation) {
+        return operation({
+          version: () => 'test',
+          async readBuyer(accountId, query) {
+            reads++;
+            assert.equal(accountId, '42');
+            assert.deepEqual(query, { kind: 'orders', page: 1 });
+            if (disconnect) present = false;
+            return { kind: 'orders', hasMore: false, orders: [] };
+          },
+        });
+      },
+    },
+  }).createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url =
+    'http://127.0.0.1:' +
+    (server.address() as AddressInfo).port +
+    '/marketplace-browser/sessions/' +
+    sessionId +
+    '/buyer';
+  const read = (extra = {}) =>
+    fetch(url, {
+      method: 'POST',
+      headers: { authorization: 'Bearer fixture', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        workspaceId,
+        connectionId,
+        accountId: '42',
+        query: { kind: 'orders', page: 1 },
+        ...extra,
+      }),
+    });
+  try {
+    assert.equal((await read({ accountId: '23' })).status, 403);
+    assert.equal((await read({ workspaceId: userId })).status, 403);
+    assert.equal(
+      (await read({ query: { kind: 'item', itemId: '7', url: 'https://example.test' } })).status,
+      400,
+    );
+    assert.equal((await read({ path: '/items/7' })).status, 400);
+    assert.equal(reads, 0);
+    const response = await read();
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { kind: 'orders', hasMore: false, orders: [] });
+    disconnect = true;
+    assert.equal((await read()).status, 403);
+    assert.equal((await read()).status, 403);
+    assert.equal(reads, 2);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+const target = {
+  itemId: '44',
+  sellerId: '8',
+  originalPriceCents: 1200,
+  currency: 'EUR',
+  conversationId: '55',
+};
+const offer = { ...target, kind: 'offer', priceCents: 910 };
+const message = { ...target, kind: 'message', text: 'Ist die Jacke noch da?' };
+const receipt = {
+  outcome: 'sent' as const,
+  transactionId: '73',
+  conversationId: '55',
+  messagingId: '01a27931-53aa-7c31-89e1-a33a69f1a71f',
+  externalMessageId: '91',
+};
+
+async function buyerSession(
+  t: TestContext,
+  options: {
+    readOnly?: boolean;
+    manage?: boolean;
+    allowed?: boolean;
+    local?: boolean;
+    changeVersion?: boolean;
+    wrongChat?: boolean;
+    fixedTarget?: boolean;
+    disconnect?: boolean;
+  } = {},
+) {
+  const scope = { workspaceId, connectionId, userId, userAccessToken: 'fixture' };
+  const writes: unknown[] = [];
+  let version = 1;
+  let opened = false;
+  const store = new SupabaseMarketplaceAccountActionStore({
+    url: 'https://db.example',
+    serviceRoleKey: 'fixture',
+    publishableKey: 'fixture',
+    fetch: async () => {
+      throw new Error('Unerwarteter externer Zugriff');
+    },
+  });
+  store.rpc = async (name, body, token) => {
+    assert.equal(token, scope.userAccessToken);
+    assert.equal(body['p_workspace_id'], workspaceId);
+    if (name === 'marketplace_can_manage') return options.manage ?? true;
+    assert.equal(body['p_connection_id'], connectionId);
+    if (name === 'marketplace_browser_dialog_presence') return { connected: body['p_connected'] };
+    assert.equal(name, 'marketplace_read_message_permission');
+    return {
+      executionMode: options.local ? 'local' : 'cloud',
+      allowed: options.allowed ?? true,
+      authorizationVersion: version,
+    };
+  };
+  store.finish = async () => undefined;
+  store.enqueue = async () => ({ action: { id: dialogId, state: 'queued' } });
+  const dialogs = new MarketplaceBrowserDialog({
+    actions: store,
+    profiles: { prepare: async () => undefined },
+    wake: () => undefined,
+    broker: {
+      open: async () => sessionId,
+      close: async () => undefined,
+      discardUnstartedAction: async () => undefined,
+      handoffAccountSession: async () => undefined,
+      run: async (_scope, _id, operation) => operation({ version: () => 'fixture' }),
+    },
+  });
+  const connect = async () => {
+    const stream = Object.assign(new EventEmitter(), {
+      writeHead: () => undefined,
+      write: () => true,
+      end: () => stream.emit('close'),
+    });
+    await dialogs.connectPresence(scope, dialogId, stream as unknown as ServerResponse);
+    return stream;
+  };
+  let stream = await connect();
+  t.after(() => {
+    stream.end();
+  });
+  await dialogs.requestOpen(scope, dialogId, options.fixedTarget ? 'wallet_payout' : undefined);
+  await dialogs.run(
+    parseAccountActionClaim(
+      {
+        actionId: dialogId,
+        claimToken: sessionId,
+        workspaceId,
+        connectionId,
+        userId,
+        workerId,
+        workerEpoch: 1,
+        runnerId,
+        sessionId,
+        expiresAt: new Date(Date.now() + 90_000).toISOString(),
+        absoluteExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+        actionKind: 'cloud_session_open',
+        payload: { dialogId },
+        target: { accountId: '42', externalId: null, entryId: null, entryKind: null, body: null },
+      },
+      workerId,
+      1,
+      runnerId,
+    ),
+  );
+  assert.ok(dialogs.ownsAccountSession(scope, sessionId, '42'));
+
+  // Der echte isolierte Transport reicht die Freigabe vom HTTP-Auftrag bis zum Schreibzeitpunkt durch.
+  const browser = isolatedBrowserActions(
+    new BrowserSessionCommands({
+      version: () => 'fixture',
+      sendBuyer: async (accountId, command, authorize) => {
+        assert.equal(accountId, '42');
+        await beforeVintedWrite(authorize);
+        opened = true;
+        if (options.changeVersion) version++;
+        await beforeVintedWrite(authorize);
+        writes.push(command);
+        if (options.disconnect) stream.end();
+        return options.wrongChat ? { ...receipt, conversationId: '56' } : receipt;
+      },
+    }),
+  );
+  const server = new MarketplaceBrowserHttpApi({
+    users: { userId: async () => userId },
+    readOnly: options.readOnly,
+    browserDialogs: dialogs,
+    accountActions: store,
+    broker: {
+      open: async () => {
+        throw new Error('Unerwartete Sitzung');
+      },
+      close: async () => undefined,
+      run: async (_scope, _id, operation) => operation(browser),
+    },
+  }).createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const base =
+    'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/marketplace-browser/sessions/';
+  return {
+    writes,
+    opened: () => opened,
+    reconnect: async () => {
+      stream = await connect();
+      assert.ok(dialogs.ownsAccountSession(scope, sessionId, '42'));
+    },
+    send: (extra = {}, session = sessionId) =>
+      fetch(base + session + '/buyer-send', {
+        method: 'POST',
+        headers: { authorization: 'Bearer fixture', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          workspaceId,
+          connectionId,
+          accountId: '42',
+          command: offer,
+          ...extra,
+        }),
+      }),
+  };
+}
+
+test('erlaubt den Käuferauftrag nur für das verbundene Konto und die bestätigte Sitzung', async (t) => {
+  const f = await buyerSession(t);
+  for (const other of [
+    { accountId: '43' },
+    { workspaceId: userId },
+    { connectionId: userId },
+    { command: { ...offer, sellerId: '42' } },
+  ]) {
+    assert.equal((await f.send(other)).status, 403);
+  }
+  assert.equal((await f.send({}, userId)).status, 403);
+  for (const invalid of [
+    { command: { ...offer, kind: 'buy' } },
+    { command: { ...offer, itemId: '../payout' } },
+    { command: { ...message, url: 'https://example.test/' } },
+    { path: '/checkout' },
+  ])
+    assert.equal((await f.send(invalid)).status, 400);
+  assert.equal(f.opened(), false);
+  assert.deepEqual(f.writes, []);
+  const response = await f.send();
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), receipt);
+  assert.equal((await f.send({ command: message })).status, 403);
+  await f.reconnect();
+  assert.equal((await f.send()).status, 403);
+  assert.deepEqual(f.writes, [offer]);
+});
+
+test('Leserecht allein, lokale Ausführung und ein anderer Dialogzweck erlauben keinen Versand', async (t) => {
+  for (const options of [
+    { readOnly: true },
+    { manage: false },
+    { allowed: false },
+    { local: true },
+    { fixedTarget: true },
+  ]) {
+    const f = await buyerSession(t, options);
+    assert.equal((await f.send({ command: message })).status, 403);
+    assert.equal(f.opened(), false);
+    assert.deepEqual(f.writes, []);
+  }
+});
+
+test('Versionswechsel zwischen Eröffnung und Versand sperrt den isolierten Schreibzugriff', async (t) => {
+  const f = await buyerSession(t, { changeVersion: true });
+  assert.equal((await f.send({ command: message })).status, 403);
+  assert.equal(f.opened(), true);
+  assert.deepEqual(f.writes, []);
+  assert.equal((await f.send({ command: message })).status, 403);
+});
+
+test('liefert nur Belege des erwarteten Gesprächs bei weiterhin verbundener Sitzung', async (t) => {
+  const valid = await buyerSession(t);
+  const response = await valid.send({ command: message });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), receipt);
+  assert.deepEqual(valid.writes, [message]);
+  const wrong = await buyerSession(t, { wrongChat: true });
+  assert.equal((await wrong.send()).status, 502);
+  const closed = await buyerSession(t, { disconnect: true });
+  assert.equal((await closed.send()).status, 403);
+});
+
+test('isolierter Käufertransport verwirft Kauffunktionen, Fremdziele und unvollständige Belege', async () => {
+  let writes = 0;
+  for (const args of [
+    ['42', { ...offer, kind: 'checkout' }],
+    ['42', { ...offer, path: '/pay' }],
+    ['42/other', message],
+    ['42', message, 'https://example.test/'],
+  ]) {
+    await assert.rejects(
+      executeBrowserAction(
+        {
+          version: () => 'fixture',
+          sendBuyer: async () => {
+            writes++;
+            return receipt;
+          },
+        },
+        { name: 'sendBuyer', arguments: args },
+        async () => undefined,
+        async () => undefined,
+      ),
+    );
+  }
+  assert.equal(writes, 0);
+  assert.deepEqual(
+    validateBrowserResult('sendBuyer', { ...receipt, privateNote: 'privat' }),
+    receipt,
+  );
+  for (const invalid of [
+    { ...receipt, conversationId: '../1' },
+    { ...receipt, messagingId: 'keine-uuid' },
+    { ...receipt, transactionId: null },
+    { ...receipt, externalMessageId: undefined },
+    { outcome: 'paid' },
+  ])
+    assert.throws(() => validateBrowserResult('sendBuyer', invalid));
+});

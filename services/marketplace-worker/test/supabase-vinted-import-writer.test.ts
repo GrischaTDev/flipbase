@@ -38,6 +38,8 @@ test('liest Gesprächsversionen nur für die aktive Sitzung und das gebundene Ko
             text: 'Letzte Nachricht',
             occurredAt: '2026-09-28T09:20:00Z',
             itemId: '81',
+            buyerConversationId: '51',
+            partnerId: '91',
             itemTitle: 'Saved article',
             itemImageUrl: 'https://images.example.test/article.jpg',
             itemPrice: 24,
@@ -53,6 +55,8 @@ test('liest Gesprächsversionen nur für die aktive Sitzung und das gebundene Ko
   assert.equal(versions[0]?.text, 'Letzte Nachricht');
   assert.equal(versions[0]?.itemTitle, 'Saved article');
   assert.equal(versions[0]?.itemPrice, 24);
+  assert.equal(versions[0]?.buyerConversationId, '51');
+  assert.equal(versions[0]?.partnerId, '91');
   assert.equal(versions[0]?.saleTrackingVersion, 1);
   assert.deepEqual(versions[0]?.shippingCarrier, { shipmentId: '987', name: 'DHL' });
   assert.equal(calls[1]?.searchParams.get('workspace_id'), `eq.${scope.workspaceId}`);

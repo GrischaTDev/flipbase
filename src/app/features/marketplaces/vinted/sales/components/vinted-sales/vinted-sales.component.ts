@@ -1,5 +1,5 @@
 import { LucideRotateCcw, LucideMessageCircle } from '@lucide/angular';
-import { CurrencyPipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   afterRenderEffect,
   ChangeDetectionStrategy,
@@ -8,6 +8,7 @@ import {
   effect,
   ElementRef,
   inject,
+  linkedSignal,
   signal,
   untracked,
 } from '@angular/core';
@@ -19,6 +20,8 @@ import {
 } from '../../../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../../../shared/components/card/card.component';
+import { ModalShellComponent } from '../../../../../../shared/components/modal-shell/modal-shell.component';
+import { ProductGalleryComponent } from '../../../../../../shared/components/product-gallery/product-gallery.component';
 import { ProductThumbnailComponent } from '../../../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import type { MarketplaceEntry } from '../../../../shared/models/marketplace-read.models';
 import type { AccountScope } from '../../../../shared/models/marketplace.models';
@@ -42,9 +45,13 @@ interface SaleLink {
   selector: 'app-vinted-sales',
   imports: [
     CurrencyPipe,
+    DatePipe,
+    NgTemplateOutlet,
     BadgeComponent,
     ButtonComponent,
     CardComponent,
+    ModalShellComponent,
+    ProductGalleryComponent,
     ProductThumbnailComponent,
     VintedShippingLabelActionsComponent,
     TableActionMenuComponent,
@@ -111,6 +118,14 @@ export class VintedSalesComponent {
     return fetched?.link === this.activeSaleLink() && fetched.entry && !this.linkedSaleInPage()
       ? [fetched.entry, ...entries]
       : entries;
+  });
+  readonly previewKey = linkedSignal({
+    source: () => [
+      this.entries(),
+      this.store.selectionVersion(),
+      this.accountList.showAllAccounts(),
+    ],
+    computation: (): string | null => null,
   });
   readonly linkedSaleUnavailable = computed(() => {
     const known = this.linkedSaleInPage();

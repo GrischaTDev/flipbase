@@ -17,11 +17,7 @@ const invalid = (): never => {
 };
 
 /** Liest nur JSON und Text aus Nexts Dokument; Seitencode wird niemals ausgeführt. */
-export function parseVintedSoldListingDocument(
-  scripts: readonly string[],
-  accountId: string,
-  itemId: string,
-): VintedTransferSource {
+export function readVintedListingDocument(scripts: readonly string[], itemId: string) {
   if (scripts.reduce((size, script) => size + script.length, 0) > 16 * 1024 * 1024)
     return invalid();
   const chunks: string[] = [];
@@ -115,6 +111,15 @@ export function parseVintedSoldListingDocument(
     }
   };
   for (const value of records.values()) visit(value);
+  return { candidates, resolve, records };
+}
+
+export function parseVintedSoldListingDocument(
+  scripts: readonly string[],
+  accountId: string,
+  itemId: string,
+): VintedTransferSource {
+  const { candidates, resolve, records } = readVintedListingDocument(scripts, itemId);
   const item = candidates.find((value) => String(value['seller_id']) === accountId);
   if (!item || candidates.some((value) => String(value['seller_id']) !== accountId))
     return invalid();

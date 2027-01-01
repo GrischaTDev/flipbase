@@ -676,14 +676,15 @@ describe('SidebarComponent', () => {
     const groups = Array.from(element.querySelectorAll('[data-vinted-navigation-group] h2'));
     expect(groups.map((g) => g.textContent?.trim())).toEqual([
       'Inserate',
-      'Verkauf & Versand',
+      'Bestellungen & Versand',
       'Automatisierungen',
       'Vinted Sniper',
       'Konto',
     ]);
     expect(groups[2].querySelector('.glyph.active')).not.toBeNull();
     expect(element.querySelectorAll('.menu-group .glyph.active')).toHaveLength(1);
-    expect(element.querySelectorAll('.menu-group a')).toHaveLength(14);
+    expect(element.querySelectorAll('.menu-group a')).toHaveLength(15);
+    expect(element.querySelector('a[href="/marketplaces/vinted/purchases"]')).not.toBeNull();
     expect(
       element.querySelector('.menu-group a svg, .menu-group button, .menu-group [hidden]'),
     ).toBeNull();

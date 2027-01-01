@@ -73,7 +73,9 @@ it('bietet einzelne Artikel eines Verkaufs als unabhängiges neues Inserat an', 
   const fixture = TestBed.createComponent(VintedSalesComponent);
   fixture.detectChanges();
   const element = fixture.nativeElement as HTMLElement;
-  (element.querySelector('button[aria-haspopup="dialog"]') as HTMLButtonElement).click();
+  element
+    .querySelector<HTMLButtonElement>('[data-sale-footer] button[aria-haspopup="dialog"]')!
+    .click();
   fixture.detectChanges();
   const links = [...element.querySelectorAll<HTMLAnchorElement>('a')].filter((link) =>
     link.textContent?.includes('neu einstellen'),
@@ -270,6 +272,69 @@ it('zeigt einen stornierten Paketverkauf kompakt mit echtem Gesamtpreis und gebu
   expect(element.querySelector('a')?.getAttribute('href')).toContain(
     'conversationId=conversation-1',
   );
+  const details = element.querySelector<HTMLButtonElement>(
+    'article button[aria-haspopup="dialog"]',
+  )!;
+  expect(details.textContent).toContain('Artikeldetails zu');
+  expect(details.textContent).toContain('Storniert');
+  details.click();
+  fixture.detectChanges();
+  const preview = element.querySelector('[role="dialog"]')!;
+  expect(preview.textContent).toContain('Ursprünglicher Verkaufspreis');
+  expect(preview.textContent).toContain('21.10.2026');
+  expect(preview.textContent).toContain('41, 42, 43, 44, 45, 46');
+  expect(preview.querySelector('[data-shipping-label-actions]')).toBeNull();
+  preview.querySelector<HTMLButtonElement>('button[aria-label="Dialog schließen"]')!.click();
+  fixture.detectChanges();
+  expect(element.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it('öffnet das Verkaufsfoto im rechten Artikelpanel mit den Aktionen des gewählten Kontos', () => {
+  const account = { ...scope, executionMode: 'cloud', status: 'connected', displayName: 'Konto A' };
+  selected.set(account);
+  connections.set([account]);
+  current.set(
+    makeSnapshot([
+      {
+        title: 'Jacke',
+        brand: 'Jako',
+        size: '34',
+        saleState: 'sold',
+        externalId: '79',
+        imageUrl: 'https://images1.vinted.net/fixture/coat.webp',
+        itemIds: ['123'],
+        conversationId: 'chat',
+        shippingLabelAction: 'order',
+        shippingDeadline: '16 Nov. 10:00',
+      },
+    ]),
+  );
+  const fixture = TestBed.createComponent(VintedSalesComponent);
+  fixture.detectChanges();
+  const element: HTMLElement = fixture.nativeElement;
+  element.querySelector<HTMLImageElement>('article img')!.click();
+  fixture.detectChanges();
+  const panel = element.querySelector('[role="dialog"][aria-label="Artikeldetails"]')!;
+  expect(panel.getAttribute('data-mobile-layout')).toBe('drawer');
+  expect(panel.querySelector('.fb-drawer-slide-right')).not.toBeNull();
+  expect(panel.querySelector('app-product-gallery img')?.classList.contains('object-contain')).toBe(
+    true,
+  );
+  expect(panel.textContent).toContain('Konto A');
+  expect(panel.textContent).toContain('Jako');
+  expect(panel.textContent).toMatch(/Transaktions-ID\s*79/);
+  expect(panel.textContent).toContain('Verschicken bis 16 Nov. 10:00');
+  expect(panel.querySelector('a[title="Chat öffnen"]')?.getAttribute('href')).toContain(
+    'connectionId=connection-1&conversationId=chat',
+  );
+  expect(panel.querySelector('a[title="Neu einstellen"]')?.getAttribute('href')).toContain(
+    'copySaleId=sale-0&copyItemId=123',
+  );
+  expect(requestLabel).not.toHaveBeenCalled();
+  selectionVersion.update((version) => version + 1);
+  fixture.detectChanges();
+  expect(element.querySelector('[role="dialog"]')).toBeNull();
+  expect(element.querySelector('[data-sale-footer] a[title="Chat öffnen"]')).not.toBeNull();
 });
 
 it('entfernt bestätigte Wiederaufnahmen aus den Verkäufen und behält Stornierungen', () => {

@@ -36,6 +36,7 @@ import {
 } from './marketplace-registration-form.component';
 import { VintedCloudBrowserStore } from '../../services/vinted-cloud-browser.store';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
+import { accountMatchesBrowserTarget } from '../../models/marketplace-browser-contracts';
 import type {
   BrowserDragPoint,
   BrowserSessionTarget,
@@ -90,8 +91,17 @@ export class VintedCloudBrowserComponent {
   readonly cloudSetupId = input<string | null>(null);
   readonly completeCloudAutomatically = input(false);
   readonly accountPage = input<BrowserSessionTarget | null>(null);
+  readonly accountMatchesBrowserTarget = accountMatchesBrowserTarget;
+  readonly buyerPage = computed(() => this.accountPage()?.startsWith('vinted_') === true);
+  readonly buyerError = computed(() => this.store.error() || this.accounts.mutationError());
+  readonly buyerStatus = computed(
+    () =>
+      this.buyerError() ||
+      (this.store.busy() && !this.store.session() ? this.pageLabels()?.loading : null),
+  );
   readonly pageLabels = computed(() => {
-    switch (this.accountPage()) {
+    const target = this.accountPage();
+    switch (target) {
       case 'wallet_payout':
         return {
           open: 'Auszahlseite öffnen',
@@ -108,8 +118,15 @@ export class VintedCloudBrowserComponent {
           input: 'den neuen Benutzernamen',
           close: 'Namensdialog schließen',
         };
-      default:
+      case null:
         return null;
+      default:
+        return {
+          open: target.startsWith('vinted_offer:') ? 'Verhandeln öffnen' : 'Artikel öffnen',
+          loading: 'Vinted-Artikel wird geöffnet …',
+          frame: 'Aktuelles Browserbild des Vinted-Artikels',
+          close: 'Artikel schließen',
+        };
     }
   });
   /** Zeigt statt der Anmeldung die Registrierung eines neuen Vinted-Kontos. */
@@ -284,6 +301,7 @@ export class VintedCloudBrowserComponent {
         !key ||
         !page ||
         !connection ||
+        !accountMatchesBrowserTarget(page, connection) ||
         this.pageStartedFor === key ||
         connection.status !== 'connected' ||
         !this.store.availabilityChecked() ||

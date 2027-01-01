@@ -292,6 +292,12 @@ export function parseMarketplacePage(
           ? item['itemCurrency']
           : null,
       partnerId: text(item['partnerId']),
+      buyerConversationId:
+        typeof item['buyerConversationId'] === 'string' &&
+        /^[1-9][0-9]{0,31}$/u.test(item['buyerConversationId']) &&
+        (item['externalId'] == null || item['buyerConversationId'] === item['externalId'])
+          ? item['buyerConversationId']
+          : null,
       lastActiveAt: timestamp(item['lastActiveAt']),
       partnerFeedbackCount: counter(item['partnerFeedbackCount']),
       partnerFeedbackReputation: nonnegative(item['partnerFeedbackReputation']),

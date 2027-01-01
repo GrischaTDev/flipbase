@@ -11,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { LucideExternalLink, LucideHeart } from '@lucide/angular';
+import { LucideExternalLink, LucideHeart, LucideShoppingCart } from '@lucide/angular';
 import { isImagePreloaded } from '../../../../core/utils/preload-image';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import {
@@ -54,6 +54,7 @@ export class DealCardComponent {
     ),
   );
   readonly icons = {
+    cart: LucideShoppingCart,
     external: LucideExternalLink,
     heart: LucideHeart,
   };

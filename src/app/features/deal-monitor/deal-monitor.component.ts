@@ -27,6 +27,8 @@ import {
   LucideTrash2,
 } from '@lucide/angular';
 import type { VintedCategory } from '../../core/models/vinted-category.model';
+import { NgTemplateOutlet } from '@angular/common';
+import { ToastService } from '../../shared/components/toast/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { PreparedReadService } from '../../core/services/prepared-read.service';
@@ -46,6 +48,7 @@ import {
 } from '../../shared/components/segmented-choice/segmented-choice.component';
 import { UnsavedEntryPage } from '../../core/guards/unsaved-entry.guard';
 import { DealFeedSearchComponent } from './components/deal-feed-search/deal-feed-search.component';
+import { DealBuyerSelection } from './services/deal-buyer-selection';
 import { PersonalFeedEditorComponent } from './components/personal-feed-editor/personal-feed-editor.component';
 import {
   PersonalFeed,
@@ -77,7 +80,9 @@ import {
 
 @Component({
   selector: 'app-deal-monitor',
+  providers: [DealBuyerSelection],
   imports: [
+    NgTemplateOutlet,
     BadgeComponent,
     ButtonComponent,
     CustomSelectComponent,
@@ -96,6 +101,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DealMonitorComponent implements UnsavedEntryPage {
+  readonly buyer = inject(DealBuyerSelection);
   private readonly api = inject(DealMonitorService);
   private readonly preparedReads = inject(PreparedReadService);
   private readonly confirm = inject(ConfirmDialogService);
@@ -191,7 +197,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
   readonly pendingFeedId = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly editorError = signal<string | null>(null);
-  readonly message = signal('');
+  private readonly toast = inject(ToastService);
   private listGeneration = 0;
   private workspaceGeneration = 0;
 
@@ -221,7 +227,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
         this.pendingFeedId.set(null);
         this.error.set(null);
         this.editorError.set(null);
-        this.message.set('');
+
         if (user && workspaceId) {
           const view = this.document.defaultView;
           this.viewMode.set(readStoredViewMode(view, workspaceId));
@@ -266,14 +272,13 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     const shown = this.multiVisibleFeeds().map(({ id }) => id);
     if (shown.includes(feed.id)) {
       if (shown.length <= 1) {
-        this.message.set('Mindestens ein Feed bleibt sichtbar.');
+        this.toast.info('Mindestens ein Feed bleibt sichtbar.');
         return;
       }
       this.setVisibleIds(shown.filter((id) => id !== feed.id));
-      this.message.set(`„${feed.title}“ ausgeblendet – der Feed läuft unverändert weiter.`);
+      this.toast.info(`„${feed.title}“ ausgeblendet – der Feed läuft unverändert weiter.`);
     } else {
       this.setVisibleIds([...shown, feed.id]);
-      this.message.set('');
     }
   }
 
@@ -398,14 +403,14 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     const generation = this.workspaceGeneration;
     this.pending.set('save');
     this.editorError.set(null);
-    this.message.set('');
+
     try {
       const id = await this.api.save(workspaceId, draft);
       if (!this.isCurrent(generation)) return;
       this.editorOpen.set(false);
       await this.loadFeeds(workspaceId, id);
       if (this.isCurrent(generation)) this.bringIntoView(id);
-      if (this.isCurrent(generation) && !this.error()) this.message.set('Feed gespeichert.');
+      if (this.isCurrent(generation) && !this.error()) this.toast.success('Feed gespeichert.');
     } catch (error) {
       if (this.isCurrent(generation))
         this.editorError.set(error instanceof Error ? error.message : 'Speichern fehlgeschlagen.');
@@ -422,7 +427,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     this.pending.set('toggle');
     this.pendingFeedId.set(feed.id);
     this.error.set(null);
-    this.message.set('');
+
     try {
       await this.api.setActive(workspaceId, feed.id, active);
       if (!this.isCurrent(generation)) return;
@@ -432,7 +437,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
         );
       await this.loadFeeds(workspaceId, feed.id);
       if (this.isCurrent(generation) && !this.error())
-        this.message.set(active ? 'Feed gestartet.' : 'Feed gestoppt.');
+        this.toast.success(active ? 'Feed gestartet.' : 'Feed gestoppt.');
     } catch (error) {
       if (this.isCurrent(generation))
         this.error.set(
@@ -461,7 +466,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     this.pending.set('delete');
     this.pendingFeedId.set(feed.id);
     this.error.set(null);
-    this.message.set('');
+
     try {
       await this.api.delete(workspaceId, feed.id);
       if (!this.isCurrent(generation)) return;
@@ -469,7 +474,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
       this.feeds.update((rows) => rows.filter(({ id }) => id !== feed.id));
       this.visibleIds.update((ids) => ids.filter((id) => id !== feed.id));
       await this.loadFeeds(workspaceId);
-      if (this.isCurrent(generation) && !this.error()) this.message.set('Feed gelöscht.');
+      if (this.isCurrent(generation) && !this.error()) this.toast.success('Feed gelöscht.');
     } catch (error) {
       if (this.isCurrent(generation))
         this.error.set(error instanceof Error ? error.message : 'Löschen fehlgeschlagen.');

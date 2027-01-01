@@ -15,6 +15,180 @@ import {
   saleConversation,
 } from './vinted-account-import-fixture.ts';
 
+test('ordnet einen Käuferchat über die Messaging-Antwort zu und zeigt das eigene Angebot mit Preis', async () => {
+  const id = messagingIdFor(51);
+  const base = 'https://api.vinted.de/messaging/main/';
+  const opposite_users = [{ data: { id: 91, login_name: 'Verkäufer' } }];
+  const item = { inventory_item_id: '81', title: 'Jacke' };
+  const created_at = '2026-10-04T08:00:00Z';
+  const result = await readVintedAccountImport(
+    importPage((path) => {
+      if (path === base + 'inbox')
+        return {
+          conversations: [
+            {
+              id,
+              opposite_users,
+              is_unread_by_current_user: false,
+              created_at,
+              data: { inventory_items: [item] },
+            },
+          ],
+          pagination: { has_next: false },
+        };
+      if (path === base + 'conversations/' + id)
+        return {
+          id,
+          core_id_deprecated: 51,
+          is_unread_by_current_user: false,
+          opposite_users,
+          data: { transaction_id: '71', current_user_side: 'buyer', items: [item] },
+          messages: [
+            {
+              conversation_id: id,
+              data: {
+                id: 9001,
+                entity_type: 'offer_request_message',
+                created_at_ts: created_at,
+                entity: {
+                  user_id: 123,
+                  transaction_id: 71,
+                  status: 10,
+                  current: true,
+                  price: { amount: '8.00', currency_code: 'EUR' },
+                  original_price: { amount: '10.00', currency_code: 'EUR' },
+                },
+              },
+            },
+          ],
+        };
+      if (path === '/api/v2/transactions/71')
+        return {
+          transaction: {
+            id: 71,
+            buyer_id: 123,
+            seller_id: 91,
+            status_title: 'Angebot',
+            order: { id: 99, item_ids: [81], item_count: 1 },
+          },
+        };
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  const chat = result.entries.find((entry) => entry.kind === 'conversation')?.body;
+  assert.equal(chat?.['buyerConversationId'], '51');
+  assert.equal(chat?.['itemId'], '81');
+  assert.equal(chat?.['partnerId'], '91');
+  const offer = result.entries.find((entry) => entry.kind === 'message')?.body;
+  assert.equal(offer?.['messageType'], 'offer_request_message');
+  assert.equal(offer?.['direction'], 'outbound');
+  assert.equal(offer?.['offerStatus'], 'pending');
+  assert.equal(String(offer?.['priceLabel']).replaceAll('\u00a0', ' '), '8,00 € statt 10,00 €');
+  assert.equal(offer?.['negotiationOffer'], undefined);
+  assert.deepEqual(result.inboxEvents?.events, []);
+});
+
+test('verwirft Käuferaktionen bei Widersprüchen, Paketen, Verkäufen und bezahlten Käufen', () => {
+  const time = '2026-10-04T08:00:00.000Z';
+  const item = { inventory_item_id: 81 };
+  const row = {
+    id: 51,
+    updated_at: time,
+    messagingId: messagingIdFor(51),
+    opposite_user: { id: 91 },
+    item,
+  };
+  const transaction = { id: 71, current_user_side: 'buyer' };
+  const detail = { id: 51, opposite_user: row.opposite_user, item, transaction, messages: [] };
+  const read = (details: unknown[], previous: VintedConversationVersion[] = []) =>
+    parseVintedAccountImport(
+      { id: '123', username: 'testkonto' },
+      { user: { id: 123 } },
+      [],
+      [row],
+      details,
+      time,
+      previous,
+    ).entries.find((entry) => entry.kind === 'conversation')!.body;
+  const previous: VintedConversationVersion = {
+    externalId: '51',
+    messagingId: row.messagingId,
+    sourceUpdatedAt: time,
+    detailCheckedAt: time,
+    text: null,
+    occurredAt: time,
+    buyerConversationId: '51',
+    itemId: '81',
+    partnerId: '91',
+  };
+  assert.equal(read([{ conversation: detail }])['buyerConversationId'], '51');
+  assert.equal(
+    read([{ conversation: detail }], [{ ...previous, transactionStatus: 'Bezahlt' }])[
+      'buyerConversationId'
+    ],
+    undefined,
+  );
+  assert.equal(read([], [previous])['buyerConversationId'], '51');
+  for (const change of [
+    { sourceUpdatedAt: '2026-10-04T07:00:00.000Z' },
+    { detailCheckedAt: null },
+    { buyerConversationId: '52' },
+    { partnerId: '92' },
+    { itemId: '82' },
+    { messagingId: messagingIdFor(52) },
+    { transactionStatus: 'Verkauft' },
+  ])
+    assert.equal(read([], [{ ...previous, ...change }])['buyerConversationId'], undefined);
+  for (const change of [
+    { transaction: null },
+    { transaction: { id: 71 } },
+    { opposite_user: { id: 92 } },
+    { item: null },
+    { item: { ...item, id: 82 } },
+    { item: { inventory_item_id: 82 } },
+    { item: { ...item, is_sold: true } },
+    {
+      messages: [
+        {
+          entity_type: 'action_message',
+          event_group: 'sale',
+          event_type: 'success',
+          entity: { title: 'Gekauft!' },
+        },
+      ],
+    },
+    ...[
+      { current_user_side: 'seller' },
+      { user_side: 'seller' },
+      { buyer_id: 91 },
+      { seller_id: 92 },
+      { seller: { id: 123 } },
+      { item_ids: [81, 82] },
+      { item_count: 2 },
+      { is_bundle: true },
+      { order: { transaction_id: 72 } },
+      { order: { user_msg_thread_id: 52 } },
+      { user_msg_thread_id: messagingIdFor(52) },
+      { order: { item_ids: [82] } },
+      { debit_processed_at: time },
+      { status_title: 'Verkauft' },
+      { status: 'completed' },
+    ].map((fields) => ({ transaction: { ...transaction, ...fields } })),
+  ])
+    assert.equal(
+      read([{ conversation: { ...detail, ...change } }], [previous])['buyerConversationId'],
+      undefined,
+      JSON.stringify(change),
+    );
+  assert.equal(
+    read([
+      { conversation: detail, transaction: { transaction: { id: 71, debit_processed_at: time } } },
+    ])['buyerConversationId'],
+    undefined,
+  );
+});
+
 test('verbindet die UUID im Postfach über die bestätigte Gesprächsnummer mit Nachrichten und Verkäufen', async () => {
   const id = '00000000-0000-4000-8000-000000000701';
   const sale = saleConversation(700);

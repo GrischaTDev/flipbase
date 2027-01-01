@@ -1,0 +1,22 @@
+@if (account(); as buyer) {
+  <app-button
+    class="mr-3 shrink-0"
+    variant="primary"
+    size="slim"
+    [icon]="icon"
+    [loading]="loading()"
+    [disabled]="loading()"
+    (clicked)="open()"
+    >Angebot senden</app-button
+  >
+  @if (item(); as listing) {
+    <app-vinted-buyer-contact
+      [item]="listing"
+      [account]="buyer"
+      mode="offer"
+      [conversationId]="conversation().buyerConversationId ?? null"
+      (closed)="item.set(null)"
+      (sent)="item.set(null); sent.emit()"
+    />
+  }
+}

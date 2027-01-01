@@ -300,7 +300,14 @@
                   <ng-container [ngTemplateOutlet]="conversationItemDetails" />
                 </div>
               }
-              <app-vinted-conversation-offer [conversation]="conversation" />
+              @if (conversation.buyerConversationId) {
+                <app-vinted-buyer-offer
+                  [conversation]="conversation"
+                  (sent)="openConversation(conversation, true, false, true)"
+                />
+              } @else {
+                <app-vinted-conversation-offer [conversation]="conversation" />
+              }
             </div>
             <ng-template #conversationItemDetails>
               <app-product-thumbnail

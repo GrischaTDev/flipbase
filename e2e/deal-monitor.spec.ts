@@ -25,7 +25,7 @@ const makeItem = (i: number) => ({
   total_price: 20 + i,
   currency: 'EUR',
   brand: 'Nike',
-  size: '42',
+  size: i === 3 ? 'M' : i === 4 ? 'L' : '42',
   condition: 'Gut',
   is_hidden: false,
   first_seen_at: new Date(Date.now() - i * 1000).toISOString(),
@@ -386,11 +386,16 @@ for (const width of [390, 1440]) {
     test('scrollt nur im jeweiligen Feed', async ({ page }) => {
       await page.setViewportSize({ width, height: 780 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.addInitScript(() => localStorage.setItem('flipbase_theme', 'dark'));
       const mock = await fixture(page, new Map(), undefined, 32);
       mock.addFeed('Weitere Sneaker');
       await page.goto('/vinted-bot');
 
-      const heading = page.getByRole('heading', { level: 1, name: 'Vinted Sniper', exact: true });
+      const heading = page.getByRole('heading', {
+        level: 1,
+        name: mobile ? 'Sniper' : 'Vinted Sniper',
+        exact: true,
+      });
       await expect(heading).toBeVisible();
 
       const lists = page.getByRole('region', { name: 'Artikel im Vinted Sniper' });
@@ -429,6 +434,63 @@ for (const width of [390, 1440]) {
       const firstList = lists.first();
       const lastArticle = firstList.getByRole('article').last();
       await expect(firstList.getByRole('article')).toHaveCount(32);
+      const card = firstList.locator('app-card').first();
+      const surfaces = await card.evaluate((element) => {
+        const panel = element.closest('[data-feed-grid] > section')!;
+        return [getComputedStyle(element).backgroundColor, getComputedStyle(panel).backgroundColor];
+      });
+      expect(surfaces[0]).not.toBe(surfaces[1]);
+      if (mobile) {
+        const checkActions = async () => {
+          const layout = await card.evaluate((element) => {
+            const photo = element
+              .querySelector('button[aria-label$="in Großansicht öffnen"]')!
+              .getBoundingClientRect();
+            const time = element.querySelector('time')!;
+            const title = getComputedStyle(element.querySelector('h3 button')!);
+            const prices = element.querySelector('strong')!.parentElement!.getBoundingClientRect();
+            const actions = Array.from(
+              element.querySelectorAll('[role="group"] :is(button,a)'),
+              (button) => button.getBoundingClientRect(),
+            );
+            return {
+              timeFits: time.scrollWidth <= time.clientWidth,
+              title: [title.whiteSpace, title.textOverflow],
+              pricesOutsideImage: prices.left >= photo.right || prices.top >= photo.bottom,
+              outsideImage: actions.every(
+                (action) => action.left >= photo.right || action.top >= photo.bottom,
+              ),
+              oneRow: actions.every(
+                (action) => action.top < actions[0]!.bottom && action.bottom > actions[0]!.top,
+              ),
+              touchTargets: actions.filter((action) => action.height >= 44 && action.width >= 44)
+                .length,
+            };
+          });
+          expect(layout).toEqual({
+            timeFits: true,
+            title: ['nowrap', 'ellipsis'],
+            pricesOutsideImage: true,
+            outsideImage: true,
+            oneRow: true,
+            touchTargets: 3,
+          });
+        };
+        await checkActions();
+        const bottom = await firstList.evaluate((list) => list.getBoundingClientRect().bottom);
+        const rowTop = await firstList
+          .getByRole('article')
+          .nth(2)
+          .evaluate((row) => row.getBoundingClientRect().top);
+        expect(bottom - rowTop).toBeGreaterThan(80);
+        await page.getByRole('button', { name: 'Weitere Optionen', exact: true }).click();
+        await page.getByRole('button', { name: 'Kompakte Liste', exact: true }).click();
+        await checkActions();
+        const third = firstList.getByRole('article').nth(2);
+        await expect
+          .poll(() => third.evaluate((row) => row.getBoundingClientRect().bottom))
+          .toBeLessThanOrEqual(bottom + 1);
+      }
       await expect(lastArticle).not.toBeInViewport();
       const pageScrollRange = () =>
         page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight);
@@ -644,26 +706,62 @@ for (const [width, theme] of [
         ).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(preview).toBeFocused();
+        await card.getByRole('button', { name: 'Kaufen / Verhandeln', exact: true }).click();
+        const details = page.getByRole('dialog');
+        await expect(details.getByRole('button', { name: 'Kaufen', exact: true })).toBeDisabled();
+        await expect(
+          details.getByRole('button', { name: 'Verhandeln', exact: true }),
+        ).toBeDisabled();
+        await page.keyboard.press('Escape');
 
         const feed = page.locator('app-deal-feed-search');
         if (width < 768) {
           // Auf dem Handy liegen die Live-Filter eingeklappt hinter „Filtern“.
           await feed.getByRole('button', { name: 'Filtern', exact: true }).click();
         }
-        const search = feed.getByRole('searchbox', { name: 'Im Feed suchen' });
-        const minimum = feed.getByRole('spinbutton', { name: 'Min €' });
-        const maximum = feed.getByRole('spinbutton', { name: 'Max €' });
+        const filters =
+          width < 768 ? page.getByRole('dialog', { name: 'Filtern', exact: true }) : feed;
+        const search = filters.getByRole('searchbox', { name: 'Im Feed suchen' });
+        const minimum = filters.getByRole('spinbutton', { name: 'Min €' });
+        const maximum = filters.getByRole('spinbutton', { name: 'Max €' });
+        const sizes = filters.getByRole('combobox', { name: 'Größen' });
+        await expect(sizes).toBeVisible();
+        const heights = await filters
+          .locator('.linear-input')
+          .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().height));
+        expect(heights).toEqual(Array(4).fill(width < 768 ? 44 : 28));
+        if (width < 768) {
+          const query = (await search.boundingBox())!;
+          const first = (await minimum.boundingBox())!;
+          const second = (await maximum.boundingBox())!;
+          expect(first.y).toBeCloseTo(second.y, 0);
+          expect(first.width).toBeCloseTo(second.width, 0);
+          expect(first.x).toBeCloseTo(query.x, 0);
+          expect(second.x + second.width).toBeCloseTo(query.x + query.width, 0);
+        }
         await search.fill('Nike 2');
-        await expect(items.getByRole('article')).toHaveCount(1);
-        await expect(items.getByRole('article', { name: 'Nike Sneaker 2' })).toBeVisible();
+        await expect(feed.locator('article')).toHaveCount(1);
+        await expect(feed.locator('article[aria-label="Nike Sneaker 2"]')).toBeVisible();
         await search.clear();
         await minimum.fill('20,50');
         await maximum.fill('24');
-        await expect(items.getByRole('article')).toHaveCount(4);
+        await expect(feed.locator('article')).toHaveCount(4);
         await expect(maximum).toHaveAttribute('aria-valuemax', '40');
-        await feed.getByRole('button', { name: 'Zurücksetzen', exact: true }).click();
+        await sizes.click();
+        for (const name of ['M', 'L']) {
+          await filters.getByRole('option', { name, exact: true }).click();
+        }
+        await sizes.press('Escape');
+        await expect(feed.locator('article')).toHaveCount(2);
+        await filters.getByRole('button', { name: 'M entfernen' }).click();
+        await sizes.press('Tab');
+        await expect(feed.locator('article')).toHaveCount(1);
+        await filters.getByRole('button', { name: 'Zurücksetzen', exact: true }).click();
+        await expect(filters.getByRole('button', { name: 'L entfernen' })).toHaveCount(0);
         await expect(minimum).toBeEmpty();
         await expect(maximum).toBeEmpty();
+        if (width < 768)
+          await filters.getByRole('button', { name: '8 Treffer', exact: true }).click();
         await expect(items.getByRole('article')).toHaveCount(8);
 
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(

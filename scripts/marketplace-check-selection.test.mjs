@@ -62,6 +62,7 @@ test('alle externen COPY-Inputs des Worker-Dockerfiles erreichen beide benötigt
   );
   assert.ok(inputs.includes('tools/flipbase-extension/vinted-listing-runtime.js'));
   assert.ok(inputs.includes('supabase/functions/_shared/marketplace-profile-contracts.d.ts'));
+  assert.ok(inputs.includes('supabase/functions/_shared/vinted-buyer.mts'));
   for (const path of inputs) {
     const plan = select([path.endsWith('/src') ? `${path}/example.ts` : path]);
     assert.equal(plan.workerImageRequired, true, path);

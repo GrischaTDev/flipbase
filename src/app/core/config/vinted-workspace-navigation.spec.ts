@@ -16,7 +16,7 @@ describe('Vinted-Bereichsgrenzen', () => {
       VINTED_WORKSPACE_NAVIGATION_GROUPS.map((g) => [g.label, ...g.items.map((i) => i.label)]),
     ).toEqual([
       ['Inserate', 'Kleiderschrank', 'Entwürfe', 'Mediathek', 'Statistik'],
-      ['Verkauf & Versand', 'Verkäufe', 'Versandscheine'],
+      ['Bestellungen & Versand', 'Käufe', 'Verkäufe', 'Versandscheine'],
       ['Automatisierungen', 'Verhandlung', 'Favoritennachrichten', 'Nachrichten'],
       ['Vinted Sniper', 'Live-Feeds', 'Favoriten'],
       ['Konto', 'Konten', 'Verlauf', 'Einstellungen'],

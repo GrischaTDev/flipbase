@@ -23,6 +23,8 @@ function cachedConversation(inputVersion: unknown) {
           'sourceUpdatedAt',
           'detailCheckedAt',
           'messagingId',
+          'buyerConversationId',
+          'partnerId',
           'detailAttemptedAt',
           'text',
           'occurredAt',
@@ -53,6 +55,11 @@ function cachedConversation(inputVersion: unknown) {
   const detailAttemptedAt = version.detailAttemptedAt;
   if (version.messagingId !== undefined && !isMessagingId(version.messagingId))
     throw new Error('Ungültige Gesprächszuordnung');
+  if (version.buyerConversationId !== undefined) {
+    if (version.buyerConversationId !== version.externalId)
+      throw new Error('Ungültige Käuferzuordnung');
+    identifier(version.itemId);
+  }
   if (
     detailAttemptedAt !== undefined &&
     detailAttemptedAt !== null &&
@@ -65,6 +72,12 @@ function cachedConversation(inputVersion: unknown) {
     ...(shippingCarrier ? { shippingCarrier } : {}),
     ...(detailAttemptedAt === undefined ? {} : { detailAttemptedAt }),
     ...(isMessagingId(version.messagingId) ? { messagingId: version.messagingId } : {}),
+    ...(version.buyerConversationId !== undefined
+      ? {
+          buyerConversationId: identifier(version.buyerConversationId),
+          partnerId: identifier(version.partnerId),
+        }
+      : {}),
     ...(version.saleTrackingVersion === 1 ||
     version.saleTrackingVersion === 2 ||
     version.saleTrackingVersion === 3

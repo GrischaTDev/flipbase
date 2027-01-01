@@ -32,7 +32,7 @@ async function readSources() {
 function usedAddresses(text) {
   return [
     ...text.matchAll(
-      /['"`](?:https:\/\/(?:www|api)\.vinted\.de)?(\/(?:api\/v2|web\/api|messaging\/main|shipping-estimation)\/[^'"`$?{\s]*)/g,
+      /['"`](?:https:\/\/(?:www|api|core)\.vinted\.de)?(\/(?:api\/v2|web\/api|messaging\/main|escrow-orders\/api\/v2|shipping-estimation)\/[^'"`$?{\s]*)/g,
     ),
   ].map((match) => match[1]);
 }

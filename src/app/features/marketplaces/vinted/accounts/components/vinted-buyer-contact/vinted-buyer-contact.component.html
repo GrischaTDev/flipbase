@@ -1,0 +1,142 @@
+@let listing = item();
+@let offer = mode() === 'offer';
+<app-modal-shell
+  [title]="offer ? 'Verhandeln' : 'Nachricht schreiben'"
+  [icon]="icons[mode()]"
+  mobileLayout="sheet"
+  size="md"
+  [closeOnBackdrop]="!sending()"
+  (closed)="closed.emit()"
+>
+  <div class="flex items-center gap-3">
+    @if (listing.images[0]; as image) {
+      <img
+        class="h-20 w-16 shrink-0 rounded-lg object-contain"
+        [src]="image"
+        [alt]="listing.title"
+      />
+    }
+    <div class="min-w-0">
+      <h3 class="line-clamp-2 font-semibold text-fb-text-primary">{{ listing.title }}</h3>
+      <p class="text-sm text-fb-text-secondary">
+        {{ listing.priceCents / 100 | currency: listing.currency }}
+        @if (listing.sellerName) {
+          · {{ listing.sellerName }}
+        }
+      </p>
+      <p class="truncate text-xs text-fb-text-secondary">
+        Käuferkonto · {{ account().displayName }}
+      </p>
+    </div>
+  </div>
+  @if (offer && listing.options; as options) {
+    <div
+      role="group"
+      aria-label="Angebot wählen"
+      class="grid gap-2"
+      [class.grid-cols-3]="options.suggestions.length === 2"
+      [class.grid-cols-2]="options.suggestions.length === 1"
+    >
+      @for (suggestion of options.suggestions; track $index) {
+        <app-button
+          [variant]="offerPrice() === suggestion.priceCents / 100 ? 'primary' : 'secondary'"
+          size="slim"
+          [fullWidth]="true"
+          [disabled]="locked()"
+          [wrapLabel]="true"
+          [ariaPressed]="offerPrice() === suggestion.priceCents / 100"
+          (clicked)="offerPrice.set(suggestion.priceCents / 100)"
+        >
+          <span class="block font-semibold tabular-nums leading-5">{{
+            suggestion.priceCents / 100 | currency: listing.currency
+          }}</span>
+          <span class="block text-xs leading-5">{{ suggestion.label }}</span>
+        </app-button>
+      }
+      <app-button
+        [variant]="customPrice() ? 'primary' : 'secondary'"
+        size="slim"
+        [fullWidth]="true"
+        [disabled]="locked()"
+        [wrapLabel]="true"
+        [ariaPressed]="customPrice()"
+        (clicked)="enterCustomPrice()"
+        ><span class="flex min-h-10 items-center justify-center font-semibold"
+          >Individuell</span
+        ></app-button
+      >
+    </div>
+    <div class="min-h-20 pointer-coarse:min-h-24">
+      <app-number-input
+        label="Dein Preis"
+        [unit]="listing.currency"
+        [step]="0.01"
+        [min]="options.minCents / 100"
+        [max]="options.maxCents / 100"
+        [asCurrency]="true"
+        [disabled]="locked()"
+        [value]="offerPrice()"
+        (valueChange)="offerPrice.set($event)"
+        [error]="offerError()"
+      />
+    </div>
+    @let total = offerTotal();
+    <dl
+      class="grid grid-cols-2 gap-y-1.5 border-t border-fb-line pt-3 text-sm text-fb-text-secondary tabular-nums"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      <dt>Vinted-Käuferschutz</dt>
+      <dd class="text-right">
+        @if (total) {
+          {{ total.estimated ? 'ca. ' : '' }}{{ total.feeCents / 100 | currency: listing.currency }}
+        } @else {
+          –
+        }
+      </dd>
+      <dt class="font-semibold text-fb-text-primary">Gesamt ohne Versand</dt>
+      <dd class="text-right font-semibold text-fb-text-primary">
+        @if (total) {
+          {{ total.estimated ? 'ca. ' : ''
+          }}{{ total.totalCents / 100 | currency: listing.currency }}
+        } @else {
+          –
+        }
+      </dd>
+    </dl>
+  } @else {
+    <app-text-field
+      [formControl]="message"
+      [multiline]="5"
+      [maxLength]="2000"
+      label="Deine Nachricht"
+      placeholder="Stelle eine Frage zum Artikel …"
+    />
+  }
+  <div class="relative h-10" aria-live="polite">
+    <div class="absolute inset-x-0 bottom-0 text-xs text-fb-text-secondary">
+      @if (issue(); as error) {
+        <span role="alert" class="text-fb-critical">{{ error }}</span>
+      } @else if (permission.error() || (permission.hasValue() && !permission.value())) {
+        <span role="alert" class="text-fb-critical"
+          >Die Versandfreigabe für dieses Konto fehlt.</span
+        >
+      } @else if (sending()) {
+        {{ offer ? 'Angebot wird gesendet …' : 'Nachricht wird gesendet …' }}
+      } @else if (offer && listing.options; as options) {
+        Heute noch {{ options.remaining }} von {{ options.limit }} Angeboten verfügbar
+      }
+    </div>
+  </div>
+  <app-button modal-footer variant="secondary" [disabled]="sending()" (clicked)="closed.emit()"
+    >Zurück</app-button
+  >
+  <app-button
+    modal-footer
+    variant="primary"
+    [disabled]="!command()"
+    [loading]="sending()"
+    (clicked)="send()"
+    >{{ offer ? 'Angebot senden' : 'Nachricht senden' }}</app-button
+  >
+</app-modal-shell>

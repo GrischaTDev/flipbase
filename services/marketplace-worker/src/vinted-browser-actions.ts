@@ -4,6 +4,8 @@ import {
 } from './vinted-browser-selling-tree.ts';
 import { isVintedListingContentUnchanged } from './vinted-browser-listing-item.ts';
 import type { Page } from 'playwright';
+import { sendVintedBuyerAction } from './vinted-buyer-action.ts';
+import { readVintedBuyer } from './vinted-buyer-read.ts';
 import { setTimeout } from 'node:timers/promises';
 import type {
   BrowserInfo,
@@ -20,6 +22,7 @@ import {
   waitForOpenVintedSessionRenewals,
 } from './vinted-session-renewal.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
+import { openVintedBuyerItem } from './vinted-buyer-item.ts';
 import { submitVintedLogin } from './vinted-browser-login.ts';
 import { createLoginFailureMonitor, observeLoginPage } from './vinted-login-observation.ts';
 import { createSetupInputGuard } from './vinted-setup-input.ts';
@@ -112,6 +115,12 @@ export function vintedBrowserActions(
     };
   return {
     ...vintedListingBrowserActions(connection, currentPage, afterSessionRenewal),
+    sendBuyer: afterSessionRenewal((accountId, command, authorize) =>
+      sendVintedBuyerAction(currentPage(), accountId, command, authorize),
+    ),
+    readBuyer: afterSessionRenewal((accountId, request) =>
+      readVintedBuyer(currentPage(), accountId, request),
+    ),
     sendNegotiation: afterSessionRenewal(
       (accountId, command, sourceOffer, confirmedOffer, authorize) =>
         sendVintedNegotiation(
@@ -162,6 +171,9 @@ export function vintedBrowserActions(
     },
     openUsernameChange: afterSessionRenewal((accountId: string) =>
       openVintedUsernameChange(currentPage(), accountId),
+    ),
+    openBuyerItem: afterSessionRenewal((target, authorize) =>
+      openVintedBuyerItem(currentPage(), target, authorize),
     ),
     openWalletPayout: async () => {
       try {

@@ -2,8 +2,7 @@ import { createDealFavoritesFixture } from '../../../../../test-support/deal-fav
 import '@angular/compiler';
 import { ElementRef, signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DealFavoritesComponent } from './deal-favorites.component';
 import { DealFavoritesService } from '../../services/deal-favorites.service';
@@ -34,33 +33,6 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
   };
 }
 
-const componentResources: Readonly<Record<string, string>> = {
-  './deal-favorites.component.html':
-    'src/app/features/deal-monitor/pages/deal-favorites/deal-favorites.component.html',
-  './page-header.component.html':
-    'src/app/shared/components/page-header/page-header.component.html',
-  './page-header.component.scss':
-    'src/app/shared/components/page-header/page-header.component.scss',
-  './button.component.html': 'src/app/shared/components/button/button.component.html',
-  './button.component.scss': 'src/app/shared/components/button/button.component.scss',
-  './card.component.html': 'src/app/shared/components/card/card.component.html',
-  './card.component.scss': 'src/app/shared/components/card/card.component.scss',
-  './badge.component.html': 'src/app/shared/components/badge/badge.component.html',
-  './badge.component.scss': 'src/app/shared/components/badge/badge.component.scss',
-  './custom-select.component.html':
-    'src/app/shared/components/custom-select/custom-select.component.html',
-  './custom-select.component.scss':
-    'src/app/shared/components/custom-select/custom-select.component.scss',
-  './modal-shell.component.html':
-    'src/app/shared/components/modal-shell/modal-shell.component.html',
-  './modal-shell.component.scss':
-    'src/app/shared/components/modal-shell/modal-shell.component.scss',
-  './deal-card.component.html':
-    'src/app/features/deal-monitor/components/deal-card/deal-card.component.html',
-  './deal-detail-modal.component.html':
-    'src/app/features/deal-monitor/components/deal-detail-modal/deal-detail-modal.component.html',
-};
-
 const mockItem = (id: string, size: string | null = null): FeedItem => ({
   id,
   title: `Item ${id}`,
@@ -80,13 +52,7 @@ const mockItem = (id: string, size: string | null = null): FeedItem => ({
 
 describe('DealFavoritesComponent', () => {
   beforeAll(async () => {
-    await ɵresolveComponentResources((url) => {
-      const resourcePath = componentResources[url];
-      if (!resourcePath) {
-        throw new Error(`Unbekannte Komponenten-Ressource: ${url}`);
-      }
-      return readFile(resolve(resourcePath), 'utf8');
-    });
+    await ɵresolveComponentResources(readTestComponentResource);
 
     registerSignalInputs(PageHeaderComponent, ['title', 'subtitle', 'badge']);
     registerSignalInputs(ButtonComponent, ['variant', 'size', 'icon', 'fullWidth']);

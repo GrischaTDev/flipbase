@@ -1756,6 +1756,52 @@ test('isolated import keeps pending chat activity with a null detail check throu
   assert.equal(conversation?.body['detailCheckedAt'], null);
 });
 
+test('überträgt die Käuferrolle nur gebunden an eine bestätigte Gesprächsversion', async () => {
+  const time = '2026-10-04T09:45:00.000Z';
+  const previous = {
+    externalId: '51',
+    sourceUpdatedAt: time,
+    detailCheckedAt: time,
+    text: null,
+    occurredAt: time,
+    itemId: '81',
+    partnerId: '91',
+    buyerConversationId: '51',
+    messagingId: messagingIdFor(51),
+  };
+  const result = (await executeBrowserAction(
+    {
+      version: () => 'fixture',
+      importAccount: async (_authorize, _onStage, versions) =>
+        parseVintedAccountImport(
+          { id: '123', username: 'testkonto' },
+          { user: { id: 123 } },
+          [],
+          [
+            {
+              id: 51,
+              updated_at: time,
+              messagingId: previous.messagingId,
+              opposite_user: { id: 91 },
+              item: { inventory_item_id: 81 },
+            },
+          ],
+          [],
+          time,
+          versions,
+        ),
+    },
+    { name: 'importAccount', arguments: [[previous], null, []] },
+    async () => undefined,
+    async () => undefined,
+  )) as VintedAccountImport;
+  const chat = result.entries.find((entry) => entry.kind === 'conversation')!;
+  assert.equal(chat.body['buyerConversationId'], '51');
+  validateBrowserResult('importAccount', result);
+  chat.body['buyerConversationId'] = '52';
+  assert.throws(() => validateBrowserResult('importAccount', result));
+});
+
 test('attempted conversation versions survive the real writer and isolated command channel without becoming checked', async () => {
   const scope = {
     workspaceId: '11111111-1111-4111-8111-111111111111',
@@ -2001,6 +2047,9 @@ test('the conversation attempt transport rejects malformed timestamps and unknow
     { detailAttemptedAt: 'not-a-date' },
     { detailAttemptedAt: '2026-11-03T08:00:00Z'.padEnd(65, ' ') },
     { unknownAttemptField: 'not part of the contract' },
+    { buyerConversationId: '52', partnerId: '91', itemId: '81' },
+    { buyerConversationId: '51', partnerId: 'kein-konto', itemId: '81' },
+    { buyerConversationId: '51', partnerId: '91' },
   ]) {
     await assert.rejects(
       executeBrowserAction(

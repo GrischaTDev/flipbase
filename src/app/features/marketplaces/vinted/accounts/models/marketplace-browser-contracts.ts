@@ -1,4 +1,7 @@
-import type { AccountScope } from '../../../shared/models/marketplace.models';
+import type {
+  AccountScope,
+  MarketplaceConnection,
+} from '../../../shared/models/marketplace.models';
 import type { MarketplaceSyncSourceResults } from './marketplace-sync-results';
 
 export interface CloudBrowserScope extends AccountScope {
@@ -88,4 +91,21 @@ export type VintedVerificationResult =
   'submitted' | 'form_unavailable' | 'submission_unconfirmed' | 'interaction_required';
 
 /** Feste Vinted-Seite, die eine Kontositzung nach dem Öffnen anzeigt; nie eine freie Adresse. */
-export type BrowserSessionTarget = 'wallet_payout' | 'username_change';
+export type BrowserSessionTarget =
+  'wallet_payout' | 'username_change' | `vinted_buy:${string}` | `vinted_offer:${string}`;
+
+export function accountMatchesBrowserTarget(
+  target: BrowserSessionTarget,
+  connection: MarketplaceConnection | null,
+): boolean {
+  if (target === 'wallet_payout') return true;
+  if (!connection?.externalAccountId || connection.accountBanned) return false;
+  return target === 'username_change' || target.split(':')[1] === connection.externalAccountId;
+}
+
+export function accountPageError(target?: BrowserSessionTarget): string | undefined {
+  if (target === 'username_change') return 'Der Vinted-Namensdialog konnte nicht geöffnet werden.';
+  if (target?.startsWith('vinted_'))
+    return 'Das Inserat konnte mit diesem Vinted-Konto nicht geöffnet werden.';
+  return undefined;
+}

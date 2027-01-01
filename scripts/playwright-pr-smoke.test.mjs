@@ -121,15 +121,14 @@ test('Galerie prüft Telefon und Desktop sowie Fokus und Fehler, ohne fachfremde
   ]);
   assert.equal(plan.full, false);
   assert.equal(plan.pwa, false);
-  assert.deepEqual([...new Set(selected.map(([file]) => file))].sort(), [
+  const galleryFiles = [
     'vinted-listing-edge-cases.spec.ts',
+    'vinted-sales.spec.ts',
     'vinted-workspace-ui.spec.ts',
-  ]);
-  const gallery = await listTests('playwright.config.ts', ['vinted-listing-edge-cases.spec.ts']);
-  const workspace = await listTests('playwright.config.ts', ['vinted-workspace-ui.spec.ts']);
-  assert.ok(
-    selected.length > 0 && selected.length < gallery.selected.length + workspace.selected.length,
-  );
+  ];
+  assert.deepEqual([...new Set(selected.map(([file]) => file))].sort(), galleryFiles);
+  const gallery = await listTests('playwright.config.ts', galleryFiles);
+  assert.ok(selected.length > 0 && selected.length < gallery.selected.length);
   assert.ok(selected.some(([, title]) => title.includes('Großansicht behält den Tastaturfokus')));
   assert.ok(selected.some(([, title]) => title.includes('Bildfehlerrahmen')));
   assert.ok(selected.some(([, title]) => title.includes('390px dark')));

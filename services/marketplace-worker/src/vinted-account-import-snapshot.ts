@@ -132,6 +132,17 @@ export function parseVintedAccountImportSnapshot(input: unknown) {
       (entry.kind !== 'conversation' || !isMessagingId(body.messagingId))
     )
       throw new Error('Ungültige Gesprächszuordnung');
+    if (body.buyerConversationId !== undefined) {
+      if (
+        entry.kind !== 'conversation' ||
+        identifier(body.buyerConversationId) !== entry.externalId ||
+        identifier(body.partnerId) === commandRecord(snapshot.identity).id ||
+        body.saleTransactionId != null ||
+        body.saleSellerId != null
+      )
+        throw new Error('Ungültige Käuferzuordnung');
+      identifier(body.itemId);
+    }
     if (
       body.negotiationOffer !== undefined &&
       (entry.kind !== 'message' ||

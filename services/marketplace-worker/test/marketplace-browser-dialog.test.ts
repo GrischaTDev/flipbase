@@ -93,6 +93,11 @@ function fixture(startGate?: Promise<void>, navigation?: () => Promise<void>) {
         assert.equal(calls.includes('handoff'), false);
         return operation({
           version: () => 'test',
+          openBuyerItem: async (target: string, authorize: () => Promise<void>) => {
+            await authorize();
+            calls.push(target);
+            await navigation?.();
+          },
           openUsernameChange: async (accountId: string) => {
             calls.push('username-' + accountId);
             await navigation?.();
@@ -205,6 +210,30 @@ test('the username dialog opens only for the bound Vinted member and releases th
     assert.equal(f.calls.includes('close-claim'), outcome !== 'ready');
     assert.equal(f.calls.includes('handoff'), outcome === 'ready');
     assert.equal(f.calls.includes('failed'), outcome !== 'ready');
+    f.response.end();
+  }
+});
+test('übergibt nur das Artikelziel des bestätigten Kontos und schließt bei Fehlern', async () => {
+  const target = 'vinted_offer:123:456:899:1200';
+  for (const outcome of ['ready', 'account-changed', 'grant-revoked', 'navigation-failed']) {
+    const f = fixture(undefined, async () => {
+      if (outcome === 'navigation-failed') throw new Error('Artikel fehlt');
+    });
+    f.claim.target.accountId = outcome === 'account-changed' ? '987' : '123';
+    f.store.check = async () =>
+      outcome === 'grant-revoked'
+        ? null
+        : { expiresAt: Date.now() + 30_000, target: f.claim.target };
+    await f.service.connectPresence(f.scope, dialogId, f.response as unknown as ServerResponse);
+    await f.service.requestOpen(f.scope, dialogId, target);
+    await assert.rejects(
+      f.service.requestOpen(f.scope, dialogId, 'vinted_buy:123:789'),
+      /Artikelziel/,
+    );
+    await f.service.run(f.claim);
+    assert.equal(f.calls.includes(target), outcome === 'ready' || outcome === 'navigation-failed');
+    assert.equal(f.calls.includes('handoff'), outcome === 'ready');
+    assert.equal(f.calls.includes('close-claim'), outcome !== 'ready');
     f.response.end();
   }
 });

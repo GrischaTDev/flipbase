@@ -14,6 +14,7 @@ async function openSession(body: Record<string, unknown>) {
     users: { userId: async () => userId },
     accountActions: {} as never,
     browserDialogs: {
+      ownsAccountSession: () => false,
       connectPresence: async () => {
         throw new Error('must not connect');
       },
@@ -58,6 +59,24 @@ test('the account dialog accepts only fixed account page targets', async () => {
     status: 202,
     opened: [[dialogId, 'username_change']],
   });
-  for (const target of ['https://www.vinted.de/wallet/payouts/new', 'wallet', null, 1])
+  for (const target of [
+    'vinted_buy:123:456',
+    'vinted_offer:123:456',
+    'vinted_offer:123:456:899:1200',
+  ])
+    assert.deepEqual(await openSession({ target }), { status: 202, opened: [[dialogId, target]] });
+  for (const target of [
+    'https://www.vinted.de/wallet/payouts/new',
+    'wallet',
+    null,
+    1,
+    'vinted_buy:123:456:899',
+    'vinted_buy:0:456',
+    'vinted_buy:123:456?url=https://example.com',
+    'vinted_offer:123:456:0:1200',
+    'vinted_offer:123:456:899',
+    'vinted_offer:123:456:8.99:1200',
+    'vinted_offer:123:456/checkout',
+  ])
     assert.deepEqual(await openSession({ target }), { status: 400, opened: [] });
 });

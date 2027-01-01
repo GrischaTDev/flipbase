@@ -1,16 +1,29 @@
-<div class="@container flex min-h-0 flex-1 flex-col gap-3">
-  <div
-    class="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-fb-text-secondary"
-  >
-    <div class="flex min-w-0 flex-wrap items-center gap-2">
-      @if (state.error(); as message) {
-        <span role="alert" class="text-fb-critical">{{ message }}</span>
-        <app-button size="slim" variant="secondary" (clicked)="state.refresh()"
-          >Erneut laden</app-button
-        >
-      } @else {
-        <span role="status" class="inline-flex items-center gap-1.5">
-          @if (!state.loaded()) {
+<div class="@container relative flex min-h-0 flex-1 flex-col gap-2 md:gap-3">
+  <div class="flex h-11 shrink-0 items-center justify-between gap-2 text-xs text-fb-text-secondary">
+    <ng-content />
+    @if (mobile()) {
+      <div
+        role="status"
+        class="flex w-12 shrink-0 flex-col items-center tabular-nums"
+        [title]="checkedAgeLabel() ?? ''"
+      >
+        @if (state.error()) {
+          <span class="text-fb-critical">Fehler</span>
+        } @else if (stale()) {
+          <span class="text-fb-warning">Verzögert</span>
+        } @else if (!state.loaded() || !state.covered()) {
+          <span>Startet</span>
+        } @else {
+          <span class="font-medium text-fb-success">Live</span>
+        }
+        <span>{{ feedItems().length }}<span class="sr-only"> Artikel</span></span>
+      </div>
+    } @else {
+      <div role="status" class="min-w-0 flex-1 truncate">
+        <span class="mr-2">
+          @if (state.error()) {
+            Fehler
+          } @else if (!state.loaded()) {
             Artikel werden geladen …
           } @else if (stale()) {
             <span class="text-fb-warning dark:text-fb-warning"
@@ -27,57 +40,92 @@
             }
           }
         </span>
-      }
-      @if (state.loaded()) {
-        <span class="tabular-nums text-fb-text-muted">
-          @if (hasLiveFilters() && feedItems().length !== recentItems().length) {
-            {{ feedItems().length }} von {{ recentItems().length }} Artikeln
-          } @else {
-            {{ feedItems().length }} Artikel
-          }
-        </span>
-      }
-    </div>
-
-    <div class="flex items-center gap-2">
-      @if (compact()) {
-        <app-button
-          variant="secondary"
-          size="slim"
-          [icon]="icons.filter"
-          [ariaExpanded]="compactFiltersOpen()"
-          (clicked)="compactFiltersOpen.set(!compactFiltersOpen())"
-        >
-          Filtern
-          @if (hasLiveFilters()) {
-            <span
-              class="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-fb-primary align-middle"
-              aria-hidden="true"
-            ></span>
-          }
-        </app-button>
-      }
-      @if (hasLiveFilters()) {
-        <app-button variant="ghost" size="slim" [icon]="icons.reset" (clicked)="resetLiveFilters()">
-          Zurücksetzen
-        </app-button>
-      }
-    </div>
-  </div>
-
-  @if (favorites.error(); as message) {
-    <div class="flex flex-wrap items-center gap-2 text-xs">
-      <span role="alert" class="text-fb-critical">{{ message }}</span>
-      <app-button size="slim" variant="secondary" (clicked)="favorites.refresh()"
-        >Favoriten erneut laden</app-button
+        @if (state.loaded()) {
+          <span class="tabular-nums text-fb-text-muted">
+            @if (hasLiveFilters() && feedItems().length !== recentItems().length) {
+              {{ feedItems().length }} von {{ recentItems().length }} Artikeln
+            } @else {
+              {{ feedItems().length }} Artikel
+            }
+          </span>
+        }
+      </div>
+    }
+    @if (compact()) {
+      <app-button
+        variant="secondary"
+        size="slim"
+        [icon]="icons.filter"
+        [ariaExpanded]="compactFiltersOpen()"
+        [ariaLabel]="filterCount() ? 'Filtern, ' + filterCount() + ' aktiv' : 'Filtern'"
+        (clicked)="compactFiltersOpen.set(!compactFiltersOpen())"
       >
+        @if (!mobile()) {
+          Filtern
+        }
+        @if (filterCount()) {
+          {{ filterCount() }}
+        }
+      </app-button>
+    }
+    @if (hasLiveFilters() && !mobile()) {
+      <app-button variant="ghost" size="slim" [icon]="icons.reset" (clicked)="resetLiveFilters()"
+        >Zurücksetzen</app-button
+      >
+    }
+  </div>
+  @if (state.error() || favorites.error()) {
+    <div
+      class="absolute inset-x-0 top-12 z-10 mx-auto w-fit max-w-full rounded-xl border border-fb-border bg-fb-surface p-2 text-xs shadow-lg"
+    >
+      @if (state.error(); as message) {
+        <div class="flex items-center gap-2">
+          <span role="alert" class="text-fb-critical">{{ message }}</span>
+          <app-button size="slim" variant="secondary" (clicked)="state.refresh()"
+            >Erneut laden</app-button
+          >
+        </div>
+      }
+      @if (favorites.error(); as message) {
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span role="alert" class="text-fb-critical">{{ message }}</span>
+          <app-button size="slim" variant="secondary" (clicked)="favorites.refresh()"
+            >Favoriten erneut laden</app-button
+          >
+        </div>
+      }
     </div>
   }
-
   @if (showFilterPanel()) {
+    @if (mobile()) {
+      <app-modal-shell
+        title="Filtern"
+        size="sm"
+        mobileLayout="sheet"
+        (closed)="compactFiltersOpen.set(false)"
+      >
+        <ng-container [ngTemplateOutlet]="filters" />
+        <div modal-footer class="grid w-full grid-cols-2 gap-2">
+          <app-button
+            variant="secondary"
+            [fullWidth]="true"
+            [disabled]="!hasLiveFilters()"
+            (clicked)="resetLiveFilters()"
+            >Zurücksetzen</app-button
+          >
+          <app-button variant="primary" [fullWidth]="true" (clicked)="compactFiltersOpen.set(false)"
+            >{{ feedItems().length }} Treffer</app-button
+          >
+        </div>
+      </app-modal-shell>
+    } @else {
+      <ng-container [ngTemplateOutlet]="filters" />
+    }
+  }
+  <ng-template #filters>
     <section
       aria-label="Live-Filter für diesen Feed"
-      class="flex shrink-0 flex-wrap items-end gap-x-3 gap-y-2.5 rounded-lg border border-fb-border bg-fb-surface/80 p-3"
+      class="relative grid gap-4 md:flex md:shrink-0 md:flex-wrap md:items-end md:gap-x-3 md:gap-y-2.5 md:rounded-lg md:border md:border-fb-border md:bg-fb-surface/80 md:p-3"
     >
       <app-form-field
         class="min-w-40 flex-1"
@@ -86,6 +134,7 @@
       >
         <app-custom-search-input
           [id]="'live-query-' + feed().id"
+          size="sm"
           ariaLabel="Im Feed suchen"
           placeholder="Titel oder Marke …"
           [value]="liveQuery()"
@@ -93,10 +142,11 @@
         />
       </app-form-field>
 
-      <div class="flex items-end gap-2">
+      <div class="relative grid min-w-0 grid-cols-2 gap-3 md:w-50 md:gap-2">
         <app-number-input
-          class="block w-24"
+          class="min-w-0"
           label="Min €"
+          [ariaDescribedby]="priceBoundHint() ? 'live-price-hint-' + feed().id : ''"
           [min]="priceBounds().min"
           [max]="priceBounds().max"
           [value]="liveMinPrice()"
@@ -104,8 +154,9 @@
           (valueChange)="setLiveMinPrice($event)"
         />
         <app-number-input
-          class="block w-24"
+          class="min-w-0"
           label="Max €"
+          [ariaDescribedby]="priceBoundHint() ? 'live-price-hint-' + feed().id : ''"
           [min]="priceBounds().min"
           [max]="priceBounds().max"
           [value]="liveMaxPrice()"
@@ -115,35 +166,28 @@
       </div>
 
       @if (showSizeFilter()) {
-        <div class="flex min-w-0 flex-col gap-1">
-          <span class="text-xs font-medium text-fb-text-secondary">Größen</span>
-          <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Größen filtern">
-            @for (size of sizeChoices(); track size.value) {
-              @let selected = liveSizes().includes(size.value);
-              <button
-                data-shared-ui-exception="filter-chip"
-                type="button"
-                [attr.aria-pressed]="selected"
-                (click)="toggleLiveSize(size.value)"
-                class="h-8 min-w-8 cursor-pointer rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-                [class]="
-                  selected
-                    ? 'border-fb-primary bg-fb-primary/15 text-fb-text-primary'
-                    : 'border-fb-border bg-fb-bg text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary'
-                "
-              >
-                {{ size.label }}
-              </button>
-            }
-          </div>
-        </div>
+        <app-attribute-picker
+          class="min-w-0 md:min-w-56 md:flex-1"
+          label="Größen"
+          placeholder="Alle Größen"
+          [multiple]="true"
+          [allowCustom]="false"
+          [options]="sizeChoices()"
+          [formControl]="sizeSelection"
+        />
       }
 
       @if (priceBoundHint(); as hint) {
-        <p role="status" class="w-full text-xs text-fb-warning dark:text-fb-warning">{{ hint }}</p>
+        <p
+          [id]="'live-price-hint-' + feed().id"
+          role="status"
+          class="absolute inset-x-0 top-full z-10 rounded-lg bg-fb-surface p-2 text-xs text-fb-critical shadow-sm"
+        >
+          {{ hint }}
+        </p>
       }
     </section>
-  }
+  </ng-template>
 
   <section
     [attr.aria-labelledby]="'feed-finds-' + feed().id"

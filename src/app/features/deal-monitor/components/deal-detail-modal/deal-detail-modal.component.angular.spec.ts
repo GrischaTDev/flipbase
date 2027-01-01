@@ -1,48 +1,26 @@
 import { createDealFavoritesFixture } from '../../../../../test-support/deal-favorites.fixture';
 import '@angular/compiler';
-import { ElementRef, signal, ɵresolveComponentResources } from '@angular/core';
+import { ElementRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { provideRouter } from '@angular/router';
+import { By } from '@angular/platform-browser';
+import { ToastService } from '../../../../shared/components/toast/toast.service';
+import { VintedBuyerContactComponent } from '../../../marketplaces/vinted/accounts/components/vinted-buyer-contact/vinted-buyer-contact.component';
+import { VintedMessagingApiService } from '../../../marketplaces/vinted/messages/services/vinted-messaging-api.service';
+import { MarketplaceAccountStore } from '../../../marketplaces/vinted/accounts/services/marketplace-account.store';
+import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
+import { AuthService } from '../../../../core/services/auth.service';
+import {
+  VintedBuyerRateLimitError,
+  VintedBuyerService,
+  type VintedBuyerItem,
+} from '../../../marketplaces/vinted/accounts/services/vinted-buyer.service';
+import { DealBuyerSelection } from '../../services/deal-buyer-selection';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DealDetailModalComponent } from './deal-detail-modal.component';
 import { FeedItem } from '../../models/deal-monitor.model';
 import { DealFavoritesService } from '../../services/deal-favorites.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
-import { ButtonComponent } from '../../../../shared/components/button/button.component';
-import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
-
-interface AngularInputMetadata {
-  inputs: Record<string, unknown>;
-  declaredInputs: Record<string, string>;
-}
-
-function registerSignalInputs(component: unknown, inputNames: readonly string[]): void {
-  const metadata = (component as { ɵcmp: AngularInputMetadata }).ɵcmp;
-  metadata.inputs = {
-    ...metadata.inputs,
-    ...Object.fromEntries(inputNames.map((name) => [name, [name, 1, null]])),
-  };
-  metadata.declaredInputs = {
-    ...metadata.declaredInputs,
-    ...Object.fromEntries(inputNames.map((name) => [name, name])),
-  };
-}
-
-const componentResources: Readonly<Record<string, string>> = {
-  './deal-detail-modal.component.html':
-    'src/app/features/deal-monitor/components/deal-detail-modal/deal-detail-modal.component.html',
-  './modal-shell.component.html':
-    'src/app/shared/components/modal-shell/modal-shell.component.html',
-  './modal-shell.component.scss':
-    'src/app/shared/components/modal-shell/modal-shell.component.scss',
-  './button.component.html': 'src/app/shared/components/button/button.component.html',
-  './button.component.scss': 'src/app/shared/components/button/button.component.scss',
-  './badge.component.html': 'src/app/shared/components/badge/badge.component.html',
-  './badge.component.scss': 'src/app/shared/components/badge/badge.component.scss',
-};
-
 const mockItem: FeedItem = {
   id: 'item-10',
   title: 'Vintage Trackjacket',
@@ -64,52 +42,90 @@ const mockItem: FeedItem = {
 };
 
 describe('DealDetailModalComponent', () => {
+  let restore: () => void;
+  const account = {
+    connectionId: 'cloud-1',
+    externalAccountId: '123',
+    displayName: 'Käufer 1',
+    executionMode: 'cloud',
+  };
+  const localAccount = {
+    ...account,
+    connectionId: 'local-1',
+    externalAccountId: '456',
+    executionMode: 'local',
+  };
+  const item: VintedBuyerItem = {
+    itemId: '10',
+    title: mockItem.title,
+    description: 'Dünne Jacke',
+    images: [...mockItem.image_urls, 'https://images1.vinted.net/3.jpg'],
+    sellerId: '33',
+    sellerAvatarUrl: 'https://images1.vinted.net/avatar.jpg',
+    sellerName: 'Profil',
+    sellerRating: 4.8,
+    sellerReviews: 24,
+    priceCents: 6500,
+    currency: 'EUR',
+    available: true,
+    shippingLabel: 'Versand ab 4 €',
+    rateLimited: false,
+    retryAt: null,
+    options: {
+      minCents: 3900,
+      maxCents: 36500,
+      remaining: 3,
+      limit: 25,
+      suggestions: [
+        { label: '5 % weniger', priceCents: 6180 },
+        { label: '10 % weniger', priceCents: 5850 },
+      ],
+    },
+  };
+  const api = { listAccounts: vi.fn(), readItem: vi.fn(), send: vi.fn(), syncInbox: vi.fn() };
+  const permission = { readPermission: vi.fn() };
   beforeAll(async () => {
-    await ɵresolveComponentResources((url) => {
-      const resourcePath = componentResources[url];
-      if (!resourcePath) {
-        throw new Error(`Unbekannte Komponenten-Ressource: ${url}`);
-      }
-      return readFile(resolve(resourcePath), 'utf8');
-    });
-
-    registerSignalInputs(ModalShellComponent, [
-      'title',
-      'subtitle',
-      'icon',
-      'iconTone',
-      'size',
-      'closeOnBackdrop',
-      'hasFooter',
+    restore = await prepareMarketplaceRendering([
+      {
+        type: DealDetailModalComponent,
+        path: 'src/app/features/deal-monitor/components/deal-detail-modal/deal-detail-modal.component.ts',
+      },
     ]);
-    registerSignalInputs(ButtonComponent, [
-      'disabled',
-      'href',
-      'ariaPressed',
-      'variant',
-      'size',
-      'icon',
-      'iconPosition',
-      'ariaLabel',
-    ]);
-    registerSignalInputs(BadgeComponent, ['tone']);
-    registerSignalInputs(DealDetailModalComponent, ['item']);
   });
+  afterAll(() => restore?.());
 
   let currentWorkspace: ReturnType<typeof signal<{ id: string; name: string } | null>>;
 
   beforeEach(() => {
     localStorage.clear();
+    vi.resetAllMocks();
+    api.listAccounts.mockResolvedValue([account, localAccount]);
+    api.readItem.mockResolvedValue(item);
+    api.send.mockResolvedValue({ outcome: 'sent' });
+    api.syncInbox.mockResolvedValue(undefined);
+    permission.readPermission.mockResolvedValue({ executionMode: 'cloud', allowed: true });
     currentWorkspace = signal<{ id: string; name: string } | null>({
       id: 'ws-1',
       name: 'Test Studio',
     });
 
     TestBed.resetTestingModule();
+    TestBed.overrideProvider(MarketplaceAccountStore, {
+      useValue: { canManage: () => false, loading: () => false },
+    });
     TestBed.configureTestingModule({
+      imports: [DealDetailModalComponent],
       providers: [
+        provideRouter([]),
+        DealBuyerSelection,
+        { provide: AuthService, useValue: { currentUser: signal({ id: 'user-1' }) } },
+        { provide: VintedBuyerService, useValue: api },
+        { provide: VintedMessagingApiService, useValue: permission },
         { provide: DealFavoritesService, useValue: createDealFavoritesFixture() },
-        { provide: WorkspaceService, useValue: { currentWorkspace } },
+        {
+          provide: WorkspaceService,
+          useValue: { currentWorkspace, canManageMarketplaceAccounts: signal(true) },
+        },
         { provide: ElementRef, useValue: new ElementRef(document.createElement('div')) },
       ],
     });
@@ -147,5 +163,248 @@ describe('DealDetailModalComponent', () => {
 
     comp.toggleFavorite();
     expect(comp.isFavorite()).toBe(false);
+  });
+
+  async function render() {
+    const fixture = TestBed.createComponent(DealDetailModalComponent);
+    fixture.componentRef.setInput('item', mockItem);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const modal = fixture.componentInstance;
+    expect(api.readItem).not.toHaveBeenCalled();
+    modal.buyer.select(account.connectionId);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.readItem).toHaveBeenCalledWith(account, '10', expect.any(AbortSignal));
+    return fixture;
+  }
+
+  async function openContact(
+    fixture: Awaited<ReturnType<typeof render>>,
+    mode: 'offer' | 'message' = 'offer',
+  ) {
+    fixture.componentInstance.openBuyer(mode);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.debugElement
+      .query(By.directive(VintedBuyerContactComponent))
+      .injector.get(VintedBuyerContactComponent);
+  }
+
+  it('lädt mehr Bilder und Verkäuferdaten nur mit bestätigter Kontowahl und übernimmt die Preisvorschläge in Cent', async () => {
+    const fixture = await render();
+    const modal = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    expect(modal.validImages()).toHaveLength(3);
+    expect(host.textContent).toContain('Profil');
+    expect(
+      host.querySelector('app-vinted-rating svg.fill-current.text-fb-brand-strong'),
+    ).not.toBeNull();
+    expect(host.textContent).not.toMatch(/Entdeckt|Veröffentlicht/);
+    expect(host.textContent).toContain('24 Bewertungen');
+    expect(host.textContent).toContain('3 von 25');
+    expect(modal.buyer.offerStatus()?.text).toBe('3/25');
+    const contact = await openContact(fixture);
+    expect(host.textContent).toContain('5 % weniger');
+    expect(contact.command()).toBeNull();
+    for (const price of [38.99, 365.01, 39.123]) {
+      contact.offerPrice.set(price);
+      expect(contact.offerError()).not.toBeNull();
+      expect(contact.offerTotal()).toBeNull();
+      await contact.send();
+      expect(api.send).not.toHaveBeenCalled();
+    }
+    contact.offerPrice.set(39);
+    expect(contact.offerError()).toBeNull();
+    Array.from(host.querySelectorAll('button'))
+      .find((button) => button.textContent.includes('5 % weniger'))
+      ?.click();
+    await Promise.all([contact.send(), contact.send()]);
+    expect(api.send).toHaveBeenCalledTimes(1);
+    expect(api.send).toHaveBeenCalledWith(
+      account,
+      {
+        kind: 'offer',
+        itemId: '10',
+        sellerId: '33',
+        conversationId: null,
+        currency: 'EUR',
+        priceCents: 6180,
+        originalPriceCents: 6500,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(api.syncInbox).toHaveBeenCalledWith(account);
+    expect(modal.buyer.offerStatus()).toBeUndefined();
+    fixture.destroy();
+  });
+
+  it('zeigt die Veröffentlichung von Vinted und berechnet den Käuferschutz bei gültigem Wunschpreis neu', async () => {
+    const publishedAt = '2026-09-10T10:00:00Z';
+    api.readItem.mockResolvedValueOnce({
+      ...item,
+      publishedAt,
+      priceCents: 1200,
+      options: { ...item.options!, minCents: 720 },
+    });
+    const fixture = await render();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('Veröffentlicht');
+    expect(host.querySelector('time')?.dateTime).toBe(publishedAt);
+    const contact = await openContact(fixture);
+    expect(contact.offerTotal()).toBeNull();
+    contact.offerPrice.set(10.8);
+    fixture.detectChanges();
+    expect(contact.offerTotal()).toEqual({ feeCents: 124, totalCents: 1204, estimated: true });
+    expect(host.querySelector('dl dd:last-of-type')?.textContent).toMatch(/ca\. .*12[.,]04/);
+    contact.offerPrice.set(7.3);
+    expect(contact.offerTotal()?.totalCents).toBe(837);
+    contact.offerPrice.set(7.19);
+    expect(contact.offerTotal()).toBeNull();
+  });
+
+  it('übernimmt beim unveränderten Preis den bekannten Gesamtbetrag und die relative Veröffentlichung', async () => {
+    api.readItem.mockResolvedValueOnce({
+      ...item,
+      publicationAgeLabel: 'vor 5 Minuten',
+      priceCents: 3500,
+      options: { ...item.options!, minCents: 2100 },
+    });
+    const fixture = await render();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('vor 5 Minuten');
+    const contact = await openContact(fixture);
+    contact.offerPrice.set(35);
+    expect(contact.offerTotal()).toEqual({ feeCents: 350, totalCents: 3850, estimated: false });
+  });
+
+  it('schätzt keine Eurogebühr in Fremdwährung', async () => {
+    api.readItem.mockResolvedValueOnce({ ...item, currency: 'PLN' });
+    const modal = (await render()).componentInstance;
+    modal.openBuyer('offer');
+    expect(modal.action()).toBeNull();
+  });
+
+  it('verwirft beim Kontowechsel den Wunschpreis und startet lokal keinen Cloud-Zugriff', async () => {
+    const fixture = await render();
+    const modal = fixture.componentInstance;
+    const contact = await openContact(fixture);
+    contact.offerPrice.set(42.5);
+    modal.buyer.select(localAccount.connectionId);
+    fixture.detectChanges();
+    expect(modal.detail()).toBeNull();
+    expect(modal.action()).toBeNull();
+    expect(fixture.debugElement.query(By.directive(VintedBuyerContactComponent))).toBeNull();
+    modal.openBuyer('buy');
+    expect(modal.action()).toBeNull();
+    expect(api.readItem).toHaveBeenCalledTimes(1);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Konto bei Vinted prüfen');
+  });
+
+  it('warnt beim Schließen während des Versands und startet keinen neuen Versuch', async () => {
+    const fixture = await render();
+    const warning = vi.spyOn(TestBed.inject(ToastService), 'warning');
+    const contact = await openContact(fixture, 'message');
+    contact.message.setValue('Welche Länge?');
+    api.send.mockResolvedValueOnce({ outcome: 'unknown', errorCode: 'unconfirmed' });
+    const pending = contact.send();
+    fixture.destroy();
+    await pending;
+    expect(warning).toHaveBeenCalledWith(
+      expect.stringContaining('Prüfe vor einem erneuten Versand dein Postfach'),
+    );
+    expect(api.send).toHaveBeenCalledOnce();
+    warning.mockRestore();
+  });
+
+  it('sendet eine Frage erst nach Bestätigung und wiederholt bei unbekanntem Ergebnis nichts', async () => {
+    const fixture = await render();
+    const contact = await openContact(fixture, 'message');
+    contact.message.setValue('   ');
+    await contact.send();
+    expect(api.send).not.toHaveBeenCalled();
+    contact.message.setValue('  Wie lang sind die Ärmel? ');
+    api.send.mockResolvedValueOnce({ outcome: 'unknown', errorCode: 'unconfirmed' });
+    await contact.send();
+    await contact.send();
+    expect(api.send).toHaveBeenCalledTimes(1);
+    expect(api.send).toHaveBeenCalledWith(
+      account,
+      {
+        kind: 'message',
+        itemId: '10',
+        sellerId: '33',
+        conversationId: null,
+        currency: 'EUR',
+        text: 'Wie lang sind die Ärmel?',
+        originalPriceCents: 6500,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(contact.issue()).toContain('Postfach');
+    expect(api.syncInbox).not.toHaveBeenCalled();
+  });
+
+  it('sperrt den Versand ohne Cloud-Freigabe', async () => {
+    permission.readPermission.mockResolvedValueOnce({ executionMode: 'cloud', allowed: false });
+    const fixture = await render();
+    const contact = await openContact(fixture);
+    contact.offerPrice.set(45);
+    expect(contact.command()).toBeNull();
+  });
+  it('sperrt den Kontakt bei eigenem Artikel', async () => {
+    api.readItem.mockResolvedValueOnce({ ...item, sellerId: account.externalAccountId });
+    const modal = (await render()).componentInstance;
+    expect(modal.canContact()).toBe(false);
+  });
+
+  it('sperrt bei einer Anbieterpause den erneuten Abruf bis zum angegebenen Zeitpunkt', async () => {
+    api.readItem.mockRejectedValueOnce(new VintedBuyerRateLimitError('2099-12-30T12:00:00.000Z'));
+    const fixture = await render();
+    const modal = fixture.componentInstance;
+    expect(modal.buyer.offerStatus()?.text).toBe('Pause');
+    expect(modal.canRetry()).toBe(false);
+    expect(modal.canBuy()).toBe(false);
+    expect(modal.canOffer()).toBe(false);
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Tageslimit');
+  });
+
+  it.each([
+    [{ ...item, options: { ...item.options!, remaining: 0 } }, 'Tageslimit erreicht'],
+    [{ ...item, options: null, rateLimited: true }, 'vorübergehend gesperrt'],
+  ] as const)('unterscheidet Tageslimit und vorübergehende Sperre', async (response, reason) => {
+    api.readItem.mockResolvedValueOnce(response);
+    const fixture = await render();
+    const modal = fixture.componentInstance;
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(reason);
+    modal.openBuyer('offer');
+    expect(modal.action()).toBeNull();
+    modal.openBuyer('buy');
+    expect(modal.action()).toBe('buy');
+    fixture.destroy();
+  });
+
+  it('merkt die bewusste Auswahl und wechselt bei ungültig gewordener Kontoverbindung nie auf ein anderes Konto', async () => {
+    const fixture = await render();
+    const modal = fixture.componentInstance;
+    const scope = currentWorkspace()!;
+    currentWorkspace.set({ ...scope, id: 'ws-2' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(modal.buyer.selected()).toBeNull();
+    currentWorkspace.set(scope);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(modal.buyer.selected()?.connectionId).toBe(account.connectionId);
+    api.listAccounts.mockResolvedValueOnce([
+      { ...account, externalAccountId: '999' },
+      localAccount,
+    ]);
+    modal.buyer.accounts.reload();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(modal.buyer.selected()).toBeNull();
+    expect(modal.canBuy()).toBe(false);
   });
 });

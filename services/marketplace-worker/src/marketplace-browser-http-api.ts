@@ -18,7 +18,17 @@ import type { VintedListingPhotoSource } from './vinted-listing-photo-source.ts'
 
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { BrowserDragPoint, BrowserInfo } from './cloud-browser-contracts.ts';
+import type { BrowserInfo } from './cloud-browser-contracts.ts';
+import { buyerSessionOperation } from './marketplace-browser-buyer.ts';
+import {
+  bodyLimit,
+  inputOf,
+  isRecord,
+  readBody,
+  RequestError,
+  scopeOf,
+  uuidPattern,
+} from './marketplace-browser-request.ts';
 import {
   writeVintedLoginDiagnostic,
   type VintedLoginAbortKind,
@@ -72,7 +82,11 @@ interface BrowserUserVerifier {
 interface BrowserApiOptions {
   accountActions?: SupabaseMarketplaceAccountActionStore;
   wakeAccountActions?: () => Promise<void>;
-  browserDialogs?: Pick<MarketplaceBrowserDialog, 'connectPresence' | 'requestOpen'>;
+  browserDialogs?: Pick<
+    MarketplaceBrowserDialog,
+    'connectPresence' | 'requestOpen' | 'ownsAccountSession'
+  > &
+    Partial<Pick<MarketplaceBrowserDialog, 'claimBuyerSend'>>;
   broker: BrowserBroker;
   users: BrowserUserVerifier;
   profiles?: {
@@ -128,9 +142,7 @@ interface ActiveLoginAttempt {
 
 const pathPrefix = '/marketplace-browser/sessions';
 const listingPhotoPath = '/marketplace-browser/listings/photo/read';
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const frameLimit = 512 * 1024;
-const bodyLimit = 16 * 1024;
 const responseHeaders = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -139,137 +151,12 @@ const responseHeaders = {
 
 class CloudSetupActionUnconfirmedError extends Error {}
 
-class RequestError extends Error {
-  readonly status: number;
-
-  constructor(status: number) {
-    super('Ungültige Browseranfrage');
-    this.status = status;
-  }
-}
-
 function json(response: ServerResponse, status: number, body: Record<string, unknown>): void {
   response.writeHead(status, {
     ...responseHeaders,
     'Content-Type': 'application/json; charset=utf-8',
   });
   response.end(JSON.stringify(body));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-async function readBody(
-  request: IncomingMessage,
-  limit = bodyLimit,
-): Promise<Record<string, unknown>> {
-  const declaredSize = Number(request.headers['content-length']);
-  if (Number.isFinite(declaredSize) && declaredSize > limit) throw new RequestError(413);
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += buffer.length;
-    if (size > limit) throw new RequestError(413);
-    chunks.push(buffer);
-  }
-  try {
-    const value: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    if (isRecord(value)) return value;
-  } catch {
-    // Öffentliche Antworten enthalten weder Nutzereingaben noch Parserdetails.
-  }
-  throw new RequestError(400);
-}
-
-function scopeOf(
-  body: Record<string, unknown>,
-  userId: string,
-  token: string,
-): BrowserSessionScope {
-  if (
-    typeof body['workspaceId'] !== 'string' ||
-    !uuidPattern.test(body['workspaceId']) ||
-    typeof body['connectionId'] !== 'string' ||
-    !uuidPattern.test(body['connectionId'])
-  )
-    throw new RequestError(400);
-  return {
-    workspaceId: body['workspaceId'],
-    connectionId: body['connectionId'],
-    userId,
-    userAccessToken: token,
-  };
-}
-
-function inputOf(
-  body: Record<string, unknown>,
-):
-  | { kind: 'click'; x: number; y: number }
-  | { kind: 'drag'; points: BrowserDragPoint[] }
-  | { kind: 'type'; value: string }
-  | { kind: 'press'; key: 'Enter' | 'Tab' | 'Escape' | 'Backspace' } {
-  const input = body['input'];
-  if (!isRecord(input)) throw new RequestError(400);
-  if (input['kind'] === 'drag') {
-    const suppliedPoints = input['points'];
-    if (!Array.isArray(suppliedPoints) || suppliedPoints.length < 2 || suppliedPoints.length > 128)
-      throw new RequestError(400);
-    const points: BrowserDragPoint[] = [];
-    let previousElapsedMs = -1;
-    for (const point of suppliedPoints) {
-      if (
-        !isRecord(point) ||
-        typeof point['x'] !== 'number' ||
-        typeof point['y'] !== 'number' ||
-        !Number.isFinite(point['x']) ||
-        !Number.isFinite(point['y']) ||
-        point['x'] < 0 ||
-        point['x'] >= 1 ||
-        point['y'] < 0 ||
-        point['y'] >= 1 ||
-        typeof point['elapsedMs'] !== 'number' ||
-        !Number.isInteger(point['elapsedMs']) ||
-        point['elapsedMs'] < 0 ||
-        point['elapsedMs'] > 15_000 ||
-        (points.length === 0 && point['elapsedMs'] !== 0) ||
-        point['elapsedMs'] <= previousElapsedMs
-      )
-        throw new RequestError(400);
-      points.push({ x: point['x'], y: point['y'], elapsedMs: point['elapsedMs'] });
-      previousElapsedMs = point['elapsedMs'];
-    }
-    return { kind: 'drag', points };
-  }
-  if (
-    input['kind'] === 'click' &&
-    typeof input['x'] === 'number' &&
-    typeof input['y'] === 'number' &&
-    Number.isFinite(input['x']) &&
-    Number.isFinite(input['y']) &&
-    input['x'] >= 0 &&
-    input['x'] < 1 &&
-    input['y'] >= 0 &&
-    input['y'] < 1
-  )
-    return { kind: 'click', x: input['x'], y: input['y'] };
-  if (
-    input['kind'] === 'type' &&
-    typeof input['value'] === 'string' &&
-    input['value'].length > 0 &&
-    input['value'].length <= 256
-  )
-    return { kind: 'type', value: input['value'] };
-  if (
-    input['kind'] === 'press' &&
-    (input['key'] === 'Enter' ||
-      input['key'] === 'Tab' ||
-      input['key'] === 'Escape' ||
-      input['key'] === 'Backspace')
-  )
-    return { kind: 'press', key: input['key'] };
-  throw new RequestError(400);
 }
 
 export class MarketplaceBrowserHttpApi {
@@ -745,13 +632,14 @@ export class MarketplaceBrowserHttpApi {
         return;
       }
       if (path === pathPrefix) {
+        if (body.target !== undefined) throw new RequestError(400);
         await this.profiles?.prepare(scope);
         const id = await this.broker.open(scope);
         json(response, 201, { id });
         return;
       }
       const match = path.match(
-        /^\/marketplace-browser\/sessions\/([0-9a-f-]{36})\/(frame|input|login|register|registration-step|verify|identify|close)$/i,
+        /^\/marketplace-browser\/sessions\/([0-9a-f-]{36})\/(frame|input|login|register|registration-step|verify|identify|buyer|buyer-send|close)$/i,
       );
       if (!match || !uuidPattern.test(match[1] ?? '')) throw new RequestError(404);
       const sessionId = match[1]!;
@@ -776,6 +664,20 @@ export class MarketplaceBrowserHttpApi {
       if (this.inFlight.has(inFlightKey)) throw new RequestError(429);
       this.inFlight.add(inFlightKey);
       try {
+        if (match[2] === 'buyer' || match[2] === 'buyer-send') {
+          if (this.readOnly || scope.cloudSetup || !this.browserDialogs)
+            throw new RequestError(403);
+          const operation = buyerSessionOperation(
+            scope,
+            sessionId,
+            body,
+            match[2] === 'buyer-send',
+            this.browserDialogs,
+            this.accountActions,
+          );
+          json(response, 200, await this.runBrowserWithPresence(scope, sessionId, operation));
+          return;
+        }
         if (match[2] === 'login') {
           if (this.readOnly) throw new RequestError(403);
           const credentials = body['credentials'];

@@ -95,6 +95,7 @@ describe('DealCardComponent', () => {
         'href',
         'target',
         'fullWidth',
+        'wrapLabel',
         'iconPosition',
       ],
       ['clicked'],
@@ -169,7 +170,7 @@ describe('DealCardComponent', () => {
     ).toBe(true);
     expect(card.textContent).toContain('inkl. Schutz');
     expect(card.querySelector('time')?.getAttribute('datetime')).toBe(item.first_seen_at);
-    expect(card.querySelectorAll('app-button')).toHaveLength(2);
+    expect(card.querySelectorAll('app-button')).toHaveLength(3);
     expect((await axe.run(card)).violations).toEqual([]);
   });
 
@@ -187,7 +188,7 @@ describe('DealCardComponent', () => {
     expect(fixture.componentInstance.conditionTone()).toBe(expectedTone);
   });
 
-  it('rendert im Listen-Stil Bild links, Preis rechts, Badges und Aktionen barrierefrei', async () => {
+  it('rendert im Listen-Stil Bild, Preis, Badges und getrennte Aktionen barrierefrei', async () => {
     const fixture = TestBed.createComponent(DealCardComponent);
     fixture.componentRef.setInput('item', item);
     fixture.componentRef.setInput('cardStyle', 'list');
@@ -198,7 +199,7 @@ describe('DealCardComponent', () => {
     expect(card.textContent).toContain('Gr. 42');
     expect(card.textContent).toContain('Sehr gut');
     expect(card.textContent).toContain('inkl. Schutz');
-    expect(card.querySelectorAll('app-button')).toHaveLength(2);
+    expect(card.querySelectorAll('app-button')).toHaveLength(3);
     expect((await axe.run(card)).violations).toEqual([]);
   });
 
@@ -215,7 +216,27 @@ describe('DealCardComponent', () => {
     expect(fixture.componentInstance.sizeLabel()).toBeNull();
   });
 
-  it('öffnet die Großansicht nur über die Bildvorschau und nicht beim Merken', () => {
+  it.each(['photo', 'list'])(
+    'gruppiert in %s beide Preise vor den Aktionen und lässt das Bild preisfrei',
+    (style) => {
+      const fixture = TestBed.createComponent(DealCardComponent);
+      fixture.componentRef.setInput('item', item);
+      fixture.componentRef.setInput('cardStyle', style);
+      fixture.detectChanges();
+      const card = fixture.nativeElement as HTMLElement;
+      const image = card.querySelector('img')!.closest('div')!;
+      expect(image.querySelector('time')?.textContent).toContain('Entdeckt');
+      expect(image.textContent).not.toContain('€');
+      expect(image.querySelector('app-button')).toBeNull();
+      expect(card.querySelector('h3 button')?.getAttribute('title')).toBe(item.title);
+      const actions = card.querySelector('[aria-label="Artikelaktionen"]')!;
+      expect(actions.previousElementSibling?.textContent).toMatch(/15.*18.*inkl\. Schutz/s);
+      expect(actions.querySelectorAll('app-button')).toHaveLength(3);
+      expect(actions.querySelector('button[aria-label="Kaufen / Verhandeln"]')).not.toBeNull();
+    },
+  );
+
+  it('öffnet Details über Bild, Titel und Kaufaktion, aber nicht beim Merken', () => {
     const fixture = TestBed.createComponent(DealCardComponent);
     fixture.componentRef.setInput('item', item);
     const inspected = vi.fn();
@@ -226,6 +247,9 @@ describe('DealCardComponent', () => {
     expect(favorites.toggle).toHaveBeenCalledWith(item);
     expect(inspected).not.toHaveBeenCalled();
     card.querySelector<HTMLButtonElement>('button[aria-label$="in Großansicht öffnen"]')?.click();
+    card.querySelector<HTMLButtonElement>('h3 button')?.click();
+    card.querySelector<HTMLButtonElement>('button[aria-label="Kaufen / Verhandeln"]')?.click();
+    expect(inspected).toHaveBeenCalledTimes(3);
     expect(inspected).toHaveBeenCalledWith(item);
   });
 

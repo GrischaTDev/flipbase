@@ -4,6 +4,34 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Zugängliche Vinted-Karten und Jahreswechsel im Rechnungstest für PR #1121
+
+- Die vollständige CI für den Vinted Sniper hat den Jahreswechsel im Rechnungstest aufgedeckt. Bei der lokalen Wiederholung erzeugte der Dienst ebenfalls eine Nummer mit 2027 für den Testverkauf von 2026.
+- Der Test setzt das Datum nur für diesen Fall auf den Verkaufstag. Die Prüfung der Nummer mit 2026 und die produktive Vergabe bleiben unverändert. Alle elf Rechnungstests bestanden danach lokal.
+- AXE meldete im Kontenwechsel einen fehlenden sichtbaren Status im zugänglichen Namen der Verkaufsaktion. Kauf- und Verkaufskarten übernehmen jetzt ihre sichtbaren Angaben direkt in den Namen der Detailaktion.
+- Im Verkaufsfenster stimmt der Name des Chatlinks mit dem sichtbaren Text überein. Die Galerieauswahl erfasst den neuen Einsatz bei Verkäufen. Der Browserfall öffnet das Fenster und prüft Foto, Chatlink und Barrierefreiheit.
+- Vier Browserfälle zu Kontowechsel und Verkäufen sowie acht Abläufe mit Beispieldaten inklusive AXE auf Handy und Desktop bestanden. Die Galerieauswahl, 71 Tests zur Testauswahl und das Suite-Audit bestanden ebenfalls. Keine echte Nachricht, kein Angebot und keine Zahlung ausgelöst.
+
+## 2026-12-31 - Juna - Direkt aus dem Sniper und dem Käuferchat verhandeln
+
+- Im Feed stehen beide Preise beim einzeiligen Titel. Die Liste zeigt größere Bilder. Größen sind in einem gemeinsamen Auswahlfeld gebündelt. Die Detailansicht zeigt die kompakte Kontowahl und das Verkäuferprofil. Käufe und Verkäufe öffnen rechts die gespeicherten Details.
+- Kontoverwalter mit Cloud-Versandfreigabe können bei einzelnen Euro-Artikeln eine Nachricht oder ein Angebot senden. Der Worker prüft vor dem Versand unter anderem Käuferrolle, Gegenpartei, Artikelpreis und Berechtigung. Der Postfachabgleich folgt auf eine Bestätigung. Bei unklarem Ausgang findet kein automatischer Neuversand statt.
+- Mit Beispieldaten 23 Ansichten einschließlich AXE und des Käuferchats vor und nach dem Angebot geprüft. Dazu 26 Browserfälle zu Feed, Postfach und Vinted-Ansichten, gezielte Angular-Tests, 273 Worker-Tests einschließlich Profilimport, Worker-Bau, Docker-Kontext und den gemeinsamen Vertrag geprüft. Keine echten Nachrichten, Angebote oder Zahlungen. Der Live-Erstversand und der zeitliche Abstand bis zum Import bleiben offen. Für den Worker ist der separate Marketplace-Release nötig.
+
+## 2026-12-31 - Juna - Sniper-Fotos, Verhandlung und Übernahme von Vinted-Käufen nachgebessert
+
+- Kleinere Preisschilder und Aktionen unter oder neben dem Foto schaffen auf dem Handy Platz. Die Filter zeigen Preisgrenzen nebeneinander und markierte Größen. In den Details stehen die Vorschaubilder links, die Sterne sind gelb. „Veröffentlicht“ erscheint nur mit einer Angabe von Vinted.
+- Die Verhandlung zeigt den Käuferschutz und die Summe ohne Versand. Die Schätzung für geänderte Europreise ist gekennzeichnet. Die Kaufübersicht zeigt vollständige Fotos im Raster. Ein bestätigter Einkauf übernimmt den Verkäufer, die Transaktions- oder Bestell-ID und alle Artikel-IDs. Bei laufenden Bestellungen ist eine eindeutig zugeordnete Abbuchung erforderlich.
+- 14 Ansichten mit Beispieldaten am Desktop und auf dem Handy einschließlich Bildwechsel, Preisgrenze, stabiler Aktionen und AXE geprüft. Angular- und Worker-Tests, Worker-Bau sowie Docker-Kontext geprüft. Offen bleibt, wann Vinted die Abbuchung in laufenden Bestellungen liefert. Keine echten Angebote oder Käufe ausgelöst.
+
+## 2026-12-31 - Juna - Käuferfunktionen und mobile Übersicht im Vinted Sniper
+
+- [Machbarkeitsanalyse](research/2026-12-31-vinted-sniper-buyer-flow.md) zu Kartenkontrast, mobiler Bedienung, Artikeldetails, Kontowahl, Verhandlung, Kauf, Postfach und Kaufhistorie. Ab 768 px nutzen Karten und Feed seit der Änderung vom 27.12. dieselbe Fläche.
+- In Brave zwei Preisgrenzen und unterschiedliche Vorschläge geprüft. Die Kasse bis zur Versand- und Zahlungsauswahl angesehen. Sieben Bestellverweise mit den Chats abgeglichen und bei einem früheren Kauf Käuferrolle, Kosten und ein angenommenes eigenes Angebot bestätigt. Kein Angebot gesendet und nichts gekauft.
+- Karten getrennt, mobile Bedienelemente verdichtet und Kontowahl pro Nutzer und Arbeitsbereich gespeichert. Der Cloud-Dialog prüft Artikel und Identität, zeigt Preise, Verkäufer, Galerie, Tageskontingent und Anfragesperren. Der Originaldialog von Vinted übernimmt die Bestätigung. Lokale Sitzungen bleiben manuell.
+- Neue Kaufansicht mit Chatzuordnung und freiwilliger Übernahme eines abgeschlossenen, bestätigten EUR-Kaufs als Einkauf. Dieselbe Bestell-UUID verhindert doppelte Einkaufsentwürfe. Der Adressabgleich hat zusätzlich einen fehlenden Eintrag für Kategoriemarken aufgedeckt.
+- Gezielte Angular- und Worker-Tests, Worker-Bau, Docker-Kontext und 13 Browserfälle mit Testdaten geprüft. Die sechs unter Windows fehlgeschlagenen Workflow-Fälle liefen anschließend mit Linux bzw. gestartetem Docker erfolgreich. Die produktive Anbindung und ein realer Erstversand mit anschließender Postfachsynchronisation sind offen.
+
 ## 2026-12-31 - Juna - Artikelbilder, Versandfilter und direkte Bewertungslinks in der Vinted-Glocke
 
 - Die Glocke nutzt für Meldungen aus Chats, Bewertungen und dem Team das eindeutig zugehörige Artikelfoto, sofern es vorliegt. Die Bewertungsmeldung führt zur markierten Bewertung des richtigen Kontos. Nach dem Wechsel in ein anderes Gespräch oder zurück zur Liste lässt sich derselbe Chatlink erneut öffnen.
