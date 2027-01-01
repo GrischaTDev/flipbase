@@ -7,6 +7,9 @@ import type { ShippingOrder, ShippingTarget } from './chromium-broker-client.ts'
 import { Impit } from 'impit';
 import {
   buyerOptionsUrl,
+  buyerPricingBody,
+  buyerPricingHeaders,
+  buyerPricingUrl,
   isVintedDirectReadPath,
   type BuyerOptionsRead,
   type VintedDirectResponse,
@@ -30,6 +33,7 @@ interface VintedRequestBody {
   token: string;
   body:
     | ShippingOrder
+    | ReturnType<typeof buyerPricingBody>
     | {
         item_ids: [number];
         seller_id: number;
@@ -150,13 +154,18 @@ export const requestThroughProxy: DirectRequest = async (
     });
     const request = (address: string) =>
       impit.fetch(address, {
-        method: payload ? (url === buyerOptionsUrl ? 'POST' : 'PUT') : 'GET',
+        method: payload
+          ? url === buyerOptionsUrl || url === buyerPricingUrl
+            ? 'POST'
+            : 'PUT'
+          : 'GET',
         headers: payload
           ? {
               ...headers,
               Origin: 'https://www.vinted.de',
               'Content-Type': 'application/json',
               'X-CSRF-Token': payload.token,
+              ...(url === buyerPricingUrl ? buyerPricingHeaders : {}),
             }
           : headers,
         ...(payload ? { body: JSON.stringify(payload.body) } : {}),
@@ -277,12 +286,13 @@ export class VintedDirectRequests {
     if (offer !== undefined) {
       const input = offer as BuyerOptionsRead | null;
       const preview = session.preview;
+      const pricing = path === buyerPricingUrl;
       if (
         target ||
-        path !== buyerOptionsUrl ||
+        (!pricing && path !== buyerOptionsUrl) ||
         !preview ||
         !input ||
-        Object.keys(input).length !== 4 ||
+        Object.keys(input).length !== (pricing ? 5 : 4) ||
         input.itemId !== preview.itemId ||
         !Number.isSafeInteger(Number(input.itemId)) ||
         typeof input.sellerId !== 'string' ||
@@ -294,6 +304,21 @@ export class VintedDirectRequests {
         input.priceCents > 999999999
       )
         throw new Error('Ungültiger Abruf der Preisvorschläge');
+      if (pricing) {
+        const { offerCents } = input;
+        if (
+          offerCents === undefined ||
+          !Number.isSafeInteger(offerCents) ||
+          offerCents < 1 ||
+          offerCents > 999999999
+        )
+          throw new Error('Ungültiger Angebotspreis');
+        delete session.preview;
+        return this.send(session, buyerPricingUrl, {
+          token: preview.token,
+          body: buyerPricingBody(input.itemId, input.priceCents, offerCents),
+        });
+      }
       delete session.preview;
       return this.send(session, buyerOptionsUrl, {
         token: preview.token,

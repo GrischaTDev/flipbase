@@ -32,7 +32,7 @@ export function buyerPreviewSession(
           readBuyer: async (accountId, query) => {
             if (
               started ||
-              query.kind !== 'item' ||
+              (query.kind !== 'item' && query.kind !== 'pricing') ||
               target !== `vinted_preview:${accountId}:${query.itemId}` ||
               !browser.readBuyer
             )

@@ -114,6 +114,42 @@ export class VintedBuyerService {
     }
     return value.item;
   }
+  private readonly pricing = new Map<string, Promise<void>>();
+
+  async readOfferTotal(
+    account: MarketplaceConnection,
+    item: VintedBuyerItem,
+    offerCents: number,
+    signal: AbortSignal,
+  ) {
+    const key = this.checkAccount(account);
+    const previous = this.pricing.get(key);
+    if (previous) await previous;
+    signal.throwIfAborted();
+    if (this.scopeKey(account) !== key || item.currency !== 'EUR')
+      throw new Error('Das Angebot hat sich geändert.');
+    const query = this.read(account, { kind: 'pricing', itemId: item.itemId, offerCents }, signal);
+    const done = query.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.pricing.set(key, done);
+    try {
+      const result = await query;
+      if (
+        result.kind !== 'pricing' ||
+        result.itemId !== item.itemId ||
+        result.originalPriceCents !== item.priceCents ||
+        result.offerCents !== offerCents ||
+        result.currency !== item.currency
+      )
+        throw new Error('Der Gesamtpreis passt nicht zum Angebot.');
+      return result.totalCents;
+    } finally {
+      if (this.pricing.get(key) === done) this.pricing.delete(key);
+    }
+  }
+
   async readOrders(account: MarketplaceConnection, page: number) {
     const value = await this.read(account, { kind: 'orders', page });
     if (value.kind !== 'orders') throw new Error('Die Bestellliste konnte nicht geprüft werden.');
@@ -147,6 +183,9 @@ export class VintedBuyerService {
       return { outcome: 'failed', errorCode: 'invalid_target' };
     this.pending.add(key);
     try {
+      // Die Preisvorschau und der Versand teilen sich das angemeldete Kontoprofil.
+      const pricing = this.pricing.get(this.scopeKey(account));
+      if (pricing) await pricing;
       const result = await this.session(account, { command }, signal);
       if (
         !('outcome' in result) ||
@@ -204,7 +243,10 @@ export class VintedBuyerService {
     signal?: AbortSignal,
   ): Promise<VintedBuyerResponse | VintedBuyerReceipt> {
     const sending = 'command' in body;
-    const preview = !sending && body.query.kind === 'item' ? body.query.itemId : undefined;
+    const preview =
+      !sending && (body.query.kind === 'item' || body.query.kind === 'pricing')
+        ? body.query.itemId
+        : undefined;
     const session = await this.connect(account, signal, preview);
     try {
       const result = await session.post(sending ? 'buyer-send' : 'buyer', body);

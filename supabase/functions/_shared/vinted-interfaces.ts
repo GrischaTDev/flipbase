@@ -98,6 +98,18 @@ export const vintedInterfaces: readonly VintedInterface[] = [
     usedIn: [`${worker}vinted-buyer-read.ts`, `${worker}vinted-direct-allowed-addresses.ts`],
   },
   {
+    id: 'buyer-offer-pricing',
+    name: 'Käuferschutz für den Angebotspreis',
+    area: 'Angebote & Verkäufe',
+    method: 'POST',
+    url: 'https://api.edge.vinted.de/pricing/public/api/v1/order/services',
+    writes: false,
+    headers: ['content-type', 'x-csrf-token', 'locale', 'platform', 'x-next-app'],
+    fields: ['total_price.amount', 'total_price.currency_code'],
+    note: 'Fragt nur den Gesamtpreis mit Käuferschutz ab. Öffnet keinen Chat und sendet kein Angebot.',
+    usedIn: [`${worker}vinted-direct-allowed-addresses.ts`],
+  },
+  {
     id: 'buyer-orders',
     name: 'Eigene Käufe',
     area: 'Konto & Guthaben',

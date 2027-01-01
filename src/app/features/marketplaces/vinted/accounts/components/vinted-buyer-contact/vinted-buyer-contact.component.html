@@ -100,6 +100,8 @@
           </div>
         </div>
         @let total = offerTotal();
+        @let pendingPrice =
+          pricing.isLoading() ? 'Wird geladen …' : pricing.error() ? 'Nicht verfügbar' : '–';
         <dl
           class="grid grid-cols-2 gap-y-1.5 border-t border-fb-line pt-3 text-sm text-fb-text-secondary tabular-nums"
           aria-live="polite"
@@ -108,19 +110,17 @@
           <dt>Vinted-Käuferschutz</dt>
           <dd class="text-right">
             @if (total) {
-              {{ total.estimated ? 'ca. ' : ''
-              }}{{ total.feeCents / 100 | currency: listing.currency }}
+              {{ total.feeCents / 100 | currency: listing.currency }}
             } @else {
-              –
+              {{ pendingPrice }}
             }
           </dd>
           <dt class="font-semibold text-fb-text-primary">Gesamt ohne Versand</dt>
           <dd class="text-right font-semibold text-fb-text-primary">
             @if (total) {
-              {{ total.estimated ? 'ca. ' : ''
-              }}{{ total.totalCents / 100 | currency: listing.currency }}
+              {{ total.totalCents / 100 | currency: listing.currency }}
             } @else {
-              –
+              {{ pendingPrice }}
             }
           </dd>
         </dl>

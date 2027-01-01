@@ -12,6 +12,12 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Geprüft mit App-, Worker-, Erweiterungs- und Datenbanktests, Schemaabgleich sowie Browserfällen auf Handy und Desktop mit nachgestellten Fotos. Mit echten Handyfotos und einem echten Vinted-Inserat noch nicht geprüft. Der Marketplace-Worker muss ausgerollt und die Erweiterung auf 1.14.28 aktualisiert werden.
 - Ein KI-Legebild für faltige Artikel ist gewünscht und folgt später.
 
+## 2027-01-01 - Juna - Vinted-Angebotsbutton und Käuferschutz beim Verhandeln
+
+- Im angemeldeten Vinted-Dialog wechselte „bieten“ nach der Auswahl zu „4,50 € bieten“. Die bisherige Erkennung brach dann vor dem Versand ab. Flipbase prüft jetzt auch den Betrag auf dem Button. Bei einem Abbruch unterscheidet es die Preisgrenzen, das Öffnen des Dialogs, den Chat und die Preisbestätigung.
+- Beim Öffnen und bei unverändertem Artikelpreis nutzt die Vorschau den bekannten Gesamtbetrag. Bei geändertem Preis fragt sie Vinted im gewählten Konto nach dem Käuferschutz. Ohne passende Antwort entfällt die bisherige Schätzung. Die Abfrage legt keinen Chat an und sendet nichts.
+- Vinted zeigte für den 5-€-Artikel zunächst 5,95 € und für 4,50 € dann 5,43 € inklusive Gebühr. Den früheren Abbruch im isolierten Firefox reproduziert und den einmaligen Versand samt Bestätigung im Chat mit nachgestellten Antworten geprüft. Direktabruf, Kontobindung, Preiswechsel, Sniper und Postfach mit Testdaten geprüft, einschließlich Handy, Desktop und AXE. Kein echtes Angebot, keine Nachricht und kein Kauf. Die neue Preisabfrage aus dem Worker ist noch nicht mit einem echten Konto bestätigt.
+
 ## 2027-01-01 - Juna - Telefonnummern der Vinted-Konten verschlüsselt speichern
 
 - Die bisherige Zugriffsbeschränkung ließ die Nummern in der Tabelle als Klartext stehen. Die Migration verschlüsselt alle bestehenden Einträge in derselben Transaktion. Neue und geänderte Nummern werden vor dem Speichern verschlüsselt. Der zufällige Schlüssel liegt in Supabase Vault.
