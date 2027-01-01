@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Gesperrte Vinted-Konten im Kleiderschrank erkennen
+
+- Unter „Alle Konten“ steht im Dropdown und in der mobilen Auswahl ein kleines rotes „Gesperrt“ hinter dem Kontonamen. Im geschlossenen Filter behält der Name seine Breite. Die Auswahl und das Einblenden gesperrter Inserate funktionieren wie bisher.
+- Eine ausstehende Kontoprüfung oder ein getrenntes Konto erhält kein Schild. Beim Schalter für gesperrte Konten können Screenreader jetzt auch die Anzahl vorlesen.
+- Der lokale Vorabcheck und die Tests zur Prüfauswahl bestanden. In Chromium mit Testkonten bei 320, 390 und 1440 Pixeln in Hell und Dunkel geprüft, einschließlich Kontowechsel, Tastatur, Touch und AXE. Kein Test auf einem echten Handy.
+
 ## 2027-01-01 - Juna - Käuferangebote im Hintergrund und Vinted-Kasse
 
 - Angebotsdialog im Sniper und im Käuferchat beim Start schließen, laufenden Versand anzeigen und den Abgleich erst nach Bestätigung auslösen. Eine synchronisierte Ablehnung löst auch ohne neue Chatnachricht einmalig eine Meldung aus. Der Erstimport bleibt still.

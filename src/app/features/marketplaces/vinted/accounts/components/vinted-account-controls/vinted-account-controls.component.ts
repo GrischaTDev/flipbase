@@ -89,6 +89,7 @@ export class VintedAccountControlsComponent {
   });
   readonly scheduleStateChanged = output<VintedSyncHeaderState | null>();
   readonly showStatusBadge = input(true);
+  readonly showBanBadges = input(false);
   readonly headerStatus = computed(() =>
     this.account().executionMode === 'local'
       ? this.runtimeStatus()
@@ -125,6 +126,10 @@ export class VintedAccountControlsComponent {
         value: account.connectionId,
         label: labels.get(account.connectionId) ?? account.displayName,
         description: MARKETPLACE_CONNECTION_LABELS[account.status],
+        listBadge:
+          this.showBanBadges() && account.accountBanned && account.status !== 'disconnected'
+            ? { text: 'Gesperrt', tone: 'critical' as const }
+            : undefined,
       })),
     ];
   });
