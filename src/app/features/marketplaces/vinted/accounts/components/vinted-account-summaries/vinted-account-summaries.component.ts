@@ -21,10 +21,13 @@ import { VintedWalletBalanceStore } from '../../services/vinted-wallet-balance.s
 import { VintedFeedbackListComponent } from '../vinted-feedback-list/vinted-feedback-list.component';
 import { VintedRatingComponent } from '../vinted-rating/vinted-rating.component';
 import { VintedWalletBalanceComponent } from '../vinted-wallet-balance/vinted-wallet-balance.component';
+import { VintedAccountPhoneStore } from '../../services/vinted-account-phone.store';
+import { VintedAccountPhoneComponent } from '../vinted-account-phone/vinted-account-phone.component';
 
 @Component({
   selector: 'app-vinted-account-summaries',
   imports: [
+    VintedAccountPhoneComponent,
     CurrencyPipe,
     LucideDynamicIcon,
     CardComponent,
@@ -33,7 +36,7 @@ import { VintedWalletBalanceComponent } from '../vinted-wallet-balance/vinted-wa
     VintedRatingComponent,
     VintedWalletBalanceComponent,
   ],
-  providers: [VintedAccountPreviewsStore],
+  providers: [VintedAccountPreviewsStore, VintedAccountPhoneStore],
   templateUrl: './vinted-account-summaries.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

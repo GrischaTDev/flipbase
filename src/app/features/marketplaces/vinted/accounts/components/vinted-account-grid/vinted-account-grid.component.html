@@ -476,6 +476,7 @@
             <div class="truncate text-xs text-fb-text-secondary">
               {{ account.executionMode === 'local' ? 'Lokale Verbindung' : 'Cloud-Verbindung' }}
             </div>
+            <app-vinted-account-phone [account]="account" />
           </div>
         </div>
         <app-badge class="max-sm:ml-13 max-sm:self-start" [tone]="status.tone">{{

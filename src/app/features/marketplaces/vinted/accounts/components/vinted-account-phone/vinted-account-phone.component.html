@@ -1,0 +1,62 @@
+@if (store.owner()?.workspaceId === account().workspaceId) {
+  @let error = store.phones.error();
+  @let label =
+    error
+      ? 'Telefonnummer erneut laden'
+      : saved()
+        ? 'Telefonnummer bearbeiten'
+        : 'Telefonnummer hinzufügen';
+  <app-button
+    class="relative z-10"
+    variant="plain"
+    size="slim"
+    [icon]="phoneIcon"
+    [loading]="store.phones.isLoading()"
+    [disabled]="saving()"
+    [ariaLabel]="label + ' für ' + account().displayName + (saved() ? ', ' + saved() : '')"
+    [ariaHaspopup]="error ? null : 'dialog'"
+    (clicked)="open()"
+    >{{ error ? label : saved() || label }}</app-button
+  >
+
+  @if (dialog()) {
+    <app-modal-shell
+      size="sm"
+      [title]="label"
+      [subtitle]="account().displayName"
+      (closed)="dialog.set(null)"
+    >
+      <form id="vinted-phone-form" [formGroup]="form" (ngSubmit)="save()">
+        <app-text-field
+          data-initial-focus
+          label="Telefonnummer"
+          type="tel"
+          formControlName="phone"
+          [clearable]="true"
+          [maxLength]="32"
+          [ariaInvalid]="invalid()"
+          ariaDescribedby="vinted-phone-status"
+        />
+        <p id="vinted-phone-status" role="alert" class="mt-1 min-h-10 text-body text-fb-critical">
+          @if (invalid()) {
+            Gib eine Telefonnummer mit 7 bis 15 Ziffern ein.
+          } @else if (failed()) {
+            Speichern fehlgeschlagen. Versuche es erneut.
+          }
+        </p>
+      </form>
+      <div modal-footer class="flex justify-end gap-2">
+        <app-button [disabled]="saving()" (clicked)="dialog.set(null)">Abbrechen</app-button>
+        <app-button
+          variant="primary"
+          [icon]="checkIcon"
+          formId="vinted-phone-form"
+          type="submit"
+          [loading]="saving()"
+          [disabled]="!canSave()"
+          >Speichern</app-button
+        >
+      </div>
+    </app-modal-shell>
+  }
+}

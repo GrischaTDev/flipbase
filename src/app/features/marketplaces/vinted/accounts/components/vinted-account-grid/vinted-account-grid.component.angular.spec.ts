@@ -25,6 +25,7 @@ import { MarketplaceAccountStore } from '../../services/marketplace-account.stor
 import type { MarketplaceSyncProgress } from '../../services/vinted-cloud-browser-api.service';
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedAccountPreviewsStore } from '../../services/vinted-account-previews.store';
+import { VintedAccountPhoneStore } from '../../services/vinted-account-phone.store';
 import { VintedAccountSyncStatusStore } from '../../services/vinted-account-sync-status.store';
 import type { MarketplaceSyncSchedule } from '../../models/marketplace-sync-schedule';
 import { VintedLocalExtensionBridge } from '../../services/vinted-local-extension-bridge';
@@ -187,6 +188,7 @@ beforeEach(() => {
       ),
       providers: [
         { provide: MarketplaceCloudSetupStore, useValue: cloud },
+        { provide: VintedAccountPhoneStore, useValue: { owner: signal(undefined) } },
         {
           provide: VintedAccountPreviewsStore,
           useValue: {
