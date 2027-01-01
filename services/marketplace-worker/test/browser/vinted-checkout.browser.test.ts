@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { firefox } from 'playwright';
+import { vintedBrowserActions } from '../../src/vinted-browser-actions.ts';
+import { isolatedBrowserActions } from '../../src/isolated-browser-actions.ts';
+import { BrowserSessionCommands } from '../../src/browser-session-commands.ts';
+
+const listing = {
+  id: 88,
+  seller_id: 4,
+  catalog_id: 2,
+  title: 'Jacke',
+  photos: [],
+  plugins: [],
+  price: { amount: '55.00', currency_code: 'EUR' },
+};
+const itemPage = `<script>self.__next_f.push(${JSON.stringify([1, '0:' + JSON.stringify(listing) + '\n'])})</script>
+<button data-testid="item-buy-button" onclick="location.href='/checkout?purchase_id=fixture&amp;order_type=transaction'">Kaufen</button>`;
+const checkoutPage = `
+<main>
+<h2>Jacke</h2>
+<section id="shipping_address"><button>Testanschrift, Ändern</button></section>
+<section id="shipping_pickup_options">
+<label><input type="checkbox" id="pickup" onchange="home.checked=false;change()">Versand an Abholstelle Ab 2,99 €</label>
+<label><input type="checkbox" id="home" checked onchange="pickup.checked=false;change()">Lieferung nach Hause Ab 4,65 €</label>
+</section>
+<section id="shipping_pickup_details"><button id="carrier" onclick="pick()">DHL 5,19 € Hauslieferung, Ändern</button>
+ <label hidden id="alternative"><input type="checkbox" onchange="setCarrier('DPD 5,19 € Hauslieferung')">DPD 5,19 € Hauslieferung</label>
+</section>
+<div id="map" hidden><ul><li><button onclick="chosen=true">DHL 5,19 € Testweg 1 Abholstelle</button></li></ul>
+<button onclick="if(chosen){map.hidden=true;setCarrier('DHL 5,19 € Testweg 1 Abholstelle')}">Bestätigen</button></div>
+<section><h2 id="payment-method-heading">Zahlung</h2>
+<button id="payment" onclick="methods.hidden=false;this.hidden=true">PayPal , Ändern</button>
+<div id="methods" hidden><label><input type="radio" onchange="payment.textContent='Klarna';payment.hidden=false;methods.hidden=true">Klarna</label></div>
+</section></main>
+<aside>
+<p>Artikel</p><p>55,00 €</p><p>Vinted-Gebühr</p><p>3,45 €</p>
+<p>Versand</p><p>5,19 €</p><p>Zwischensumme</p><p>63,64 €</p>
+<p>Aus deinem Geldbeutel</p><p>-24,00 €</p><p>Gesamtpreis</p><p>39,64 €</p>
+<button onclick="location.href='/result'">Zahlen</button>
+</aside>
+<script>
+let chosen=false;
+function setCarrier(text){carrier.textContent=text;carrier.hidden=false;alternative.hidden=true}
+function change(){setCarrier(pickup.checked?'Abholstelle auswählen':'DHL 5,19 € Hauslieferung')}
+function pick(){if(pickup.checked){map.hidden=false}else{carrier.hidden=true;alternative.hidden=false}}
+</script>`;
+
+test('isolierte Kasse bindet Versandwahl, Zahlungsart und einmalige Freigabe an die aktuelle Summe', async () => {
+  const browser = await firefox.launch();
+  try {
+    const context = await browser.newContext();
+    let attempts = 0;
+    const uuid = '00000000-0000-4000-8000-000000000022';
+    const conversation = '00000000-0000-4000-8000-000000000033';
+    const euro = (amount: string) => ({ amount, currency_code: 'EUR' });
+    await context.route('**/*', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/v2/users/current')
+        return route.fulfill({ json: { user: { id: 123, login: 'fixture' } } });
+      if (path === '/result') attempts++;
+      if (path.includes('escrow-orders')) {
+        if (attempts === 1) return route.fulfill({ status: 503, json: {} });
+        if (path.endsWith('/escrow-orders/2'))
+          return route.fulfill({
+            json: {
+              escrow_order: {
+                id: 2,
+                uuid,
+                conversation_id: conversation,
+                buyer_id: 123,
+                current_user_side: 'buyer',
+                seller_id: 4,
+                transaction_id: 22,
+                debit_processed_at: new Date().toISOString(),
+                is_suspended: false,
+                items: [{ item_id: 88, title: 'Jacke', price: euro('55.00') }],
+                payment_data: {
+                  items_price: euro('55.00'),
+                  service_fee_price: euro('3.45'),
+                  shipment_price: euro('5.19'),
+                  total_price: euro('63.64'),
+                },
+              },
+            },
+          });
+        return route.fulfill({
+          json: {
+            my_orders: [
+              {
+                escrow_order_id: 2,
+                escrow_order_uuid: uuid,
+                conversation_id: conversation,
+                transaction_id: 22,
+                title: 'Jacke',
+                price: euro('55.00'),
+                status: 'Bezahlt',
+              },
+            ],
+            pagination: { current_page: 1, total_pages: 1 },
+          },
+        });
+      }
+      return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body:
+          path === '/items/88'
+            ? itemPage
+            : path === '/checkout'
+              ? checkoutPage
+              : '<main>Test</main>',
+      });
+    });
+    const page = await context.newPage();
+    await page.goto('https://www.vinted.de/');
+    const commands = new BrowserSessionCommands(vintedBrowserActions(browser));
+    const actions = isolatedBrowserActions({ request: (input) => commands.request(input) });
+    const authorize = async () => undefined;
+    const open = { kind: 'open', sellerId: '4', priceCents: 5500, itemId: '88' } as const;
+    const first = await actions.checkout!('123', open, authorize);
+    assert.equal(first.canPay, true);
+    assert.equal(first.totalCents, 3964);
+    assert.equal(first.balanceCents, 2400);
+    const home = await actions.checkout!('123', { kind: 'shipping' }, authorize);
+    assert.deepEqual(home.choices, ['DPD 5,19 € Hauslieferung']);
+    const changed = await actions.checkout!(
+      '123',
+      { kind: 'choose', choice: home.choices[0]! },
+      authorize,
+    );
+    assert.equal(changed.shipping, 'DPD 5,19 € Hauslieferung');
+    const pickup = await actions.checkout!(
+      '123',
+      { kind: 'delivery', delivery: 'pickup' },
+      authorize,
+    );
+    assert.equal(pickup.canPay, false);
+    const stations = await actions.checkout!('123', { kind: 'shipping' }, authorize);
+    assert.equal(stations.choices.length, 1);
+    const point = await actions.checkout!(
+      '123',
+      { kind: 'choose', choice: stations.choices[0]! },
+      authorize,
+    );
+    assert.equal(point.shipping, stations.choices[0]);
+    const payment = await actions.checkout!('123', { kind: 'payment' }, authorize);
+    assert.deepEqual(payment.choices, ['Klarna']);
+    const last = await actions.checkout!('123', { kind: 'choose', choice: 'Klarna' }, authorize);
+    assert.equal(last.payment, 'Klarna');
+    assert.equal(last.canPay, true);
+    await assert.rejects(actions.checkout!('123', { kind: 'pay', quote: first.quote }, authorize));
+    await assert.rejects(actions.checkout!('124', { kind: 'pay', quote: last.quote }, authorize));
+    assert.equal(attempts, 0);
+    const receipt = await actions.checkout!('123', { kind: 'pay', quote: last.quote }, authorize);
+    assert.equal(receipt.phase, 'unknown');
+    await assert.rejects(actions.checkout!('123', { kind: 'pay', quote: last.quote }, authorize));
+    assert.equal(attempts, 1);
+    await page.goto('https://www.vinted.de/');
+    const next = vintedBrowserActions(browser);
+    const quote = await next.checkout!('123', open, authorize);
+    await page.locator('#payment').evaluate((node) => (node.textContent = 'andere Karte'));
+    await assert.rejects(next.checkout!('123', { kind: 'pay', quote: quote.quote }, authorize));
+    assert.equal(attempts, 1);
+    await page.goto('https://www.vinted.de/');
+    const verified = vintedBrowserActions(browser);
+    const approved = await verified.checkout!('123', open, authorize);
+    const paid = await verified.checkout!('123', { kind: 'pay', quote: approved.quote }, authorize);
+    assert.equal(paid.phase, 'submitted');
+    assert.equal(attempts, 2);
+  } finally {
+    await browser.close();
+  }
+});

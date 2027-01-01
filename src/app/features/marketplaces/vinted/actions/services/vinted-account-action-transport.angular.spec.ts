@@ -90,6 +90,32 @@ afterEach(() => {
   localStorage.clear();
 });
 
+it('holt eine bereite Direktvorschau vor der üblichen Wartezeit ab', async () => {
+  const dialogId = crypto.randomUUID();
+  let calls = 0;
+  mockActionFetch((_input, init) => {
+    const data = JSON.parse(String(init?.body));
+    calls++;
+    const open = !!data.dialogId;
+    const value = {
+      ...action(dialogId, open ? 'queued' : 'succeeded', calls),
+      kind: 'cloud_session_open',
+      entryId: null,
+      result: open ? null : { id: entryId },
+    };
+    return Response.json({ action: value }, { status: open ? 202 : 200 });
+  });
+  const result = runVintedAccountAction(
+    '/marketplace-browser/sessions',
+    { ...scope, dialogId, target: 'vinted_preview:42:7' },
+    token,
+  );
+  await vi.waitFor(() => expect(calls).toBe(1));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(calls).toBe(2);
+  expect(await (await result).json()).toEqual({ id: entryId });
+});
+
 it('nimmt kurz an, beobachtet gespeicherten Status und gibt erst bestätigtes Ergebnis zurück', async () => {
   let requestId = '';
   const fetchMock = vi.fn(async (_path: unknown, options: RequestInit = {}) => {

@@ -1,4 +1,5 @@
 import type { VintedReadPurpose } from './vinted-sync-direct-or-browser.ts';
+import { buyerPreviewSession, type BuyerPreviewTarget } from './marketplace-browser-buyer.ts';
 import { VintedLoginTrace, type LoginTraceEvent } from './vinted-login-trace.ts';
 import {
   ChromiumStartError,
@@ -394,7 +395,7 @@ export class MarketplaceBrowserSessionBroker {
     await this.options.leases.release(lease);
   }
 
-  async open(scope: BrowserSessionScope, mode?: 'shipping'): Promise<string> {
+  async open(scope: BrowserSessionScope, mode?: 'shipping' | BuyerPreviewTarget): Promise<string> {
     let stage: BrowserStartStage = 'authorization';
     let startDetail: string | undefined;
     try {
@@ -434,6 +435,16 @@ export class MarketplaceBrowserSessionBroker {
         if (mode === 'shipping') {
           if (!this.options.browsers.openShipping) throw new Error('Direkter Versandzugriff fehlt');
           browser = await this.options.browsers.openShipping(profileId, scope.connectionId);
+        } else if (mode) {
+          if (!scope.accountAction?.dialogId) throw new Error('Vorschau ohne Kontodialog');
+          // Der bestätigte Kontodialog hat bereits einen Platz für einen nötigen Browserstart.
+          const handle = this.options.browsers.openForRead
+            ? await this.options.browsers.openForRead(profileId, 'listing', async () => {
+                if (!(await this.runtimeAuthorized()) || !(await this.leaseActive(lease)))
+                  throw new Error('Sitzung abgelaufen');
+              })
+            : await this.options.browsers.open(profileId);
+          browser = buyerPreviewSession(handle, mode);
         } else
           browser =
             readPurpose && this.options.browsers.openForRead

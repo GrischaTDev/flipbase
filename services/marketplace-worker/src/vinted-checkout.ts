@@ -1,0 +1,398 @@
+import { randomUUID } from 'node:crypto';
+import type { Locator, Page } from 'playwright';
+import {
+  parseCheckoutCommand,
+  parseCheckoutState,
+  type CheckoutCommand,
+  type CheckoutState,
+} from '../../../supabase/functions/_shared/vinted-buyer.mts';
+import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
+import { openVintedBuyerItem } from './vinted-buyer-item.ts';
+import { readVintedBuyer } from './vinted-buyer-read.ts';
+import { beforeVintedWrite } from './vinted-write-authorization.ts';
+
+type Target = Extract<CheckoutCommand, { kind: 'open' }>;
+type Method = 'shipping' | 'payment';
+const timeout = 4000;
+
+function invalid(): never {
+  throw new Error('Die Vinted-Kasse stimmt nicht mehr mit deiner Auswahl überein.');
+}
+function clean(text: string) {
+  return text.replace(/\s+/gu, ' ').trim();
+}
+
+function verify(page: Page, address: string) {
+  const url = new URL(page.url());
+  if (
+    url.origin !== 'https://www.vinted.de' ||
+    url.pathname !== '/checkout' ||
+    !url.searchParams.get('purchase_id') ||
+    url.searchParams.get('order_type') !== 'transaction' ||
+    url.href !== address
+  )
+    return invalid();
+}
+
+function summary(page: Page) {
+  return page.getByRole('complementary').filter({ hasText: 'Gesamtpreis' });
+}
+function payButton(page: Page) {
+  return summary(page).getByRole('button', { name: 'Zahlen', exact: true });
+}
+function changeButton(page: Page, kind: Method) {
+  if (kind === 'shipping')
+    return page.locator('#shipping_pickup_details').getByRole('button').first();
+  return page
+    .locator('#payment-method-heading')
+    .locator('xpath=ancestor::*[.//button or .//*[@role="button"]][1]')
+    .getByRole('button')
+    .first();
+}
+
+export function checkoutAmounts(raw: string) {
+  const text = clean(raw);
+  const amount = (label: string) => {
+    const matches = [
+      ...text.matchAll(
+        new RegExp('(?:^| )' + label + ' ([0-9]{1,3}(?:[.]?[0-9]{3})*,[0-9]{2}) ?€', 'gi'),
+      ),
+    ];
+    if (matches.length > 1) return invalid();
+    const price = matches[0]?.[1];
+    return price === undefined ? null : Number(price.replace(/[.,]/g, ''));
+  };
+  const itemCents = amount('Artikel');
+  const feeCents = amount('(?:Vinted-Gebühr|Käuferschutz)');
+  const shippingCents = amount('Versand');
+  const totalCents = amount('Gesamtpreis');
+  const subtotal = amount('Zwischensumme');
+  const debit = text.match(/(?:Geldbeutel|Guthaben)[^€]{0,40}[-−] ?([0-9.,]+) ?€/i);
+  const balanceCents = debit ? Number(debit[1]!.replace(/[.,]/g, '')) : 0;
+  if (
+    !itemCents ||
+    feeCents === null ||
+    (subtotal !== null &&
+      shippingCents !== null &&
+      itemCents + feeCents + shippingCents !== subtotal) ||
+    (totalCents !== null &&
+      shippingCents !== null &&
+      itemCents + feeCents + shippingCents !== totalCents + balanceCents)
+  )
+    return invalid();
+  return { itemCents, feeCents, shippingCents, totalCents, balanceCents };
+}
+
+async function labelOf(locator: Locator) {
+  if (!(await locator.isVisible())) return null;
+  const accessible = (await locator.ariaSnapshot({ timeout, depth: 1 }))
+    .split('\n')[0]
+    ?.match(/^- (?:radio|button|checkbox) "(.+?)"(?: \[|:|$)/)?.[1];
+  const text =
+    accessible ||
+    (await locator.evaluate((node) => {
+      const input = node as HTMLInputElement;
+      const label = input.labels?.[0] ?? node.closest('label');
+      return (
+        node.getAttribute('aria-label') || label?.innerText || (node as HTMLElement).innerText || ''
+      );
+    }));
+  return (
+    clean(text)
+      .replace(/,? ?Ändern$/i, '')
+      .trim() || null
+  );
+}
+
+function deliveryBox(page: Page, mode: 'home' | 'pickup') {
+  return page.locator('#shipping_pickup_options').getByRole('checkbox', {
+    name: mode === 'home' ? /^Lieferung nach Hause/ : /^Versand an Abholstelle/,
+  });
+}
+
+async function review(page: Page, address: string, quote: string): Promise<CheckoutState> {
+  verify(page, address);
+  const home = deliveryBox(page, 'home'),
+    pickup = deliveryBox(page, 'pickup');
+  const [values, homeLabel, pickupLabel, addressText, shippingText, paymentText, enabled] =
+    await Promise.all([
+      summary(page).innerText({ timeout }),
+      labelOf(home),
+      labelOf(pickup),
+      labelOf(page.locator('#shipping_address').getByRole('button').first()),
+      labelOf(changeButton(page, 'shipping')),
+      labelOf(changeButton(page, 'payment')),
+      payButton(page)
+        .isEnabled({ timeout: 1000 })
+        .catch(() => false),
+    ]);
+  const amounts = checkoutAmounts(values);
+  const isHome = homeLabel && (await home.isChecked({ timeout }));
+  const isPickup = pickupLabel && (await pickup.isChecked({ timeout }));
+  const delivery = isHome && !isPickup ? 'home' : isPickup && !isHome ? 'pickup' : null;
+  const selected = (text: string | null) =>
+    text && !/(?:wählen|hinzufügen|eintragen|auswählen)$/i.test(text) ? text : null;
+  const shipping = selected(shippingText),
+    payment = selected(paymentText);
+  const canPay = !!(
+    enabled &&
+    delivery &&
+    shipping &&
+    selected(addressText) &&
+    amounts.totalCents !== null &&
+    amounts.shippingCents !== null &&
+    (amounts.totalCents === 0 || payment)
+  );
+  verify(page, address);
+  return parseCheckoutState({
+    phase: 'review',
+    quote,
+    ...amounts,
+    delivery,
+    homeLabel,
+    pickupLabel,
+    address: addressText,
+    shipping,
+    payment,
+    canPay,
+    choices: [],
+  });
+}
+
+async function choices(page: Page, kind: Method) {
+  const available = new Map<string, Locator>();
+  const shipping = page
+    .locator('#shipping_pickup_details')
+    .getByRole('checkbox', { name: /€.*Hauslieferung/i });
+  const stations = page.getByRole('listitem').getByRole('button', { name: /€.*Abholstelle/i });
+  const controls = kind === 'payment' ? page.getByRole('radio') : shipping.or(stations);
+  await controls
+    .first()
+    .waitFor({ state: 'visible', timeout })
+    .catch(() => undefined);
+  for (const option of (await controls.all()).slice(0, 80)) {
+    const label = await labelOf(option);
+    if (
+      !label ||
+      label.length > 400 ||
+      !(await option.isEnabled({ timeout })) ||
+      /Zahlen|bestellen|hinzufügen|abschließen/i.test(label)
+    )
+      continue;
+    if (
+      kind === 'payment' &&
+      !/^(?:PayPal|Klarna|Apple Pay|Google Pay|Bankkonto|Visa|Mastercard|Banküberweisung|Sofortüberweisung|Vinted-Guthaben)\b/i.test(
+        label,
+      )
+    )
+      continue;
+    if (available.has(label)) continue;
+    available.set(label, option);
+  }
+  return available;
+}
+
+async function changedReview(page: Page, address: string, previous?: CheckoutState) {
+  const quote = randomUUID();
+  // Die Auswahl und die neu berechneten Beträge treffen im Anbieterformular getrennt ein.
+  let last: CheckoutState | undefined;
+  const until = Date.now() + 6500;
+  do {
+    verify(page, address);
+    const state = await review(page, address, quote).catch(() => undefined);
+    if (
+      state &&
+      last &&
+      JSON.stringify(state) === JSON.stringify(last) &&
+      (!previous ||
+        previous.shipping !== state.shipping ||
+        previous.payment !== state.payment ||
+        previous.delivery !== state.delivery)
+    )
+      return state;
+    last = state;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  } while (Date.now() < until);
+  return last ?? invalid();
+}
+
+async function confirmed(
+  page: Page,
+  accountId: string,
+  target: Target,
+  amounts: CheckoutState,
+  start: number,
+) {
+  // Ein Klick oder eine Weiterleitung ist kein Beleg. Nur eine neue passende Abbuchung zählt.
+  const list = await readVintedBuyer(page, accountId, { kind: 'orders', page: 1 });
+  if (list.kind !== 'orders') return false;
+  const latest = list.orders[0];
+  if (!latest) return false;
+  const result = await readVintedBuyer(page, accountId, { kind: 'order', orderId: latest.orderId });
+  if (result.kind !== 'order') return false;
+  const order = result.order;
+  return (
+    !!order.paidAt &&
+    Date.parse(order.paidAt) >= start - 1000 &&
+    order.buyerId === accountId &&
+    order.sellerId === target.sellerId &&
+    order.orderUuid === latest.orderUuid &&
+    order.items.length === 1 &&
+    order.items[0]?.itemId === target.itemId &&
+    order.currency === 'EUR' &&
+    order.itemsCents === target.priceCents &&
+    order.feeCents === amounts.feeCents &&
+    order.shippingCents === amounts.shippingCents &&
+    order.totalCents === amounts.totalCents! + amounts.balanceCents
+  );
+}
+
+interface OpenCheckout {
+  accountId: string;
+  target: Target;
+  page: Page;
+  address: string;
+  current: CheckoutState;
+}
+
+async function changeChoice(
+  session: OpenCheckout,
+  command: Extract<CheckoutCommand, { kind: 'choose' | 'back' }>,
+) {
+  const { page, current, address } = session;
+  const mode = current.phase;
+  if (mode !== 'payment' && mode !== 'shipping') return invalid();
+  if (command.kind === 'back') {
+    // Die Auswahl kann eingebettet sein. Die bestehende Kasse erneut lesen, nie erneut „Kaufen“ klicken.
+    verify(page, address);
+    await page.goto(address, { waitUntil: 'domcontentloaded', timeout: 15000 });
+    await summary(page).waitFor({ state: 'visible', timeout: 12000 });
+  } else {
+    if (!current.choices.includes(command.choice)) return invalid();
+    const options = await choices(page, mode);
+    const option = options.get(command.choice);
+    if (!option || (await labelOf(option)) !== command.choice) return invalid();
+    verify(page, address);
+    await option.click({ timeout });
+    if (mode === 'shipping' && current.delivery === 'pickup') {
+      const save = page.getByRole('button', { name: 'Bestätigen', exact: true });
+      await save.waitFor({ state: 'visible', timeout });
+      verify(page, address);
+      if (
+        !(await page
+          .getByRole('listitem')
+          .getByRole('button', { name: /€.*Abholstelle/i })
+          .count())
+      )
+        return invalid();
+      await save.click({ timeout });
+      await save.waitFor({ state: 'hidden', timeout });
+    }
+  }
+  return changedReview(page, address, command.kind === 'choose' ? current : undefined);
+}
+
+export function createVintedCheckout(currentPage: () => Page) {
+  let session: OpenCheckout | undefined;
+  let started = false;
+  return async (
+    accountId: string,
+    input: CheckoutCommand,
+    authorize: () => Promise<void>,
+  ): Promise<CheckoutState> => {
+    const command = parseCheckoutCommand(input);
+    const page = currentPage();
+    if (command.kind === 'open') {
+      if (started || command.sellerId === accountId) return invalid();
+      started = true;
+      await openVintedBuyerItem(
+        page,
+        `vinted_buy:${accountId}:${command.itemId}`,
+        authorize,
+        command,
+      );
+      await page.waitForURL(
+        (url) => url.origin === 'https://www.vinted.de' && url.pathname === '/checkout',
+        { waitUntil: 'domcontentloaded', timeout: 15000 },
+      );
+      const address = page.url();
+      await summary(page).waitFor({ state: 'visible', timeout: 12000 });
+      if ((await readVintedAccountIdentity(page))?.id !== accountId) return invalid();
+      const current = await changedReview(page, address);
+      if (current.itemCents !== command.priceCents) return invalid();
+      session = { accountId, target: command, page, address, current };
+      page.once('close', () => {
+        session = undefined;
+      });
+      return current;
+    }
+    const active = session;
+    if (!active || active.page !== page || active.accountId !== accountId) return invalid();
+    const { address, current, target } = active;
+    verify(page, address);
+    if ((await readVintedAccountIdentity(page))?.id !== accountId) return invalid();
+    await beforeVintedWrite(authorize);
+    verify(page, address);
+    if (command.kind === 'choose' || command.kind === 'back') {
+      active.current = await changeChoice(active, command);
+      return active.current;
+    }
+    if (current.phase !== 'review') return invalid();
+    if (command.kind === 'pay') {
+      if (
+        command.quote !== current.quote ||
+        !current.canPay ||
+        current.itemCents !== target.priceCents
+      )
+        return invalid();
+      session = undefined;
+      const snapshot = await review(page, address, command.quote);
+      if (JSON.stringify(snapshot) !== JSON.stringify(current)) return invalid();
+      const start = Date.now();
+      let paid = false;
+      try {
+        verify(page, address);
+        await payButton(page).click({ timeout });
+        await page
+          .waitForURL((url) => url.href !== address, {
+            waitUntil: 'domcontentloaded',
+            timeout: 6500,
+          })
+          .catch(() => undefined);
+        if (new URL(page.url()).origin === 'https://www.vinted.de')
+          paid = await confirmed(page, accountId, target, current, start);
+      } catch {
+        // Nach einem Zahlungsversuch niemals erneut klicken.
+      }
+      return { ...current, canPay: false, phase: paid ? 'submitted' : 'unknown' };
+    }
+    if (command.kind === 'delivery') {
+      const option = deliveryBox(page, command.delivery);
+      if (command.delivery === current.delivery || !(await option.isEnabled({ timeout })))
+        return invalid();
+      await option.click({ timeout });
+      active.current = await changedReview(page, address, current);
+      if (active.current.delivery !== command.delivery) return invalid();
+    } else {
+      const button = changeButton(page, command.kind);
+      const label = await labelOf(button);
+      if (
+        !label ||
+        /zahlen|zahlungspflichtig|bestellen|abschließen/i.test(label) ||
+        (await button.evaluate((node) => !!node.closest('aside,[role="complementary"]')))
+      )
+        return invalid();
+      verify(page, address);
+      await button.click({ timeout });
+      const available = await choices(page, command.kind);
+      verify(page, address);
+      active.current = {
+        ...current,
+        phase: command.kind,
+        choices: [...available.keys()],
+        canPay: false,
+      };
+    }
+    return active.current;
+  };
+}

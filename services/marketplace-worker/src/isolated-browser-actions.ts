@@ -14,6 +14,8 @@ import {
 } from './browser-action-contracts.ts';
 import { commandRecord, identifier, required } from './browser-action-input.ts';
 import {
+  parseCheckoutCommand,
+  parseCheckoutState,
   parseBuyerCommand,
   parseBuyerReceipt,
   parseBuyerRequest,
@@ -29,6 +31,17 @@ import type { VintedLoginDiagnosticSink } from './vinted-browser-login.ts';
 import type { VintedSessionRefresh } from './vinted-session-renewal.ts';
 
 const browserActions: Readonly<BrowserActionDefinitions> = {
+  checkout: {
+    argumentCounts: [2],
+    async execute(browser, args, { authorize }) {
+      return required(browser.checkout)(
+        identifier(args[0]),
+        parseCheckoutCommand(args[1]),
+        authorize,
+      );
+    },
+    checkResult: parseCheckoutState,
+  },
   sendBuyer: {
     argumentCounts: [2],
     async execute(browser, args, { authorize }) {
@@ -99,6 +112,8 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     runBrowserCommand(transport, validateBrowserResult, name, argumentsList, authorize, callbacks);
   return {
     version: () => 'isolated-session-v1',
+    checkout: async (accountId, command, authorize) =>
+      parseCheckoutState(await run('checkout', [accountId, command], authorize)),
     sendBuyer: async (accountId, command, authorize) =>
       parseBuyerReceipt(await run('sendBuyer', [accountId, command], authorize)),
     readBuyer: async (accountId, request) =>

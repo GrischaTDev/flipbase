@@ -214,9 +214,15 @@ export async function runVintedAccountAction(
   let statusToken = token;
   const readStatus = () =>
     post('/marketplace-browser/actions/status', { ...scope, actionId: action.id }, statusToken);
-  const pollMs = kind === 'conversations_read' ? 750 : 1500;
+  const preview =
+    kind === 'cloud_session_open' &&
+    typeof body['target'] === 'string' &&
+    body['target'].startsWith('vinted_preview:');
+  // Die Artikelvorschau braucht meist keinen Browserstart. Nur die ersten zwei Abfragen vorziehen.
+  let pollMs = preview ? 200 : kind === 'conversations_read' ? 750 : 1500;
   while (pending(action)) {
     await new Promise<void>((resolve) => setTimeout(resolve, failedPolls ? 3000 : pollMs));
+    if (preview) pollMs = pollMs === 200 ? 500 : 1500;
     stopIfAbandoned();
     let status: Response | null;
     try {

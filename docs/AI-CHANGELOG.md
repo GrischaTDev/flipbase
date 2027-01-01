@@ -13,6 +13,12 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Der vollständige Ablauf ohne vorhandenes Konto bestand im Browser mit nachgebauter Erweiterung am Desktop und bei 390 px einschließlich AXE. Kein Test mit der Erweiterung aus dem Store und einem echten Vinted-Konto.
 - Offen: Der Store-Link funktioniert erst nach der Freigabe durch Google, deshalb vorher nicht ausliefern. Die Freigabe gilt weiterhin 24 Stunden ohne automatische Verlängerung. Die Testanleitung für die Prüfer ist in der Dokumentation angepasst, im Dashboard noch nicht.
 
+## 2027-01-01 - Juna - Direktabruf, Kaufwahl und Kasse im Vinted Sniper
+
+- Für jedes geöffnete Inserat startete bisher ein Cloud-Browser. Die Vorschau liest jetzt zuerst direkt im bestätigten Konto, verwirft fremde Identitäten und speichert erfolgreiche Details für 30 Sekunden im Arbeitsspeicher. Bei einem Fehler kann der bisherige Leser übernehmen. Bei einer Anfragesperre bleibt die Pause erhalten. Der Discord-Bot ergänzt Treffer mit Abstand, ein zweiter Bot für den gesamten Feed entfällt.
+- „Kaufen“ zeigt Artikel, Preis, Konto und die Wahl zwischen Verhandeln und Sofortkauf. Die Kasse verwendet Flipbase-Felder für Versand, Abholstelle und Zahlungsart. Der isolierte Worker bedient das Anbieterformular im Hintergrund. Vor der einmaligen Zahlung werden Inhaber, Konto, Artikel und Bestellsumme einschließlich Guthaben geprüft. Eine unbestätigte Belastung löst keine Wiederholung aus.
+- Die echte Kassenvorschau mit Hauslieferung und Abholstellen geprüft und die Versandwahl wiederhergestellt. Keine echte Zahlung, Nachricht oder Angebot ausgelöst. Öffentliche Artikelseite mit simulierten Kontodaten, isolierte Firefox-Kasse mit nachgestellten Anbieterdaten, Berechtigungsfälle sowie Handy und Desktop mit AXE geprüft. Live-Laufzeit im Cloud-Konto und externe Zahlungsfreigaben bleiben offen.
+
 ## 2027-01-01 - Juna - Vinted-Inserate wieder vollständig laden und die Kasse direkt öffnen
 
 - Die beiden beobachteten Kontositzungen endeten laut Serverprotokoll sauber. Ein erneuter Stopp verdeckte den Lesefehler. Der bisherige Leser brach bei aktuellen öffentlichen Inseraten an wiederverwendeten Stream-Kennungen ab und erkannte Kategoriekennungen als Text nicht.

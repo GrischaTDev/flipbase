@@ -7,11 +7,17 @@ import {
   type VintedBuyerItem,
   type VintedOfferOptions,
 } from '../../../supabase/functions/_shared/vinted-buyer.mts';
-import { readVintedIdentityStatus } from './vinted-browser-reader.ts';
+import { parseVintedAccountIdentity, readVintedIdentityStatus } from './vinted-browser-reader.ts';
+import { parseVintedAccountBan } from './vinted-account-ban.ts';
+import { buyerOptionsUrl } from './vinted-direct-allowed-addresses.ts';
+import { VintedDirectReader } from './vinted-direct-reader.ts';
 import { VintedImportRequestError } from './vinted-account-import-errors.ts';
 import { readVintedJson } from './vinted-source-read.ts';
 import { readVintedListingDocument } from './vinted-sold-listing-source.ts';
-import { vintedPublicationAgeLabel } from './vinted-publication-age.ts';
+import {
+  parseVintedItemPagePublicationAgeLabel,
+  vintedPublicationAgeLabel,
+} from './vinted-publication-age.ts';
 import {
   countOrNull,
   dateOrFallback,
@@ -247,15 +253,17 @@ export function buyerListing(scripts: string[], itemId: string) {
     return url ? [url] : [];
   });
   let description: string | null = null;
+  let canOffer = false;
   let profile: ReturnType<typeof sellerProfile> | undefined;
   for (const entry of plugins) {
     const plugin = record(resolve(entry));
     if (!plugin) continue;
     const type = plugin['type'] ?? plugin['name'];
-    if (type !== 'description' && type !== 'user_info_header') continue;
+    if (type !== 'description' && type !== 'user_info_header' && type !== 'make_offer') continue;
     const data = record(resolve(plugin['data']));
     if (!data || id(data['item_id']) !== itemId) continue;
-    if (type === 'description') description = text(resolve(data['description']));
+    if (type === 'make_offer') canOffer = true;
+    else if (type === 'description') description = text(resolve(data['description']));
     else if (id(data['seller_id']) === sellerId)
       profile = sellerProfile(resolve(data['name']), data, resolve(data['photo']));
   }
@@ -267,6 +275,16 @@ export function buyerListing(scripts: string[], itemId: string) {
   return {
     sellerId,
     profile,
+    canOffer,
+    canBuy:
+      typeof item['can_buy'] !== 'boolean'
+        ? null
+        : candidates.every(
+            (candidate) =>
+              candidate['can_buy'] === true &&
+              candidate['is_hidden'] !== true &&
+              candidate['is_reserved'] !== true,
+          ),
     priceCents,
     currency,
     title,
@@ -283,11 +301,7 @@ export function offerRetryAt(value: string | null, now = Date.now()): string | n
 }
 
 function requestForItem(response: Response, itemId: string) {
-  if (
-    response.url() !== 'https://core.vinted.de/api/v2/offers/request_options' ||
-    response.request().method() !== 'POST'
-  )
-    return null;
+  if (response.url() !== buyerOptionsUrl || response.request().method() !== 'POST') return null;
   try {
     const body = record(response.request().postDataJSON()),
       items = body?.['item_ids'];
@@ -295,6 +309,30 @@ function requestForItem(response: Response, itemId: string) {
   } catch {
     return null;
   }
+}
+
+function buyerItem(
+  listing: ReturnType<typeof buyerListing>,
+  itemId: string,
+  age: string | null,
+  available: boolean,
+  shippingLabel: string | null,
+): VintedBuyerItem {
+  const { profile } = listing;
+  return {
+    ...listing,
+    itemId,
+    sellerAvatarUrl: profile?.sellerAvatarUrl ?? null,
+    publicationAgeLabel: vintedPublicationAgeLabel(age, new Date().toISOString()) ? age : null,
+    sellerName: profile?.sellerName ?? null,
+    sellerRating: profile?.sellerRating ?? null,
+    sellerReviews: profile?.sellerReviews ?? null,
+    available,
+    shippingLabel,
+    options: null,
+    rateLimited: false,
+    retryAt: null,
+  };
 }
 
 export async function readVintedBuyerItemPage(
@@ -327,40 +365,29 @@ export async function readVintedBuyerItemPage(
     /^\/items\/(\d+)(?:-|\/?$)/.exec(address.pathname)?.[1] !== itemId
   )
     return invalid();
-  const { sellerId, profile, ...listing } = buyerListing(
-    await page.locator('script:not([src])').allTextContents(),
-    itemId,
-  );
+  const listing = buyerListing(await page.locator('script:not([src])').allTextContents(), itemId);
+  const { sellerId } = listing;
   const labels = await page
     .locator('[data-testid="item-attributes-upload_date"] [itemprop="upload_date"]')
     .allTextContents();
   const age = labels.length === 1 ? text(labels[0]) : null;
-  const item: VintedBuyerItem = {
-    ...listing,
+  const item = buyerItem(
+    listing,
     itemId,
-    sellerId,
-    sellerAvatarUrl: profile?.sellerAvatarUrl ?? null,
-    publicationAgeLabel: vintedPublicationAgeLabel(age, new Date().toISOString()) ? age : null,
-    sellerName: profile?.sellerName ?? null,
-    sellerRating: profile?.sellerRating ?? null,
-    sellerReviews: profile?.sellerReviews ?? null,
-    available:
-      sellerId !== accountId &&
+    age,
+    sellerId !== accountId &&
       (await page
         .getByRole('button', { name: 'Kaufen', exact: true })
         .isEnabled({ timeout: 1800 })
         .catch(() => false)),
-    shippingLabel: text(
+    text(
       await page
         .getByText(/^ab \d+,\d{2}\s*€$/i)
         .first()
         .textContent({ timeout: 700 })
         .catch(() => null),
     ),
-    options: null,
-    rateLimited: false,
-    retryAt: null,
-  };
+  );
   const response = await offerResponse;
   const requested = response?.ok() ? requestForItem(response, itemId) : null;
   if (response?.status() === 429) {
@@ -375,7 +402,21 @@ export async function readVintedBuyerItemPage(
   ) {
     item.options = buyerOfferOptions(await response.json().catch(() => null), listing.currency);
   }
-  if (includeProfile && !item.rateLimited && (!item.sellerName || item.sellerReviews === null)) {
+  return finishBuyerItem(page, item, includeProfile);
+}
+
+async function finishBuyerItem(
+  page: Page | VintedDirectReader,
+  item: VintedBuyerItem,
+  includeProfile: boolean,
+) {
+  const { sellerId } = item;
+  if (
+    includeProfile &&
+    sellerId &&
+    !item.rateLimited &&
+    (!item.sellerName || item.sellerReviews === null)
+  ) {
     const result = await readVintedJson(page, '/api/v2/users/' + sellerId).catch(
       (error: unknown) => {
         if (error instanceof VintedImportRequestError && error.reason === 'rate_limited')
@@ -397,24 +438,73 @@ export async function readVintedBuyerItemPage(
   return parseBuyerResponse({ kind: 'item', item });
 }
 
+export class VintedBuyerIdentityError extends Error {}
+
+async function readDirectBuyerItem(
+  source: VintedDirectReader,
+  itemId: string,
+  accountId: string,
+): Promise<VintedBuyerResponse> {
+  const article = await source.read('/items/' + itemId);
+  if (article.status === 429)
+    return { kind: 'rate_limited', retryAt: offerRetryAt(article.retryAfter) };
+  if (article.status !== 200 || !article.isHtml) return invalid();
+  const scripts = Array.from(
+    article.body.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi),
+    (match) => match[1]!,
+  );
+  const listing = buyerListing(scripts, itemId);
+  const { sellerId, priceCents, currency, canBuy } = listing;
+  if (canBuy === null) return invalid();
+  const age = parseVintedItemPagePublicationAgeLabel(article.body, itemId);
+  const shipping = article.body.match(
+    /data-testid=["']item-shipping-banner-price["'][^>]{0,300}>\s*(ab \d+,\d{2}\s*€)\s*</i,
+  )?.[1];
+  const item = buyerItem(listing, itemId, age, canBuy && sellerId !== accountId, shipping ?? null);
+  if (item.available && listing.canOffer && currency === 'EUR') {
+    const response = await source.read(buyerOptionsUrl, {
+      offer: { itemId, sellerId, priceCents, currency },
+    });
+    if (response.status === 429)
+      return { kind: 'rate_limited', retryAt: offerRetryAt(response.retryAfter) };
+    if (response.status !== 200 || !response.isJson) return invalid();
+    item.options = buyerOfferOptions(JSON.parse(response.body), currency);
+    if (!item.options) return invalid();
+  }
+  return finishBuyerItem(source, item, true);
+}
+
 export async function readVintedBuyer(
-  page: Page,
+  page: Page | VintedDirectReader,
   accountId: string,
   query: VintedBuyerRequest,
 ): Promise<VintedBuyerResponse> {
   const request = parseBuyerRequest(query);
   async function checkAccount() {
+    if (page instanceof VintedDirectReader) {
+      const current = await readVintedJson(page, '/api/v2/users/current');
+      if (
+        parseVintedAccountIdentity(current)?.id !== accountId ||
+        parseVintedAccountBan(current)?.banned
+      )
+        throw new VintedBuyerIdentityError('Das gewählte Konto ist nicht verfügbar.');
+      return;
+    }
     const identity = await readVintedIdentityStatus(page, 'identify', (status) => {
       if (status === 429) throw new VintedImportRequestError('rate_limited');
     });
     if (!identity || identity === 'forbidden' || identity.id !== accountId) return invalid();
   }
-  if (!id(accountId)) return invalid();
+  if (!id(accountId) || (page instanceof VintedDirectReader && request.kind !== 'item'))
+    return invalid();
   let result: VintedBuyerResponse;
   try {
     await checkAccount();
     if (request.kind === 'item')
-      result = await readVintedBuyerItemPage(page, request.itemId, accountId, true);
+      result =
+        page instanceof VintedDirectReader
+          ? await readDirectBuyerItem(page, request.itemId, accountId)
+          : await readVintedBuyerItemPage(page, request.itemId, accountId, true);
     else if (request.kind === 'orders') {
       const path =
         ordersUrl +

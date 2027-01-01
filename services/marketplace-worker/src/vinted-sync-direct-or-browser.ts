@@ -7,6 +7,7 @@ import {
 import type { VintedDirectReadSession } from './chromium-broker-client.ts';
 import type { VintedDirectBlockPause } from './vinted-direct-block-pause.ts';
 import { readVintedAccountImport } from './vinted-account-import.ts';
+import { readVintedBuyer, VintedBuyerIdentityError } from './vinted-buyer-read.ts';
 import { readVintedWardrobeListingState } from './vinted-wardrobe-listing-state.ts';
 import { readVintedFavoriteEvents } from './vinted-browser-favorites.ts';
 import { syncVintedListingDetails } from './vinted-listing-detail-sync.ts';
@@ -172,6 +173,7 @@ export function openVintedSyncDirectOrBrowser(options: DirectFirstOptions): Clou
         const rejection =
           error instanceof VintedDirectReadRejectedError ? error.rejection : 'failed';
         finish(rejection);
+        if (error instanceof VintedBuyerIdentityError) throw error;
         if (rejection === 'blocked') options.policy.blocked(options.profileId);
       }
 
@@ -184,6 +186,18 @@ export function openVintedSyncDirectOrBrowser(options: DirectFirstOptions): Clou
 
   const browser: BrowserInfo = {
     version: () => 'direct',
+    readBuyer: (accountId, query) => {
+      if (query.kind !== 'item') throw new Error('Nur einzelne Inserate sind freigegeben');
+      return readWithFallback(
+        // Für die Vorschau bestätigt die Platzprüfung erneut die aktive Kontositzung.
+        reserveBrowser,
+        (reader) => readVintedBuyer(reader, accountId, query),
+        async (started) => {
+          if (!started.readBuyer) throw new Error('Artikelabruf fehlt');
+          return started.readBuyer(accountId, query);
+        },
+      );
+    },
     importAccount: (...parameters) =>
       readWithFallback(
         parameters[0],
