@@ -202,7 +202,7 @@ describe('VintedBuyerService', () => {
     expect(browser.open).toHaveBeenCalledTimes(4);
   });
 
-  it('meldet den gescheiterten Kassenwechsel, ohne Anbietertexte zu übernehmen', async () => {
+  it('öffnet eine neue Sitzung nur auf ausdrückliche Wiederholung eines fehlgeschlagenen Kassenstarts', async () => {
     const checkout = TestBed.inject(VintedCheckoutService);
     fetchMock.mockResolvedValueOnce(
       Response.json({ code: 'checkout_navigation', error: 'Intern' }, { status: 422 }),
@@ -212,6 +212,20 @@ describe('VintedBuyerService', () => {
     );
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(browser.close).toHaveBeenCalledOnce();
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 410 }));
+    await expect(checkout.open(account, item)).rejects.toThrow('Die Kassensitzung ist abgelaufen');
+    expect(browser.close).toHaveBeenCalledOnce();
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ code: 'checkout_item', error: 'Intern' }, { status: 422 }),
+    );
+    await expect(checkout.open(account, item)).rejects.toThrow('Lade die Artikeldetails neu');
+    await expect(checkout.open(account, item)).rejects.toThrow();
+    expect(browser.open).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).command.kind)).toEqual([
+      'open',
+      'open',
+      'open',
+    ]);
   });
 
   it('öffnet eine Kasse genau einmal und wiederholt eine unklare Abbuchung nicht', async () => {
@@ -248,6 +262,7 @@ describe('VintedBuyerService', () => {
     fetchMock.mockRejectedValueOnce(new Error('Netzwerk unterbrochen'));
     expect((await checkout.step({ kind: 'pay', quote })).phase).toBe('unknown');
     await expect(checkout.step({ kind: 'pay', quote })).rejects.toThrow();
+    await expect(checkout.open(account, item)).rejects.toThrow();
     expect(browser.open).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(browser.close).toHaveBeenCalledOnce();
@@ -293,6 +308,23 @@ describe('VintedBuyerService', () => {
     await expect(
       service.readOrders({ ...account, connectionId: 'd', externalAccountId: '77' }, 1),
     ).resolves.toEqual({ orders: [], hasMore: false });
+  });
+
+  it('sendet nach einem Nutzerwechsel während der Preisabfrage kein Angebot', async () => {
+    const preview = service.readOfferTotal(account, item, 1080, new AbortController().signal);
+    const send = service.send(account, {
+      kind: 'offer',
+      itemId: '7',
+      sellerId: '33',
+      conversationId: null,
+      priceCents: 1080,
+      originalPriceCents: 1200,
+      currency: 'EUR',
+    });
+    vi.spyOn(TestBed.inject(AuthService), 'currentUser').mockReturnValue(null);
+    await expect(preview).rejects.toThrow();
+    await expect(send).resolves.toEqual({ outcome: 'failed', errorCode: 'forbidden' });
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/buyer-send'))).toBe(false);
   });
 
   it('wartet vor dem Versand auf die Freigabe des Kontos durch die Preisvorschau', async () => {

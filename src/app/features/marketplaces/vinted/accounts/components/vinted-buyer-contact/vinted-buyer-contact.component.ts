@@ -22,8 +22,11 @@ import { TextFieldComponent } from '../../../../../../shared/components/text-fie
 import { ToastService } from '../../../../../../shared/components/toast/toast.service';
 import { ActionStatusIndicatorComponent } from '../../../../shared/components/action-status-indicator/action-status-indicator.component';
 import type { MarketplaceConnection } from '../../../../shared/models/marketplace.models';
+import { VintedBuyerOfferStore } from '../../../actions/services/vinted-buyer-offer.store';
 import { VintedMessagingApiService } from '../../../messages/services/vinted-messaging-api.service';
 import {
+  buyerSendIssue,
+  buyerSendUnknown,
   VintedBuyerService,
   VintedBuyerRateLimitError,
   type VintedBuyerCommand,
@@ -52,13 +55,16 @@ export class VintedBuyerContactComponent {
   readonly originalTotalCents = input<number | null>(null);
   readonly closed = output<void>();
   readonly sent = output<void>();
+  readonly offerStarted = output<Promise<boolean>>();
+  private readonly offers = inject(VintedBuyerOfferStore);
+  private readonly submitted = signal(false);
+  readonly offerRunning = computed(() => this.offers.running(this.account()));
   readonly icons = { message: LucideMessageSquare, offer: LucideTag };
   private readonly api = inject(VintedBuyerService);
   private readonly messaging = inject(VintedMessagingApiService);
   private readonly toast = inject(ToastService);
   private readonly destroy = inject(DestroyRef);
   private readonly cancel = new AbortController();
-  private readonly unknown = 'Versand unklar. Prüfe vor einem erneuten Versand dein Postfach.';
   readonly sending = signal(false);
   readonly issue = signal<string | null>(null);
   readonly permission = resource({
@@ -130,6 +136,8 @@ export class VintedBuyerContactComponent {
     const account = this.account();
     if (
       this.locked() ||
+      this.submitted() ||
+      this.offerRunning() ||
       !this.permission.hasValue() ||
       !this.permission.value() ||
       !item.available ||
@@ -181,7 +189,7 @@ export class VintedBuyerContactComponent {
   constructor() {
     this.destroy.onDestroy(() => {
       this.cancel.abort();
-      if (this.sending() && !this.completed()) this.toast.warning(this.unknown);
+      if (this.sending() && !this.completed()) this.toast.warning(buyerSendUnknown);
     });
   }
 
@@ -194,9 +202,16 @@ export class VintedBuyerContactComponent {
     const command = this.command();
     if (!command) return;
     const account = this.account();
+    if (command.kind === 'offer') {
+      const result = this.offers.start(account, this.item(), command);
+      if (!result) return;
+      this.submitted.set(true);
+      this.offerStarted.emit(result);
+      await result;
+      return;
+    }
     this.sending.set(true);
     this.message.disable({ emitEvent: false });
-    const unknown = this.unknown;
     try {
       const result = await this.api.send(account, command, this.cancel.signal);
       if (this.destroy.destroyed) return;
@@ -213,30 +228,9 @@ export class VintedBuyerContactComponent {
         if (!this.destroy.destroyed) this.sent.emit();
         return;
       }
-      this.issue.set(
-        result.outcome === 'unknown'
-          ? unknown
-          : {
-              price_changed: 'Der Artikelpreis hat sich geändert. Öffne das Inserat erneut.',
-              unavailable: 'Der Artikel ist mit diesem Konto gerade nicht kaufbar.',
-              invalid_target: 'Artikel oder Verkäufer stimmen nicht mehr überein.',
-              forbidden: 'Der Versand ist für dieses Konto gesperrt.',
-              rate_limited: 'Vinted begrenzt den Versand vorübergehend.',
-              offer_options:
-                'Vinted hat die Angebotsgrenzen nicht bestätigt. Es wurde nichts gesendet.',
-              offer_dialog:
-                'Vinted hat den Angebotsdialog nicht geöffnet. Es wurde nichts gesendet.',
-              offer_chat: 'Vinted hat den Käuferchat nicht geladen. Es wurde nichts gesendet.',
-              offer_price:
-                'Vinted hat deinen Angebotspreis nicht bestätigt. Es wurde nichts gesendet.',
-              unconfirmed:
-                command.kind === 'offer'
-                  ? 'Vinted konnte das Angebot nicht vorbereiten. Es wurde nichts gesendet.'
-                  : 'Vinted konnte den Chat nicht öffnen. Es wurde nichts gesendet.',
-            }[result.errorCode],
-      );
+      this.issue.set(buyerSendIssue(result, command.kind));
     } catch (error) {
-      this.issue.set(error instanceof VintedBuyerRateLimitError ? error.message : unknown);
+      this.issue.set(error instanceof VintedBuyerRateLimitError ? error.message : buyerSendUnknown);
     } finally {
       this.sending.set(false);
     }

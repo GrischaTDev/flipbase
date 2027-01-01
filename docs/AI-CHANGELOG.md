@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Käuferangebote im Hintergrund und Vinted-Kasse
+
+- Angebotsdialog im Sniper und im Käuferchat beim Start schließen, laufenden Versand anzeigen und den Abgleich erst nach Bestätigung auslösen. Eine synchronisierte Ablehnung löst auch ohne neue Chatnachricht einmalig eine Meldung aus. Der Erstimport bleibt still.
+- „Zur Kasse“ trennt die Vorbereitung von der Zahlung. Vorbereitungsfehler bleiben nach dem Browserstopp unterscheidbar. Die Übersicht berücksichtigt nachgeladene Bestelldaten und direkt nebeneinander stehende Beträge. Hauptbild und Vorschauen folgen dem Fotoformat.
+- Den falschen Sitzungsfehler im Broker und das Laden der Preisübersicht in Firefox nachgestellt. Statuswechsel und Doppelschutz über den Datenbankimport, Schema und Migration im Abgleich geprüft. Die Vinted-Kasse in Brave ohne Zahlung geöffnet. Kein reales Angebot und kein Kauf. Der konkrete Fehler des früheren Liveversuchs bleibt offen. Pre-Fire und Verkäuferland in der Machbarkeitsanalyse eingeordnet.
+
 ## 2027-01-01 - Juna - Langsame Worker-Browsergruppe in der CI aufgeteilt
 
 - Die Gruppe 1/4 der Worker-Browsertests wurde nach 15 Minuten abgebrochen, obwohl alle 58 Tests bestanden waren. Ursache war eine einzelne Testdatei mit rund 850 Sekunden Laufzeit, die intern nacheinander läuft. Sie ist jetzt fachlich in fünf Dateien geteilt: Veröffentlichen, Relist, Bestätigung, Speicherantwort und getrennter Tab.

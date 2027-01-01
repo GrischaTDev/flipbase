@@ -1,5 +1,6 @@
 import type { VintedReadPurpose } from './vinted-sync-direct-or-browser.ts';
 import { buyerPreviewSession, type BuyerPreviewTarget } from './marketplace-browser-buyer.ts';
+import { CheckoutOpenError } from './marketplace-browser-checkout.ts';
 import { VintedLoginTrace, type LoginTraceEvent } from './vinted-login-trace.ts';
 import {
   ChromiumStartError,
@@ -598,6 +599,7 @@ export class MarketplaceBrowserSessionBroker {
       return await session.browser.run((browser) => operation(browser, session.loginTrace));
     } catch (error) {
       await this.terminate(sessionId, session);
+      if (error instanceof CheckoutOpenError) throw error;
       // Erst nach bestätigtem Browserstopp und Freigabe der Lease ist keine zweite Bereinigung nötig.
       throw new MarketplaceBrowserSessionEndedError('interrupted', {
         isSessionClosed: true,

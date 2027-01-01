@@ -85,6 +85,15 @@ describe('Gespeicherte Nachrichteneingänge', () => {
     ).toBe('Neuer Preisvorschlag');
     expect(messageNotificationToInbox({ ...item, senderName: null }).title).toBe('Neue Nachricht');
   });
+  it('führt bei einer Ablehnung zum Verkäufer im richtigen Käuferchat', () => {
+    const rejection = { ...item, eventKind: 'offer_rejected', notificationKind: 'offer_rejected' };
+    const parsed = parseMessageNotificationFeed({ ...feed, items: [rejection] }, 'workspace-a');
+    expect(messageNotificationToInbox(parsed.items[0])).toMatchObject({
+      category: 'messages',
+      title: 'Testkontakt hat deinen Preisvorschlag abgelehnt',
+      link: '/marketplaces/vinted/messages?connectionId=account-a&conversationId=conversation-a',
+    });
+  });
   it.each(['status_message', 'action_message', 'payment_message'] as const)(
     'führt eine neue %s neutral ins Postfach, ohne den Gesprächspartner als Absender oder einen Verkauf zu behaupten',
     (eventKind) => {
@@ -104,8 +113,8 @@ describe('Gespeicherte Nachrichteneingänge', () => {
     'zeigt den belegten Ereignistyp %s mit eigenem Text',
     (notificationKind, title) => {
       const eventKind =
-        notificationKind === 'message'
-          ? 'message'
+        notificationKind === 'message' || notificationKind === 'offer_rejected'
+          ? notificationKind
           : notificationKind === 'offer_received'
             ? 'offer_request_message'
             : 'status_message';
@@ -152,6 +161,9 @@ describe('Gespeicherte Nachrichteneingänge', () => {
       ['message', 'order_completed'],
       ['status_message', 'message'],
       ['status_message', 'offer_received'],
+      ['status_message', 'offer_rejected'],
+      ['offer_rejected', 'offer_received'],
+      ['offer_rejected', null],
       ['offer_request_message', 'refund_completed'],
     ])
       expect(() =>
