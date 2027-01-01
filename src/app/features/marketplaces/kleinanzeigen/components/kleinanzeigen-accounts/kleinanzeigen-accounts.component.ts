@@ -3,6 +3,7 @@ import {
   kleinanzeigenAccountStatus,
   kleinanzeigenSyncIssue,
 } from '../../models/kleinanzeigen-account-status';
+import { BROWSER_EXTENSION_STORE_URL } from '../../../../../core/config/browser-extension-store';
 import { AuthService } from '../../../../../core/services/auth.service';
 import { LastKnownValuesService } from '../../../../../core/services/last-known-values.service';
 import { PreparedReadService } from '../../../../../core/services/prepared-read.service';
@@ -98,6 +99,7 @@ export class KleinanzeigenAccountsComponent {
   readonly connectionStatus = kleinanzeigenAccountStatus;
   readonly syncIssue = kleinanzeigenSyncIssue;
   readonly refreshIcon = LucideRefreshCw;
+  protected readonly storeUrl = BROWSER_EXTENSION_STORE_URL;
   readonly linkIcon = LucideLink;
   readonly unplugIcon = LucideUnplug;
   private contextVersion = 0;

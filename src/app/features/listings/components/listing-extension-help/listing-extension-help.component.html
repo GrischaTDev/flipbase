@@ -6,20 +6,8 @@
     (closed)="closeRequested.emit()"
   >
     <ol class="list-decimal space-y-3 pl-5 text-sm leading-6 text-fb-text-secondary">
-      <li>
-        Öffne
-        <code class="rounded bg-fb-subtle px-1.5 py-0.5 text-fb-text-primary"
-          >chrome://extensions</code
-        >.
-      </li>
-      <li>Aktiviere den Entwicklermodus und wähle „Entpackte Erweiterung laden“.</li>
-      <li>
-        Wähle den Ordner
-        <code class="rounded bg-fb-subtle px-1.5 py-0.5 text-fb-text-primary"
-          >tools/flipbase-extension</code
-        >.
-      </li>
-      <li>Lade Flipbase anschließend neu und prüfe die Verbindung.</li>
+      <li>Klicke auf „Erweiterung installieren“ und bestätige die Installation im Web Store.</li>
+      <li>Lade Flipbase danach neu und prüfe die Verbindung.</li>
     </ol>
 
     <p
@@ -40,6 +28,11 @@
     <app-button modal-footer variant="secondary" (clicked)="closeRequested.emit()">
       Schließen
     </app-button>
+    @if (!available()) {
+      <app-button modal-footer [href]="storeUrl" target="_blank"
+        >Erweiterung installieren</app-button
+      >
+    }
     <app-button
       modal-footer
       variant="primary"

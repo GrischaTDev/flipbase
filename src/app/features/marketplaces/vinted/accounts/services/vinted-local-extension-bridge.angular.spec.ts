@@ -188,6 +188,17 @@ describe('Lokale Vinted-Erweiterungsbrücke', () => {
     status(location.origin, window, true);
     expect(bridge.installed()).toBe(true);
   });
+  it('beendet beim Kontowechsel nur Kontovorgänge und lässt die Statusabfrage weiterlaufen', async () => {
+    const post = vi.spyOn(window, 'postMessage').mockImplementation(() => undefined);
+    const bridge = TestBed.inject(VintedLocalExtensionBridge);
+    const status = bridge.request('FLIPBASE_VINTED_LOCAL_READINESS');
+    const statusRequestId = (post.mock.calls[0]![0] as { requestId: string }).requestId;
+    const sync = expect(bridge.request('FLIPBASE_VINTED_LOCAL_SYNC')).rejects.toThrow('gewechselt');
+    bridge.cancel();
+    await sync;
+    response(statusRequestId);
+    await expect(status).resolves.toEqual({ identity: 'confirmed' });
+  });
   it('ignoriert fremde Quellen, Origins und Anfragekennungen', async () => {
     const post = vi.spyOn(window, 'postMessage').mockImplementation(() => undefined);
     const bridge = TestBed.inject(VintedLocalExtensionBridge);

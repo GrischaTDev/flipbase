@@ -4,6 +4,15 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Lokales Vinted-Konto in einem Dialog einrichten
+
+- Der Dialog „Konto hinzufügen“ führt jetzt durch Installation, Erkennung und Verbindung. Nach der Rückkehr aus dem Chrome Web Store lädt Flipbase einmal selbst neu und macht an derselben Stelle weiter, weil Chrome eine neue Erweiterung nicht in offene Seiten einbindet.
+- Das Konto entsteht erst, wenn die Erweiterung das angemeldete Vinted-Konto gelesen hat. Statt drei Klicks auf einer eigenen Seite genügt „Konto verbinden“ samt Bestätigung im Fenster der Erweiterung. Danach folgt die Übernahme der Daten von selbst.
+- Die Kontoseite nutzt für abgelaufene Freigaben denselben Baustein. Die lange Einrichtungsseite und die Entwicklermodus-Anleitungen sind entfallen, `/marketplaces/vinted/setup` leitet zu den Konten weiter. Auch die Kleinanzeigen-Hilfe verlinkt den Store.
+- Ein Kontowechsel bricht die allgemeine Statusabfrage der Erweiterung nicht mehr ab. Vorher erschien beim Anlegen die Meldung „geschlossen oder gewechselt“.
+- Der vollständige Ablauf ohne vorhandenes Konto bestand im Browser mit nachgebauter Erweiterung am Desktop und bei 390 px einschließlich AXE. Kein Test mit der Erweiterung aus dem Store und einem echten Vinted-Konto.
+- Offen: Der Store-Link funktioniert erst nach der Freigabe durch Google, deshalb vorher nicht ausliefern. Die Freigabe gilt weiterhin 24 Stunden ohne automatische Verlängerung. Die Testanleitung für die Prüfer ist in der Dokumentation angepasst, im Dashboard noch nicht.
+
 ## 2027-01-01 - Juna - Paket und Angaben für den Chrome Web Store
 
 - Ein Supportfall zeigte: Die App beschreibt die Installation der Erweiterung, bietet aber keinen Download. Der Einrichtungsablauf steht an vier Stellen, legt das Konto vor der Installation an und erkennt die Erweiterung erst nach dem Neuladen.

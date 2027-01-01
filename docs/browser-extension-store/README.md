@@ -87,8 +87,8 @@ dieses Repository. Das Feld fasst höchstens 500 Zeichen.
 
 > 1. Sign in at https://app.flipbase.de with the test account.
 > 2. Sign in to your own account at https://www.vinted.de in the same browser profile.
-> 3. Open https://app.flipbase.de/marketplaces/vinted/accounts?add=local, enter any name, continue.
-> 4. Click "Angemeldetes Vinted-Konto prüfen", then "Dieses Konto freigeben" and approve the window.
-> 5. Click "Jetzt synchronisieren": your profile and listings appear.
+> 3. Open https://app.flipbase.de/marketplaces/vinted/accounts?add=local, enter any name, click "Weiter".
+> 4. Click "Konto verbinden" and approve the extension's window.
+> 5. Your profile and listings are imported automatically.
 >
 > The extension only acts on the user's own accounts.

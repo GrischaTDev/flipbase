@@ -139,6 +139,136 @@ for (const width of [1440, 390]) {
   });
 }
 
+async function expectAccessibleDialog(page: Page): Promise<void> {
+  await page.evaluate(axe.source);
+  expect(
+    await page.evaluate(
+      async () =>
+        (
+          await (window as unknown as { axe: typeof axe }).axe.run(
+            document.querySelector('[role="dialog"]') as HTMLElement,
+          )
+        ).violations,
+    ),
+  ).toEqual([]);
+}
+
+/**
+ * Spielt Store, Server und Erweiterung für einen Nutzer ohne Vinted-Konto nach.
+ * Die Erweiterung antwortet erst ab `e2e-extension-installed`. Liefert die angelegten Konten.
+ */
+async function mockInstallableExtension(page: Page): Promise<Record<string, unknown>[]> {
+  const externalAccountId = '100';
+  const expiresAt = '2099-01-01T00:00:00Z';
+  const observedAt = '2026-10-04T19:00:00Z';
+  const accounts: Record<string, unknown>[] = [];
+  let approved = false;
+  await page.route('**/rpc/marketplace_list_connections', (route) =>
+    route.fulfill({ json: { canManage: true, connections: accounts } }),
+  );
+  await page.route('**/rpc/marketplace_create_connection', (route) => {
+    const account = {
+      workspaceId,
+      connectionId: accountIds[0],
+      marketplace: 'vinted',
+      executionMode: 'local',
+      displayName: (route.request().postDataJSON() as Record<string, string>)['p_display_name'],
+      externalAccountId: null,
+      status: 'needs_login',
+      capabilities: {},
+      allowedActions: [],
+      lastSyncedAt: null,
+    };
+    accounts.push(account);
+    return route.fulfill({ json: account });
+  });
+  await page
+    .context()
+    .route('https://chromewebstore.google.com/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: 'Store' }),
+    );
+  await page.route('**/rpc/marketplace_approve_local_extension', (route) => {
+    approved = true;
+    Object.assign(accounts[0]!, {
+      externalAccountId,
+      status: 'connected',
+      lastSyncedAt: observedAt,
+    });
+    const body = route.request().postDataJSON() as Record<string, string>;
+    return route.fulfill({
+      json: {
+        workspaceId: body['p_workspace_id'],
+        connectionId: body['p_connection_id'],
+        externalAccountId,
+        expiresAt,
+      },
+    });
+  });
+  await page.route('**/rpc/marketplace_read_local_extension', (route) =>
+    route.fulfill({
+      json: {
+        binding: approved
+          ? { externalAccountId, expiresAt, lastSeenAt: null, revoked: false }
+          : null,
+      },
+    }),
+  );
+  await page.addInitScript(
+    ({ externalAccountId, expiresAt, observedAt }) => {
+      if (sessionStorage.getItem('e2e-extension-installed') !== 'yes') return;
+      let localAccount: unknown = null;
+      const report = () =>
+        window.postMessage(
+          { type: 'FLIPBASE_EXTENSION_STATUS', installed: true, vintedLocal: true, localAccount },
+          location.origin,
+        );
+      setInterval(report, 1_000);
+      const results: Record<string, (payload: Record<string, string>) => unknown> = {
+        FLIPBASE_VINTED_LOCAL_PREPARE: () => ({
+          tokenHash: 'a'.repeat(64),
+          identity: { id: externalAccountId, username: 'testkonto' },
+        }),
+        FLIPBASE_VINTED_LOCAL_BIND: ({ workspaceId, connectionId }) => {
+          localAccount = {
+            state: 'linked',
+            boundConnectionId: connectionId,
+            boundUsername: 'testkonto',
+            expiresAt,
+          };
+          return { workspaceId, connectionId, externalAccountId, expiresAt };
+        },
+        FLIPBASE_VINTED_LOCAL_SYNC: ({ workspaceId, connectionId }) => ({
+          workspaceId,
+          connectionId,
+          externalAccountId,
+          expiresAt,
+          counts: { profile: 1, publication: 11 },
+          observedAt,
+          publicationsComplete: true,
+        }),
+      };
+      window.addEventListener('message', (event) => {
+        if (event.source !== window || event.origin !== location.origin) return;
+        const { type, requestId, payload } = event.data ?? {};
+        if (type === 'FLIPBASE_CHECK_EXTENSION') report();
+        const answer = results[type];
+        if (answer)
+          window.postMessage(
+            {
+              type: 'FLIPBASE_VINTED_LOCAL_RESULT',
+              requestId,
+              success: true,
+              result: answer(payload ?? {}),
+            },
+            location.origin,
+          );
+      });
+    },
+    { externalAccountId, expiresAt, observedAt },
+  );
+  return accounts;
+}
+
 async function chooseCloudConnection(page: Page): Promise<void> {
   await page.getByRole('radio', { name: /Cloudbrowser/ }).click();
   await page.getByRole('button', { name: 'Weiter zur Cloud-Anmeldung', exact: true }).click();
@@ -207,137 +337,74 @@ for (const width of [1440, 390]) {
     );
     await evidence(page, `vinted-cloud-no-capacity-${width}`);
     await page.getByRole('radio', { name: /Lokale Erweiterung/ }).click();
-    await page.getByRole('button', { name: 'Weiter zur lokalen Verbindung', exact: true }).click();
-    await expect(page).toHaveURL(/\/local-connect\//);
+    await page.getByRole('button', { name: 'Weiter', exact: true }).click();
+    await expect(dialog.locator('app-vinted-local-setup')).toBeVisible();
   });
 
-  test(`Vinted-Bereich führt lokal durch die Einrichtung bei ${width}px @marketplace-preview @core-smoke`, async ({
+  test(`Lokale Einrichtung läuft vollständig im Dialog bei ${width}px @marketplace-preview @core-smoke`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 1000 });
+    await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const calls = await mockMarketplace(
-      page,
-      false,
-      false,
-      false,
-      false,
-      undefined,
-      undefined,
-      true,
-    );
+    await mockMarketplace(page, false, false, false, false, undefined, undefined, true);
     const errors: string[] = [];
-    const browserCalls: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    page.on('request', (request) => {
-      if (/marketplace-browser\/(sessions|cloud-setups\/(?!availability))/.test(request.url()))
-        browserCalls.push(request.url());
-    });
-    await page.goto('/marketplaces/vinted');
-    await expect(
-      page
-        .locator('app-vinted-account-grid')
-        .getByText('Gespeicherte Kontodaten', { exact: false }),
-    ).toHaveCount(0);
-    await expect(
-      page.locator('app-vinted-account-grid').getByRole('link', { name: 'Konten verwalten' }),
-    ).toHaveCount(0);
-    await expect(page.locator('app-sidebar a[href="/purchases"]')).toHaveCount(0);
-    await openVintedSection(page, 'Konten', width);
-    await page.getByRole('link', { name: 'Lokal verbinden', exact: true }).first().click();
-    await page.getByRole('link', { name: 'Installationsanleitung öffnen', exact: true }).click();
-    await expect(page).toHaveURL(/\/marketplaces\/vinted\/setup$/);
-    await expect(
-      page.locator('app-sidebar').getByRole('link', { name: 'Einrichtung', exact: true }),
-    ).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: '2. Erweiterung installieren' })).toBeVisible();
-    await expect(page.locator('app-vinted-setup a[href*="chromewebstore"]')).toHaveCount(0);
-    await expect(
-      page
-        .locator('app-vinted-setup')
-        .locator('app-button[link="/marketplaces/vinted/accounts"] a'),
-    ).toHaveAttribute('aria-disabled', 'true');
-    await expect(
-      page.getByText(
-        'Keine Antwort. Prüfe die Erweiterung in diesem Browserprofil und lade die Seite neu.',
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await page.getByRole('button', { name: 'Verbindung prüfen', exact: true }).click();
-    await expect(page.getByText('Verbindung wird geprüft …', { exact: true })).toBeVisible();
-    await page.evaluate(() => {
-      setInterval(
-        () =>
-          window.postMessage(
-            {
-              type: 'FLIPBASE_EXTENSION_STATUS',
-              installed: true,
-              vintedLocal: true,
-              localAccount: null,
-            },
-            location.origin,
-          ),
-        100,
-      );
-    });
-    await expect(page.getByText('Erweiterung erreichbar', { exact: true })).toBeVisible();
-    await expect(
-      page.getByText(
-        'Die Erweiterung ist in diesem Browserprofil installiert. Ein anderes Profil benötigt seine eigene Installation.',
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await expect(page.locator('app-vinted-setup')).toContainText('Nachrichtenzugriff freigeben');
-    await page.addScriptTag({ content: axe.source });
-    expect(
-      await page.evaluate(
-        async () =>
-          (
-            await (window as unknown as { axe: typeof axe }).axe.run(
-              document.querySelector('app-vinted-setup') as HTMLElement,
-            )
-          ).violations,
-      ),
-    ).toEqual([]);
-    await evidence(page, `vinted-setup-${width}`);
+    const accounts = await mockInstallableExtension(page);
+    await page.goto('/marketplaces/vinted/setup');
+    await expect(page).toHaveURL(/\/marketplaces\/vinted\/accounts$/);
     await page
-      .locator('app-vinted-setup')
+      .locator('app-vinted-first-account')
       .getByRole('link', { name: 'Konto hinzufügen', exact: true })
       .click();
-    await expect(page).toHaveURL(/\/marketplaces\/vinted\/accounts(?:\?.*)?$/);
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await page
-      .getByRole('textbox', { name: 'Interner Name in Flipbase', exact: true })
-      .fill('Lokales Testkonto');
-    expect(
-      await page.evaluate(
-        async () =>
-          (
-            await (window as unknown as { axe: typeof axe }).axe.run(
-              document.querySelector('[role="dialog"]') as HTMLElement,
-            )
-          ).violations,
-      ),
-    ).toEqual([]);
-    await expect(page.getByRole('radio', { name: /Lokale Erweiterung/ })).toHaveAttribute(
-      'aria-checked',
-      'true',
+    const dialog = page.getByRole('dialog', { name: 'Vinted-Konto hinzufügen', exact: true });
+    await dialog.getByRole('textbox', { name: 'Interner Name in Flipbase' }).fill('Mein Shop');
+    await dialog.getByRole('radio', { name: /Lokale Erweiterung/ }).click();
+    await dialog.getByRole('button', { name: 'Weiter', exact: true }).click();
+
+    await test.step('Erweiterung installieren', async () => {
+      await expect(dialog.getByRole('heading', { name: 'Erweiterung installieren' })).toBeVisible();
+      await expect(dialog).toContainText('Noch keine Erweiterung erkannt.');
+      await expect(
+        dialog.locator('footer').getByRole('link', { name: 'Erweiterung installieren' }),
+      ).toBeInViewport({ ratio: 1 });
+      await expectAccessibleDialog(page);
+      await evidence(page, `vinted-local-setup-extension-${width}`);
+      const opened = page.waitForEvent('popup');
+      await dialog.getByRole('link', { name: 'Erweiterung installieren' }).click();
+      await (await opened).close();
+    });
+
+    await test.step('Nach der Rückkehr automatisch erkennen und weitermachen', async () => {
+      await page.evaluate(() => sessionStorage.setItem('e2e-extension-installed', 'yes'));
+      const reloaded = page.waitForEvent('load');
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event('blur'));
+        window.dispatchEvent(new Event('focus'));
+      });
+      await reloaded;
+      await expect(dialog.getByRole('heading', { name: 'Vinted-Konto verbinden' })).toBeVisible();
+      await expect(dialog).toContainText('Erweiterung erkannt');
+      expect(accounts).toHaveLength(0);
+      await expectAccessibleDialog(page);
+      await evidence(page, `vinted-local-setup-account-${width}`);
+    });
+
+    await test.step('Mit einem Klick verbinden und Inserate übernehmen', async () => {
+      await dialog.getByRole('button', { name: 'Konto verbinden', exact: true }).click();
+      await expect(dialog.getByRole('heading', { name: '@testkonto ist verbunden' })).toBeVisible();
+      await expect(dialog).toContainText('11 Inserate übernommen.');
+      expect(accounts).toHaveLength(1);
+      await expect(page.getByText(/geschlossen oder gewechselt/)).toHaveCount(0);
+      await expectAccessibleDialog(page);
+      await evidence(page, `vinted-local-setup-done-${width}`);
+    });
+    await dialog.getByRole('button', { name: 'Fertig', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('app-vinted-account-grid')).toContainText('Mein Shop');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
     );
-    await page.getByRole('button', { name: 'Weiter zur lokalen Verbindung', exact: true }).click();
-    await expect(page).toHaveURL(/\/marketplaces\/vinted\/local-connect\//);
-    await expect(page.locator('app-vinted-local-connect')).toContainText(
-      'Kontoverbindung: Lokales Testkonto',
-    );
-    await expect(
-      page
-        .locator('app-vinted-local-connect')
-        .getByRole('button', { name: 'Angemeldetes Vinted-Konto prüfen' }),
-    ).toBeEnabled();
-    await expect(page.locator('input[type="password"]')).toHaveCount(0);
-    expect(calls.filter((call) => call.name === 'marketplace_create_connection')).toHaveLength(1);
-    expect(browserCalls).toEqual([]);
     expect(errors).toEqual([]);
-    await evidence(page, `vinted-local-connect-${width}`);
   });
 }
 

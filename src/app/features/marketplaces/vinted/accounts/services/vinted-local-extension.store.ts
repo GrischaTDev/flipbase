@@ -30,6 +30,8 @@ import {
 // Ein Hintergrundabgleich der Erweiterung hält seine Sperre höchstens 55 Sekunden.
 const localBusyRetryDelayMs = 2_000;
 const localBusyRetryLimitMs = 70_000;
+// Die Erweiterung meldet ihren Kontostatus jede Sekunde.
+const browserProfileWaitMs = 5_000;
 const skippedRequest = Symbol('skippedRequest');
 
 type LocalOperationResult =
@@ -148,6 +150,16 @@ export class VintedLocalExtensionStore {
       profile.state === 'linked'
     );
   }
+  /** Die Erweiterung meldet eine neue Verknüpfung erst mit ihrer nächsten Statusmeldung. */
+  async waitForBrowserProfile(): Promise<boolean> {
+    const deadline = Date.now() + browserProfileWaitMs;
+    this.bridge.checkInstallation();
+    while (!this.canUseBrowserProfile()) {
+      if (this.destroyed || Date.now() >= deadline) return false;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    return true;
+  }
   showSetupNotice(): void {
     this.state.update((state) => ({
       ...state,
@@ -176,14 +188,19 @@ export class VintedLocalExtensionStore {
       : Promise.resolve();
     return this.loadingBinding;
   }
-  async prepare(): Promise<void> {
+  /** Liest das im Browser angemeldete Vinted-Konto; dafür muss es in Flipbase noch kein Konto geben. */
+  async identify(): Promise<LocalExtensionPreparedIdentity> {
+    const identity = parseLocalExtensionPreparedIdentity(
+      await this.bridge.request('FLIPBASE_VINTED_LOCAL_PREPARE'),
+    );
+    if (!identity) throw new MarketplaceResponseError();
+    return identity;
+  }
+  async prepare(identity?: LocalExtensionPreparedIdentity): Promise<void> {
     if (this.busy()) return;
     this.state.update((state) => ({ ...state, prepared: null }));
     await this.run(async () => {
-      const prepared = parseLocalExtensionPreparedIdentity(
-        await this.bridge.request('FLIPBASE_VINTED_LOCAL_PREPARE'),
-      );
-      if (!prepared) throw new MarketplaceResponseError();
+      const prepared = identity ?? (await this.identify());
       const expectedId = this.connection()?.externalAccountId;
       if (expectedId && expectedId !== prepared.identity.id)
         throw new Error(
@@ -286,11 +303,8 @@ export class VintedLocalExtensionStore {
     }
     await this.run(async (scope, valid) => {
       this.assertMatchingBrowserBinding(scope);
-      const prepared = parseLocalExtensionPreparedIdentity(
-        await this.bridge.request('FLIPBASE_VINTED_LOCAL_PREPARE'),
-      );
+      const prepared = await this.identify();
       if (!valid()) return {};
-      if (!prepared) throw new MarketplaceResponseError();
       if (prepared.identity.id !== binding.externalAccountId)
         throw new Error(
           'In diesem Browserprofil ist ein anderes Vinted-Konto angemeldet. Öffne das Profil mit dem richtigen Konto.',

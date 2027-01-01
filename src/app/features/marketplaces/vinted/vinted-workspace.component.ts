@@ -44,7 +44,7 @@ import { MarketplaceSyncProgressComponent } from './accounts/components/marketpl
 import { marketplaceSyncWarningSources } from './accounts/models/marketplace-sync-results';
 import { VintedAccountControlsComponent } from './accounts/components/vinted-account-controls/vinted-account-controls.component';
 import type { VintedSyncHeaderState } from './accounts/components/vinted-sync-schedule/vinted-sync-schedule.component';
-import { VintedSetupComponent } from './accounts/components/vinted-setup/vinted-setup.component';
+import { VintedFirstAccountComponent } from './accounts/components/vinted-first-account/vinted-first-account.component';
 import { VintedLocalExtensionBridge } from './accounts/services/vinted-local-extension-bridge';
 import { VintedLocalExtensionStore } from './accounts/services/vinted-local-extension.store';
 import { VintedMessagingStore } from './messages/services/vinted-messaging.store';
@@ -75,7 +75,7 @@ const vintedAccountViewRoutes = new Set([
     RouteTabsComponent,
     NgTemplateOutlet,
     ButtonComponent,
-    VintedSetupComponent,
+    VintedFirstAccountComponent,
     NoticeBannerComponent,
     PageHeaderComponent,
     MarketplacePlatformIdentityComponent,
@@ -155,9 +155,6 @@ export class VintedWorkspaceComponent {
       this.currentUrl().split(/[?#]/)[0],
     ),
   );
-  readonly showingSetup = computed(
-    () => this.currentUrl().split(/[?#]/)[0] === '/marketplaces/vinted/setup',
-  );
   readonly showingMessages = computed(
     () => this.currentUrl().split(/[?#]/)[0] === '/marketplaces/vinted/messages',
   );
@@ -219,7 +216,6 @@ export class VintedWorkspaceComponent {
       this.showingSettings() ||
       this.showingMedia() ||
       this.showingAutomations() ||
-      this.showingSetup() ||
       this.showingLocalConnection() ||
       this.showingCloudConnection() ||
       this.showingDraftWorkspace() ||
