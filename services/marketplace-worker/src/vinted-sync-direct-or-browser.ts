@@ -187,7 +187,8 @@ export function openVintedSyncDirectOrBrowser(options: DirectFirstOptions): Clou
   const browser: BrowserInfo = {
     version: () => 'direct',
     readBuyer: (accountId, query) => {
-      if (query.kind !== 'item') throw new Error('Nur einzelne Inserate sind freigegeben');
+      if (query.kind !== 'item' && query.kind !== 'pricing')
+        throw new Error('Nur einzelne Inserate sind freigegeben');
       return readWithFallback(
         // Für die Vorschau bestätigt die Platzprüfung erneut die aktive Kontositzung.
         reserveBrowser,

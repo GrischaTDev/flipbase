@@ -52,22 +52,26 @@ test('sendet genau einmal über „bieten“ im Verhandlungsdialog und bestätig
     const page = await browser.newPage();
     const conversation = '00000000-0000-4000-8000-000000000033';
     const eur = (amount: string) => ({ amount, currency_code: 'EUR' });
-    const markup = `<script>self.__next_f.push(${JSON.stringify([1, '0:' + JSON.stringify(listing) + '\n'])})</script>
+    const article = { ...listing, price: eur('5.00') };
+    const markup = `<meta name="csrf-token" content="fixture"><script>self.__next_f.push(${JSON.stringify([1, '0:' + JSON.stringify(article) + '\n'])})</script>
       <div data-testid="item-page-summary-plugin"><button>Kaufen</button>
         <button id="openOffer">Verhandeln</button><span>ab 2,99 €</span></div>
       <dialog id="negotiation">
-        <span>Artikelpreis: 55,00&nbsp;€</span><input id="offer" type="number" step=".01">
+        <span>Artikelpreis: 5,00&nbsp;€</span><input id="offer" type="number" step=".01">
         <button id="submitOffer" disabled>bieten</button>
       </dialog>
       <script>
         fetch('https://core.vinted.de/api/v2/offers/request_options',{method:'POST',
-          body:JSON.stringify({item_ids:[88],seller_id:4,price:${JSON.stringify(listing.price)}})});
+          body:JSON.stringify({item_ids:[88],seller_id:4,price:${JSON.stringify(article.price)}})});
         openOffer.onclick=async()=>{
           await fetch('https://api.vinted.de/messaging/main/inquiries',{method:'POST',
-            body:JSON.stringify({item_ids:[88],receiver_id:4})});
+            body:JSON.stringify({item_ids:['88'],receiver_id:'4'})});
           negotiation.showModal();
         };
-        offer.oninput=()=>setTimeout(()=>submitOffer.disabled=false,250);
+        offer.oninput=()=>{
+          submitOffer.textContent = new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(offer.valueAsNumber)+' bieten';
+          setTimeout(()=>submitOffer.disabled=false,250);
+        };
         submitOffer.onclick=async()=>{
           await fetch('/fixture/offer',{method:'POST',body:offer.value});
           negotiation.close();
@@ -90,12 +94,33 @@ test('sendet genau einmal über „bieten“ im Verhandlungsdialog und bestätig
       if (path.endsWith('/request_options'))
         return json({
           request_options: {
-            min_price: eur('33'),
-            max_price: eur('55'),
+            min_price: eur('3'),
+            max_price: eur('5'),
             max_offer_count: 25,
             remaining_offer_count: 12,
           },
         });
+      if (path === '/pricing/public/api/v1/order/services') {
+        if (route.request().method() === 'OPTIONS')
+          return route.fulfill({
+            status: 204,
+            headers: {
+              'access-control-allow-origin': 'https://www.vinted.de',
+              'access-control-allow-credentials': 'true',
+              'access-control-allow-headers':
+                'content-type,x-csrf-token,locale,platform,x-next-app',
+              'access-control-allow-methods': 'POST',
+            },
+          });
+        assert.equal(route.request().headers()['x-csrf-token'], 'fixture');
+        assert.deepEqual(route.request().postDataJSON(), {
+          services: ['buyer_protection'],
+          item_ids: [88],
+          order_value: eur('5.00'),
+          offer_value: eur('4.50'),
+        });
+        return json({ total_price: eur('5.43') });
+      }
       if (path.endsWith('/inquiries'))
         return json({ conversation_id: conversation, transaction_id: 73 });
       if (path === '/fixture/offer') {
@@ -123,7 +148,7 @@ test('sendet genau einmal über „bieten“ im Verhandlungsdialog und bestätig
                 user_id: 123,
                 offer_request_id: 91,
                 transaction_id: 73,
-                original_price: listing.price,
+                original_price: article.price,
                 price: eur(String(amount)),
               },
             },
@@ -132,21 +157,29 @@ test('sendet genau einmal über „bieten“ im Verhandlungsdialog und bestätig
       return route.fulfill({ contentType: 'text/html', body: '<main>Test</main>' });
     });
     await page.goto('https://www.vinted.de/');
+    const query = { kind: 'pricing', itemId: '88', offerCents: 450 } as const;
+    assert.deepEqual(await vintedBrowserActions(browser).readBuyer!('123', query), {
+      ...query,
+      originalPriceCents: 500,
+      totalCents: 543,
+      currency: 'EUR',
+    });
+    assert.deepEqual(amounts, []);
     const result = await vintedBrowserActions(browser).sendBuyer!(
       '123',
       {
         kind: 'offer',
         itemId: '88',
         sellerId: '4',
-        originalPriceCents: 5500,
-        priceCents: 3300,
+        originalPriceCents: 500,
+        priceCents: 450,
         currency: 'EUR',
         conversationId: null,
       },
       async () => undefined,
     );
     assert.equal(result.outcome, 'sent', JSON.stringify(result));
-    assert.deepEqual(amounts, [33]);
+    assert.deepEqual(amounts, [4.5]);
   } finally {
     await browser.close();
   }

@@ -82,7 +82,13 @@ describe('DealDetailModalComponent', () => {
       ],
     },
   };
-  const api = { listAccounts: vi.fn(), readItem: vi.fn(), send: vi.fn(), syncInbox: vi.fn() };
+  const api = {
+    listAccounts: vi.fn(),
+    readItem: vi.fn(),
+    readOfferTotal: vi.fn(),
+    send: vi.fn(),
+    syncInbox: vi.fn(),
+  };
   const permission = { readPermission: vi.fn() };
   beforeAll(async () => {
     restore = await prepareMarketplaceRendering([
@@ -238,7 +244,7 @@ describe('DealDetailModalComponent', () => {
     fixture.destroy();
   });
 
-  it('zeigt die Veröffentlichung von Vinted und berechnet den Käuferschutz bei gültigem Wunschpreis neu', async () => {
+  it('zeigt nur den von Vinted bestätigten Käuferschutz zum aktuellen Wunschpreis', async () => {
     const publishedAt = '2026-09-10T10:00:00Z';
     api.readItem.mockResolvedValueOnce({
       ...item,
@@ -252,14 +258,38 @@ describe('DealDetailModalComponent', () => {
     expect(host.querySelector('time')?.dateTime).toBe(publishedAt);
     const contact = await openContact(fixture);
     expect(contact.offerTotal()).toBeNull();
+    api.readOfferTotal
+      .mockResolvedValueOnce(1197)
+      .mockRejectedValueOnce(new Error('Keine Preisauskunft'));
+    contact.offerPrice.set(10);
+    fixture.detectChanges();
     contact.offerPrice.set(10.8);
     fixture.detectChanges();
-    expect(contact.offerTotal()).toEqual({ feeCents: 124, totalCents: 1204, estimated: true });
-    expect(host.querySelector('dl dd:last-of-type')?.textContent).toMatch(/ca\. .*12[.,]04/);
-    contact.offerPrice.set(7.3);
-    expect(contact.offerTotal()?.totalCents).toBe(837);
-    contact.offerPrice.set(7.19);
     expect(contact.offerTotal()).toBeNull();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.readOfferTotal).toHaveBeenCalledExactlyOnceWith(
+      account,
+      contact.item(),
+      1080,
+      expect.any(AbortSignal),
+    );
+    expect(contact.offerTotal()).toEqual({ feeCents: 117, totalCents: 1197 });
+    expect(host.querySelector('dl dd:last-of-type')?.textContent).toMatch(/11[.,]97/);
+    expect(host.textContent).not.toContain('ca. ');
+    contact.offerPrice.set(7.3);
+    expect(contact.offerTotal()).toBeNull();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.querySelector('dl dd:last-of-type')?.textContent).toContain('Nicht verfügbar');
+    expect(contact.command()?.kind).toBe('offer');
+    contact.offerPrice.set(7.19);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(contact.offerTotal()).toBeNull();
+    expect(api.readOfferTotal).toHaveBeenCalledTimes(2);
+    expect(api.send).not.toHaveBeenCalled();
   });
 
   it('übernimmt beim unveränderten Preis den bekannten Gesamtbetrag und die relative Veröffentlichung', async () => {
@@ -272,8 +302,13 @@ describe('DealDetailModalComponent', () => {
     const fixture = await render();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('vor 5 Minuten');
     const contact = await openContact(fixture);
+    expect(contact.offerTotal()).toEqual({ feeCents: 350, totalCents: 3850 });
+    expect(contact.command()).toBeNull();
     contact.offerPrice.set(35);
-    expect(contact.offerTotal()).toEqual({ feeCents: 350, totalCents: 3850, estimated: false });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(contact.offerTotal()).toEqual({ feeCents: 350, totalCents: 3850 });
+    expect(api.readOfferTotal).not.toHaveBeenCalled();
   });
 
   it('schätzt keine Eurogebühr in Fremdwährung', async () => {
@@ -394,9 +429,10 @@ describe('DealDetailModalComponent', () => {
     const fixture = await render();
     const contact = await openContact(fixture);
     contact.offerPrice.set(40);
-    api.send.mockResolvedValueOnce({ outcome: 'failed', errorCode: 'unconfirmed' });
+    api.send.mockResolvedValueOnce({ outcome: 'failed', errorCode: 'offer_price' });
     await contact.send();
     fixture.detectChanges();
+    expect(contact.issue()).toContain('Angebotspreis');
     expect(contact.issue()).toContain('nichts gesendet');
     expect(fixture.nativeElement.querySelector('app-action-status-indicator')).toBeNull();
     expect(api.syncInbox).not.toHaveBeenCalled();
