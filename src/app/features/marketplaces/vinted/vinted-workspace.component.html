@@ -155,6 +155,7 @@
     <app-vinted-account-controls
       class="w-full sm:w-auto sm:max-w-[min(36rem,60vw)]"
       [showStatusBadge]="!accountTab() || viewingAllAccounts()"
+      [showBanBadges]="showingMessages()"
       [runtimeStatus]="runtimeStatus()"
       [connections]="store.connections()"
       [account]="account"

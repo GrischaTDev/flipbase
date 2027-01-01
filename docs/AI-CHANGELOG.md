@@ -4,6 +4,11 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Gesperrte Vinted-Konten im Postfach erkennen
+
+- Unter „Alle Konten“ zeigt das Postfach hinter gesperrten Konten dasselbe rote „Gesperrt“ wie der Kleiderschrank. Beide Auswahlmenüs lassen gleich viel Platz für den Namen und das Schild. Die Konten bleiben auswählbar.
+- Den fehlenden Hinweis im Komponententest nachgestellt. Mit lokalen und Cloud-Testkonten in Chromium das geöffnete Menü, den Kontowechsel und die Rückkehr zu „Alle Konten“ geprüft. Neun Browserfälle einschließlich Tastatur, Touch-Emulation, Hell/Dunkel und AXE bestanden. Kein Test auf einem echten Handy.
+
 ## 2027-01-01 - Juna - Gesperrte Vinted-Konten im Kleiderschrank erkennen
 
 - Unter „Alle Konten“ steht im Dropdown und in der mobilen Auswahl ein kleines rotes „Gesperrt“ hinter dem Kontonamen. Im geschlossenen Filter behält der Name seine Breite. Die Auswahl und das Einblenden gesperrter Inserate funktionieren wie bisher.
