@@ -12,6 +12,17 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Geprüft mit App-, Worker-, Edge-Function- und Datenbanktests, Schemaabgleich sowie Browserfällen auf Handy und Desktop in Hell und Dunkel samt AXE. Die Antworten der Bild-KI und die Vinted-Seiten waren nachgestellt. Ein echtes Foto mit der Bild-KI und ein echtes Vinted-Inserat stehen noch aus. Der Marketplace-Worker muss ausgerollt werden.
 - Ein KI-Legebild folgt später.
 
+## 2027-01-01 - Juna - Beträge der Vinted-Kasse einzeln prüfen
+
+- Vinted blendet den Hilfetext zwischen Gebührenlabel und Betrag über die Deckkraft aus. Die bisherige Textauswertung las ihn mit und brach deshalb die Vorbereitung der Kasse ab. Der Worker liest Artikel, Gebühr, Versand, Zwischensumme, Guthabenabzug und Restbetrag über die von Vinted gekennzeichneten Felder. Bei älteren Ansichten ignoriert er ausgeblendete Texte und Tooltips.
+- In Brave die bestehende Übersicht ohne Zahlung geprüft. Mit der anonymisierten Seitenstruktur im isolierten Firefox den Fehler reproduziert und durch Weglassen nur des Hinweises eingegrenzt. Nach der Korrektur lief die Vorbereitung in beiden Varianten durch. Geänderte Versandkosten vor der Bestätigung, unplausible Summen und ungültige Beträge bleiben gesperrt. Kein Kauf und kein Test des geänderten Workers im Livebetrieb.
+
+## 2027-01-01 - Juna - Gesperrte Vinted-Konten im Kleiderschrank erkennen
+
+- Unter „Alle Konten“ steht im Dropdown und in der mobilen Auswahl ein kleines rotes „Gesperrt“ hinter dem Kontonamen. Im geschlossenen Filter behält der Name seine Breite. Die Auswahl und das Einblenden gesperrter Inserate funktionieren wie bisher.
+- Eine ausstehende Kontoprüfung oder ein getrenntes Konto erhält kein Schild. Beim Schalter für gesperrte Konten können Screenreader jetzt auch die Anzahl vorlesen.
+- Der lokale Vorabcheck und die Tests zur Prüfauswahl bestanden. In Chromium mit Testkonten bei 320, 390 und 1440 Pixeln in Hell und Dunkel geprüft, einschließlich Kontowechsel, Tastatur, Touch und AXE. Kein Test auf einem echten Handy.
+
 ## 2027-01-01 - Juna - Käuferangebote im Hintergrund und Vinted-Kasse
 
 - Angebotsdialog im Sniper und im Käuferchat beim Start schließen, laufenden Versand anzeigen und den Abgleich erst nach Bestätigung auslösen. Eine synchronisierte Ablehnung löst auch ohne neue Chatnachricht einmalig eine Meldung aus. Der Erstimport bleibt still.

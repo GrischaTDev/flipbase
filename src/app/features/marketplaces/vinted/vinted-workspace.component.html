@@ -185,6 +185,7 @@
   @if (store.selectedConnection(); as account) {
     <app-vinted-account-controls
       appearance="chips"
+      [showBanBadges]="showingListings()"
       [runtimeStatus]="runtimeStatus()"
       [connections]="store.connections()"
       [account]="account"

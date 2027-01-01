@@ -1998,10 +1998,12 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
       expect.objectContaining({ kind: 'publication', includeBanned: false }),
     );
     const bannedToggle = element.querySelector<HTMLButtonElement>(
-      'button[aria-label="Gesperrte Konten anzeigen"]',
+      'button[title="Gesperrte Konten einblenden"]',
     );
     expect(bannedToggle?.getAttribute('aria-pressed')).toBe('false');
-    expect(bannedToggle?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Gesperrte 1');
+    expect(bannedToggle?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Gesperrte Konten anzeigen, Anzahl 1',
+    );
 
     // Listenansicht prüft ebenfalls Abblendung, Deaktivierung des Links und Hinweis.
     fixture.componentInstance.setViewMode('list');
