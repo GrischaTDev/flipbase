@@ -1,5 +1,6 @@
 @let account = buyer.selected();
-@let listing = detail();
+@let listing = displayItem();
+@let current = detail();
 @let mode = action();
 <ng-template #sellerProfile>
   @if (listing && (listing.sellerName || listing.sellerReviews !== null)) {
@@ -24,17 +25,17 @@
     </div>
   }
 </ng-template>
-@if (account && listing && mode === 'buy') {
+@if (account && current && mode === 'buy') {
   <app-vinted-buyer-dialog
     [account]="account"
-    [item]="listing"
+    [item]="current"
     (closed)="action.set(null)"
     (finished)="closed.emit()"
   />
-} @else if (account && listing && (mode === 'message' || mode === 'offer')) {
+} @else if (account && current && (mode === 'message' || mode === 'offer')) {
   <app-vinted-buyer-contact
     [account]="account"
-    [item]="listing"
+    [item]="current"
     [mode]="mode"
     [originalTotalCents]="originalTotalCents()"
     (closed)="action.set(null)"
@@ -145,6 +146,10 @@
               <app-button variant="secondary" size="slim" (clicked)="buyer.accounts.reload()"
                 >Erneut laden</app-button
               >
+            } @else if (details.isLoading()) {
+              <span class="inline-flex items-center gap-2" role="status">
+                <app-loading-indicator /> Käuferkonto wird geprüft …
+              </span>
             } @else if (details.error()) {
               <span role="alert" class="text-fb-critical">{{ issue() }}</span>
               <app-button
@@ -162,12 +167,12 @@
               >
             } @else if (account?.executionMode === 'local') {
               <span>Wähle für den Kauf in Flipbase ein Cloud-Konto.</span>
-            } @else if ((listing && !listing.available) || item().is_hidden) {
+            } @else if ((current && !current.available) || item().is_hidden) {
               <app-badge tone="caution">Nicht kaufbar</app-badge>
-            } @else if (listing?.rateLimited) {
+            } @else if (current?.rateLimited) {
               <span role="alert" class="text-fb-critical"
                 >Angebote vorübergehend gesperrt.
-                @if (listing?.retryAt; as retryAt) {
+                @if (current?.retryAt; as retryAt) {
                   Erneut ab {{ retryAt | date: 'dd.MM.yyyy, HH:mm:ss' }}.
                 }
               </span>
@@ -178,7 +183,7 @@
                 (clicked)="details.reload()"
                 >Neu prüfen</app-button
               >
-            } @else if (listing?.options; as options) {
+            } @else if (current?.options; as options) {
               @if (options.remaining === 0) {
                 <span class="text-fb-critical"
                   >Tageslimit erreicht · 0 von {{ options.limit }} Angeboten übrig</span

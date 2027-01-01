@@ -163,6 +163,18 @@ describe('VintedBuyerService', () => {
     }
   });
 
+  it('behält beim Zurückwechseln nur die weiterhin gültigen Daten des unbeteiligten Kontos', async () => {
+    const other = { ...account, connectionId: 'd', externalAccountId: '99' };
+    fetchMock.mockImplementation(async () => Response.json({ kind: 'item', item }));
+    await service.readItem(account, '7');
+    await service.readItem(other, '7');
+    await (await service.connect(other)).close();
+    await service.readItem(account, '7');
+    expect(browser.open).toHaveBeenCalledTimes(3);
+    await service.readItem(other, '7');
+    expect(browser.open).toHaveBeenCalledTimes(4);
+  });
+
   it('meldet den gescheiterten Kassenwechsel, ohne Anbietertexte zu übernehmen', async () => {
     const checkout = TestBed.inject(VintedCheckoutService);
     fetchMock.mockResolvedValueOnce(

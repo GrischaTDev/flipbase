@@ -10,6 +10,17 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Die bisherige Schnittstelle bleibt über eine Ansicht erhalten. Nur der jeweilige Inhaber bekommt die Nummer entschlüsselt. Die Oberfläche bleibt unverändert. Berechtigte Datenbankadministratoren mit Zugriff auf Vault können die Daten weiterhin entschlüsseln.
 - Die Umstellung mit zwei Testnummern einschließlich Vorwahl und führender Null in isolierter Supabase geprüft. Über PostgREST die bisherigen Lese- und Schreibwege sowie den Fremdzugriff getestet. Die produktive Umstellung erfolgt erst mit dem Release. Ältere Sicherungen bleiben unverändert.
 
+## 2027-01-01 - Juna - Preisfeld im Vinted-Angebot rechts ausrichten
+
+- „Dein Preis“ steht rechts über den Beträgen. Der Maximalrabatt bleibt links als Textbutton ohne gelbe Fläche bedienbar, auch nach der Auswahl.
+- In vier Browserfällen auf Handy und Desktop im hellen und dunklen Modus die Ausrichtung, den übernommenen Mindestpreis, die Fehleranzeige und AXE geprüft. Der Versand war simuliert.
+
+## 2027-01-01 - Juna - Vinted-Angebote und Markieren über den Dialogrand
+
+- Vinteds Angebotsknopf heißt im geprüften Konto „bieten“. Der Worker erwartete „Bieten“ und meldete selbst bei fehlgeschlagenen Vorprüfungen einen nicht verfügbaren Artikel. Er wartet nun im richtigen Angebotsdialog auf die freigegebene Aktion und unterscheidet blockierte Artikel, abgebrochene Vorbereitung und unklaren Versand. Keine automatische Wiederholung.
+- Beim Kontowechsel bleiben Fotos und Verkäuferprofil sichtbar. Versand, Limit und Aktionen richten sich ausschließlich nach dem neu geprüften Konto. Der Maximalrabatt übernimmt Vinteds Mindestbetrag centgenau. Das Preisfeld ist schmaler, der Versand zeigt Fortschritt und erst nach Bestätigung einen grünen Haken.
+- Die gemeinsame Dialogsteuerung unterscheidet Markieren über den Rand von einem Klick auf den Hintergrund. Beide Fehler vor der Korrektur reproduziert. Anbieterablauf mit isoliertem Firefox und nachgestellten Antworten, Sniper und Postfach mit Maus, Touch und AXE geprüft. Den echten Vinted-Dialog ohne Versand angesehen. Keine echten Angebote oder Nachrichten gesendet und nichts gekauft.
+
 ## 2027-01-01 - Juna - Private Telefonnummer je Vinted-Konto hinterlegen
 
 - Im angemeldeten Konto liefert der Profilabruf nur den Bestätigungsstatus. Die Account-Einstellungen beziehen die maskierte Nummer über einen separaten Lesezugriff. Eine vollständige Anmeldenummer war darüber nicht verfügbar. Versandangaben sind kein verlässlicher Ersatz.

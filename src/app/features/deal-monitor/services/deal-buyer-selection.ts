@@ -14,7 +14,7 @@ export class DealBuyerSelection {
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly api = inject(VintedBuyerService);
-  private readonly key = computed(() => {
+  readonly selectionKey = computed(() => {
     const user = this.auth.currentUser();
     const workspace = this.workspace.currentWorkspace();
     return user &&
@@ -25,11 +25,11 @@ export class DealBuyerSelection {
       : undefined;
   });
   readonly accounts = resource({
-    params: this.key,
+    params: this.selectionKey,
     loader: () => this.api.listAccounts(),
   });
   private readonly saved = linkedSignal(() => {
-    const key = this.key();
+    const key = this.selectionKey();
     try {
       return key ? localStorage.getItem(key) : null;
     } catch {
@@ -37,7 +37,7 @@ export class DealBuyerSelection {
     }
   });
   private readonly available = computed(() =>
-    this.key() && this.accounts.hasValue() ? this.accounts.value() : [],
+    this.selectionKey() && this.accounts.hasValue() ? this.accounts.value() : [],
   );
   readonly selected = computed(() => {
     const accounts = this.available();
@@ -60,7 +60,7 @@ export class DealBuyerSelection {
   );
 
   select(connectionId: string | null): void {
-    const key = this.key();
+    const key = this.selectionKey();
     const account = this.available().find((entry) => entry.connectionId === connectionId);
     if (!key || !account) return;
     const value = accountKey(account);
