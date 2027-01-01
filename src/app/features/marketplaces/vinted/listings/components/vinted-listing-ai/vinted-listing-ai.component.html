@@ -78,10 +78,17 @@
                   [checked]="isSelected(row.key)"
                   (checkedChange)="toggleField(row.key, $event)"
                 />
+                @if (row.previous) {
+                  <p class="mt-1.5 pl-6 text-body wrap-anywhere text-fb-text-secondary">
+                    Bisher {{ row.previous }}
+                  </p>
+                }
                 <p
-                  class="mt-1.5 pl-6 text-sm whitespace-pre-line text-fb-text-primary"
-                  [class.opacity-50]="!isSelected(row.key)"
+                  class="mt-1.5 pl-6 text-sm wrap-anywhere whitespace-pre-line text-fb-text-primary"
                 >
+                  @if (row.previous) {
+                    <span class="font-medium">Vorschlag</span>
+                  }
                   {{ row.value }}
                 </p>
               </div>
@@ -108,7 +115,7 @@
           }
         </p>
         <p class="mt-2 text-sm">
-          Text optimieren {{ balance.prices['rewrite'] }} Credit · Mit Fotos vervollständigen
+          Text optimieren {{ balance.prices['rewrite'] }} Credit · Mit Fotos prüfen
           {{ balance.prices['details'] }} Credits · KI-Bildschritt
           {{ balance.prices['generate-background'] }} Credits
         </p>

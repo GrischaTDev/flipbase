@@ -1638,6 +1638,25 @@ describe('Vinted-Inserateditor', () => {
     expect(content.attributes['accessory_department_label']).toBe('Damen');
     expect(content.conditionLabel).toBe('Sehr gut');
     expect(content.colorLabels).toEqual(['Beige']);
+
+    component.applyListingAi({
+      department: { id: 575, label: 'Herren' },
+      brand: { id: 123, name: 'Nike' },
+      color: 'Weiß',
+      extras: [{ key: 'text_height', label: 'Länge', previous: '', value: '60', stored: '60' }],
+    });
+    await settle();
+    expect(component.fields.content()).toMatchObject({
+      attributes: {
+        accessory_department: '575',
+        accessory_department_label: 'Herren',
+        text_height: '60',
+      },
+      brandId: 123,
+      brandLabel: 'Nike',
+      colorLabels: ['Weiß'],
+      conditionLabel: 'Sehr gut',
+    });
   });
   it('übernimmt nach einem Kontowechsel keinen verspäteten Kategoriefehler des alten Kontos', async () => {
     const { component, connections } = setup();

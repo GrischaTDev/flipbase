@@ -4,6 +4,18 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Fotos und Artikeldetails beim Optimieren erneut prüfen
+
+- Der Vinted-Editor schickt beim Optimieren auch bei ausgefüllten Feldern alle vorhandenen Originalfotos (bis zu 20) und die Artikelangaben zur Prüfung. Eindeutige Korrekturen aus dem Artikelhinweis haben Vorrang. Mit Fotos gilt der bestehende Tarif für Bildanfragen.
+- Die Vorschau zeigt bisherige und vorgeschlagene Details einzeln. Wird die Kategorie abgewählt, gelten wieder die Auswahlwerte der bisherigen Kategorie. Die erste Vervollständigung und reine Textbearbeitung behalten ihren bisherigen Umfang.
+- Lokaler Vorabcheck mit Bau, Prüfauswahl, Docker-Kontext, 36 Deno-Tests und sieben Chromium-Fälle bestanden. Drei Unix-Prozesstests unter Windows übersprungen. Mit simulierten KI-Antworten vom Foto über zwei KI-Aufrufe bis zum gespeicherten Testentwurf mit korrigierter Kategorie und Farbe, abgewähltem Zustand und AXE geprüft. Keine Live-KI und keine Veröffentlichung.
+
+## 2027-01-01 - Juna - Artikelhinweise bei der Vinted-Optimierung geprüft
+
+- Beim Erstellen kann die KI leere Artikeldetails ergänzen. Bereits gesetzte Werte haben auch dann Vorrang, wenn der Artikelhinweis sie ausdrücklich korrigiert. Sind Kategorie, Marke, Größe, Zustand, Farbe und Material gefüllt, schickt der Editor beim Optimieren keine Fotos mehr mit.
+- Die Anfrage und die Auswertung mit einer simulierten KI-Antwort lokal geprüft. „Daunenjacke“ gelangte in den Titel, die gesetzte Kategorie „Steppjacken“ und die Farbe „Schwarz“ blieben bestehen. Bei leeren Feldern wurde „Weiß“ übernommen. Für „Daunenjacken“ reichte der Singular im Hinweis ohne Foto nicht aus, mit Bilddaten wurde die Kategorie übernommen.
+- Nur Analyse. Keine Live-Anfrage und keine Änderung am Inserat. Die Ursache der ursprünglichen Bilderkennung bleibt offen.
+
 ## 2027-01-01 - Juna - Beträge der Vinted-Kasse einzeln prüfen
 
 - Vinted blendet den Hilfetext zwischen Gebührenlabel und Betrag über die Deckkraft aus. Die bisherige Textauswertung las ihn mit und brach deshalb die Vorbereitung der Kasse ab. Der Worker liest Artikel, Gebühr, Versand, Zwischensumme, Guthabenabzug und Restbetrag über die von Vinted gekennzeichneten Felder. Bei älteren Ansichten ignoriert er ausgeblendete Texte und Tooltips.
