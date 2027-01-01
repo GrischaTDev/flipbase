@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  emptyVintedListingPhotoAdjustment,
   isNeutralVintedListingPhotoOptions,
   parseVintedListingPhotoOptions,
   remapVintedListingPhotoOptions,
@@ -10,6 +11,17 @@ describe('Vinted-Bildausgabeparameter', () => {
     const legacy = { resize: 1600, crops: {} };
     expect(parseVintedListingPhotoOptions(legacy, ['1'])).toEqual(legacy);
     expect(parseVintedListingPhotoOptions(undefined, [])).toEqual({ resize: null, crops: {} });
+  });
+  it('erkennt auch die Anpassung eines einzelnen Fotos als Bearbeitung der Reihe', () => {
+    const neutral = emptyVintedListingPhotoAdjustment();
+    const options = (warmth: number) => ({
+      resize: null,
+      crops: {},
+      photoAdjustments: { '1': { ...neutral, warmth } },
+    });
+    expect(isNeutralVintedListingPhotoOptions(options(8))).toBe(false);
+    expect(isNeutralVintedListingPhotoOptions(options(8), '2')).toBe(true);
+    expect(isNeutralVintedListingPhotoOptions(options(0))).toBe(true);
   });
   it('ordnet Rahmen und Filter denselben Originalen und Ausschnitten zu', () => {
     const options = {

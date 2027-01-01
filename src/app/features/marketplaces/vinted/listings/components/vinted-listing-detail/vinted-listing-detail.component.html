@@ -22,6 +22,9 @@
     [photos]="photoDrafts()"
     [readOriginal]="readPhotoForCrop"
     [listingTitle]="fields.form.controls.title.value"
+    [look]="photoLook.current()"
+    [backgroundReplacements]="photoLook.backgroundReplacements()"
+    (lookChange)="onPhotoLookChanged($event)"
     (closed)="closePhotoStudio()"
   />
 } @else if (editing() && entry(); as item) {

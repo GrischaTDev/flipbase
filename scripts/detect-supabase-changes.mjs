@@ -138,6 +138,7 @@ export const workerPathsUsedByApplication = [
   'services/marketplace-worker/src/vinted-listing-contracts.ts',
   'services/marketplace-worker/src/vinted-listing-form-controls.ts',
   'services/marketplace-worker/src/vinted-listing-form-mapping.ts',
+  'services/marketplace-worker/src/vinted-listing-photo-look.ts',
   'services/marketplace-worker/src/vinted-listing-photo-variants.ts',
   'services/marketplace-worker/src/vinted-listing-read-error.ts',
   'services/marketplace-worker/src/vinted-negotiation-contracts.ts',

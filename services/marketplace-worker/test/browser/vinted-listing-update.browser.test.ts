@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { renderVintedListingPhotoCrops } from '../../src/vinted-browser-listing-photo-crop.ts';
 import { test } from 'node:test';
 import { firefox, type Browser, type Page } from 'playwright';
 import { updateVintedListingContent } from '../../src/vinted-browser-listing-update.ts';
@@ -966,6 +967,116 @@ test('accepts crops only for desired photos and as a real cut-out', () => {
       () => parseVintedListingPhotoArrangement({ base: [first, second], desired: [first], crops }),
       JSON.stringify(crops),
     );
+});
+
+test('erlaubt das vollständige Bild nur zusammen mit einer gültigen Optik', () => {
+  const [first] = editFormPhotoUrls;
+  const full = { x: 0, y: 0, width: 1, height: 1, rotation: 0 };
+  const adjustments = {
+    exposure: 4,
+    contrast: 0,
+    warmth: -8,
+    tint: 3,
+    saturation: 0,
+    sharpness: 0,
+    denoise: 0,
+    straighten: 0.5,
+    flipX: false,
+  };
+  const parse = (look: unknown) =>
+    parseVintedListingPhotoArrangement({
+      base: [first],
+      desired: [first],
+      crops: { [first]: { ...full, look } },
+    }).crops?.[first]?.look;
+  assert.deepEqual(parse({ resize: null, adjustments }), { resize: null, adjustments });
+  const { tint, ...older } = adjustments;
+  assert.equal(tint, 3);
+  assert.deepEqual(parse({ resize: 1600, filter: 'soft', border: 'small', adjustments: older }), {
+    resize: 1600,
+    filter: 'soft',
+    border: 'small',
+    adjustments: older,
+  });
+  for (const look of [
+    null,
+    {},
+    { resize: 1000 },
+    { resize: null, filter: 'sepia' },
+    { resize: null, extra: 1 },
+    { resize: null, adjustments: { ...adjustments, warmth: 51 } },
+    { resize: null, adjustments: { ...adjustments, tint: 1.5 } },
+    { resize: null, adjustments: { ...adjustments, url: 'x' } },
+    { resize: null, adjustments: { exposure: 1 } },
+  ])
+    assert.throws(() => parse(look), JSON.stringify(look));
+});
+
+test('bearbeitet ein importiertes Foto mit der gewählten Farbtemperatur und Tönung', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await browser.newPage();
+    const source = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 40;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = 'rgb(120, 120, 120)';
+      context.fillRect(0, 0, 40, 40);
+      return canvas.toDataURL('image/png').split(',')[1]!;
+    });
+    const [first, second] = editFormPhotoUrls;
+    const adjustment = (warmth: number, tint: number) => ({
+      exposure: 0,
+      contrast: 0,
+      warmth,
+      tint,
+      saturation: 0,
+      sharpness: 0,
+      denoise: 0,
+      straighten: 0,
+      flipX: false,
+    });
+    const full = { x: 0, y: 0, width: 1, height: 1, rotation: 0 };
+    const files = await renderVintedListingPhotoCrops(
+      page,
+      parseVintedListingPhotoArrangement({
+        base: [first, second],
+        desired: [second, first],
+        crops: {
+          [first]: { ...full, look: { resize: null, adjustments: adjustment(-30, 0) } },
+          [second]: { ...full, look: { resize: null, adjustments: adjustment(0, 30) } },
+        },
+      }),
+      async () => ({ bytes: Buffer.from(source, 'base64'), mimeType: 'image/png' }),
+    );
+    assert.deepEqual(
+      files.map(({ index }) => index),
+      [0, 1],
+    );
+    const pixels = await page.evaluate(
+      (images) =>
+        Promise.all(
+          images.map(async (base64) => {
+            const image = new Image();
+            image.src = 'data:image/jpeg;base64,' + base64;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = image.naturalWidth;
+            canvas.height = image.naturalHeight;
+            const context = canvas.getContext('2d')!;
+            context.drawImage(image, 0, 0);
+            return [canvas.width, canvas.height, ...context.getImageData(20, 20, 1, 1).data];
+          }),
+        ),
+      files.map(({ bytes }) => Buffer.from(bytes).toString('base64')),
+    );
+    const [magenta, cool] = pixels as [number[], number[]];
+    assert.deepEqual([magenta[0], magenta[1], cool[0], cool[1]], [40, 40, 40, 40]);
+    assert.ok(magenta[3]! < magenta[2]! && magenta[3]! < magenta[4]!, JSON.stringify(magenta));
+    assert.ok(cool[2]! < cool[4]!, JSON.stringify(cool));
+  } finally {
+    await browser.close();
+  }
 });
 
 test('confirms a cropped arrangement only with a new photo at the cropped place', () => {

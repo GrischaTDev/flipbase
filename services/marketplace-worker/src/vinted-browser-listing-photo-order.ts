@@ -2,7 +2,11 @@ import { setTimeout as wait } from 'node:timers/promises';
 import type { Page } from 'playwright';
 import { observeVintedPhotoUpload } from './vinted-browser-listing-photos.ts';
 import { VintedListingReadError } from './vinted-listing-read-error.ts';
-import type { VintedListingPhotoCrop } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
+import type {
+  VintedListingPhotoCrop,
+  VintedListingPhotoEdit,
+} from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
+import { parseVintedListingPhotoLook } from './vinted-listing-photo-look.ts';
 import {
   vintedListingFormSelector,
   collectVintedListingPhotoState,
@@ -25,13 +29,13 @@ export {
 /**
  * Gewünschte Fotos eines bestehenden Inserats: `base` ist der Stand, auf dem die Änderung beruht,
  * `desired` eine Auswahl daraus in neuer Reihenfolge. `crops` nennt je Foto aus `desired` einen
- * Ausschnitt; dieses Foto wird durch eine zugeschnittene Kopie an derselben Stelle ersetzt.
+ * Ausschnitt und bei Bedarf die Optik; eine fertige Kopie ersetzt dieses Foto an derselben Stelle.
  * Andere neue Fotos gehören nicht hierher.
  */
 export interface VintedListingPhotoArrangement {
   readonly base: readonly string[];
   readonly desired: readonly string[];
-  readonly crops?: Readonly<Record<string, VintedListingPhotoCrop>>;
+  readonly crops?: Readonly<Record<string, VintedListingPhotoEdit>>;
   /** Nur intern: bereits fertig bearbeitete Dateien, nullbasiert in `desired`. */
   readonly replacementIndexes?: readonly number[];
 }
@@ -40,12 +44,14 @@ const rotations = [0, 90, 180, 270];
 const fraction = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 
-/** Ein Ausschnitt in Bildanteilen; er muss im Bild liegen und darf es nicht vollständig abdecken. */
-function parseCrop(input: unknown): VintedListingPhotoCrop {
+/** Ein Ausschnitt in Bildanteilen. Das vollständige Bild ist nur zusammen mit einer Optik erlaubt. */
+function parseEdit(input: unknown): VintedListingPhotoEdit {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw invalid();
   const keys = Object.keys(input);
+  const look = 'look' in input ? parseVintedListingPhotoLook(input.look) : undefined;
+  if (look === null) throw invalid();
   if (
-    keys.length !== 5 ||
+    keys.length !== (look ? 6 : 5) ||
     !['x', 'y', 'width', 'height', 'rotation'].every((key) => keys.includes(key))
   )
     throw invalid();
@@ -60,10 +66,17 @@ function parseCrop(input: unknown): VintedListingPhotoCrop {
     x + width > 1.000001 ||
     y + height > 1.000001 ||
     !rotations.includes(rotation as number) ||
-    (x === 0 && y === 0 && width === 1 && height === 1 && rotation === 0)
+    (!look && x === 0 && y === 0 && width === 1 && height === 1 && rotation === 0)
   )
     throw invalid();
-  return { x, y, width, height, rotation: rotation as VintedListingPhotoCrop['rotation'] };
+  return {
+    x,
+    y,
+    width,
+    height,
+    rotation: rotation as VintedListingPhotoCrop['rotation'],
+    ...(look ? { look } : {}),
+  };
 }
 
 function invalid(): Error {
@@ -99,7 +112,7 @@ export function parseVintedListingPhotoArrangement(input: unknown): VintedListin
   return {
     base: [...base],
     desired: [...desired],
-    crops: Object.fromEntries(entries.map(([url, crop]) => [url, parseCrop(crop)])),
+    crops: Object.fromEntries(entries.map(([url, crop]) => [url, parseEdit(crop)])),
   };
 }
 

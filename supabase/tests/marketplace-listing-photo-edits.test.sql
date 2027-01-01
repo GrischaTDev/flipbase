@@ -91,7 +91,7 @@ create function pg_temp.confirm(
     pg_temp.replacements(), urls, coalesce(content, (select v from edits where k = 'content')))
 $$;
 
-select ok(not has_function_privilege('anon', 'public.marketplace_reserve_listing_edit_image(uuid,uuid,uuid,text,text,bigint,jsonb)', 'execute'), 'Keine anonymen Reservierungen');
+select ok(not has_function_privilege('anon', 'public.marketplace_reserve_listing_edit_image(uuid,uuid,uuid,text,text,bigint,jsonb,jsonb,text)', 'execute'), 'Keine anonymen Reservierungen');
 select ok(not has_function_privilege('authenticated', 'public.marketplace_account_action_prepare_photos(uuid,uuid,uuid,bigint,uuid,jsonb)', 'execute'), 'Nur Worker hinterlegen Fotobelege');
 select ok(not has_function_privilege('anon', 'public.marketplace_account_action_prepare_photos(uuid,uuid,uuid,bigint,uuid,jsonb)', 'execute'), 'Kein anonymer Zugriff auf Fotobelege');
 select ok(not has_function_privilege('authenticated', 'public.marketplace_listing_edit_photos(uuid,uuid,uuid,text,text,uuid,text[],text[],jsonb,text[])', 'execute'), 'Nur Worker lesen die gebundene Bildauswahl');

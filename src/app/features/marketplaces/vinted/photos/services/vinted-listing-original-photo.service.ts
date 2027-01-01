@@ -189,6 +189,7 @@ export class VintedListingOriginalPhotoService {
         localImageIds: images.map((image) => image.id),
         localImagePaths: Object.fromEntries(images.map((image) => [image.id, image.storagePath])),
         localImageCrops,
+        localPhotoOptions: currentPhotoOptions,
         imageCrops,
         coverCrop: imageCrops[0],
         imageUrls,

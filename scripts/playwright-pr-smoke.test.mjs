@@ -336,8 +336,8 @@ test('direkt geänderte unmarkierte Browserdatei läuft vollständig', async () 
 test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche Bedienfälle', async () => {
   const { selected } = await listPlan(['e2e/vinted-listing-edge-cases.spec.ts']);
   const complete = await listTests('playwright.config.ts', ['vinted-listing-edge-cases.spec.ts']);
-  assert.equal(complete.selected.length, 58);
-  assert.equal(selected.length, 39);
+  assert.equal(complete.selected.length, 59);
+  assert.equal(selected.length, 40);
   for (const width of [390, 1440]) {
     const categoryChange = `Kategoriewechsel übernimmt passende Angaben und nennt die fehlende Größe bei ${width}px`;
     const filterRing = `zeigt die aktive Kontoumrandung auf allen Seiten bei ${width}px`;
@@ -714,9 +714,10 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // Aktionsdrawer, KI-Verbrauch und KI-Textvorschlag behalten beide Bedienvarianten.
   // Kachelabstände und der abgeschnittene Fokusring behalten ihre eigenen Darstellungsfälle.
   // Das Fortsetzen eines unklaren Relists außerhalb des Vinted-Bereichs ist ein eigener Fall.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 90);
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 91);
   for (const useCase of [
     'Flipbase-Fotos vor dem ersten Abgleich bearbeiten',
+    'Farben eines veröffentlichten Inserats an ein Referenzfoto angleichen',
     'Kleiderschrank zeigt den gespeicherten Zuschnitt',
     'Vinted-Monitor zeigt EU-Zahlen ohne Rückmeldungen und trennt den Arbeitsbereich',
     'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',

@@ -62,11 +62,12 @@ test('trägt den SMS-Code in das überlagerte Codefeld ein, das selbst absendet'
     const page = await browser.newPage();
     const sent: string[] = [];
     await openFixture(page, smsCodePage, sent);
-    assert.equal(
-      await submitVintedRegistrationStep(page, 'code', '4321', async () => undefined),
-      'submitted',
-    );
-    await page.waitForResponse('https://www.vinted.de/synthetic-session');
+    // Das Feld sendet beim Eintippen selbst ab; die Antwort kann vor dem Rückgabewert da sein.
+    const [, result] = await Promise.all([
+      page.waitForResponse('https://www.vinted.de/synthetic-session'),
+      submitVintedRegistrationStep(page, 'code', '4321', async () => undefined),
+    ]);
+    assert.equal(result, 'submitted');
     assert.deepEqual(sent, ['pin=4321']);
   } finally {
     await browser.close();

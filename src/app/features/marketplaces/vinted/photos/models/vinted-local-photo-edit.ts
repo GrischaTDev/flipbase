@@ -1,14 +1,20 @@
 import type { ImageCrop } from '../../../../../core/models/image-crop';
 import type { MarketplaceEntry } from '../../../shared/models/marketplace-read.models';
-import { parseVintedImageCrop } from './vinted-listing-photo-options';
+import {
+  parseVintedImageCrop,
+  parseVintedListingPhotoOptions,
+} from './vinted-listing-photo-options';
+import type { VintedPhotoSeriesLook } from './vinted-photo-series-look';
 
 export interface VintedPhotoEdit {
   readonly base: readonly string[];
   readonly arranged: readonly string[] | null;
   readonly crops: Readonly<Record<string, ImageCrop>>;
+  /** Nur bei geänderter Optik. */
+  readonly look?: VintedPhotoSeriesLook;
 }
 
-/** Ausschließlich Koordinaten und Bildkennungen. Keine Dateien oder signierten Vorschauen. */
+/** Ausschließlich Koordinaten, Reglerwerte und Bildkennungen. Keine Dateien oder signierten Vorschauen. */
 export function photoEditKey(userId: string, entry: MarketplaceEntry): string {
   return (
     'flipbase:vinted:photo-edit:' +
@@ -53,7 +59,11 @@ export function readPhotoEdit(key: string, base: readonly string[]): VintedPhoto
       if (!crop || !(arranged ?? base).includes(id)) return;
       crops[id] = crop;
     }
-    return { base, arranged, crops };
+    if (!('look' in value)) return { base, arranged, crops };
+    const look = value.look;
+    if (!look || typeof look !== 'object' || 'crops' in look) return;
+    const { crops: _, ...parsed } = parseVintedListingPhotoOptions({ ...look, crops: {} }, base);
+    return { base, arranged, crops, look: parsed };
   } catch {
     return;
   }
