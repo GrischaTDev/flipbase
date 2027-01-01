@@ -73,7 +73,18 @@
           >
         </div>
         <div class="flex min-h-20 items-start gap-3 pointer-coarse:min-h-24">
-          <div class="w-36 max-w-1/2">
+          @if (maxDiscount(); as discount) {
+            <app-button
+              class="mt-6.5"
+              variant="plain"
+              size="slim"
+              [disabled]="locked()"
+              [ariaPressed]="offerPrice() === discount.price"
+              (clicked)="offerPrice.set(discount.price)"
+              >Maximalrabatt · {{ discount.percent }} %</app-button
+            >
+          }
+          <div class="ml-auto w-36 max-w-1/2">
             <app-number-input
               label="Dein Preis"
               [unit]="listing.currency"
@@ -87,17 +98,6 @@
               [error]="offerError()"
             />
           </div>
-          @if (maxDiscount(); as discount) {
-            <app-button
-              class="mt-6.5"
-              [variant]="offerPrice() === discount.price ? 'primary' : 'secondary'"
-              size="slim"
-              [disabled]="locked()"
-              [ariaPressed]="offerPrice() === discount.price"
-              (clicked)="offerPrice.set(discount.price)"
-              >Maximalrabatt · {{ discount.percent }} %</app-button
-            >
-          }
         </div>
         @let total = offerTotal();
         <dl

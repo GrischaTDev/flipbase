@@ -4,6 +4,11 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Preisfeld im Vinted-Angebot rechts ausrichten
+
+- „Dein Preis“ steht rechts über den Beträgen. Der Maximalrabatt bleibt links als Textbutton ohne gelbe Fläche bedienbar, auch nach der Auswahl.
+- In vier Browserfällen auf Handy und Desktop im hellen und dunklen Modus die Ausrichtung, den übernommenen Mindestpreis, die Fehleranzeige und AXE geprüft. Der Versand war simuliert.
+
 ## 2027-01-01 - Juna - Vinted-Angebote und Markieren über den Dialogrand
 
 - Vinteds Angebotsknopf heißt im geprüften Konto „bieten“. Der Worker erwartete „Bieten“ und meldete selbst bei fehlgeschlagenen Vorprüfungen einen nicht verfügbaren Artikel. Er wartet nun im richtigen Angebotsdialog auf die freigegebene Aktion und unterscheidet blockierte Artikel, abgebrochene Vorbereitung und unklaren Versand. Keine automatische Wiederholung.
