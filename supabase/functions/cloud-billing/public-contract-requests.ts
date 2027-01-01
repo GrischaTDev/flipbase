@@ -177,7 +177,7 @@ async function sendContractRequestEmails(
   if (!data) return;
   const row = data as ReceivedRequest;
   const receipt = receiptFor(row);
-  const operator = Deno.env.get('CLOUD_BILLING_CANCELLATION_EMAIL') || 'kontakt@flipbase.de';
+  const operator = Deno.env.get('CLOUD_BILLING_CANCELLATION_EMAIL') || 'hello@flipbase.de';
   const deliver = async (
     recipient: string,
     subject: string,
