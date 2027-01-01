@@ -430,6 +430,74 @@ Deno.test(
     assertEquals(JSON.parse(request.input[0].content[0].text).articleNotes, undefined);
   },
 );
+Deno.test('Die erneute Prüfung korrigiert belegte Details auch in Titel und Beschreibung', () => {
+  const categoryChoices = ['Damen > Steppjacken', 'Damen > Daunenjacken'];
+  const body = {
+    action: 'optimize',
+    reviewDetails: true,
+    facts: {
+      ...jacketFacts,
+      category: categoryChoices[0],
+      audience: 'Damen',
+      description: '🎨 Farbe: Schwarz\n#Steppjacke',
+    },
+    photos: Array(20).fill(photo),
+    articleNotes: 'Daunenjacke, nicht Steppjacke. Weiß, nicht Schwarz.',
+    categoryChoices,
+    extraFields: [{ key: 'text_height', label: 'Länge (cm)', value: '65' }],
+  };
+  const input = readSuggestionInput(body);
+  const request = listingSuggestionRequest(input);
+  const sent = JSON.parse(request.input[0].content[0].text);
+  assertEquals(input.images.length, 20);
+  assertEquals(input.creditOperation, 'details');
+  assertEquals(sent.categoryChoices, categoryChoices);
+  assertEquals(sent.audience, 'Damen');
+  assertEquals(sent.extraFields, body.extraFields);
+  assertMatch(request.instructions, /KORREKTURPRÜFUNG/u);
+  const corrected = {
+    ...jacketCopy,
+    articleType: 'Daunenjacke',
+    category: categoryChoices[1],
+    color: 'Weiß',
+    brand: 'Adidas',
+    audience: 'Damen',
+    size: 'M',
+    condition: 'Sehr gut',
+    material: 'Daunen',
+    keywords: [],
+    hashtags: ['Winter', 'Jacke', 'Daunenjacke', 'Adidas', 'Damen'],
+    intro: 'Ich verkaufe eine weiße Daunenjacke.',
+    extraFields: { text_height: ['68'], ignored: ['x'] },
+  };
+  const result = parseSuggestionResult(providerResult(corrected), input);
+  assertEquals(result.title, 'Adidas Daunenjacke Gr. M Damen Weiß');
+  assertEquals(result.category, categoryChoices[1]);
+  assertEquals(result.color, 'Weiß');
+  assertEquals(result.extraFields, { text_height: ['68'] });
+  assertMatch(
+    result.description,
+    /Größe: M\n🎨 Farbe: Weiß\n🧵 Material: Daunen\n✨ Zustand: Sehr gut/u,
+  );
+  assertEquals(/Steppjacke|Schwarz/u.test(result.description), false);
+  assertThrows(() => readSuggestionInput({ ...body, photos: Array(21).fill(photo) }));
+  assertThrows(() => readSuggestionInput({ ...body, extraFields: [{ key: '__proto__' }] }));
+  const photosOnly = readSuggestionInput({ ...body, articleNotes: '' });
+  assertEquals(parseSuggestionResult(providerResult(corrected), photosOnly).color, 'Weiß');
+  const withoutPhotos = readSuggestionInput({ ...body, photos: [] });
+  const resultFromNotes = parseSuggestionResult(
+    providerResult({ ...corrected, brand: '', size: 'unbekannt' }),
+    withoutPhotos,
+  );
+  assertEquals(resultFromNotes.category, categoryChoices[1]);
+  assertEquals(resultFromNotes.color, 'Weiß');
+  assertEquals(resultFromNotes.brand, 'Nike');
+  assertEquals(resultFromNotes.size, 'L');
+  assertEquals(resultFromNotes.condition, 'Gut');
+  assertEquals(resultFromNotes.material, '');
+  assertEquals(resultFromNotes.extraFields, {});
+});
+
 Deno.test('Neue Inserate erfordern begrenzte echte Bilddaten', () => {
   assertEquals(readSuggestionInput({ action: 'details', facts, photos: [photo] }).images.length, 1);
   for (const photos of [
