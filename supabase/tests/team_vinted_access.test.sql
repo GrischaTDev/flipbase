@@ -55,6 +55,19 @@ insert into public.vinted_account_phones(workspace_id,connection_id,phone_number
   values (:'team',:'connection','01700000001');
 select is((select phone_number from public.vinted_account_phones),'01700000001',
   'Die private Nummer behält die führende Null');
+select id as phone_id from public.vinted_account_phones where connection_id=:'connection' \gset
+select throws_ok($$select public.vinted_account_phone_key()$$,'42501',null,
+  'Auch der Inhaber kann den Schlüssel nicht abrufen');
+select throws_ok($$select encrypted_phone_number from public.vinted_account_phone_entries$$,'42501',null,
+  'Die Anwendung liest keine verschlüsselten Rohdaten');
+select throws_ok($$update public.vinted_account_phone_entries set encrypted_phone_number='abc'$$,'42501',null,
+  'Die Anwendung kann die Verschlüsselung beim Schreiben nicht umgehen');
+reset role;
+select ok((select position(convert_to('01700000001','utf8') in encrypted_phone_number)=0
+  and extensions.pgp_sym_decrypt(encrypted_phone_number,public.vinted_account_phone_key())='01700000001'
+  from public.vinted_account_phone_entries where id=:phone_id),
+  'Die gespeicherte Nummer ist verschlüsselt und vollständig wiederherstellbar');
+set local role authenticated;
 update public.vinted_account_phones set phone_number='+491700000002' where connection_id=:'connection';
 select is((select phone_number from public.vinted_account_phones),'+491700000002',
   'Der Inhaber kann seine Zuordnung ändern');
@@ -70,6 +83,8 @@ select is((select payout_allowed from public.marketplace_read_wallet_balances(
 select set_config('request.jwt.claim.sub',:'seller',true);
 select ok(not public.marketplace_can_manage(:'team'),'Verkauf gewährt keine Kontoverwaltung');
 select is_empty($$select 1 from public.vinted_account_phones$$,'Das Team sieht keine Telefonnummern');
+select is(public.read_vinted_account_phone(:phone_id),null::text,
+  'Auch mit bekannter Zeilen-ID kann das Team die Nummer nicht entschlüsseln');
 select is_empty($$update public.vinted_account_phones set phone_number='01700000004' returning id$$,
   'Das Team kann die Nummer nicht ändern');
 select is_empty($$delete from public.vinted_account_phones returning id$$,'Das Team kann die Nummer nicht löschen');
@@ -156,7 +171,7 @@ insert into public.marketplace_connections(workspace_id,display_name) values (:'
 insert into public.vinted_account_phones(workspace_id,connection_id,user_id,phone_number)
   values (:'team',:'temporary_connection',:'owner','01700000005');
 delete from public.marketplace_connections where id=:'temporary_connection';
-select is_empty(format('select 1 from public.vinted_account_phones where connection_id=%L',:'temporary_connection'),
+select is_empty(format('select 1 from public.vinted_account_phone_entries where connection_id=%L',:'temporary_connection'),
   'Das Entfernen der Kontoverbindung löscht auch die Telefonnummer');
 select * from finish();
 rollback;

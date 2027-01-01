@@ -12166,39 +12166,39 @@ export type Database = {
           },
         ]
       }
-      vinted_account_phones: {
+      vinted_account_phone_entries: {
         Row: {
           connection_id: string
+          encrypted_phone_number: string
           id: number
-          phone_number: string
           user_id: string
           workspace_id: string
         }
         ComputedFields: never
         Insert: {
           connection_id: string
+          encrypted_phone_number: string
           id?: never
-          phone_number: string
           user_id?: string
           workspace_id: string
         }
         Update: {
           connection_id?: string
+          encrypted_phone_number?: string
           id?: never
-          phone_number?: string
           user_id?: string
           workspace_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "vinted_account_phones_workspace_id_connection_id_fkey"
+            foreignKeyName: "vinted_account_phone_entries_workspace_id_connection_id_fkey"
             columns: ["workspace_id", "connection_id"]
             isOneToOne: false
             referencedRelation: "marketplace_connections"
             referencedColumns: ["workspace_id", "id"]
           },
           {
-            foreignKeyName: "vinted_account_phones_workspace_id_user_id_fkey"
+            foreignKeyName: "vinted_account_phone_entries_workspace_id_user_id_fkey"
             columns: ["workspace_id", "user_id"]
             isOneToOne: false
             referencedRelation: "workspace_members"
@@ -13877,6 +13877,46 @@ export type Database = {
         }
         ComputedFields: never
         Relationships: []
+      }
+      vinted_account_phones: {
+        Row: {
+          connection_id: string
+          id: number
+          phone_number: string | null
+          user_id: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          connection_id?: string | null
+          id?: number | null
+          phone_number?: string | null
+          user_id?: string | null
+          workspace_id?: string | null
+        }
+        Update: {
+          connection_id?: string | null
+          id?: number | null
+          phone_number?: string | null
+          user_id?: string | null
+          workspace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vinted_account_phone_entries_workspace_id_connection_id_fkey"
+            columns: ["workspace_id", "connection_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_connections"
+            referencedColumns: ["workspace_id", "id"]
+          },
+          {
+            foreignKeyName: "vinted_account_phone_entries_workspace_id_user_id_fkey"
+            columns: ["workspace_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_members"
+            referencedColumns: ["workspace_id", "user_id"]
+          },
+        ]
       }
     }
     Functions: {
@@ -19256,6 +19296,7 @@ export type Database = {
         }
         Returns: Json
       }
+      read_vinted_account_phone: { Args: { p_id: number }; Returns: string }
       readable_workspace_ids: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -20483,6 +20524,10 @@ export type Database = {
           p_removals: Json
         }
         Returns: undefined
+      }
+      vinted_account_phone_key: {
+        Args: Record<PropertyKey, never>
+        Returns: string
       }
       vinted_cloud_account_capacity: {
         Args: { p_workspace_id: string }
