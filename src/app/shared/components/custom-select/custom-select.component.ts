@@ -33,6 +33,8 @@ export interface SelectOption<T = string> {
   searchText?: string;
   badgeClass?: string;
   badge?: { readonly text: string; readonly tone: BadgeTone };
+  /** Status nur in der geöffneten Liste, damit der gewählte Wert den ganzen Platz behält. */
+  listBadge?: SelectOption<T>['badge'];
   colorClass?: string;
   /** Anzahl rechts in der geöffneten Liste; im geschlossenen Feld nicht sichtbar. */
   count?: number;
