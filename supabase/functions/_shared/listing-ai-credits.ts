@@ -7,7 +7,8 @@ type ListingAiOperation =
   | 'extract-foreground'
   | 'generate-background'
   | 'replace-background'
-  | 'generate-tryon';
+  | 'generate-tryon'
+  | 'studio-light';
 
 export function betaMonthlyCredits(): number {
   const value = Deno.env.get('LISTING_AI_MONTHLY_CREDITS') ?? '1000';
@@ -50,6 +51,7 @@ export const listingAiPrices: Record<ListingAiOperation, number> = {
   'generate-background': 10,
   'replace-background': 20,
   'generate-tryon': 10,
+  'studio-light': 10,
 };
 
 export class ListingCreditError extends Error {

@@ -113,6 +113,7 @@ export class VintedListingAiComponent {
     'generate-background': 'Hintergrund',
     'replace-background': 'Manuell markierter Hintergrund',
     'generate-tryon': 'KI-Tragebild',
+    'studio-light': 'KI-Studiolicht',
   };
   private readonly api = inject(VintedListingAiService);
   private controller: AbortController | null = null;

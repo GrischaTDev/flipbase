@@ -14,6 +14,7 @@ export const aiSystemPromptKeys = [
   'photo_background_reference',
   'photo_background_replace',
   'photo_tryon_fidelity',
+  'photo_studio_light',
 ] as const;
 
 export type AiSystemPromptKey = (typeof aiSystemPromptKeys)[number];
@@ -101,6 +102,13 @@ const photoTryonFidelity = lines(
   'Adjust only the drape, folds, occlusion, and local contact shadows needed to show the item being worn naturally. Do not invent markings or add text or watermarks.',
 );
 
+const photoStudioLight = lines(
+  'Relight the supplied second-hand marketplace photograph as if the same scene had been lit by two large softboxes, one on each side of the camera. Change the lighting only.',
+  'Make the exposure bright, even and neutral. Remove the colour cast of room lamps, lift dark areas and soften uneven brightness and hard shadows, without blown-out highlights. Keep natural soft contact shadows.',
+  'The item being sold must stay exactly as it is: same position, scale, outline, folds, pattern, logos, letters, seams, texture, wear and stains. Show its true colour in neutral light. Never recolour it, never make white or black fabric grey and never make the item look newer.',
+  'Keep the same background, objects, camera position, perspective, crop and framing. Do not move, add, remove, replace, smooth or redraw anything. Any plain padding at the outer edges stays plain.',
+);
+
 export const defaultAiSystemPrompts: AiSystemPromptTexts = {
   listing_core: listingCore,
   listing_complete: listingComplete,
@@ -110,6 +118,7 @@ export const defaultAiSystemPrompts: AiSystemPromptTexts = {
   photo_background_reference: photoBackgroundReference,
   photo_background_replace: photoBackgroundReplace,
   photo_tryon_fidelity: photoTryonFidelity,
+  photo_studio_light: photoStudioLight,
 };
 
 export interface AiSystemPromptEntry {

@@ -18,6 +18,11 @@ app-shell.fb-admin {
   background: var(--fb-sidebar-current);
   box-shadow: none;
 
+  &.fb-page-tabs-full {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    width: 100%;
+  }
+
   &.fb-filter-tabs {
     gap: 2px;
     padding: 3px;

@@ -22,7 +22,7 @@ create table public.vinted_media_library (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   folder_id uuid,
-  source text not null check (source in ('upload', 'ai_background', 'ai_tryon')),
+  source text not null check (source in ('upload', 'ai_background', 'ai_tryon', 'ai_studio_light')),
   label text not null default '' check (length(label) <= 120),
   storage_path text not null unique check (
     storage_path ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg|png)$'
@@ -40,7 +40,7 @@ create table public.vinted_media_library (
 );
 
 comment on table public.vinted_media_library is
-  'Gespeicherte Vinted-Mediathek-Bilder (eigene Uploads sowie KI-Hintergründe und KI-Tragebilder) mit 500-MiB-Limit pro Arbeitsbereich.';
+  'Gespeicherte Vinted-Mediathek-Bilder (eigene Uploads sowie KI-Hintergründe, KI-Tragebilder und KI-Studiolicht) mit 500-MiB-Limit pro Arbeitsbereich.';
 
 create index vinted_media_library_workspace_idx
   on public.vinted_media_library(workspace_id, created_at desc);
@@ -90,7 +90,7 @@ as $$
     'usedBytes', coalesce(sum(byte_size), 0),
     'limitBytes', 524288000,
     'totalCount', count(*)::integer,
-    'aiCount', count(*) filter (where source in ('ai_background', 'ai_tryon'))::integer,
+    'aiCount', count(*) filter (where source <> 'upload')::integer,
     'uploadCount', count(*) filter (where source = 'upload')::integer
   )
   from public.vinted_media_library

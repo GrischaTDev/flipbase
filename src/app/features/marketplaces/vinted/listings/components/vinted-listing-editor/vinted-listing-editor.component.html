@@ -25,7 +25,7 @@
     [cropEditorOpen]="!!studio.croppingPhotoFile()"
     [cropError]="studio.cropPhotoError()"
     [previewOverrides]="photos.galleryPreviewOverrides()"
-    [mediaFolderId]="studio.currentAiListingFolderId()"
+    [storeResult]="studio.storeStudioResult"
     [initialTab]="studio.photoStudioInitialTab()"
     (closed)="studio.closePhotoStudio()"
     (photoSelected)="studio.selectRelistPhoto($event)"
@@ -38,16 +38,17 @@
     (sliderChange)="studio.onPhotoSlider($event.key, $event.value)"
     (sliderWheel)="studio.onPhotoSliderWheel($event.key, $event.event)"
     (sliderReset)="studio.resetSinglePhotoSlider($event)"
-    (colorsMatched)="studio.applyColorMatch($event)"
     (rotate90)="studio.rotateSelectedPhoto90()"
     (flipX)="studio.togglePhotoFlipX()"
     (cropRequested)="studio.openSelectedPhotoCropper()"
     (backgroundReplacementRemoved)="studio.removeBackgroundReplacement()"
+    (lightAccepted)="studio.acceptStudioLight($event)"
     (photoAdded)="studio.addStudioPhoto($event)"
   >
     <app-relist-photo-background-editor
       studio-background-editor
       [prepare]="studio.prepareStudioBackground"
+      [storeResult]="studio.storeStudioResult"
       [workspaceId]="session.workspaceId()"
       [photos]="photos.images()"
       [photoKey]="photos.selectedPhoto()?.key ?? ''"

@@ -2,7 +2,7 @@ export const VINTED_MEDIA_LIBRARY_LIMIT_BYTES = 524_288_000; // 500 MiB
 export const VINTED_MEDIA_LIBRARY_MAX_FILE_BYTES = 15_728_640; // 15 MiB
 export const VINTED_MEDIA_FOLDER_NAME_MAX_LENGTH = 80;
 
-export type VintedMediaSource = 'upload' | 'ai_background' | 'ai_tryon';
+export type VintedMediaSource = 'upload' | 'ai_background' | 'ai_tryon' | 'ai_studio_light';
 export type VintedMediaFilter = 'all' | 'ai' | 'upload';
 export type VintedMediaFolderKind = 'custom' | 'ai_listing';
 
@@ -46,7 +46,7 @@ export const EMPTY_VINTED_MEDIA_USAGE: VintedMediaUsage = {
 };
 
 export function isAiMediaSource(source: VintedMediaSource): boolean {
-  return source === 'ai_background' || source === 'ai_tryon';
+  return source !== 'upload';
 }
 
 export function mediaSourceBadgeLabel(source: VintedMediaSource): string {
@@ -55,6 +55,8 @@ export function mediaSourceBadgeLabel(source: VintedMediaSource): string {
       return 'KI-Hintergrund';
     case 'ai_tryon':
       return 'KI-Tragebild';
+    case 'ai_studio_light':
+      return 'KI-Studiolicht';
     default:
       return 'Hochgeladen';
   }

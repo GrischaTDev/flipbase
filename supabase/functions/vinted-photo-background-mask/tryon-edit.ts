@@ -1,13 +1,17 @@
-import { OPENAI_BACKGROUND_MODEL, OpenAiBackgroundError } from './background-edit.ts';
+import { OPENAI_BACKGROUND_MODEL } from './background-edit.ts';
 import { defaultAiSystemPrompts, type AiSystemPromptTexts } from '../_shared/ai-system-prompts.ts';
-import { decodeBase64, hasPngSignature, parseImageDataUri } from './provider.ts';
+import {
+  IMAGE_EDIT_SIZES,
+  type ImageEditSize,
+  type ImageEditSource,
+  type ReportImageUsage,
+  requestImageEdit,
+} from './image-edit-request.ts';
+import { parseImageDataUri } from './provider.ts';
 
-const OPENAI_IMAGE_EDIT_URL = 'https://api.openai.com/v1/images/edits';
-const SUPPORTED_TRYON_SIZES = ['1024x1536', '1024x1024', '1536x1024'] as const;
 const MAX_TRYON_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_CUSTOM_PROMPT_CHARS = 300;
 
-export type TryonImageSize = (typeof SUPPORTED_TRYON_SIZES)[number];
 export type TryonGarmentSlot =
   'scarf' | 'top' | 'jacket' | 'pants' | 'dress' | 'bag' | 'shoes' | 'accessory' | 'other';
 export type TryonFraming = 'full_body' | 'upper_body' | 'closeup' | 'flatlay';
@@ -66,21 +70,9 @@ export interface TryonEditInput {
   readonly style: TryonStyle;
   readonly setting: TryonSetting;
   readonly customPrompt: string;
-  readonly size: TryonImageSize;
+  readonly size: ImageEditSize;
   /** Betreibertexte aus der Administration; ohne Angabe gelten die Standardtexte. */
   readonly prompts?: AiSystemPromptTexts;
-}
-
-function pngSize(bytes: Uint8Array): string | null {
-  if (
-    bytes.length < 33 ||
-    !hasPngSignature(bytes) ||
-    new TextDecoder().decode(bytes.subarray(12, 16)) !== 'IHDR'
-  ) {
-    return null;
-  }
-  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return `${header.getUint32(16)}x${header.getUint32(20)}`;
 }
 
 function isOneOf<T extends string>(
@@ -111,7 +103,7 @@ export function parseTryonEditInput(body: Record<string, unknown>): TryonEditInp
     throw new Error('Ungültige Tragebild-Anfrage.');
   }
 
-  const size = SUPPORTED_TRYON_SIZES.find((candidate) => candidate === requestedSize);
+  const size = IMAGE_EDIT_SIZES.find((candidate) => candidate === requestedSize);
   const customPrompt = rawPrompt.trim();
   if (!size || customPrompt.length > MAX_CUSTOM_PROMPT_CHARS) {
     throw new Error('Ungültige Tragebild-Optionen.');
@@ -186,65 +178,27 @@ export function tryonEditParameters(input: TryonEditInput) {
   };
 }
 
-export function isTryonEditResult(bytes: Uint8Array, input: TryonEditInput): boolean {
-  return pngSize(bytes) === input.size;
-}
-
-export async function generateTryonImage(
+export function generateTryonImage(
   apiKey: string,
   input: TryonEditInput,
   request: typeof fetch = fetch,
-  reportUsage?: (response: Response, usage?: Record<string, unknown>) => Promise<void>,
+  reportUsage?: ReportImageUsage,
 ): Promise<Uint8Array> {
-  const form = new FormData();
-  for (const [name, value] of Object.entries(tryonEditParameters(input))) {
-    form.set(name, value);
-  }
-  const productExt = input.productMimeType.slice('image/'.length);
-  if (input.templateImage && input.templateMimeType) {
-    const templateExt = input.templateMimeType.slice('image/'.length);
-    form.append(
-      'image[]',
-      new Blob([new Uint8Array(input.templateImage)], { type: input.templateMimeType }),
-      `template.${templateExt}`,
-    );
-    form.append(
-      'image[]',
-      new Blob([new Uint8Array(input.productImage)], { type: input.productMimeType }),
-      `product.${productExt}`,
-    );
-  } else {
-    form.set(
-      'image[]',
-      new Blob([new Uint8Array(input.productImage)], { type: input.productMimeType }),
-      `product.${productExt}`,
-    );
-  }
-
-  const response = await request(OPENAI_IMAGE_EDIT_URL, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}` },
-    body: form,
-    redirect: 'error',
-    signal: AbortSignal.timeout(120_000),
-  });
-  if (!response.ok) {
-    await reportUsage?.(response);
-    await response.body?.cancel().catch(() => undefined);
-    throw new OpenAiBackgroundError(response.status);
-  }
-  const payload = (await response.json()) as {
-    data?: { b64_json?: unknown }[];
-    usage?: Record<string, unknown>;
+  const product: ImageEditSource = {
+    name: 'product',
+    bytes: input.productImage,
+    mimeType: input.productMimeType,
   };
-  await reportUsage?.(response, payload.usage);
-  const encoded = payload.data?.[0]?.b64_json;
-  if (typeof encoded !== 'string' || encoded.length > 20 * 1024 * 1024) {
-    throw new Error('OpenAI hat keine verwendbaren Bilddaten geliefert.');
-  }
-  const output = decodeBase64(encoded);
-  if (!isTryonEditResult(output, input)) {
-    throw new Error('OpenAI hat kein passendes PNG geliefert.');
-  }
-  return output;
+  return requestImageEdit(
+    apiKey,
+    tryonEditParameters(input),
+    input.templateImage && input.templateMimeType
+      ? [
+          { name: 'template', bytes: input.templateImage, mimeType: input.templateMimeType },
+          product,
+        ]
+      : [product],
+    request,
+    reportUsage,
+  );
 }

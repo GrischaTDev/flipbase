@@ -717,7 +717,7 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 91);
   for (const useCase of [
     'Flipbase-Fotos vor dem ersten Abgleich bearbeiten',
-    'Farben eines veröffentlichten Inserats an ein Referenzfoto angleichen',
+    'Studiolicht und Tragebild ergänzen ein veröffentlichtes Inserat',
     'Kleiderschrank zeigt den gespeicherten Zuschnitt',
     'Vinted-Monitor zeigt EU-Zahlen ohne Rückmeldungen und trennt den Arbeitsbereich',
     'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',

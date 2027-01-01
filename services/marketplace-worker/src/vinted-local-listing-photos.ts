@@ -46,6 +46,13 @@ export async function prepareLocalListingPhotos(
   const base = edit.base.map(photoId);
   const desired = edit.desired.map(photoId);
   const changes = Object.entries(edit.replacements ?? {});
+  /** Neue Datei je Stelle: Ersatz für ein bisheriges oder ein zusätzliches Foto. */
+  const files = new Map(
+    edit.desired.flatMap((key, index) => {
+      const file = edit.base.includes(key) ? edit.replacements?.[key] : key;
+      return file ? [[index, photoId(file)]] : [];
+    }),
+  );
   const binding = {
     p_workspace_id: scope.workspaceId,
     p_connection_id: scope.connectionId,
@@ -81,23 +88,21 @@ export async function prepareLocalListingPhotos(
     providerUrls.length !== base.length ||
     !providerUrls.every(vintedListingPhotoAssetKey) ||
     !Array.isArray(replacements) ||
-    replacements.length !== changes.length
+    replacements.length !== files.size
   )
     throw invalid();
   if (!sameVintedListingPhotoAssets(live ?? providerUrls, providerUrls)) return null;
 
   const urls: readonly string[] = live ?? providerUrls;
-  const indexes = edit.desired.flatMap((key, index) => (edit.replacements?.[key] ? [index] : []));
   const photos: VintedListingPhotoArrangement = {
     base: urls,
-    desired: edit.desired.map((key) => urls[edit.base.indexOf(key)]!),
-    ...(indexes.length ? { replacementIndexes: indexes } : {}),
+    desired: edit.desired.map((key) => urls[edit.base.indexOf(key)] ?? `added:${photoId(key)}`),
+    ...(files.size ? { replacementIndexes: [...files.keys()] } : {}),
   };
-  const files: VintedListingPhotoReplacement[] = [];
+  const prepared: VintedListingPhotoReplacement[] = [];
   if (live) {
     const names = new Set<string>();
-    for (const index of indexes) {
-      const id = photoId(edit.replacements![edit.desired[index]!]!);
+    for (const [index, id] of files) {
       const image = (replacements as MarketplaceListingSnapshot['images']).find(
         (image) => image.id === id,
       );
@@ -118,12 +123,12 @@ export async function prepareLocalListingPhotos(
       );
       const fileName = createRandomVintedUploadFileName('image/jpeg', names);
       names.add(fileName);
-      files.push({ index, bytes, fileName, mimeType: 'image/jpeg' });
+      prepared.push({ index, bytes, fileName, mimeType: 'image/jpeg' });
     }
   }
   return {
     photos,
-    files,
+    files: prepared,
     async confirm(content: VintedListingContent, saved: readonly string[]) {
       await authorize();
       return (

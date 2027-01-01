@@ -47,6 +47,7 @@ export function isPhotoOnlyListingEdit(
     !base ||
     !photos ||
     photos.crops ||
+    photos.assets ||
     (sameVintedListingPhotos(photos.base, photos.desired) && !photos.replacements) ||
     categoryEdit ||
     extras ||

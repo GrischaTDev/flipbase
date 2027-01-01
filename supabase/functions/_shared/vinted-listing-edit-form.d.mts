@@ -25,7 +25,11 @@ export interface VintedListingEditOption {
   readonly label: string;
 }
 /** Wählbare Werte eines Merkmals. Von Vinted gesperrte Werte fehlen, außer sie sind schon gewählt. */
-/** Vorhandene Fotos eines Inserats: Stand beim Lesen und gewünschte Auswahl in neuer Reihenfolge. */
+/**
+ * Fotos eines Inserats: Stand beim Lesen und gewünschte Auswahl in neuer Reihenfolge. Ein Schlüssel,
+ * der nur in `desired` steht, ist ein zusätzliches Foto: bei Fotos aus Flipbase die Kennung der
+ * hochgeladenen Datei, bei Vinted-Adressen `added:<id>` mit einem Eintrag in `assets`.
+ */
 export interface VintedListingPhotoArrangement {
   readonly base: readonly string[];
   readonly desired: readonly string[];
@@ -33,6 +37,8 @@ export interface VintedListingPhotoArrangement {
   readonly crops?: Readonly<Record<string, VintedListingPhotoEdit>>;
   /** Bereits in Flipbase zugeschnittene Dateien, jeweils vom bisherigen zum neuen Fotoschlüssel. */
   readonly replacements?: Readonly<Record<string, string>>;
+  /** Fertige JPEG-Dateien für Fotos ohne Flipbase-Original, je Schlüssel aus `desired`. */
+  readonly assets?: Readonly<Record<string, string>>;
 }
 export declare function vintedListingEditOptions(
   schema: VintedListingCategoryFields,

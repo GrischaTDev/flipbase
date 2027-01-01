@@ -4,6 +4,14 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - KI-Studiolicht und KI-Bilder beim Bearbeiten
+
+- „Farben angleichen“ per Umrechnung entfällt. Auf Nutzerwunsch ersetzt es das „KI-Studiolicht“ mit eigenem Bereich und 10 Credits je Foto. Die Bild-KI entwirft nur die Beleuchtung, Flipbase überträgt sie auf das Originalfoto. So kann die KI weder Artikel noch Schrift oder Muster verändern. Ein Referenzfoto ist freiwillig.
+- Ein KI-Tragebild ging beim Bearbeiten eines veröffentlichten Inserats beim Zurückgehen verloren. Es lässt sich jetzt als zusätzliches Foto übernehmen und wird beim Speichern zu Vinted hochgeladen. KI-Hintergrund und Studiolicht ersetzen das jeweilige Foto.
+- Jedes fertige KI-Bild liegt sofort in der Mediathek. Vor dem Verlassen mit offenem Ergebnis fragt das Studio nach. Die Bereiche stehen in voller Breite unter dem Titel.
+- Geprüft mit App-, Worker-, Edge-Function- und Datenbanktests, Schemaabgleich sowie Browserfällen auf Handy und Desktop in Hell und Dunkel samt AXE. Die Antworten der Bild-KI und die Vinted-Seiten waren nachgestellt. Ein echtes Foto mit der Bild-KI und ein echtes Vinted-Inserat stehen noch aus. Der Marketplace-Worker muss ausgerollt werden.
+- Ein KI-Legebild folgt später.
+
 ## 2027-01-01 - Juna - Käuferangebote im Hintergrund und Vinted-Kasse
 
 - Angebotsdialog im Sniper und im Käuferchat beim Start schließen, laufenden Versand anzeigen und den Abgleich erst nach Bestätigung auslösen. Eine synchronisierte Ablehnung löst auch ohne neue Chatnachricht einmalig eine Meldung aus. Der Erstimport bleibt still.

@@ -89,6 +89,7 @@ const checks = {
         'supabase/functions/vinted-photo-background-mask/index.test.ts',
         'supabase/functions/team-invite/index.test.ts',
         'supabase/functions/vinted-photo-background-mask/provider.test.ts',
+        'supabase/functions/vinted-photo-background-mask/studio-light-edit.test.ts',
         'supabase/functions/vinted-photo-background-mask/tryon-edit.test.ts',
         'supabase/functions/ai-connection/handler.test.ts',
         'supabase/functions/ai-connection/image-validation.test.ts',
