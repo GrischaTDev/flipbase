@@ -109,18 +109,20 @@ export class VintedBuyerContactComponent {
     if (cents > options.maxCents) return 'Höchstens ' + money.format(options.maxCents / 100);
     return null;
   });
-  readonly offerTotal = computed(() => {
+  private readonly offerCents = computed(() => {
     const price = this.offerPrice();
-    if (price === null || this.offerError() || !this.item().options) return null;
-    const cents = Math.round(price * 100);
+    return price !== null && !this.offerError() && this.item().options
+      ? Math.round(price * 100)
+      : null;
+  });
+
+  private readonly knownTotal = computed(() => {
+    const price = this.item().priceCents;
     const totalCents = this.originalTotalCents();
-    if (totalCents && cents === this.item().priceCents && totalCents > cents) {
-      return { feeCents: totalCents - cents, totalCents, estimated: false };
-    }
-    // Vinted DE nennt 5 % + 0,70 € als Regelfall. Der endgültige Käuferschutz kann abweichen.
-    if (this.item().currency !== 'EUR') return null;
-    const feeCents = 70 + Math.round(cents / 20);
-    return { feeCents, totalCents: cents + feeCents, estimated: true };
+    if (this.offerPrice() !== null && this.offerCents() !== price) return null;
+    return totalCents !== null && totalCents >= price
+      ? { feeCents: totalCents - price, totalCents }
+      : null;
   });
 
   readonly command = computed<VintedBuyerCommand | null>(() => {
@@ -150,10 +152,30 @@ export class VintedBuyerContactComponent {
       const text = this.messageText().trim();
       return text && text.length <= 2000 ? { ...target, kind: 'message', text } : null;
     }
-    const price = this.offerPrice();
-    return item.options?.remaining && price !== null && !this.offerError()
-      ? { ...target, kind: 'offer', priceCents: Math.round(price * 100) }
+    const priceCents = this.offerCents();
+    return item.options?.remaining && priceCents !== null
+      ? { ...target, kind: 'offer', priceCents }
       : null;
+  });
+
+  readonly pricing = resource({
+    params: () => {
+      const command = this.command();
+      if (command?.kind !== 'offer' || this.knownTotal() !== null) return undefined;
+      return { account: this.account(), item: this.item(), offerCents: command.priceCents };
+    },
+    loader: async ({ params, abortSignal }) => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      abortSignal.throwIfAborted();
+      return this.api.readOfferTotal(params.account, params.item, params.offerCents, abortSignal);
+    },
+  });
+
+  readonly offerTotal = computed(() => {
+    const cents = this.offerCents();
+    if (cents === null || !this.pricing.hasValue()) return this.knownTotal();
+    const totalCents = this.pricing.value();
+    return { feeCents: totalCents - cents, totalCents };
   });
 
   constructor() {
@@ -200,6 +222,13 @@ export class VintedBuyerContactComponent {
               invalid_target: 'Artikel oder Verkäufer stimmen nicht mehr überein.',
               forbidden: 'Der Versand ist für dieses Konto gesperrt.',
               rate_limited: 'Vinted begrenzt den Versand vorübergehend.',
+              offer_options:
+                'Vinted hat die Angebotsgrenzen nicht bestätigt. Es wurde nichts gesendet.',
+              offer_dialog:
+                'Vinted hat den Angebotsdialog nicht geöffnet. Es wurde nichts gesendet.',
+              offer_chat: 'Vinted hat den Käuferchat nicht geladen. Es wurde nichts gesendet.',
+              offer_price:
+                'Vinted hat deinen Angebotspreis nicht bestätigt. Es wurde nichts gesendet.',
               unconfirmed:
                 command.kind === 'offer'
                   ? 'Vinted konnte das Angebot nicht vorbereiten. Es wurde nichts gesendet.'

@@ -240,14 +240,17 @@ async function prepareOffer(page: Page, command: OfferCommand) {
     .getByRole('dialog')
     .filter({ has: page.locator('input#offer[type="number"]') });
   const field = dialog.locator('input#offer[type="number"]');
+  const money = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+  const original = money.format(command.originalPriceCents / 100);
+  const amount = money
+    .format(command.priceCents / 100)
+    .replaceAll('.', '\\.')
+    .replace(/\s/g, '\\s*');
   const submit = dialog.getByRole('button', {
-    name: /^(?:Bieten|Angebot senden)$/i,
+    name: new RegExp('^(?:(?:' + amount + '\\s+)?bieten|Angebot senden|Verhandeln)$', 'i'),
     disabled: false,
   });
   await field.waitFor({ state: 'visible', timeout: 5_000 });
-  const original = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(
-    command.originalPriceCents / 100,
-  );
   const checkPrice = async () => {
     if (!(await dialog.getByText('Artikelpreis: ' + original, { exact: true }).isVisible()))
       throw new BuyerActionError('price_changed');
@@ -287,6 +290,7 @@ export async function sendVintedBuyerAction(
   }
   if (!id(accountId) || command.sellerId === accountId)
     return { outcome: 'failed', errorCode: 'invalid_target' };
+  let preparation: FailureCode = command.kind === 'offer' ? 'offer_options' : 'unconfirmed';
   let attempted = false;
   let limited: Promise<string | null> | null = null;
   const onResponse = (response: Response) => {
@@ -356,6 +360,7 @@ export async function sendVintedBuyerAction(
     if (command.kind === 'message' && !csrf) throw new BuyerActionError('forbidden');
     // Schon „Verhandeln“ kann das Gespräch anlegen. Auch davor braucht es die Schreibfreigabe.
     await allowWrite();
+    if (command.kind === 'offer') preparation = 'offer_dialog';
     const inquiry =
       command.kind === 'offer'
         ? await openOffer(page, command)
@@ -376,11 +381,13 @@ export async function sendVintedBuyerAction(
       checkLimit();
       return buyerConversation(payload, accountId, command, messagingId, transactionId);
     };
+    if (command.kind === 'offer') preparation = 'offer_chat';
     const before = await readChat(inquiry.readToken);
     if (!before.canReply) throw new BuyerActionError('forbidden');
 
     let externalMessageId: string | null;
     if (command.kind === 'offer') {
+      preparation = 'offer_price';
       const form = await prepareOffer(page, command);
       await allowWrite();
       await form.verify();
@@ -432,11 +439,13 @@ export async function sendVintedBuyerAction(
     });
   } catch (error) {
     const failure = error instanceof BuyerActionError ? error : null;
-    const code = limited ? 'rate_limited' : failure?.code;
+    let code: FailureCode = failure?.code ?? 'unconfirmed';
+    if (limited) code = 'rate_limited';
+    if (attempted && code !== 'rate_limited') code = 'unconfirmed';
+    if (!attempted && code === 'unconfirmed') code = preparation;
     return {
       outcome: attempted ? 'unknown' : 'failed',
-      errorCode:
-        code === 'rate_limited' ? code : attempted ? 'unconfirmed' : (code ?? 'unconfirmed'),
+      errorCode: code,
       retryAt: failure?.retryAt ?? (await limited),
     };
   } finally {

@@ -336,6 +336,7 @@ test('liest eine gebundene Artikelvorschau samt Preisvorschlägen über den Host
     JSON.stringify([1, '0:' + JSON.stringify(listing) + '\n']) +
     ')</script><span data-testid="item-shipping-banner-price">ab 5,45 €</span>';
   const optionsUrl = 'https://core.vinted.de/api/v2/offers/request_options';
+  const pricingUrl = 'https://api.edge.vinted.de/pricing/public/api/v1/order/services';
   const accountUrl = 'https://www.vinted.de/api/v2/users/current';
   const itemUrl = 'https://www.vinted.de/items/41';
   t.mock.method(Impit.prototype, 'fetch', async (url: string, init: RequestInit) => {
@@ -345,10 +346,19 @@ test('liest eine gebundene Artikelvorschau samt Preisvorschlägen über den Host
     if (url === itemUrl) return Response.redirect(itemUrl + '-jacke', 307);
     if (url === itemUrl + '-jacke')
       return new Response(html, { headers: { 'content-type': 'text/html' } });
-    assert.equal(url, optionsUrl);
     const headers = new Headers(init.headers);
     assert.equal(headers.get('X-CSRF-Token'), 'fixture');
     assert.doesNotMatch(headers.get('Cookie') ?? '', /anon_id|-secret/);
+    if (url === pricingUrl) {
+      assert.deepEqual(JSON.parse(String(init.body)), {
+        services: ['buyer_protection'],
+        item_ids: [41],
+        order_value: eur('12.10'),
+        offer_value: eur('10.80'),
+      });
+      return Response.json({ total_price: eur('12.03') });
+    }
+    assert.equal(url, optionsUrl);
     assert.deepEqual(JSON.parse(String(init.body)), {
       item_ids: [41],
       seller_id: 9,
@@ -393,12 +403,14 @@ test('liest eine gebundene Artikelvorschau samt Preisvorschlägen über den Host
       },
     },
   });
-  const session = buyerPreviewSession(
-    await browser.openDirectFirst(profileId, 'connection', 'listing', async () =>
-      assert.fail('kein Browserplatz'),
-    ),
-    'vinted_preview:123:41',
-  );
+  const openPreview = async () =>
+    buyerPreviewSession(
+      await browser.openDirectFirst(profileId, 'connection', 'listing', async () =>
+        assert.fail('kein Browserplatz'),
+      ),
+      'vinted_preview:123:41',
+    );
+  const session = await openPreview();
   await session.run(async (source) => {
     assert.equal(source.sendBuyer, undefined);
     assert.equal(source.capture, undefined);
@@ -422,6 +434,28 @@ test('liest eine gebundene Artikelvorschau samt Preisvorschlägen über den Host
     'GET ' + itemUrl,
     'GET ' + itemUrl + '-jacke',
     'POST ' + optionsUrl,
+    'GET ' + accountUrl,
+  ]);
+  calls.length = 0;
+  const pricing = await openPreview();
+  await pricing.run(async (source) => {
+    const query = { kind: 'pricing', itemId: '41', offerCents: 1080 } as const;
+    await assert.rejects(source.readBuyer!('456', query));
+    await assert.rejects(source.readBuyer!('123', { ...query, itemId: '42' }));
+    assert.deepEqual(await source.readBuyer!('123', query), {
+      ...query,
+      originalPriceCents: 1210,
+      totalCents: 1203,
+      currency: 'EUR',
+    });
+    await assert.rejects(source.readBuyer!('123', query));
+  });
+  await pricing.close();
+  assert.deepEqual(calls, [
+    'GET ' + accountUrl,
+    'GET ' + itemUrl,
+    'GET ' + itemUrl + '-jacke',
+    'POST ' + pricingUrl,
     'GET ' + accountUrl,
   ]);
 });
@@ -471,8 +505,17 @@ test('Preisoptionen dürfen nur einmal für den gerade geladenen Artikel abgeruf
   ]) {
     await assert.rejects(fetchOptions(field));
   }
+  const pricingUrl = 'https://api.edge.vinted.de/pricing/public/api/v1/order/services';
+  const quote = (offerCents: unknown) => fetchOptions({ offerCents }, pricingUrl);
+  for (const invalid of [-1, 0, '500', 10.1, 1_000_000_000]) await assert.rejects(quote(invalid));
+  await assert.rejects(fetchOptions({ offerCents: 850, itemId: '42' }, pricingUrl));
+  await assert.rejects(fetchOptions({ offerCents: 850 }, pricingUrl + '/extra'));
   await fetchOptions();
   await assert.rejects(fetchOptions());
+  await assert.rejects(quote(850));
+  await direct.read(profileId, session, '/items/41');
+  await quote(850);
+  await assert.rejects(quote(850));
 });
 
 test('direct requests leave only through the account proxy', async () => {

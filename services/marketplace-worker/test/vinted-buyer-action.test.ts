@@ -60,6 +60,8 @@ function browser(
     available?: boolean;
     reserved?: boolean;
     missingOptions?: boolean;
+    missingDialog?: boolean;
+    missingChat?: boolean;
     missingField?: boolean;
     remaining?: number;
     wrongRecipient?: boolean;
@@ -135,6 +137,10 @@ function browser(
     getByRole: (role: string, { name }: { name: RegExp }) => {
       assert.equal(role, 'button');
       assert.ok(name.test('Bieten') && name.test('Angebot senden'));
+      assert.ok(
+        name.test('9,10\u00a0€ bieten') && name.test('9,10 € bieten') && name.test('Verhandeln'),
+      );
+      assert.ok(!name.test('9,11 € bieten') && !name.test('19,10 € bieten'));
       assert.ok(!name.test('Kaufen') && !name.test('Zahlen'));
       return {
         waitFor: async () => undefined,
@@ -216,6 +222,7 @@ function browser(
         200,
       );
       assert.ok(match(created));
+      if (settings.missingDialog) throw new Error('Timeout');
       return created;
     },
     evaluate: async (fn: (...args: unknown[]) => unknown, arg: unknown) => {
@@ -242,6 +249,7 @@ function browser(
           if (url === chatUrl) {
             assert.equal(init.method, 'GET');
             calls.push('chat');
+            if (settings.missingChat) return response({}, 503);
             return response(chat(), settings.limitAt === 'read' ? 429 : 200);
           }
           assert.equal(init.method, 'POST');
@@ -359,19 +367,21 @@ test('trennt eine Reservierung von fehlenden Preisgrenzen und Formularfehlern vo
     retryAt: null,
   });
   assert.ok(!reserved.calls.includes('open'));
-  for (const settings of [
-    { missingOptions: true },
-    { missingField: true },
-    { changedInput: true },
-  ]) {
+  for (const [settings, errorCode] of [
+    [{ missingOptions: true }, 'offer_options'],
+    [{ missingDialog: true }, 'offer_dialog'],
+    [{ missingChat: true }, 'offer_chat'],
+    [{ missingField: true }, 'offer_price'],
+    [{ changedInput: true }, 'offer_price'],
+  ] as const) {
     const { calls, send } = browser(settings);
     assert.deepEqual(await send(offer), {
       outcome: 'failed',
-      errorCode: 'unconfirmed',
+      errorCode,
       retryAt: null,
     });
     assert.ok(!calls.includes('submit'));
-    if (settings.missingOptions) assert.ok(!calls.includes('open'));
+    if (errorCode === 'offer_options') assert.ok(!calls.includes('open'));
   }
 });
 
