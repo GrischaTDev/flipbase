@@ -34,10 +34,13 @@ import { presentVintedCloudStatus } from '../../models/marketplace-presentation'
 import { vintedRatingScore } from '../../models/vinted-rating';
 import { VintedWalletBalanceStore } from '../../services/vinted-wallet-balance.store';
 import { VintedProfileEditorComponent } from '../vinted-profile-editor/vinted-profile-editor.component';
+import { VintedAccountPhoneStore } from '../../services/vinted-account-phone.store';
+import { VintedAccountPhoneComponent } from '../vinted-account-phone/vinted-account-phone.component';
 
 @Component({
   selector: 'app-vinted-account-header',
   imports: [
+    VintedAccountPhoneComponent,
     CurrencyPipe,
     DecimalPipe,
     ButtonComponent,
@@ -46,7 +49,7 @@ import { VintedProfileEditorComponent } from '../vinted-profile-editor/vinted-pr
     VintedProfileEditorComponent,
     LucideDynamicIcon,
   ],
-  providers: [VintedWalletBalanceStore],
+  providers: [VintedWalletBalanceStore, VintedAccountPhoneStore],
   templateUrl: './vinted-account-header.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },

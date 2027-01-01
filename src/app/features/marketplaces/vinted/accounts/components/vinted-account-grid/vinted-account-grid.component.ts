@@ -64,10 +64,13 @@ import { MarketplaceAccountsComponent } from '../marketplace-accounts/marketplac
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
 import { VintedSetupComponent } from '../vinted-setup/vinted-setup.component';
 import { LockedFeatureBadgeComponent } from '../../../../../../shared/components/locked-feature-badge/locked-feature-badge.component';
+import { VintedAccountPhoneStore } from '../../services/vinted-account-phone.store';
+import { VintedAccountPhoneComponent } from '../vinted-account-phone/vinted-account-phone.component';
 
 @Component({
   selector: 'app-vinted-account-grid',
   imports: [
+    VintedAccountPhoneComponent,
     LockedFeatureBadgeComponent,
     NgTemplateOutlet,
     RouterLink,
@@ -91,7 +94,7 @@ import { LockedFeatureBadgeComponent } from '../../../../../../shared/components
   ],
   templateUrl: './vinted-account-grid.component.html',
   styleUrl: './vinted-account-grid.component.scss',
-  providers: [VintedAccountPreviewsStore, MarketplaceCloudSetupStore],
+  providers: [VintedAccountPreviewsStore, MarketplaceCloudSetupStore, VintedAccountPhoneStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0 @container' },
 })

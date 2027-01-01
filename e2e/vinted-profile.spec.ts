@@ -443,6 +443,29 @@ for (const [width, theme] of [
       await mockMarketplace(page, true, false, false, false, [
         { id: 'existing-review', authorName: 'Lina', rating: 5, text: 'Alles in Ordnung.' },
       ]);
+      let phone = '';
+      let rejectFirstSave = true;
+      await page.route('**/rest/v1/vinted_account_phones*', async (route) => {
+        const request = route.request();
+        const params = new URL(request.url()).searchParams;
+        const connection_id = accountIds[1];
+        if (request.method() === 'GET')
+          return route.fulfill({ json: phone ? [{ connection_id, phone_number: phone }] : [] });
+        if (request.method() === 'POST') {
+          expect(request.postDataJSON()).toMatchObject({
+            connection_id,
+            workspace_id: workspaceId,
+          });
+          if (rejectFirstSave) {
+            rejectFirstSave = false;
+            return route.fulfill({ status: 400, json: { message: 'Testfehler' } });
+          }
+        } else {
+          expect(params.get('connection_id')).toBe('eq.' + connection_id);
+        }
+        phone = request.method() === 'DELETE' ? '' : request.postDataJSON().phone_number;
+        return route.fulfill({ json: { connection_id } });
+      });
       await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
       await page.route('**/rest/v1/rpc/marketplace_list_connections', (route) =>
         route.fulfill({ json: { canManage: true, connections: accounts } }),
@@ -556,6 +579,24 @@ for (const [width, theme] of [
       const walletLabel = (await card.getByText('Guthaben', { exact: true }).boundingBox())!;
       expect(walletLabel.y).toBeCloseTo(listings.y, 0);
       expect(walletLabel.x).toBeGreaterThan(listings.x + listings.width);
+      const addPhone = card.getByRole('button', { name: /Telefonnummer hinzufügen/ });
+      await addPhone.click();
+      const dialog = page.getByRole('dialog', { name: /Telefonnummer/ });
+      const field = dialog.getByRole('textbox', { name: 'Telefonnummer' });
+      const save = dialog.getByRole('button', { name: 'Speichern' });
+      await expect(save).toBeDisabled();
+      await field.fill('12');
+      await expect(save).toBeDisabled();
+      await field.fill('0170 000-0001');
+      await checkSurface(page, '[role="dialog"]');
+      const position = await save.boundingBox();
+      await save.click();
+      await expect(dialog.getByRole('alert')).toContainText('Speichern fehlgeschlagen');
+      await expect(field).toHaveValue('0170 000-0001');
+      expect(await save.boundingBox()).toEqual(position);
+      await save.click();
+      await expect(card).toContainText('01700000001');
+      await expect(cards.getByText('01700000001')).toHaveCount(1);
       await checkSurface(page, 'app-vinted-account-summaries');
       await screenshot(page, `vinted-alle-konten-${width}-${theme}`, 'app-vinted-workspace');
       await screenshot(
@@ -571,12 +612,27 @@ for (const [width, theme] of [
       await expect(header.getByRole('heading', { name: 'Studio Archiv' })).toBeVisible();
       await expect(view).toContainText('Studio Archiv');
       await expect(header).toContainText(bio);
+      await expect(header).toContainText('01700000001');
+      await header.getByRole('button', { name: /Telefonnummer bearbeiten/ }).click();
+      await expect(field).toHaveValue('01700000001');
+      await expect(save).toBeDisabled();
+      await field.fill('+49 170 000 0002');
+      await expect(save).toBeEnabled();
+      await field.fill('01700000001');
+      await expect(save).toBeDisabled();
+      await field.fill('+49 170 000 0002');
+      await save.click();
+      await expect(header).toContainText('+491700000002');
       await expect(header.locator('[data-connection-status]')).toContainText('Bei Vinted gesperrt');
       await expect(header.getByRole('button', { name: 'Profil bearbeiten' })).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'Neues Inserat' })).toHaveCount(0);
       await page.goBack();
       await expect(view).toHaveText('Alle Konten');
       await expect(cards).toBeVisible();
+      await card.getByRole('button', { name: /Telefonnummer bearbeiten/ }).click();
+      await dialog.getByRole('button', { name: 'Eingabe leeren' }).click();
+      await save.click();
+      await expect(addPhone).toBeVisible();
       await open.press('Enter');
       await expect(header.getByRole('heading', { name: 'Studio Archiv' })).toBeVisible();
       await page.reload();

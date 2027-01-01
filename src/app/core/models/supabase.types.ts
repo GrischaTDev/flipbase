@@ -12166,6 +12166,46 @@ export type Database = {
           },
         ]
       }
+      vinted_account_phones: {
+        Row: {
+          connection_id: string
+          id: number
+          phone_number: string
+          user_id: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          connection_id: string
+          id?: never
+          phone_number: string
+          user_id?: string
+          workspace_id: string
+        }
+        Update: {
+          connection_id?: string
+          id?: never
+          phone_number?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vinted_account_phones_workspace_id_connection_id_fkey"
+            columns: ["workspace_id", "connection_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_connections"
+            referencedColumns: ["workspace_id", "id"]
+          },
+          {
+            foreignKeyName: "vinted_account_phones_workspace_id_user_id_fkey"
+            columns: ["workspace_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_members"
+            referencedColumns: ["workspace_id", "user_id"]
+          },
+        ]
+      }
       vinted_categories: {
         Row: {
           id: number
@@ -14521,6 +14561,14 @@ export type Database = {
       can_edit_workspace: { Args: { ws_id: string }; Returns: boolean }
       can_manage_company_logo_path: {
         Args: { p_path: string }
+        Returns: boolean
+      }
+      can_manage_vinted_account_phone: {
+        Args: {
+          p_connection_id: string
+          p_user_id: string
+          p_workspace_id: string
+        }
         Returns: boolean
       }
       can_read_label_image: { Args: { p_path: string }; Returns: boolean }

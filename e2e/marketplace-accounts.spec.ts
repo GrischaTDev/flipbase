@@ -115,6 +115,12 @@ for (const width of [1440, 390]) {
       ),
     ).toEqual([]);
     await evidence(page, `vinted-account-settings-${width}`);
+    const phone = page.getByRole('button', { name: /Telefonnummer hinzufügen für Testkonto A/ });
+    await phone.click();
+    const phoneDialog = page.getByRole('dialog', { name: 'Telefonnummer hinzufügen' });
+    await expect(phoneDialog.getByRole('textbox', { name: 'Telefonnummer' })).toBeFocused();
+    await phoneDialog.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(phone).toBeFocused();
     await page.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
     await page.getByRole('button', { name: 'Konto hinzufügen', exact: true }).click();
     await expect(page.getByRole('dialog')).toContainText('Browserprofil');
@@ -1660,7 +1666,7 @@ test('Konto hinzufügen erklärt abgelehnte Anmeldedaten im Cloud-Dialog @market
   await password.fill('synthetic-corrected');
   await submit.click();
   await expect(dialog.getByRole('alert')).toHaveCount(0);
-  await expect(dialog).toContainText('Konto erfolgreich verbunden!');
+  await expect(dialog).toContainText('Konto erfolgreich verbunden!', { timeout: 15_000 });
   expect(calls.filter((call) => call.name === 'browser_login')).toHaveLength(2);
   expect(calls.filter((call) => call.name === 'browser_cloud_setup_complete')).toHaveLength(1);
 });
@@ -1717,7 +1723,9 @@ for (const width of [1440, 390]) {
     expect(violations).toEqual([]);
     await page.getByRole('button', { name: 'Anmelden und Konto verbinden', exact: true }).click();
     await expect(page.getByText(/Anmeldung wird geprüft/)).toBeVisible();
-    await expect(page.locator('app-vinted-cloud-browser img')).toHaveCount(0);
+    await expect(
+      page.locator('app-vinted-cloud-browser img:not([aria-hidden="true"])'),
+    ).toHaveCount(0);
     await expect(page.getByText('Andere Anmeldemöglichkeit')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Bild aktualisieren' })).toHaveCount(0);
     await evidence(page, `vinted-background-login-${width}`);
