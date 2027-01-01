@@ -12,7 +12,7 @@ export function isVintedBuyerTarget(value: unknown): value is VintedBuyerTarget 
   );
 }
 
-/** Nur die Artikelseite oder den Preisentwurf öffnen. Über das Absenden entscheidet das Mitglied. */
+/** Nur die Kasse oder den Preisentwurf öffnen. Zahlen und Absenden bleiben manuell. */
 export async function openVintedBuyerItem(
   page: Page,
   target: VintedBuyerTarget,
@@ -51,20 +51,21 @@ export async function openVintedBuyerItem(
     });
     if (!response?.ok()) throw new Error('Vinted-Artikel nicht verfügbar');
     verifyItem();
-    const negotiate =
-      action === 'vinted_offer'
-        ? page.getByRole('button', { name: 'Verhandeln', exact: true })
-        : null;
-    await negotiate?.waitFor({ state: 'visible', timeout: 8_000 });
+    const checkout = action === 'vinted_buy';
+    const trigger = checkout
+      ? page
+          .getByTestId('item-buy-button')
+          .and(page.getByRole('button', { name: 'Kaufen', exact: true }))
+      : page.getByRole('button', { name: 'Verhandeln', exact: true });
+    await trigger.waitFor({ state: 'visible', timeout: 8_000 });
     verifyItem();
     await verifyAccount();
     verifyItem();
-    if (!negotiate) return;
-
-    // Schon das Öffnen des Entwurfs kann bei Vinted ein Gespräch vorbereiten.
+    // Schon das Öffnen eines Entwurfs kann bei Vinted einen Vorgang vorbereiten.
     await beforeVintedWrite(authorize);
     verifyItem();
-    await negotiate.click({ timeout: 3_000 });
+    await trigger.click({ timeout: 3_000 });
+    if (checkout) return;
     verifyItem();
     const field = page.locator('input#offer[type="number"]');
     await field.waitFor({ state: 'visible', timeout: 5_000 });

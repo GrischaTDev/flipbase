@@ -105,6 +105,7 @@ test('zeigt ausschließlich sichtbare Artikelfotos und die zugehörige Beschreib
     images: [photo, photo + '3'],
     publishedAt: null,
     sellerId: '4',
+    profile: undefined,
     priceCents: 1200,
     currency: 'EUR',
     description: 'Sehr gut',
@@ -129,6 +130,50 @@ test('zeigt ausschließlich sichtbare Artikelfotos und die zugehörige Beschreib
     published({ published_at_ts: Date.parse('2025-01-02T12:00:00Z') / 1000 }),
     '2025-01-02T12:00:00.000Z',
   );
+});
+
+test('liest Zusatzbilder und das zum Artikel gehörende Verkäuferprofil aus dem aktuellen Seitendokument', () => {
+  const picture = 'https://images1.vinted.net/1.jpeg';
+  const data = {
+    item_id: '88',
+    seller_id: '4',
+    name: 'profil',
+    photo: { url: picture },
+    feedback_reputation: 0.96,
+    feedback_count: 81,
+  };
+  const item = {
+    id: '88',
+    catalog_id: '1453',
+    seller_id: '4',
+    title: 'Jacke',
+    price: eur('12'),
+    photos: [{ url: picture }, { url: picture + '2' }],
+    plugins: [{ type: 'user_info_header', data }],
+  };
+  const read = () =>
+    buyerListing(
+      [
+        'self.__next_f.push(' +
+          JSON.stringify([1, '5:X\n33:X\n5:C\n33:300\n33:C\n160:' + JSON.stringify(item) + '\n']) +
+          ')',
+      ],
+      '88',
+    );
+  assert.deepEqual(read().profile, {
+    sellerName: 'profil',
+    sellerAvatarUrl: picture,
+    sellerRating: 4.8,
+    sellerReviews: 81,
+  });
+  assert.deepEqual(read().images, [picture, picture + '2']);
+  data.seller_id = '22';
+  assert.equal(read().profile, undefined);
+  data.seller_id = '4';
+  data.item_id = '87';
+  assert.equal(read().profile, undefined);
+  item.catalog_id = '1.23';
+  assert.throws(read);
 });
 
 test('liest Vinteds eindeutige Altersangabe ohne Zeitstempel und stoppt bei 429 vor dem Profil', async () => {

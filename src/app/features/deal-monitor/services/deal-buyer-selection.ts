@@ -39,9 +39,14 @@ export class DealBuyerSelection {
   private readonly available = computed(() =>
     this.key() && this.accounts.hasValue() ? this.accounts.value() : [],
   );
-  readonly selected = computed(
-    () => this.available().find((account) => accountKey(account) === this.saved()) ?? null,
-  );
+  readonly selected = computed(() => {
+    const accounts = this.available();
+    const saved = this.saved();
+    // Nur ohne vorherige Wahl vorbelegen. Ein getrenntes Konto nie still ersetzen.
+    return saved === null
+      ? (accounts[0] ?? null)
+      : (accounts.find((account) => accountKey(account) === saved) ?? null);
+  });
   readonly offerStatus = linkedSignal({
     source: this.selected,
     computation: (): SelectOption['badge'] => undefined,

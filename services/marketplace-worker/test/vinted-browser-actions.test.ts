@@ -32,6 +32,12 @@ function buyerBrowser(
       url = destination;
       return { ok: () => rateLimitedAt !== 'item' };
     },
+    getByTestId: (name: string) => ({
+      and: (locator: unknown) => {
+        assert.equal(name, 'item-buy-button');
+        return locator;
+      },
+    }),
     getByRole: (role: string, options: { name: string; exact: boolean }) => ({
       waitFor: async () => {
         if (rateLimitedAt === 'options')
@@ -64,11 +70,11 @@ function buyerBrowser(
   return { actions, browser: isolatedBrowserActions(new BrowserSessionCommands(browser)) };
 }
 
-test('öffnet nur den Artikel oder den Angebotsentwurf, ohne etwas zu senden', async () => {
+test('öffnet nur die Kasse oder den Angebotsentwurf, ohne zu zahlen oder zu senden', async () => {
   const article = 'https://www.vinted.de/items/456';
   const buy = buyerBrowser();
   await buy.browser.openBuyerItem!('vinted_buy:123:456', async () => undefined);
-  assert.deepEqual(buy.actions, [article]);
+  assert.deepEqual(buy.actions, [article, 'button:Kaufen:true']);
   const offer = buyerBrowser();
   await offer.browser.openBuyerItem!('vinted_offer:123:456:890:1200', async () => undefined);
   assert.deepEqual(offer.actions, [
@@ -79,6 +85,26 @@ test('öffnet nur den Artikel oder den Angebotsentwurf, ohne etwas zu senden', a
   const changed = buyerBrowser();
   await changed.browser.openBuyerItem!('vinted_offer:123:456:890:1300', async () => undefined);
   assert.deepEqual(changed.actions, [article, 'button:Verhandeln:true']);
+});
+
+test('öffnet die Kasse nur mit passendem Konto und Artikel und erneuter Freigabe', async () => {
+  for (const { browser, actions } of [
+    buyerBrowser(['123', '999']),
+    buyerBrowser(undefined, 'https://www.vinted.de/items/4567-falsch'),
+    buyerBrowser(undefined, undefined, 'options'),
+  ]) {
+    await assert.rejects(browser.openBuyerItem!('vinted_buy:123:456', async () => undefined));
+    assert.deepEqual(actions, ['https://www.vinted.de/items/456']);
+  }
+  const denied = buyerBrowser();
+  let allowed = true;
+  await assert.rejects(
+    denied.browser.openBuyerItem!('vinted_buy:123:456', async () => {
+      if (!allowed) throw new Error('Freigabe entzogen');
+      allowed = false;
+    }),
+  );
+  assert.ok(!denied.actions.includes('button:Kaufen:true'));
 });
 
 test('hält bei 429 an, ohne Folgeklick, Vorbelegung oder zweiten Versuch', async () => {

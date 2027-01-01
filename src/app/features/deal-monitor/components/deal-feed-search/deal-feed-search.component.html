@@ -191,7 +191,7 @@
 
   <section
     [attr.aria-labelledby]="'feed-finds-' + feed().id"
-    class="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pr-1"
+    class="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain md:pr-1"
   >
     <h2 [id]="'feed-finds-' + feed().id" class="sr-only">Artikel im Vinted Sniper</h2>
     @if (feedItems().length) {
@@ -271,5 +271,9 @@
   </section>
 </div>
 @if (selectedDeal(); as deal) {
-  <app-deal-detail-modal [item]="deal" (closed)="selectedDeal.set(null)" />
+  <app-deal-detail-modal
+    [item]="deal.item"
+    [initialAction]="deal.action"
+    (closed)="selectedDeal.set(null)"
+  />
 }

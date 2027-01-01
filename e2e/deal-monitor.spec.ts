@@ -473,7 +473,7 @@ for (const width of [390, 1440]) {
             pricesOutsideImage: true,
             outsideImage: true,
             oneRow: true,
-            touchTargets: 3,
+            touchTargets: 4,
           });
         };
         await checkActions();
@@ -706,7 +706,8 @@ for (const [width, theme] of [
         ).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(preview).toBeFocused();
-        await card.getByRole('button', { name: 'Kaufen / Verhandeln', exact: true }).click();
+        await expect(card.getByRole('button', { name: 'Verhandeln', exact: true })).toBeVisible();
+        await card.getByRole('button', { name: 'Kaufen', exact: true }).click();
         const details = page.getByRole('dialog');
         await expect(details.getByRole('button', { name: 'Kaufen', exact: true })).toBeDisabled();
         await expect(

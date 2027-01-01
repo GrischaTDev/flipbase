@@ -9,6 +9,7 @@ import {
 import type { VintedListingReadStep } from './vinted-listing-read-error.ts';
 import { VintedListingReadError } from './vinted-listing-read-error.ts';
 import { isVintedConversationSaleTransaction } from './vinted-conversation-sale-read.ts';
+import { identifierOrNull } from './vinted-response-values.ts';
 
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -35,6 +36,7 @@ export function readVintedListingDocument(scripts: readonly string[], itemId: st
   }
   const bytes = Buffer.from(chunks.join(''), 'utf8');
   const records = new Map<string, unknown>();
+  const streams = new Map<string, 'open' | 'closed'>();
   let offset = 0;
   while (offset < bytes.length) {
     const colon = bytes.indexOf(58, offset);
@@ -53,9 +55,11 @@ export function readVintedListingDocument(scripts: readonly string[], itemId: st
       offset = newline + 1;
       continue;
     }
-    if (!/^[a-f0-9]+$/i.test(id) || records.has(id)) return invalid();
+    if (!/^[a-f0-9]+$/i.test(id) || records.has(id) || streams.get(id) === 'closed')
+      return invalid();
     offset = colon + 1;
     if (bytes[offset] === 84) {
+      if (streams.has(id)) return invalid();
       const comma = bytes.indexOf(44, offset);
       const length = bytes.toString('ascii', offset + 1, comma);
       if (comma < 0 || !/^[a-f0-9]+$/i.test(length)) return invalid();
@@ -67,19 +71,29 @@ export function readVintedListingDocument(scripts: readonly string[], itemId: st
       const newline = bytes.indexOf(10, offset);
       if (newline < 0) return invalid();
       const line = bytes.toString('utf8', offset, newline);
-      if (
+      // Next verwendet für einen asynchronen Stream dieselbe ID bis zum Abschluss.
+      // Seine Werte sind keine referenzierbaren Artikeldatensätze.
+      if (line === 'X') {
+        if (streams.has(id)) return invalid();
+        streams.set(id, 'open');
+      } else if (line === 'C') {
+        if (streams.get(id) !== 'open') return invalid();
+        streams.set(id, 'closed');
+      } else if (
         line.length &&
         ('[{"0123456789-'.includes(line[0]!) || ['null', 'true', 'false'].includes(line))
       ) {
         try {
-          records.set(id, JSON.parse(line) as unknown);
+          const value: unknown = JSON.parse(line);
+          if (!streams.has(id)) records.set(id, value);
         } catch {
           return invalid();
         }
-      }
+      } else if (streams.has(id)) return invalid();
       offset = newline + 1;
     }
   }
+  if ([...streams.values()].includes('open')) return invalid();
   const resolve = (input: unknown, depth = 0): unknown => {
     if (depth > 40) return invalid();
     if (typeof input !== 'string' || !/^\$[a-f0-9]+(?::|$)/i.test(input)) return input;
@@ -102,7 +116,8 @@ export function readVintedListingDocument(scripts: readonly string[], itemId: st
     else if (object(value)) {
       if (
         String(value['id']) === itemId &&
-        Number.isSafeInteger(value['catalog_id']) &&
+        identifierOrNull(value['catalog_id']) !== null &&
+        Number.isSafeInteger(Number(value['catalog_id'])) &&
         'plugins' in value &&
         'photos' in value
       )

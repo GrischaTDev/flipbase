@@ -171,12 +171,9 @@ describe('DealDetailModalComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     const modal = fixture.componentInstance;
-    expect(api.readItem).not.toHaveBeenCalled();
-    modal.buyer.select(account.connectionId);
+    expect(modal.buyer.selected()).toBe(account);
     fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(api.readItem).toHaveBeenCalledWith(account, '10', expect.any(AbortSignal));
+    expect(api.readItem).toHaveBeenCalledExactlyOnceWith(account, '10', expect.any(AbortSignal));
     return fixture;
   }
 
@@ -193,7 +190,7 @@ describe('DealDetailModalComponent', () => {
       .injector.get(VintedBuyerContactComponent);
   }
 
-  it('lädt mehr Bilder und Verkäuferdaten nur mit bestätigter Kontowahl und übernimmt die Preisvorschläge in Cent', async () => {
+  it('lädt mit dem ersten Konto Bilder, Verkäuferdaten und Preisvorschläge in Cent', async () => {
     const fixture = await render();
     const modal = fixture.componentInstance;
     const host = fixture.nativeElement as HTMLElement;
@@ -385,10 +382,39 @@ describe('DealDetailModalComponent', () => {
     fixture.destroy();
   });
 
+  it('öffnet vom Warenkorb aus direkt die Kasse des richtigen Kontos ohne parallele Lesesitzung', async () => {
+    const fixture = TestBed.createComponent(DealDetailModalComponent);
+    fixture.componentRef.setInput('item', mockItem);
+    fixture.componentRef.setInput('initialAction', 'buy');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('app-vinted-buyer-dialog');
+    expect(dialog).not.toBeNull();
+    expect(fixture.componentInstance.checkoutItemId()).toBe('10');
+    expect(api.readItem).not.toHaveBeenCalled();
+    expect(api.send).not.toHaveBeenCalled();
+  });
+
+  it('öffnet direkt die Preiswahl mit den geprüften Artikeldaten, ohne zu senden', async () => {
+    const fixture = TestBed.createComponent(DealDetailModalComponent);
+    fixture.componentRef.setInput('item', mockItem);
+    fixture.componentRef.setInput('initialAction', 'offer');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.action()).toBe('offer');
+    expect(fixture.nativeElement.querySelector('app-vinted-buyer-contact')).not.toBeNull();
+    expect(api.readItem).toHaveBeenCalledTimes(1);
+    expect(api.send).not.toHaveBeenCalled();
+  });
+
   it('merkt die bewusste Auswahl und wechselt bei ungültig gewordener Kontoverbindung nie auf ein anderes Konto', async () => {
     const fixture = await render();
     const modal = fixture.componentInstance;
     const scope = currentWorkspace()!;
+    modal.buyer.select(account.connectionId);
+    api.listAccounts.mockResolvedValueOnce([]);
     currentWorkspace.set({ ...scope, id: 'ws-2' });
     fixture.detectChanges();
     await fixture.whenStable();

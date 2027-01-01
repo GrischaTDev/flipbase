@@ -16,7 +16,7 @@ import { DealCardComponent } from '../../components/deal-card/deal-card.componen
 import { DealDetailModalComponent } from '../../components/deal-detail-modal/deal-detail-modal.component';
 import { DealFavoritesService } from '../../services/deal-favorites.service';
 import { DealBuyerSelection } from '../../services/deal-buyer-selection';
-import { FeedItem } from '../../models/deal-monitor.model';
+import { DealSelection } from '../../models/deal-monitor.model';
 import { matchesSize } from '../../utils/size-matcher';
 
 @Component({
@@ -44,7 +44,7 @@ export class DealFavoritesComponent {
   readonly count = this.favoritesService.count;
 
   readonly selectedSize = signal<string | null>(null);
-  readonly selectedDeal = signal<FeedItem | null>(null);
+  readonly selectedDeal = signal<DealSelection | null>(null);
   readonly confirmClear = signal(false);
 
   readonly sizeOptions = [

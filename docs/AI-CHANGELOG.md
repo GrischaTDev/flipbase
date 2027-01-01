@@ -4,6 +4,13 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Vinted-Inserate wieder vollständig laden und die Kasse direkt öffnen
+
+- Die beiden beobachteten Kontositzungen endeten laut Serverprotokoll sauber. Ein erneuter Stopp verdeckte den Lesefehler. Der bisherige Leser brach bei aktuellen öffentlichen Inseraten an wiederverwendeten Stream-Kennungen ab und erkannte Kategoriekennungen als Text nicht.
+- Der Leser trennt Next-Streams von Artikeldaten und prüft das zugehörige Verkäuferprofil direkt auf der Seite. Ohne gespeicherte Auswahl ist das erste Konto vorbelegt. Foto und Titel zeigen die Details. „Verhandeln“ öffnet die Preiswahl und „Kaufen“ öffnet die Vinted-Kasse ohne konkurrierende Lesesitzung.
+- Drei aktuelle öffentliche Artikeldokumente mit simulierter Identität im isolierten Leser geprüft. Alle lieferten Profil, Bewertung und drei bis vier Fotos. In Firefox den Kaufklick vor der Weiterleitung abgefangen. Keine echte Kasse, Zahlung, Nachricht oder Angebot ausgelöst.
+- Sieben Browserfälle zum Feed, zusätzliche Desktop- und Handyabläufe mit AXE, 70 Angular- und 54 Worker-Tests sowie den Firefox-Fall zum Lesen verkaufter Artikel geprüft. Der erste Aufruf der angemeldeten Kasse nach Veröffentlichung bleibt offen.
+
 ## 2027-01-01 - Juna - Paket und Angaben für den Chrome Web Store
 
 - Ein Supportfall zeigte: Die App beschreibt die Installation der Erweiterung, bietet aber keinen Download. Der Einrichtungsablauf steht an vier Stellen, legt das Konto vor der Installation an und erkennt die Erweiterung erst nach dem Neuladen.
