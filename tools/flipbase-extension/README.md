@@ -1,6 +1,12 @@
-# Flipbase Listing-Assistent
+# Flipbase-Erweiterung
 
-## Aktuelle Version 1.14.25
+## Aktuelle Version 1.14.27
+
+Die Erweiterung heißt jetzt „Flipbase“ und verzichtet auf die ungenutzte Berechtigung `activeTab`.
+`npm run extension:package` baut das Paket für den Chrome Web Store. Die Angaben zum Eintrag stehen in
+[`docs/browser-extension-store`](../../docs/browser-extension-store/README.md).
+
+## Version 1.14.25
 
 Die Meldung bei einer pausierten Vinted-Sitzung zeigt Umlaute wieder richtig.
 

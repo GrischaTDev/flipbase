@@ -4,6 +4,15 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Paket und Angaben für den Chrome Web Store
+
+- Ein Supportfall zeigte: Die App beschreibt die Installation der Erweiterung, bietet aber keinen Download. Der Einrichtungsablauf steht an vier Stellen, legt das Konto vor der Installation an und erkennt die Erweiterung erst nach dem Neuladen.
+- `npm run extension:package` baut das Store-Paket ohne Adressen der lokalen Entwicklung. Version 1.14.27 heißt „Flipbase“ und verzichtet auf die ungenutzte Berechtigung `activeTab`.
+- Store-Texte, Begründungen und Bilder liegen unter `docs/browser-extension-store`. Die Datenschutzerklärung nennt jetzt die Kleinanzeigen-Daten der Erweiterung und die eingeschränkte Nutzung.
+- 429 Tests der Erweiterung bestanden. Das fertige Paket in Chromium geladen: Flipbase erkennt es, auf Vinted erscheint das Logo. Kein Test mit einem echten Vinted-Konto.
+- Der Entwurf ist im Chrome Web Store angelegt (ID `fagliobkefmlpnlijmlmfajooiiidelb`) und vollständig ausgefüllt, aber nicht eingereicht. Beim Abgleich mit dem Code kamen Ort und Kaufstatus mit Preisen als gemeldete Datenarten dazu, auch in der Datenschutzerklärung.
+- Offen: Zusicherungen zur Datennutzung, bestätigte Kontakt-E-Mail, Testkonto für die Prüfer und Einreichung durch den Betreiber, danach der neue Einrichtungsablauf in einem Dialog und die automatische Verlängerung der Vinted-Freigabe.
+
 ## 2027-01-01 - Juna - Zugängliche Vinted-Karten und Jahreswechsel im Rechnungstest für PR #1121
 
 - Die vollständige CI für den Vinted Sniper hat den Jahreswechsel im Rechnungstest aufgedeckt. Bei der lokalen Wiederholung erzeugte der Dienst ebenfalls eine Nummer mit 2027 für den Testverkauf von 2026.

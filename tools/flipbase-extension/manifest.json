@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Flipbase Listing-Assistent",
-  "version": "1.14.26",
-  "description": "Verbindet Dein Vinted-Postfach mit Flipbase und unterstützt Kleinanzeigen-Inserate.",
+  "name": "Flipbase",
+  "version": "1.14.27",
+  "description": "Verbindet Deine eigenen Vinted- und Kleinanzeigen-Konten mit Flipbase: Inserate, Nachrichten und Angebote an einem Ort.",
   "icons": {
     "16": "images/flipbase-mark-16.png",
     "32": "images/flipbase-mark-32.png",
@@ -15,9 +15,9 @@
       "24": "images/flipbase-mark-24.png",
       "32": "images/flipbase-mark-32.png"
     },
-    "default_title": "Flipbase Listing-Assistent"
+    "default_title": "Flipbase"
   },
-  "permissions": ["storage", "activeTab", "alarms", "tabGroups"],
+  "permissions": ["storage", "alarms", "tabGroups"],
   "host_permissions": [
     "https://www.vinted.de/*",
     "https://www.kleinanzeigen.de/*",
