@@ -12,6 +12,7 @@ import { VintedListingImageService } from './vinted-listing-image.service';
 import { VintedPhotoBackgroundMaskService } from './vinted-photo-background-mask.service';
 import * as photoRenderer from '../../../../../../../supabase/functions/_shared/vinted-listing-photo-renderer.mjs';
 import { emptyVintedListingContent } from '../../listings/models/vinted-listing-content';
+import { emptyVintedListingPhotoAdjustment } from '../models/vinted-listing-photo-options';
 import type { VintedListingDraft } from '../../listings/models/vinted-listing-draft';
 const draft: VintedListingDraft = {
   id: '5',
@@ -174,6 +175,46 @@ describe('Private Vinted-Fotos', () => {
     expect(f.rpc.mock.calls[0]![1]).not.toHaveProperty('p_look');
     expect(f.rpc.mock.calls[1]![1]).toMatchObject({ p_look: look, p_original_image_id: '8' });
     expect(f.rpc.mock.calls[1]![1]).not.toHaveProperty('p_crop');
+  });
+
+  it('merkt die eigene Farbe eines zusätzlichen Fotos unter seinem neuen Original', async () => {
+    const f = editService();
+    f.rpc.mockResolvedValueOnce({
+      data: { id: '9', storagePath: 'workspace-a/5/b.jpg' },
+      error: null,
+    });
+    const ownAdjustment = { ...emptyVintedListingPhotoAdjustment(), warmth: 8 };
+    expect(
+      await f.service.stageEditImages(scope, {
+        'added:neu': {
+          file,
+          look: { resize: null },
+          original: { file, crop: { x: 0, y: 0, width: 1, height: 1, rotation: 0 } },
+          ownAdjustment,
+        },
+      }),
+    ).toEqual({ 'added:neu': 'fb:9' });
+    expect(f.rpc.mock.calls[1]![1]).toMatchObject({
+      p_original_image_id: '8',
+      p_look: { resize: null, photoAdjustments: { '8': ownAdjustment } },
+    });
+    await expect(
+      f.service.stageEditImages(scope, { 'https://images1.vinted.net/a.webp': { file } }),
+    ).rejects.toThrow();
+  });
+
+  it('lädt fertige Fotos importierter Inserate unter einer zufälligen Kennung hoch', async () => {
+    const f = editService();
+    const id = await f.service.uploadEditAsset(scope.workspaceId, file);
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(f.from).toHaveBeenCalledWith('marketplace-listing-backgrounds');
+    expect(f.upload).toHaveBeenCalledWith(`${scope.workspaceId}/${id}.jpg`, file, {
+      contentType: 'image/jpeg',
+      upsert: false,
+    });
+    await expect(
+      f.service.uploadEditAsset(scope.workspaceId, new File(['x'], 'a.png', { type: 'image/png' })),
+    ).rejects.toThrow('JPEG');
   });
 
   it('gibt bei Fehlern vor dem Absenden alle Reservierungen frei und löscht nur freigegebene Dateien', async () => {

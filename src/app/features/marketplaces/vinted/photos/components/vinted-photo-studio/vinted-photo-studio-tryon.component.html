@@ -366,11 +366,7 @@
             {{ statusMessage() || 'KI-Tragebild erfolgreich erstellt' }}
           </p>
           <p class="mt-0.5 text-xs text-fb-success">
-            {{
-              libraryOnly()
-                ? 'Speichere das Ergebnis in deiner Mediathek oder als Vorlage.'
-                : 'Hänge das Tragebild als zusätzliches Foto an oder speichere es als Vorlage.'
-            }}
+            Hänge das Tragebild als zusätzliches Foto an oder speichere es als Vorlage.
           </p>
         </div>
       </div>
@@ -399,7 +395,7 @@
         </div>
       }
 
-      @if (!libraryOnly() && !canAddPhoto()) {
+      @if (!canAddPhoto()) {
         <p class="text-xs text-fb-critical">
           Das Inserat hat bereits 20 Fotos. Entferne zuerst ein Foto, um dieses Tragebild
           hinzuzufügen.
@@ -436,37 +432,23 @@
       }
 
       <div class="space-y-2 border-t border-fb-line pt-3">
-        @if (libraryOnly()) {
-          <app-button
-            data-tryon-save-library
-            variant="primary"
-            size="md"
-            [fullWidth]="true"
-            [icon]="icons.add"
-            [loading]="savingResult()"
-            [disabled]="resultSaved() || savingResult() || busy()"
-            (clicked)="saveGeneratedInLibrary()"
-            >In Mediathek speichern</app-button
-          >
-        } @else {
-          <app-button
-            data-tryon-accept
-            variant="primary"
-            size="md"
-            [fullWidth]="true"
-            [icon]="icons.add"
-            [disabled]="!canAddPhoto() || busy()"
-            (clicked)="acceptGeneratedPhoto()"
-            >Als zusätzliches Foto übernehmen</app-button
-          >
-        }
+        <app-button
+          data-tryon-accept
+          variant="primary"
+          size="md"
+          [fullWidth]="true"
+          [icon]="icons.add"
+          [disabled]="!canAddPhoto() || busy()"
+          (clicked)="acceptGeneratedPhoto()"
+          >Als zusätzliches Foto übernehmen</app-button
+        >
         <div class="grid grid-cols-3 gap-1.5">
           <app-button
             variant="secondary"
             size="slim"
             [fullWidth]="true"
             [icon]="icons.saveTemplate"
-            [disabled]="savingResultTemplate() || savingResult() || busy()"
+            [disabled]="savingResultTemplate() || busy()"
             (clicked)="saveResultOpen.set(!saveResultOpen())"
             >Vorlage</app-button
           >
@@ -475,7 +457,7 @@
             size="slim"
             [fullWidth]="true"
             [icon]="icons.refresh"
-            [disabled]="savingResult() || busy()"
+            [disabled]="busy()"
             (clicked)="regenerate()"
             >Neu</app-button
           >
@@ -484,7 +466,7 @@
             size="slim"
             [fullWidth]="true"
             [icon]="icons.delete"
-            [disabled]="savingResult() || busy()"
+            [disabled]="busy()"
             (clicked)="discardGeneratedResult()"
             >Verwerfen</app-button
           >

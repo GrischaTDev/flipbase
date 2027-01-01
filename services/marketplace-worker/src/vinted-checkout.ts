@@ -54,25 +54,73 @@ function changeButton(page: Page, kind: Method) {
     .first();
 }
 
-export function checkoutAmounts(raw: string) {
+// Innerhalb der Preisübersicht lesen, da Gesamtpreis und Geldbeutel in getrennten Blöcken stehen.
+function readCheckoutPrices(element: Element) {
+  const isPriceText = (node: Element) =>
+    node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+    !node.closest('[role="tooltip"],[aria-hidden="true"]');
+  if (element.querySelector('[data-testid="checkout-order-summary-v2"]')) {
+    const field = (id: string) => {
+      const nodes = element.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`);
+      const node = nodes[0];
+      if (!node) return null;
+      if (nodes.length > 1 || !isPriceText(node))
+        throw new Error('Betrag nicht eindeutig sichtbar.');
+      return node.innerText;
+    };
+    return {
+      item: field('checkout-order-summary-v2-price-item-price'),
+      fee: field('checkout-order-summary-v2-price-buyer-protection-fee-price'),
+      shipping: field('checkout-order-summary-v2-price-shipping-price'),
+      subtotal: field('checkout-order-summary-v2-subtotal-price'),
+      wallet: field('checkout-order-summary-v2-price-order-summary-wallet-deduction'),
+      total: field('single-checkout-order-summary-total-to-pay-price'),
+    };
+  }
+  // Ältere Ansichten haben nur Beschriftungen. Unsichtbare Tooltips stehen zwischen Titel und Preis.
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const parts = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (parent && isPriceText(parent)) parts.push(node.textContent);
+  }
+  return parts.join(' ');
+}
+
+function labelledPrices(raw: string) {
   const text = clean(raw).replace(/Informationen (?:zur Vinted-Gebühr|zum Käuferschutz) /gi, '');
   const amount = (label: string) => {
     const matches = [
-      ...text.matchAll(
-        new RegExp('(?:^| )' + label + ' ([0-9]{1,3}(?:[.]?[0-9]{3})*,[0-9]{2}) ?€', 'gi'),
-      ),
+      ...text.matchAll(new RegExp('(?:^| )' + label + ' ([0-9.]+,[0-9]{2} ?€)', 'gi')),
     ];
     if (matches.length > 1) return invalid();
-    const price = matches[0]?.[1];
-    return price === undefined ? null : Number(price.replace(/[.,]/g, ''));
+    return matches[0]?.[1] ?? null;
   };
-  const itemCents = amount('Artikel');
-  const feeCents = amount('(?:Vinted-Gebühr|Käuferschutz)');
-  const shippingCents = amount('Versand');
-  const totalCents = amount('Gesamtpreis');
-  const subtotal = amount('Zwischensumme');
-  const debit = text.match(/(?:Geldbeutel|Guthaben)[^€]{0,40}[-−] ?([0-9.,]+) ?€/i);
-  const balanceCents = debit ? Number(debit[1]!.replace(/[.,]/g, '')) : 0;
+  return {
+    item: amount('Artikel'),
+    fee: amount('(?:Vinted-Gebühr|Käuferschutz)'),
+    shipping: amount('Versand'),
+    subtotal: amount('Zwischensumme'),
+    wallet: text.match(/(?:Geldbeutel|Guthaben)[^€]{0,40}([-−] ?[0-9.,]+ ?€)/i)?.[1] ?? null,
+    total: amount('Gesamtpreis'),
+  };
+}
+
+export function checkoutAmounts(raw: ReturnType<typeof readCheckoutPrices>) {
+  const fields = typeof raw === 'string' ? labelledPrices(raw) : raw;
+  const cents = (value: string | null, deduction = false) => {
+    if (value === null) return null;
+    const match = /^([-−] ?)?([0-9]+|[0-9]{1,3}(?:[.][0-9]{3})+),([0-9]{2}) ?€$/.exec(clean(value));
+    if (!match || !!match[1] !== deduction) return invalid();
+    const price = Number(match[2]!.replaceAll('.', '') + match[3]);
+    return Number.isSafeInteger(price) ? price : invalid();
+  };
+  const itemCents = cents(fields.item);
+  const feeCents = cents(fields.fee);
+  const shippingCents = cents(fields.shipping);
+  const totalCents = cents(fields.total);
+  const subtotal = cents(fields.subtotal);
+  const balanceCents = cents(fields.wallet, true) ?? 0;
   if (
     !itemCents ||
     feeCents === null ||
@@ -120,20 +168,7 @@ async function review(page: Page, address: string, quote: string): Promise<Check
     pickup = deliveryBox(page, 'pickup');
   const [values, homeLabel, pickupLabel, addressText, shippingText, paymentText, enabled] =
     await Promise.all([
-      // In nebeneinanderliegenden Spans trennt innerText Beschriftung und Preis nicht.
-      summary(page).evaluate(
-        (element) => {
-          const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-          const parts = [];
-          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-            if (node.parentElement?.checkVisibility({ visibilityProperty: true }))
-              parts.push(node.textContent);
-          }
-          return parts.join(' ');
-        },
-        undefined,
-        { timeout },
-      ),
+      summary(page).evaluate(readCheckoutPrices, undefined, { timeout }),
       labelOf(home),
       labelOf(pickup),
       labelOf(page.locator('#shipping_address').getByRole('button').first()),

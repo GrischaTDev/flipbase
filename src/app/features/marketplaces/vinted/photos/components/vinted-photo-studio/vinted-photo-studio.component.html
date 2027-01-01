@@ -16,14 +16,21 @@
       >{{ studioSummary() }}</span
     >
     <app-mobile-save-bar label="KI-Fotostudio">
-      <app-button
-        variant="primary"
-        [disabled]="backgroundBusy() || tryonBusy()"
-        (clicked)="closed.emit()"
+      <app-button variant="primary" [disabled]="generating()" (clicked)="closeStudio()"
         >Fertig &amp; zurück</app-button
       >
     </app-mobile-save-bar>
   </div>
+
+  <app-segmented-tabs
+    label="Bereiche im KI-Fotostudio"
+    idPrefix="vinted-photo-studio"
+    [fullWidth]="true"
+    [tabs]="tabs"
+    [value]="activeTab()"
+    [disabled]="workspaceLocked()"
+    (valueChange)="selectTab($event)"
+  />
 
   <div
     class="grid min-w-0 items-start gap-4 min-[56rem]:grid-cols-[minmax(0,1fr)_minmax(28rem,33rem)]"
@@ -67,16 +74,6 @@
     </app-card>
 
     <app-card variant="section" class="min-w-0">
-      <app-segmented-tabs
-        card-header
-        label="Bereiche im KI-Fotostudio"
-        idPrefix="vinted-photo-studio"
-        [tabs]="tabs"
-        [value]="activeTab()"
-        [disabled]="workspaceLocked()"
-        (valueChange)="selectTab($event)"
-      />
-
       @if (activeTab() === 'background') {
         <div
           role="tabpanel"
@@ -85,19 +82,7 @@
           class="space-y-4"
         >
           <ng-content select="[studio-background-editor]" />
-          @if (activePhotoBackgroundReplacement()) {
-            <div class="border-t border-fb-line pt-3">
-              <app-button
-                size="slim"
-                variant="ghost"
-                tone="critical"
-                [fullWidth]="true"
-                [disabled]="busy() || backgroundBusy()"
-                (clicked)="backgroundReplacementRemoved.emit()"
-                >KI-Hintergrund entfernen</app-button
-              >
-            </div>
-          }
+          <ng-container [ngTemplateOutlet]="removeReplacement" />
         </div>
       } @else if (activeTab() === 'adjust') {
         <div
@@ -108,7 +93,7 @@
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-sm font-semibold">
-              {{ libraryOnly() ? 'Optik' : 'Optik & Zuschnitt' }}
+              {{ canArrange() ? 'Optik & Zuschnitt' : 'Optik' }}
             </h2>
             <app-button
               size="slim"
@@ -118,15 +103,6 @@
               >Zurücksetzen</app-button
             >
           </div>
-
-          <app-vinted-photo-color-match
-            [images]="images()"
-            [photoOptions]="photoOptions()"
-            [selectedKey]="selectedPhoto()?.key ?? null"
-            [readPhoto]="readPhoto()"
-            [disabled]="busy()"
-            (matched)="colorsMatched.emit($event)"
-          />
 
           @if (images().length > 1) {
             <div class="grid grid-cols-2 gap-0.5 rounded-lg border border-fb-line bg-fb-well p-0.5">
@@ -151,8 +127,8 @@
             </div>
           }
 
-          <div class="grid gap-2" [class.grid-cols-3]="!libraryOnly()">
-            @if (!libraryOnly()) {
+          <div class="grid gap-2" [class.grid-cols-3]="canArrange()">
+            @if (canArrange()) {
               <app-button
                 size="slim"
                 variant="secondary"
@@ -174,7 +150,7 @@
               (clicked)="flipX.emit()"
               >Spiegeln</app-button
             >
-            @if (!libraryOnly()) {
+            @if (canArrange()) {
               <app-button
                 data-vinted-crop-opener
                 size="slim"
@@ -269,30 +245,69 @@
             </div>
           }
         </div>
-      } @else {
+      }
+      @if (openedTabs().has('tryon')) {
         <div
           role="tabpanel"
           id="vinted-photo-studio-panel-tryon"
           aria-labelledby="vinted-photo-studio-tab-tryon"
-          class="space-y-4"
+          [hidden]="activeTab() !== 'tryon'"
         >
           <app-vinted-photo-studio-tryon
             [workspaceId]="workspaceId()"
-            [mediaFolderId]="mediaFolderId()"
             [selectedPhoto]="selectedPhoto()"
             [selectedPhotoIndex]="selectedPhotoIndex()"
             [photoCount]="images().length"
-            [libraryOnly]="libraryOnly()"
             [photoScope]="photoScope()"
             [readOriginalPhoto]="readOriginalPhoto()"
+            [storeResult]="storeResult()"
             [busy]="busy()"
             (photoAdded)="photoAdded.emit($event)"
             (lightboxRequested)="openTryonLightbox()"
           />
         </div>
       }
+      @if (openedTabs().has('light')) {
+        <div
+          role="tabpanel"
+          id="vinted-photo-studio-panel-light"
+          aria-labelledby="vinted-photo-studio-tab-light"
+          class="space-y-4"
+          [hidden]="activeTab() !== 'light'"
+        >
+          <app-vinted-photo-studio-light
+            [workspaceId]="workspaceId()"
+            [images]="images()"
+            [selectedPhoto]="selectedPhoto()"
+            [photoOptions]="photoOptions()"
+            [readPhoto]="readPhoto()"
+            [storeResult]="storeResult()"
+            [locked]="busy()"
+            (accepted)="lightAccepted.emit($event)"
+            (photoSelected)="photoSelected.emit($event)"
+            (tileLightboxRequested)="openTileLightbox($event)"
+          />
+          <ng-container [ngTemplateOutlet]="removeReplacement" />
+        </div>
+      }
     </app-card>
   </div>
+
+  <ng-template #removeReplacement>
+    @if (activePhotoBackgroundReplacement()) {
+      <div class="border-t border-fb-line pt-3">
+        <app-button
+          size="slim"
+          variant="ghost"
+          tone="critical"
+          [fullWidth]="true"
+          [disabled]="busy() || generating()"
+          (clicked)="backgroundReplacementRemoved.emit()"
+          >KI-Bearbeitung entfernen</app-button
+        >
+      </div>
+    }
+  </ng-template>
 
   <ng-template #photoOrder>
     <app-vinted-photo-order
@@ -300,20 +315,19 @@
       [selectedIndex]="selectedPhotoIndex()"
       [previewOverrides]="previewOverrides()"
       [locked]="workspaceLocked()"
-      [canReorder]="!libraryOnly()"
-      [backgroundSelection]="
-        activeTab() === 'background' ? (backgroundEditor()?.photoSelection() ?? null) : null
-      "
-      (backgroundPhotoToggled)="backgroundEditor()?.togglePhoto($event)"
+      [canReorder]="canArrange()"
+      [selection]="seriesEditor()?.photoSelection() ?? null"
+      [selectionPurpose]="activeTab() === 'light' ? 'das Studiolicht' : 'den Hintergrund'"
+      (photoToggled)="seriesEditor()?.togglePhoto($event)"
       (selected)="photoSelected.emit($event)"
       (moved)="photoMoved.emit($event)"
     />
-    @if (activeTab() === 'background' && backgroundEditor()?.photoSelection()) {
+    @if (seriesEditor()?.photoSelection()) {
       <p
         class="min-h-4 px-1 text-right text-xs text-fb-text-secondary min-[56rem]:hidden"
         aria-hidden="true"
       >
-        {{ backgroundEditor()?.creditEstimate() }}
+        {{ seriesEditor()?.creditEstimate() }}
       </p>
     }
   </ng-template>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Page } from 'playwright';
+import { checkoutAmounts } from '../src/vinted-checkout.ts';
 import {
   buyerOfferOptions,
   buyerOrders,
@@ -13,6 +14,37 @@ import {
   parseBuyerRequest,
   parseBuyerResponse,
 } from '../../../supabase/functions/_shared/vinted-buyer.mts';
+
+test('prüft die Kassenbeträge mit und ohne Guthaben und verwirft widersprüchliche Summen', () => {
+  const prices = {
+    item: '5,00 €',
+    fee: '0,95 €',
+    shipping: '5,19 €',
+    subtotal: '11,14 €',
+    wallet: null,
+    total: '11,14 €',
+  };
+  assert.deepEqual(checkoutAmounts(prices), {
+    itemCents: 500,
+    feeCents: 95,
+    shippingCents: 519,
+    balanceCents: 0,
+    totalCents: 1114,
+  });
+  const partial = { ...prices, wallet: '− 3,00 €', total: '8,14 €' };
+  assert.equal(checkoutAmounts(partial).balanceCents, 300);
+  assert.equal(checkoutAmounts({ ...prices, shipping: null, total: null }).shippingCents, null);
+  for (const change of [
+    { wallet: '3,00 €' },
+    { subtotal: '11,13 €' },
+    { total: '8,15 €' },
+    { fee: null },
+    { fee: '0,95 $' },
+    { item: '5,00 € 2,00 €' },
+  ]) {
+    assert.throws(() => checkoutAmounts({ ...partial, ...change }));
+  }
+});
 
 const eur = (amount: string) => ({ currency_code: 'EUR', amount });
 const uuid = '00000000-0000-4000-8000-000000000022';

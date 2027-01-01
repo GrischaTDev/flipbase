@@ -2686,6 +2686,11 @@ test('ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau @mark
   await page.route('**/functions/v1/vinted-brand-search', (route) =>
     route.fulfill({ json: { brands: [{ id: 254956, name: 'Jako' }] } }),
   );
+  await mockCategoryCatalog(page, [
+    { id: 1, parentId: null, title: 'Kleidung', path: 'Kleidung' },
+    { id: 2, parentId: 1, title: 'Jacken', path: 'Kleidung > Jacken' },
+    { id: 3, parentId: 1, title: 'Daunenjacken', path: 'Kleidung > Daunenjacken' },
+  ]);
   let requests = 0;
   await page.route('**/functions/v1/vinted-listing-ai', (route) => {
     const body = route.request().postDataJSON();
@@ -2700,9 +2705,34 @@ test('ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau @mark
           recent: [],
         },
       });
-    expect(body.action).toBe('complete');
     expect(body.photos[0]).toMatch(/^data:image\/jpeg;base64,/);
     requests++;
+    if (requests === 2) {
+      expect(body.action).toBe('optimize');
+      expect(body.reviewDetails).toBe(true);
+      expect(body.articleNotes).toBe('Weiße Daunenjacke, nicht blau.');
+      expect(body.categoryChoices).toContain('Kleidung > Daunenjacken');
+      expect(body.facts).toMatchObject({
+        category: 'Kleidung > Jacken',
+        color: 'Blau',
+        material: 'Baumwolle',
+      });
+      return route.fulfill({
+        json: {
+          suggestion: {
+            title: 'Weiße Daunenjacke',
+            description: 'Ich verkaufe eine weiße Daunenjacke.',
+            category: 'Kleidung > Daunenjacken',
+            brand: 'Jako',
+            size: 'M',
+            condition: 'Sehr gut',
+            color: 'Weiß',
+            material: 'Baumwolle',
+          },
+        },
+      });
+    }
+    expect(body.action).toBe('complete');
     return route.fulfill({
       json: {
         suggestion: {
@@ -2751,13 +2781,39 @@ test('ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau @mark
   await expect(
     editor.getByRole('textbox', { name: 'Beschreibung', exact: false }).first(),
   ).toHaveValue('Blauer Denim mit Knöpfen.');
+  await editor.getByRole('button', { name: 'Inserat mit KI optimieren' }).click();
+  const review = page.getByRole('dialog', { name: 'Inserat mit KI optimieren' });
+  await review
+    .getByRole('textbox', { name: 'Artikelhinweis (optional)' })
+    .fill('Weiße Daunenjacke, nicht blau.');
+  await review.getByRole('button', { name: 'Optimieren', exact: true }).click();
+  await expect(review.getByText('Bisher Blau')).toBeVisible();
+  await expect(review.getByText('Vorschlag Weiß')).toBeVisible();
+  await expect(review.getByRole('checkbox', { name: 'Material' })).toHaveCount(0);
+  await review.getByRole('checkbox', { name: 'Zustand' }).click();
+  await expect(review.getByRole('checkbox', { name: 'Zustand' })).not.toBeChecked();
+  const category = review.getByRole('checkbox', { name: 'Kategorie' });
+  await category.click();
+  await expect(review.getByRole('checkbox', { name: 'Farbe' })).toBeChecked();
+  await category.click();
+  await page.evaluate(axe.source);
+  expect(
+    await review.evaluate(async (dialog) =>
+      (await (window as unknown as { axe: typeof axe }).axe.run(dialog)).violations.map(
+        ({ id }) => id,
+      ),
+    ),
+  ).toEqual([]);
+  await review.getByRole('button', { name: 'Übernehmen' }).click();
+  expect(requests).toBe(2);
   await saveDraft(page);
   expect(state.draft().content).toMatchObject({
-    categoryId: 2,
+    title: 'Weiße Daunenjacke',
+    categoryId: 3,
     brandId: 254956,
     sizeLabel: 'M',
     conditionLabel: 'Gut',
-    colorLabels: ['Blau'],
+    colorLabels: ['Weiß'],
     materialLabels: ['Baumwolle'],
   });
   await editor.getByRole('button', { name: 'KI-Verbrauch' }).click();

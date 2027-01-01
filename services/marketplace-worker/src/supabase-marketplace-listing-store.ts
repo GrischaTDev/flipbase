@@ -6,7 +6,7 @@ import { loadMarketplaceListingCategoryPath } from './marketplace-listing-catego
 import { validateMarketplaceMessageLease } from './supabase-marketplace-message-store.ts';
 import {
   loadMarketplaceListingPhoto,
-  loadMarketplaceListingPhotoPng,
+  loadMarketplaceListingPhotoAsset,
   MarketplaceOriginalPhotoReadError,
   type MarketplaceListingPhoto,
 } from './marketplace-listing-photo.ts';
@@ -204,7 +204,7 @@ export class SupabaseMarketplaceListingStore {
       );
       const replacement = parsedSnapshot.photoOptions?.backgroundReplacements?.[imageId];
       if (replacement) {
-        const backgroundReplacementBytes = await loadMarketplaceListingPhotoPng(
+        const backgroundReplacementBytes = await loadMarketplaceListingPhotoAsset(
           photoRequest,
           'marketplace-listing-backgrounds',
           workspaceId,
@@ -215,7 +215,7 @@ export class SupabaseMarketplaceListingStore {
       }
       const calm = parsedSnapshot.photoOptions?.backgroundCalm?.[imageId];
       if (!calm) return photo;
-      const maskBytes = await loadMarketplaceListingPhotoPng(
+      const maskBytes = await loadMarketplaceListingPhotoAsset(
         photoRequest,
         'marketplace-listing-masks',
         workspaceId,

@@ -8,6 +8,32 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 
 - Unter „Alle Konten“ zeigt das Postfach hinter gesperrten Konten dasselbe rote „Gesperrt“ wie der Kleiderschrank. Beide Auswahlmenüs lassen gleich viel Platz für den Namen und das Schild. Die Konten bleiben auswählbar.
 - Den fehlenden Hinweis im Komponententest nachgestellt. Mit lokalen und Cloud-Testkonten in Chromium das geöffnete Menü, den Kontowechsel und die Rückkehr zu „Alle Konten“ geprüft. Neun Browserfälle einschließlich Tastatur, Touch-Emulation, Hell/Dunkel und AXE bestanden. Kein Test auf einem echten Handy.
+- Der lokale Vorabcheck mit Angular-Bau und die 71 Tests zur Prüfauswahl bestanden.
+
+## 2027-01-01 - Juna - KI-Studiolicht und KI-Bilder beim Bearbeiten
+
+- „Farben angleichen“ per Umrechnung entfällt. Auf Nutzerwunsch ersetzt es das „KI-Studiolicht“ mit eigenem Bereich und 10 Credits je Foto. Die Bild-KI entwirft nur die Beleuchtung, Flipbase überträgt sie auf das Originalfoto. So kann die KI weder Artikel noch Schrift oder Muster verändern. Ein Referenzfoto ist freiwillig.
+- Ein KI-Tragebild ging beim Bearbeiten eines veröffentlichten Inserats beim Zurückgehen verloren. Es lässt sich jetzt als zusätzliches Foto übernehmen und wird beim Speichern zu Vinted hochgeladen. KI-Hintergrund und Studiolicht ersetzen das jeweilige Foto.
+- Jedes fertige KI-Bild liegt sofort in der Mediathek. Vor dem Verlassen mit offenem Ergebnis fragt das Studio nach. Die Bereiche stehen in voller Breite unter dem Titel.
+- Geprüft mit App-, Worker-, Edge-Function- und Datenbanktests, Schemaabgleich sowie Browserfällen auf Handy und Desktop in Hell und Dunkel samt AXE. Die Antworten der Bild-KI und die Vinted-Seiten waren nachgestellt. Ein echtes Foto mit der Bild-KI und ein echtes Vinted-Inserat stehen noch aus. Der Marketplace-Worker muss ausgerollt werden.
+- Ein KI-Legebild folgt später.
+
+## 2027-01-01 - Juna - Fotos und Artikeldetails beim Optimieren erneut prüfen
+
+- Der Vinted-Editor schickt beim Optimieren auch bei ausgefüllten Feldern alle vorhandenen Originalfotos (bis zu 20) und die Artikelangaben zur Prüfung. Eindeutige Korrekturen aus dem Artikelhinweis haben Vorrang. Mit Fotos gilt der bestehende Tarif für Bildanfragen.
+- Die Vorschau zeigt bisherige und vorgeschlagene Details einzeln. Wird die Kategorie abgewählt, gelten wieder die Auswahlwerte der bisherigen Kategorie. Die erste Vervollständigung und reine Textbearbeitung behalten ihren bisherigen Umfang.
+- Lokaler Vorabcheck mit Bau, Prüfauswahl, Docker-Kontext, 36 Deno-Tests und sieben Chromium-Fälle bestanden. Drei Unix-Prozesstests unter Windows übersprungen. Mit simulierten KI-Antworten vom Foto über zwei KI-Aufrufe bis zum gespeicherten Testentwurf mit korrigierter Kategorie und Farbe, abgewähltem Zustand und AXE geprüft. Keine Live-KI und keine Veröffentlichung.
+
+## 2027-01-01 - Juna - Artikelhinweise bei der Vinted-Optimierung geprüft
+
+- Beim Erstellen kann die KI leere Artikeldetails ergänzen. Bereits gesetzte Werte haben auch dann Vorrang, wenn der Artikelhinweis sie ausdrücklich korrigiert. Sind Kategorie, Marke, Größe, Zustand, Farbe und Material gefüllt, schickt der Editor beim Optimieren keine Fotos mehr mit.
+- Die Anfrage und die Auswertung mit einer simulierten KI-Antwort lokal geprüft. „Daunenjacke“ gelangte in den Titel, die gesetzte Kategorie „Steppjacken“ und die Farbe „Schwarz“ blieben bestehen. Bei leeren Feldern wurde „Weiß“ übernommen. Für „Daunenjacken“ reichte der Singular im Hinweis ohne Foto nicht aus, mit Bilddaten wurde die Kategorie übernommen.
+- Nur Analyse. Keine Live-Anfrage und keine Änderung am Inserat. Die Ursache der ursprünglichen Bilderkennung bleibt offen.
+
+## 2027-01-01 - Juna - Beträge der Vinted-Kasse einzeln prüfen
+
+- Vinted blendet den Hilfetext zwischen Gebührenlabel und Betrag über die Deckkraft aus. Die bisherige Textauswertung las ihn mit und brach deshalb die Vorbereitung der Kasse ab. Der Worker liest Artikel, Gebühr, Versand, Zwischensumme, Guthabenabzug und Restbetrag über die von Vinted gekennzeichneten Felder. Bei älteren Ansichten ignoriert er ausgeblendete Texte und Tooltips.
+- In Brave die bestehende Übersicht ohne Zahlung geprüft. Mit der anonymisierten Seitenstruktur im isolierten Firefox den Fehler reproduziert und durch Weglassen nur des Hinweises eingegrenzt. Nach der Korrektur lief die Vorbereitung in beiden Varianten durch. Geänderte Versandkosten vor der Bestätigung, unplausible Summen und ungültige Beträge bleiben gesperrt. Kein Kauf und kein Test des geänderten Workers im Livebetrieb.
 
 ## 2027-01-01 - Juna - Gesperrte Vinted-Konten im Kleiderschrank erkennen
 

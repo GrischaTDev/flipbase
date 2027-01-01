@@ -47,6 +47,20 @@ select is(
   'generate-tryon lässt sich im Credit-Kontingent buchen'
 );
 
+select is(
+  public.reserve_listing_ai_credits(
+    '61000000-0000-4000-8000-000000000022',
+    '61000000-0000-4000-8000-000000000001',
+    '61000000-0000-4000-8000-000000000011',
+    'studio-light',
+    'gpt-image-2.5-sunburst',
+    10,
+    1000
+  ),
+  'reserved',
+  'studio-light lässt sich im Credit-Kontingent buchen'
+);
+
 -- RLS & Mandantentrennung für Tragebild-Vorlagen
 reset role;
 set local role authenticated;

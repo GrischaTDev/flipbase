@@ -5,7 +5,8 @@
   [class]="
     appearance() === 'underline'
       ? 'flex flex-wrap gap-x-3 border-b border-fb-line sm:gap-x-5'
-      : 'grid auto-cols-fr grid-flow-col rounded-xl border border-fb-line bg-fb-subtle/70 p-1'
+      : (fullWidth() ? 'fb-page-tabs-full' : 'auto-cols-fr grid-flow-col') +
+        ' grid rounded-xl border border-fb-line bg-fb-subtle/70 p-1'
   "
 >
   @for (tab of tabs(); track tab.value) {

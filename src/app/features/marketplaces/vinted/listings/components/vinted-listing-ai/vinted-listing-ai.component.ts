@@ -21,10 +21,17 @@ import {
   VintedListingAiService,
   type ListingAiInput,
   type ListingAiPatch,
+  type ListingAiSuggestion,
   type ListingAiUsage,
 } from '../../services/vinted-listing-ai.service';
 
-type PatchField = keyof ListingAiPatch;
+type PatchField = Exclude<keyof ListingAiPatch, 'extras'> | `extra:${string}`;
+interface SuggestionRow {
+  key: PatchField;
+  label: string;
+  previous?: string;
+  value?: string;
+}
 
 @Component({
   selector: 'app-vinted-listing-ai',
@@ -70,7 +77,7 @@ export class VintedListingAiComponent {
   protected readonly dialog = signal<'usage' | 'suggest' | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
-  protected readonly patch = signal<ListingAiPatch | null>(null);
+  protected readonly patch = signal<ListingAiSuggestion | null>(null);
   protected readonly articleNotesLimit = 1000;
   protected readonly articleNotes = new FormControl('', {
     nonNullable: true,
@@ -81,38 +88,58 @@ export class VintedListingAiComponent {
   );
   protected readonly excludedFields = signal<ReadonlySet<PatchField>>(new Set());
   protected readonly usage = signal<ListingAiUsage | null>(null);
-  protected readonly rows = computed<readonly { key: PatchField; label: string; value: string }[]>(
-    () => {
-      const p = this.patch();
-      if (!p) return [];
-      const entries: { key: PatchField; label: string; value: string | undefined }[] = [
-        { key: 'title', label: 'Titel', value: p.title },
-        { key: 'description', label: 'Beschreibung', value: p.description },
-        { key: 'category', label: 'Kategorie', value: p.category?.path },
-        { key: 'department', label: 'Zielgruppe', value: p.department?.label },
-        { key: 'brand', label: 'Marke', value: p.brand?.name },
-        { key: 'size', label: 'Größe', value: p.size },
-        { key: 'condition', label: 'Zustand', value: p.condition },
-        { key: 'color', label: 'Farbe', value: p.color },
-        { key: 'material', label: 'Material', value: p.material },
-      ];
-      return entries.filter((row): row is { key: PatchField; label: string; value: string } =>
-        Boolean(row.value),
-      );
-    },
-  );
+  protected readonly preview = computed(() => {
+    const patch = this.patch();
+    if (!patch?.currentCategory || this.isSelected('category')) return patch;
+    const { title, description, category, currentCategory } = patch;
+    return { title, description, category, ...currentCategory };
+  });
+  protected readonly rows = computed(() => {
+    const p = this.preview();
+    if (!p) return [];
+    const { content } = this.source();
+    const entries: SuggestionRow[] = [
+      { key: 'title', label: 'Titel', value: p.title },
+      { key: 'description', label: 'Beschreibung', value: p.description },
+      {
+        key: 'category',
+        label: 'Kategorie',
+        previous: content.categoryLabel,
+        value: p.category?.path,
+      },
+      {
+        key: 'department',
+        label: 'Zielgruppe',
+        previous: content.attributes['accessory_department_label'],
+        value: p.department?.label,
+      },
+      { key: 'brand', label: 'Marke', previous: content.brandLabel, value: p.brand?.name },
+      { key: 'size', label: 'Größe', previous: content.sizeLabel, value: p.size },
+      { key: 'condition', label: 'Zustand', previous: content.conditionLabel, value: p.condition },
+      { key: 'color', label: 'Farbe', previous: content.colorLabels.join(', '), value: p.color },
+      {
+        key: 'material',
+        label: 'Material',
+        previous: content.materialLabels.join(', '),
+        value: p.material,
+      },
+    ];
+    for (const extra of p.extras ?? []) entries.push({ ...extra, key: `extra:${extra.key}` });
+    return entries.filter((row) => row.value);
+  });
   protected readonly selectedCount = computed(() => {
     const excluded = this.excludedFields();
     return this.rows().filter((row) => !excluded.has(row.key)).length;
   });
   protected readonly operations: Record<string, string> = {
     'photo-run': 'KI-Hintergrund',
-    details: 'Inserat vervollständigen (mit Fotos)',
+    details: 'Inserat mit Fotos prüfen',
     rewrite: 'Inserat optimieren (Text)',
     'extract-foreground': 'Freistellung',
     'generate-background': 'Hintergrund',
     'replace-background': 'Manuell markierter Hintergrund',
     'generate-tryon': 'KI-Tragebild',
+    'studio-light': 'KI-Studiolicht',
   };
   private readonly api = inject(VintedListingAiService);
   private controller: AbortController | null = null;
@@ -200,7 +227,7 @@ export class VintedListingAiComponent {
     }
   }
   protected accept() {
-    const patch = this.patch();
+    const patch = this.preview();
     if (
       !patch ||
       !this.selectedCount() ||
@@ -220,6 +247,8 @@ export class VintedListingAiComponent {
     if (patch.condition && !excluded.has('condition')) filtered.condition = patch.condition;
     if (patch.color && !excluded.has('color')) filtered.color = patch.color;
     if (patch.material && !excluded.has('material')) filtered.material = patch.material;
+    const extras = patch.extras?.filter((extra) => !excluded.has(`extra:${extra.key}`));
+    if (extras?.length) filtered.extras = extras;
     this.close();
     this.applied.emit(filtered);
   }

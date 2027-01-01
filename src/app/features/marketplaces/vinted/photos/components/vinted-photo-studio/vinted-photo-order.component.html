@@ -1,5 +1,5 @@
 <section
-  id="vinted-studio-background-selection"
+  id="vinted-studio-photo-selection"
   aria-labelledby="vinted-studio-photo-order"
   class="min-w-0"
 >
@@ -23,8 +23,8 @@
         [cdkDragDisabled]="!canReorder()"
         [attr.data-photo-key]="photo.key"
         class="relative shrink-0 rounded-lg bg-fb-surface min-[56rem]:w-full [&.cdk-drag-placeholder]:opacity-30"
-        [class.w-18]="!backgroundSelection()"
-        [class.w-20]="!!backgroundSelection()"
+        [class.w-18]="!selection()"
+        [class.w-20]="!!selection()"
       >
         <button
           data-shared-ui-exception="media-thumbnail"
@@ -56,7 +56,7 @@
         </button>
         <div
           class="flex items-center justify-between gap-0.5 px-0.5 pt-1"
-          [class]="backgroundSelection() ? 'min-h-6 pointer-coarse:min-h-11' : ''"
+          [class]="selection() ? 'min-h-6 pointer-coarse:min-h-11' : ''"
         >
           <span
             [id]="'vinted-studio-photo-order-label-' + index"
@@ -70,16 +70,16 @@
             }
             {{ isTryon(photo.fileName) ? 'KI-Tragebild' : 'Foto ' + (index + 1) }}
           </span>
-          @if (backgroundSelection(); as selection) {
+          @if (selection(); as keys) {
             @if (!isTryon(photo.fileName)) {
               <app-custom-checkbox
                 size="sm"
-                [ariaLabel]="'Foto ' + (index + 1) + ' für den Hintergrund auswählen'"
-                [checked]="selection.has(photo.key)"
+                [ariaLabel]="'Foto ' + (index + 1) + ' für ' + selectionPurpose() + ' auswählen'"
+                [checked]="keys.has(photo.key)"
                 [disabled]="locked()"
                 (mousedown)="$event.stopPropagation()"
                 (touchstart)="$event.stopPropagation()"
-                (checkedChange)="backgroundPhotoToggled.emit(photo.key)"
+                (checkedChange)="photoToggled.emit(photo.key)"
               />
             }
           }

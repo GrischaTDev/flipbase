@@ -41,7 +41,7 @@ import {
   VintedListingPhotoSourceService,
   type VintedListingPhotoScope,
 } from '../../services/vinted-listing-photo-source.service';
-import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
+import type { VintedStudioResult } from '../../services/vinted-photo-studio-archive';
 import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.service';
 import type { VintedPhotoLightboxItem } from './vinted-photo-studio-lightbox.component';
 
@@ -56,20 +56,18 @@ type TryonViewState = 'configure' | 'processing' | 'review';
 })
 export class VintedPhotoStudioTryonComponent {
   readonly workspaceId = input<string | null>(null);
-  readonly mediaFolderId = input<string | null>(null);
   readonly selectedPhoto = input<ListingImageDraft | null>(null);
   readonly selectedPhotoIndex = input(0);
   readonly photoCount = input(0);
   readonly photoScope = input<VintedListingPhotoScope | null>(null);
   readonly readOriginalPhoto = input<(photo: ListingImageDraft) => Promise<Blob>>();
   readonly busy = input(false);
-  readonly libraryOnly = input(false);
+  readonly storeResult = input<(result: VintedStudioResult) => void>();
   readonly photoAdded = output<File>();
   readonly lightboxRequested = output<void>();
 
   private readonly tryonApi = inject(VintedPhotoTryonService);
   private readonly photoSources = inject(VintedListingPhotoSourceService);
-  private readonly mediaLibrary = inject(VintedMediaLibraryService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly icons = {
@@ -132,8 +130,6 @@ export class VintedPhotoStudioTryonComponent {
   });
 
   protected readonly savingResultTemplate = signal(false);
-  protected readonly savingResult = signal(false);
-  protected readonly resultSaved = signal(false);
   protected readonly saveResultOpen = signal(false);
   protected readonly saveResultName = signal('');
 
@@ -153,13 +149,7 @@ export class VintedPhotoStudioTryonComponent {
   protected readonly canAddPhoto = computed(() => this.photoCount() < 20);
 
   protected readonly canGenerate = computed(() => {
-    if (
-      this.busy() ||
-      this.generating() ||
-      this.savingResult() ||
-      !this.workspaceId() ||
-      !this.selectedPhoto()
-    ) {
+    if (this.busy() || this.generating() || !this.workspaceId() || !this.selectedPhoto()) {
       return false;
     }
     return this.mode() === 'template' ? !!this.selectedTemplate() : true;
@@ -270,6 +260,7 @@ export class VintedPhotoStudioTryonComponent {
     const photo = this.selectedPhoto();
     if (!workspaceId || !photo || !this.canGenerate()) return;
     const template = this.mode() === 'template' ? this.selectedTemplate() : null;
+    const store = this.storeResult();
     const runId = ++this.generationRunId;
 
     this.generating.set(true);
@@ -303,21 +294,10 @@ export class VintedPhotoStudioTryonComponent {
         setting: template?.setting ?? this.setting(),
         customPrompt: this.customPrompt(),
       });
-      if (!this.libraryOnly()) {
-        const folderId = this.mediaFolderId();
-        void this.mediaLibrary.saveBestEffort(workspaceId, result, {
-          source: 'ai_tryon',
-          label: template ? `KI-Tragebild · ${template.name}` : 'KI-Tragebild',
-          ...(folderId ? { folderId } : {}),
-        });
-      }
+      store?.({ file: result, source: 'ai_tryon', series: false });
       if (this.destroyRef.destroyed || runId !== this.generationRunId) return;
       this.setGeneratedResult(result);
-      this.statusMessage.set(
-        this.libraryOnly()
-          ? 'KI-Tragebild erstellt.'
-          : 'KI-Tragebild erstellt. Prüfe die Vorschau vor der Übernahme.',
-      );
+      this.statusMessage.set('KI-Tragebild erstellt. Prüfe die Vorschau vor der Übernahme.');
     } catch (error) {
       if (runId !== this.generationRunId) return;
       this.generateError.set(
@@ -347,41 +327,13 @@ export class VintedPhotoStudioTryonComponent {
 
   protected acceptGeneratedPhoto(): void {
     const blob = this.generatedBlob();
-    if (!blob || !this.canAddPhoto() || this.libraryOnly()) return;
+    if (!blob || !this.canAddPhoto()) return;
     const file = new File([blob], `tragebild-${Date.now()}.png`, {
       type: blob.type || 'image/png',
     });
     this.photoAdded.emit(file);
     this.statusMessage.set('Tragebild als zusätzliches Artikelfoto übernommen.');
     this.discardGeneratedResult();
-  }
-
-  protected async saveGeneratedInLibrary(): Promise<void> {
-    const blob = this.generatedBlob();
-    const workspaceId = this.workspaceId();
-    if (!this.libraryOnly() || !workspaceId || !blob || this.savingResult() || this.resultSaved())
-      return;
-    this.savingResult.set(true);
-    this.generateError.set(null);
-    try {
-      const folderId = this.mediaFolderId();
-      await this.mediaLibrary.save(workspaceId, blob, {
-        source: 'ai_tryon',
-        label: 'KI-Tragebild',
-        ...(folderId ? { folderId } : {}),
-      });
-      if (!this.destroyRef.destroyed && this.generatedBlob() === blob) {
-        this.resultSaved.set(true);
-        this.statusMessage.set('Bild in der Mediathek gespeichert.');
-      }
-    } catch (error) {
-      if (!this.destroyRef.destroyed && this.generatedBlob() === blob)
-        this.generateError.set(
-          error instanceof Error ? error.message : 'Das Bild konnte nicht gespeichert werden.',
-        );
-    } finally {
-      if (!this.destroyRef.destroyed) this.savingResult.set(false);
-    }
   }
 
   protected async saveGeneratedAsTemplate(): Promise<void> {
@@ -418,7 +370,6 @@ export class VintedPhotoStudioTryonComponent {
   protected discardGeneratedResult(): void {
     this.revokeGeneratedPreview();
     this.generatedBlob.set(null);
-    this.resultSaved.set(false);
     this.saveResultOpen.set(false);
     this.saveResultName.set('');
   }
@@ -443,7 +394,6 @@ export class VintedPhotoStudioTryonComponent {
   private setGeneratedResult(blob: Blob): void {
     this.revokeGeneratedPreview();
     this.generatedBlob.set(blob);
-    this.resultSaved.set(false);
     this.generatedPreviewUrl.set(URL.createObjectURL(blob));
   }
 

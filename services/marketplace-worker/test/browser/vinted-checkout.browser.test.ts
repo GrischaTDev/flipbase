@@ -34,7 +34,7 @@ const checkoutPage = `
 <div id="methods" hidden><label><input type="radio" onchange="payment.textContent='Klarna';payment.hidden=false;methods.hidden=true">Klarna</label></div>
 </section></main>
 <aside>
-<p>Artikel</p><p>55,00 €</p><p>Vinted-Gebühr</p><p>3,45 €</p>
+<span>Artikel</span><span>55,00 €</span><span>Vinted-Gebühr</span><button>Informationen zur Vinted-Gebühr</button><span style="opacity:0">Hilfe zur Gebühr</span><span>3,45 €</span>
 <p>Versand</p><p>5,19 €</p><p>Zwischensumme</p><p>63,64 €</p>
 <p>Aus deinem Geldbeutel</p><p>-24,00 €</p><p>Gesamtpreis</p><p>39,64 €</p>
 <button onclick="location.href='/result'">Zahlen</button>
@@ -45,6 +45,22 @@ function setCarrier(text){carrier.textContent=text;carrier.hidden=false;alternat
 function change(){setCarrier(pickup.checked?'Abholstelle auswählen':'DHL 5,19 € Hauslieferung')}
 function pick(){if(pickup.checked){map.hidden=false}else{carrier.hidden=true;alternative.hidden=false}}
 </script>`;
+
+const checkoutSummary = `
+<aside>
+  <div data-testid="checkout-order-summary-v2">
+    <h2>Preisübersicht</h2>
+    <span>Artikel</span><span data-testid="checkout-order-summary-v2-price-item-price">55,00&nbsp;€</span>
+    <span>Vinted-Gebühr</span><button aria-label="Informationen zur Vinted-Gebühr"></button>
+    <div role="tooltip" aria-hidden="true" style="position:fixed;opacity:0"><span>Information zur Gebühr</span></div>
+    <span data-testid="checkout-order-summary-v2-price-buyer-protection-fee-price">3,45&nbsp;€</span>
+    <span>Versand</span><span data-testid="checkout-order-summary-v2-price-shipping-price">5,19&nbsp;€</span>
+    <span>Zwischensumme</span><span data-testid="checkout-order-summary-v2-subtotal-price">63,64&nbsp;€</span>
+    <span>Aus deinem Geldbeutel</span><span data-testid="checkout-order-summary-v2-price-order-summary-wallet-deduction">-63,64&nbsp;€</span>
+  </div>
+  <h3>Gesamtpreis</h3><h3 data-testid="single-checkout-order-summary-total-to-pay-price">0,00&nbsp;€</h3>
+  <button data-testid="single-checkout-order-summary-purchase-button" onclick="location.href='/result'">Zahlen</button>
+</aside>`;
 
 test('sendet genau einmal über „bieten“ im Verhandlungsdialog und bestätigt den Preis im Käuferchat', async () => {
   const browser = await firefox.launch();
@@ -203,14 +219,16 @@ test('wartet auf die aktive Kaufaktion und erkennt eine vollständig aus dem Gel
         /<button id="payment".*?<\/button>/,
         '<span>Vinted-Geldbeutel</span><button>Informationen zur Zahlungsmethode</button>',
       )
+      .replace(/<aside>[\s\S]*?<\/aside>/, checkoutSummary)
       .replace(
-        '<p>Vinted-Gebühr</p>',
-        '<p>Vinted-Gebühr</p><button>Informationen zur Vinted-Gebühr</button>',
+        /<section id="shipping_pickup_options">[\s\S]*?<\/section>/,
+        `
+        <div id="shipping_pickup_options" role="presentation">
+          <div role="checkbox" aria-checked="false">Versand an Abholstelle Ab 2,99 €</div>
+          <div role="checkbox" aria-checked="true">Lieferung nach Hause Ab 4,65 €</div>
+        </div>`,
       )
-      .replace('-24,00 €', '-63,64 €')
-      .replace('39,64 €', '0,00 €')
-      .replace(/<\/?p>/g, (tag) => tag.replace('p', 'span'))
-      .replace('<aside>', '<aside hidden id="summary"><h2>Preisübersicht</h2>')
+      .replace('<aside>', '<aside hidden id="summary">')
       .replace(
         '</aside>',
         `</aside><script>
@@ -244,9 +262,20 @@ test('wartet auf die aktive Kaufaktion und erkennt eine vollständig aus dem Gel
       async () => undefined,
     );
     assert.equal(review.canPay, true);
+    assert.equal(review.delivery, 'home');
+    assert.equal(review.itemCents, 5500);
+    assert.equal(review.feeCents, 345);
+    assert.equal(review.shippingCents, 519);
     assert.equal(review.balanceCents, 6364);
     assert.equal(review.totalCents, 0);
     assert.equal(review.payment, null);
+    assert.equal(payments, 0);
+    await page.getByTestId('checkout-order-summary-v2-price-shipping-price').evaluate((node) => {
+      node.textContent = '6,19 €';
+    });
+    await assert.rejects(
+      actions.checkout!('123', { kind: 'pay', quote: review.quote }, async () => undefined),
+    );
     assert.equal(payments, 0);
     wallet = wallet.replace(
       "location.href + '&order_id=11'",

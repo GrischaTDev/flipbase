@@ -243,6 +243,7 @@ export class VintedListingEditorComponent {
       photoScope: this.photos.photoScope(),
       connectionId: this.fields.selectedAccount()?.connectionId ?? null,
       categories: this.aiCategories(),
+      extraFields: this.fields.extraFields(),
     };
   });
   applyListingAi(patch: ListingAiPatch): void {
@@ -256,15 +257,23 @@ export class VintedListingEditorComponent {
       }
     }
     if (this.session.editingRelistPlan()) return;
-    if (patch.category && !controls.categoryId.value)
+    if (patch.category) {
       controls.categoryId.setValue(String(patch.category.id));
+      // Der Vorschlag hat den Zielkatalog schon geladen. Erst alte Werte übertragen, dann korrigieren.
+      this.fields.syncCategoryControls();
+    }
     if (patch.department) this.fields.selectDepartment(patch.department);
-    if (patch.brand && !controls.brand.value && this.fields.brandAvailable())
+    if (patch.brand && this.fields.brandAvailable())
       this.fields.selectInlineBrand({ brandId: patch.brand.id, brandLabel: patch.brand.name });
-    if (patch.size && !controls.size.value) controls.size.setValue(patch.size);
-    if (patch.condition && !controls.condition.value) controls.condition.setValue(patch.condition);
-    if (patch.color && !controls.colors.value) controls.colors.setValue(patch.color);
-    if (patch.material && !controls.materials.value) controls.materials.setValue(patch.material);
+    if (patch.size) controls.size.setValue(patch.size);
+    if (patch.condition) controls.condition.setValue(patch.condition);
+    if (patch.color) controls.colors.setValue(patch.color);
+    if (patch.material) controls.materials.setValue(patch.material);
+    if (patch.extras?.length) {
+      const values = { ...this.fields.extraValues()?.values };
+      for (const { key, stored } of patch.extras) values[key] = stored;
+      this.fields.changeExtras(values);
+    }
   }
   publishNow(): void {
     this.publicationSchedule.set(null);
