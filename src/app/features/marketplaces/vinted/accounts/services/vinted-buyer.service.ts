@@ -245,7 +245,11 @@ export class VintedBuyerService {
     const { workspaceId, connectionId, externalAccountId } = account;
     const scope = { workspaceId, connectionId };
     const token = this.auth.session()!.access_token;
-    if (!preview) this.articles.clear();
+    if (!preview) {
+      for (const article of this.articles.keys()) {
+        if (article.startsWith(key + ':')) this.articles.delete(article);
+      }
+    }
     const dialogId = crypto.randomUUID();
     const presence = new AbortController();
     const connected = signal ? AbortSignal.any([signal, presence.signal]) : presence.signal;

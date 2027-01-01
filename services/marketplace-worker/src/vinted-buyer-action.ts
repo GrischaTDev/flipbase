@@ -36,7 +36,7 @@ function checkedToken(value: unknown): string | undefined {
 function checkStatus(status: number, retryAfter: string | null) {
   if (status === 429) throw new BuyerActionError('rate_limited', offerRetryAt(retryAfter));
   if (status === 401 || status === 403) throw new BuyerActionError('forbidden');
-  if (status < 200 || status >= 300) throw new BuyerActionError('unavailable');
+  if (status < 200 || status >= 300) throw new BuyerActionError('unconfirmed');
 }
 
 // Nur das bestätigte Gespräch lesen oder genau einen beauftragten Schreibversuch machen.
@@ -240,7 +240,10 @@ async function prepareOffer(page: Page, command: OfferCommand) {
     .getByRole('dialog')
     .filter({ has: page.locator('input#offer[type="number"]') });
   const field = dialog.locator('input#offer[type="number"]');
-  const submit = dialog.getByRole('button', { name: /^(?:Bieten|Angebot senden)$/ });
+  const submit = dialog.getByRole('button', {
+    name: /^(?:Bieten|Angebot senden)$/i,
+    disabled: false,
+  });
   await field.waitFor({ state: 'visible', timeout: 5_000 });
   const original = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(
     command.originalPriceCents / 100,
@@ -251,6 +254,7 @@ async function prepareOffer(page: Page, command: OfferCommand) {
   };
   await checkPrice();
   await field.fill((command.priceCents / 100).toFixed(2), { timeout: 2_000 });
+  await submit.waitFor({ state: 'visible', timeout: 2_000 });
   return {
     dialog,
     submit,
@@ -263,7 +267,7 @@ async function prepareOffer(page: Page, command: OfferCommand) {
         !(await submit.isVisible()) ||
         !(await submit.isEnabled({ timeout: 1_500 }))
       )
-        throw new BuyerActionError('unavailable');
+        throw new BuyerActionError('unconfirmed');
     },
   };
 }
@@ -342,7 +346,7 @@ export async function sendVintedBuyerAction(
       throw new BuyerActionError('price_changed');
     if (command.kind === 'offer') {
       const options = item.options;
-      if (!options) throw new BuyerActionError('unavailable');
+      if (!options) throw new BuyerActionError('unconfirmed');
       if (!options.remaining) throw new BuyerActionError('rate_limited');
       if (command.priceCents < options.minCents || command.priceCents > options.maxCents)
         throw new BuyerActionError('price_changed');
@@ -432,7 +436,7 @@ export async function sendVintedBuyerAction(
     return {
       outcome: attempted ? 'unknown' : 'failed',
       errorCode:
-        code === 'rate_limited' ? code : attempted ? 'unconfirmed' : (code ?? 'unavailable'),
+        code === 'rate_limited' ? code : attempted ? 'unconfirmed' : (code ?? 'unconfirmed'),
       retryAt: failure?.retryAt ?? (await limited),
     };
   } finally {

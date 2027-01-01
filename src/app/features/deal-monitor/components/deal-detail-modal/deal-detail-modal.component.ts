@@ -34,6 +34,7 @@ import { ProductThumbnailComponent } from '../../../../shared/components/product
 import { VintedBuyerDialogComponent } from '../../../marketplaces/vinted/accounts/components/vinted-buyer-dialog/vinted-buyer-dialog.component';
 import { VintedRatingComponent } from '../../../marketplaces/vinted/accounts/components/vinted-rating/vinted-rating.component';
 import {
+  type VintedBuyerItem,
   VintedBuyerRateLimitError,
   VintedBuyerService,
 } from '../../../marketplaces/vinted/accounts/services/vinted-buyer.service';
@@ -102,16 +103,37 @@ export class DealDetailModalComponent {
       this.api.readItem(params.account, params.itemId, abortSignal),
   });
   readonly detail = computed(() => (this.details.hasValue() ? this.details.value() : null));
-  readonly loading = computed(() => this.buyer.accounts.isLoading() || this.details.isLoading());
+  // Beim Kontowechsel bleiben nur die öffentlichen Daten desselben Inserats sichtbar.
+  readonly displayItem = linkedSignal<string | null, VintedBuyerItem | null>({
+    source: () =>
+      this.request() ? JSON.stringify([this.buyer.selectionKey(), this.itemId()]) : null,
+    computation: (key, previous) => {
+      const current = this.detail();
+      if (current) return current;
+      if (!key || key !== previous?.source || !previous.value || !this.details.isLoading())
+        return null;
+      return {
+        ...previous.value,
+        available: false,
+        options: null,
+        rateLimited: false,
+        retryAt: null,
+        shippingLabel: null,
+      };
+    },
+  });
+  readonly loading = computed(
+    () => !this.displayItem() && (this.buyer.accounts.isLoading() || this.details.isLoading()),
+  );
   readonly issue = computed(() => {
     const error = this.details.error();
     return error instanceof Error ? error.message : 'Das Inserat konnte nicht geladen werden.';
   });
   readonly price = computed(() => {
-    const detail = this.detail();
+    const detail = this.displayItem();
     return detail ? detail.priceCents / 100 : this.item().item_price;
   });
-  readonly currency = computed(() => this.detail()?.currency ?? this.item().currency);
+  readonly currency = computed(() => this.displayItem()?.currency ?? this.item().currency);
   readonly hasOriginalPrice = computed(
     () => this.price() === this.item().item_price && this.currency() === this.item().currency,
   );
@@ -122,7 +144,8 @@ export class DealDetailModalComponent {
       !!this.detail()?.sellerId &&
       this.detail()?.sellerId !== this.buyer.selected()?.externalAccountId &&
       this.currency() === 'EUR' &&
-      !this.loading() &&
+      !this.buyer.accounts.isLoading() &&
+      !this.details.isLoading() &&
       !this.item().is_hidden,
   );
   readonly canContact = computed(() => this.canBuy() && !this.detail()?.rateLimited);
@@ -155,11 +178,11 @@ export class DealDetailModalComponent {
       return this.initialAction() === 'offer' && this.canOffer() ? 'offer' : null;
     },
   });
-  readonly activeImageIndex = linkedSignal({ source: this.detail, computation: () => 0 });
+  readonly activeImageIndex = linkedSignal({ source: this.itemId, computation: () => 0 });
   private readonly failedImages = signal<ReadonlySet<string>>(new Set());
 
   readonly validImages = computed(() => {
-    const images = this.detail()?.images;
+    const images = this.displayItem()?.images;
     const urls = images?.length ? images : this.item().image_urls;
     return [...new Set(urls.map(safeVintedImage))].filter(
       (url): url is string => url !== null && !this.failedImages().has(url),
@@ -176,7 +199,7 @@ export class DealDetailModalComponent {
   readonly isFavorite = computed(() => this.favoritesService.isFavorite(this.item()));
   private readonly clock = inject(FeedClockService);
   readonly publicationLabel = computed(() => {
-    const listing = this.detail();
+    const listing = this.displayItem();
     return listing?.publishedAt
       ? discoveryDate(listing.publishedAt, this.clock.now())
       : listing?.publicationAgeLabel;

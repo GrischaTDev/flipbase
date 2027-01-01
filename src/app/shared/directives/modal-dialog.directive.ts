@@ -51,6 +51,9 @@ import {
     'aria-modal': 'true',
     tabindex: '-1',
     '[attr.aria-label]': 'dialogTitle() || null',
+    '(pointerdown)': 'onPointerDown($event)',
+    '(pointerup)': 'onPointerUp($event)',
+    '(pointercancel)': 'backdropPress = false',
     '(click)': 'onBackdropClick($event)',
     '(document:keydown.escape)': 'onEscape($event)',
     '(document:keydown.tab)': 'onTab($event)',
@@ -174,14 +177,22 @@ export class ModalDialogDirective implements OnDestroy {
     ModalDialogDirective.syncBackground();
   }
 
-  /**
-   * Schließt bei einem Klick auf den Hintergrund. Klicks im Dialog haben ein
-   * inneres Element als Ziel und lösen deshalb nicht aus - ein
-   * `stopPropagation` in den Templates ist dadurch überflüssig.
-   */
-  protected onBackdropClick(event: Event): void {
-    if (!this.closesOnOutsideClick()) return;
-    if (event.target !== this.host.nativeElement) return;
+  // Beim Markieren über den Rand wird der gemeinsame Vorfahr zum Klickziel.
+  protected backdropPress = false;
+
+  protected onPointerDown(event: PointerEvent): void {
+    this.backdropPress = event.target === this.host.nativeElement;
+  }
+
+  protected onPointerUp(event: PointerEvent): void {
+    this.backdropPress &&= event.target === this.host.nativeElement;
+  }
+
+  protected onBackdropClick(event: MouseEvent): void {
+    const outside = this.backdropPress || event.detail === 0;
+    this.backdropPress = false;
+    if (!outside || event.target !== this.host.nativeElement) return;
+    if (!this.closesOnOutsideClick() || !this.isTopDialog()) return;
     this.dialogClose.emit();
   }
 
