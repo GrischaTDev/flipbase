@@ -272,7 +272,12 @@ it('zeigt einen stornierten Paketverkauf kompakt mit echtem Gesamtpreis und gebu
   expect(element.querySelector('a')?.getAttribute('href')).toContain(
     'conversationId=conversation-1',
   );
-  element.querySelector<HTMLButtonElement>('button[aria-label^="Artikeldetails zu "]')!.click();
+  const details = element.querySelector<HTMLButtonElement>(
+    'article button[aria-haspopup="dialog"]',
+  )!;
+  expect(details.textContent).toContain('Artikeldetails zu');
+  expect(details.textContent).toContain('Storniert');
+  details.click();
   fixture.detectChanges();
   const preview = element.querySelector('[role="dialog"]')!;
   expect(preview.textContent).toContain('Ursprünglicher Verkaufspreis');

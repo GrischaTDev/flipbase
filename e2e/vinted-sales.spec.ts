@@ -24,6 +24,13 @@ for (const [width, theme] of [
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
       await mockMarketplace(page, false, false, false, false, []);
+      const imageUrl = 'https://images.example.test/sale.svg';
+      await page.route(imageUrl, (route) =>
+        route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="#344b46"/></svg>',
+        }),
+      );
       let cancellationRelisted = false;
       await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
       await page.route('**/rest/v1/marketplace_visible_account_entries?**', (route) => {
@@ -67,6 +74,7 @@ for (const [width, theme] of [
               items: ['sold', 'cancelled', 'relisted'].map((saleState, index) => ({
                 ...scope,
                 id: `sale-${index}`,
+                imageUrl: index === 1 ? imageUrl : null,
                 title:
                   index === 0
                     ? 'Besonders langer verkaufter Artikel mit vielen Angaben und ohne umbrechenden Titel'
@@ -127,6 +135,12 @@ for (const [width, theme] of [
       await checkSurface(page, 'app-vinted-sales');
       await expect(page.locator('app-vinted-workspace [role=alert]')).toHaveCount(0);
       await screenshot(page, `vinted-sales-${width}-${theme}`);
+      await active.getByRole('button', { name: /Artikeldetails zu Paket 2.*Storniert/ }).click();
+      const panel = page.getByRole('dialog', { name: 'Artikeldetails' });
+      await expect(panel.getByRole('group', { name: 'Artikelfotos' })).toBeVisible();
+      await expect(panel.getByRole('link', { name: 'Chat öffnen' })).toBeVisible();
+      await checkSurface(page, 'app-vinted-sales [role="dialog"]');
+      await panel.getByRole('button', { name: 'Dialog schließen' }).click();
       cancellationRelisted = true;
       await page.reload();
       await expect(active.getByRole('heading', { level: 3 })).toHaveCount(1);

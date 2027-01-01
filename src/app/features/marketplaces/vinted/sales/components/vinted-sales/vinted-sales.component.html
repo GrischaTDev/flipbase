@@ -43,9 +43,9 @@
                 data-shared-ui-exception="card-action"
                 class="block w-full cursor-pointer text-left after:absolute after:inset-0 hover:after:bg-fb-surface-hover/10 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-fb-focus"
                 aria-haspopup="dialog"
-                [attr.aria-label]="'Artikeldetails zu ' + entry.title"
                 (click)="previewKey.set(entryKey(entry))"
               >
+                <span class="sr-only">Artikeldetails zu</span>
                 <span class="relative block overflow-hidden">
                   <app-product-thumbnail
                     class="block w-full"
@@ -168,7 +168,7 @@
               [icon]="icons.chat"
               [iconOnly]="!expanded"
               title="Chat öffnen"
-              [ariaLabel]="'Chat zu ' + entry.title + ' öffnen'"
+              [ariaLabel]="expanded ? '' : 'Chat zu ' + entry.title + ' öffnen'"
               link="/marketplaces/vinted/messages"
               [queryParams]="{
                 connectionId: entry.connectionId,

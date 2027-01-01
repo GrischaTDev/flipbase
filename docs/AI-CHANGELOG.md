@@ -4,6 +4,14 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Zugängliche Vinted-Karten und Jahreswechsel im Rechnungstest für PR #1121
+
+- Die vollständige CI für den Vinted Sniper hat den Jahreswechsel im Rechnungstest aufgedeckt. Bei der lokalen Wiederholung erzeugte der Dienst ebenfalls eine Nummer mit 2027 für den Testverkauf von 2026.
+- Der Test setzt das Datum nur für diesen Fall auf den Verkaufstag. Die Prüfung der Nummer mit 2026 und die produktive Vergabe bleiben unverändert. Alle elf Rechnungstests bestanden danach lokal.
+- AXE meldete im Kontenwechsel einen fehlenden sichtbaren Status im zugänglichen Namen der Verkaufsaktion. Kauf- und Verkaufskarten übernehmen jetzt ihre sichtbaren Angaben direkt in den Namen der Detailaktion.
+- Im Verkaufsfenster stimmt der Name des Chatlinks mit dem sichtbaren Text überein. Die Galerieauswahl erfasst den neuen Einsatz bei Verkäufen. Der Browserfall öffnet das Fenster und prüft Foto, Chatlink und Barrierefreiheit.
+- Vier Browserfälle zu Kontowechsel und Verkäufen sowie acht Abläufe mit Beispieldaten inklusive AXE auf Handy und Desktop bestanden. Die Galerieauswahl, 71 Tests zur Testauswahl und das Suite-Audit bestanden ebenfalls. Keine echte Nachricht, kein Angebot und keine Zahlung ausgelöst.
+
 ## 2026-12-31 - Juna - Direkt aus dem Sniper und dem Käuferchat verhandeln
 
 - Im Feed stehen beide Preise beim einzeiligen Titel. Die Liste zeigt größere Bilder. Größen sind in einem gemeinsamen Auswahlfeld gebündelt. Die Detailansicht zeigt die kompakte Kontowahl und das Verkäuferprofil. Käufe und Verkäufe öffnen rechts die gespeicherten Details.

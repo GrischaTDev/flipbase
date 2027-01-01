@@ -35,24 +35,20 @@
                 data-shared-ui-exception="card-action"
                 class="flex min-w-0 flex-1 cursor-pointer flex-col text-left text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-focus disabled:cursor-default"
                 aria-haspopup="dialog"
-                [attr.aria-label]="'Bestelldetails zu ' + order.title"
-                [attr.aria-describedby]="'purchase-' + order.orderUuid"
                 [attr.aria-busy]="busy() === order.orderUuid"
                 [disabled]="!current.available || !!busy()"
                 (click)="show(order)"
               >
+                <span class="sr-only">Bestelldetails zu</span>
                 <app-product-thumbnail
                   class="w-full"
                   [src]="order.imageUrl"
-                  [alt]="order.title"
+                  alt=""
                   size="listing"
                   fit="contain"
                   [flush]="true"
                 />
-                <span
-                  class="flex w-full min-w-0 flex-1 flex-col p-3"
-                  [id]="'purchase-' + order.orderUuid"
-                >
+                <span class="flex w-full min-w-0 flex-1 flex-col p-3">
                   <span
                     class="line-clamp-2 h-10 text-sm leading-5 font-semibold wrap-anywhere"
                     [title]="order.title"
