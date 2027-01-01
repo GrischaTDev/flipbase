@@ -15,6 +15,12 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Beim Kontowechsel bleiben Fotos und Verkäuferprofil sichtbar. Versand, Limit und Aktionen richten sich ausschließlich nach dem neu geprüften Konto. Der Maximalrabatt übernimmt Vinteds Mindestbetrag centgenau. Das Preisfeld ist schmaler, der Versand zeigt Fortschritt und erst nach Bestätigung einen grünen Haken.
 - Die gemeinsame Dialogsteuerung unterscheidet Markieren über den Rand von einem Klick auf den Hintergrund. Beide Fehler vor der Korrektur reproduziert. Anbieterablauf mit isoliertem Firefox und nachgestellten Antworten, Sniper und Postfach mit Maus, Touch und AXE geprüft. Den echten Vinted-Dialog ohne Versand angesehen. Keine echten Angebote oder Nachrichten gesendet und nichts gekauft.
 
+## 2027-01-01 - Juna - Private Telefonnummer je Vinted-Konto hinterlegen
+
+- Im angemeldeten Konto liefert der Profilabruf nur den Bestätigungsstatus. Die Account-Einstellungen beziehen die maskierte Nummer über einen separaten Lesezugriff. Eine vollständige Anmeldenummer war darüber nicht verfügbar. Versandangaben sind kein verlässlicher Ersatz.
+- Inhaber können in der Übersicht, den Kontodetails und den Kontoeinstellungen eine Nummer hinzufügen, ändern oder durch Leeren und Speichern entfernen. Sie bleibt getrennt vom geteilten Profil und vom Vinted-Abgleich. Beim Entfernen der Kontoverbindung wird die Nummer gelöscht.
+- Profil und Einstellungen bei Vinted nur lesend geprüft. Migration, Schemaabgleich und Zugriffsrechte in einer isolierten Datenbank geprüft. Mit Testdaten auf Handy- und Desktopbreite Eingabe, Speicherfehler, Bearbeitung, Entfernen, Fokus und Barrierefreiheit geprüft. Bei den Tests zur Kontoerstellung die dekorativen Logos vom Browserbild unterschieden und die Wartezeit an die simulierte Anmeldebestätigung angepasst. Die produktive Freigabe steht aus.
+
 ## 2027-01-01 - Juna - Offene Sniper-Dialoge beim Aktualisieren erhalten
 
 - Eine erneuerte Anmeldung desselben Nutzers entfernte den Feed samt Dialog. Der Feed reagiert jetzt nur auf einen tatsächlichen Wechsel von Nutzer oder Arbeitsbereich. Neue Antworten zum selben Konto und Artikel erhalten den Entwurf beim Verhandeln und Schreiben. Ein Kontowechsel verwirft ihn weiterhin.
