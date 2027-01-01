@@ -371,15 +371,18 @@ export async function readVintedBuyerItemPage(
     .locator('[data-testid="item-attributes-upload_date"] [itemprop="upload_date"]')
     .allTextContents();
   const age = labels.length === 1 ? text(labels[0]) : null;
+  // Vinted kann die Aktionen erst mit den Preisoptionen aktivieren.
+  const possible = sellerId !== accountId && listing.canBuy !== false;
+  const response = possible ? await offerResponse : null;
   const item = buyerItem(
     listing,
     itemId,
     age,
-    sellerId !== accountId &&
+    possible &&
+      response?.status() !== 429 &&
       (await page
         .getByRole('button', { name: 'Kaufen', exact: true })
-        .isEnabled({ timeout: 1800 })
-        .catch(() => false)),
+        .isEnabled({ timeout: 1800 })),
     text(
       await page
         .getByText(/^ab \d+,\d{2}\s*€$/i)
@@ -388,7 +391,6 @@ export async function readVintedBuyerItemPage(
         .catch(() => null),
     ),
   );
-  const response = await offerResponse;
   const requested = response?.ok() ? requestForItem(response, itemId) : null;
   if (response?.status() === 429) {
     item.rateLimited = true;

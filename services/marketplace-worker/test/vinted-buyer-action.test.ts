@@ -58,6 +58,9 @@ function browser(
     price?: string;
     seller?: number;
     available?: boolean;
+    reserved?: boolean;
+    missingOptions?: boolean;
+    missingField?: boolean;
     remaining?: number;
     wrongRecipient?: boolean;
     wrongDialogPrice?: boolean;
@@ -84,6 +87,8 @@ function browser(
     id: 44,
     catalog_id: 2,
     seller_id: seller,
+    can_buy: true,
+    is_reserved: settings.reserved,
     price,
     title: 'Jacke',
     photos: [],
@@ -111,7 +116,9 @@ function browser(
       headerValue: async () => '30',
     } as unknown as Response);
   const field = {
-    waitFor: async () => undefined,
+    waitFor: async () => {
+      if (settings.missingField) throw new Error('Timeout');
+    },
     fill: async (value: string) => {
       entered = value;
       calls.push('fill:' + value);
@@ -130,6 +137,7 @@ function browser(
       assert.ok(name.test('Bieten') && name.test('Angebot senden'));
       assert.ok(!name.test('Kaufen') && !name.test('Zahlen'));
       return {
+        waitFor: async () => undefined,
         isVisible: async () => true,
         isEnabled: async () => true,
         click: async () => {
@@ -200,7 +208,7 @@ function browser(
         },
         settings.limitAt === 'options' ? 429 : 200,
       );
-      if (match(options)) return options;
+      if (match(options)) return settings.missingOptions ? null : options;
       const created = response(
         messaging + 'inquiries',
         { item_ids: [44], receiver_id: settings.wrongRecipient ? 7 : 8 },
@@ -340,6 +348,30 @@ test('verhindert die Gesprächseröffnung bei falschem Konto, Preis, Verkäufer 
     const { calls, send } = browser();
     assert.equal((await send(command)).outcome, 'failed');
     assert.ok(!calls.includes('open'));
+  }
+});
+
+test('trennt eine Reservierung von fehlenden Preisgrenzen und Formularfehlern vor dem Versand', async () => {
+  const reserved = browser({ reserved: true });
+  assert.deepEqual(await reserved.send(offer), {
+    outcome: 'failed',
+    errorCode: 'unavailable',
+    retryAt: null,
+  });
+  assert.ok(!reserved.calls.includes('open'));
+  for (const settings of [
+    { missingOptions: true },
+    { missingField: true },
+    { changedInput: true },
+  ]) {
+    const { calls, send } = browser(settings);
+    assert.deepEqual(await send(offer), {
+      outcome: 'failed',
+      errorCode: 'unconfirmed',
+      retryAt: null,
+    });
+    assert.ok(!calls.includes('submit'));
+    if (settings.missingOptions) assert.ok(!calls.includes('open'));
   }
 });
 

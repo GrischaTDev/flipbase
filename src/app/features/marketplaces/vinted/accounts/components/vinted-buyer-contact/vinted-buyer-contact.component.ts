@@ -20,6 +20,7 @@ import { ModalShellComponent } from '../../../../../../shared/components/modal-s
 import { NumberInputComponent } from '../../../../../../shared/components/number-input/number-input.component';
 import { TextFieldComponent } from '../../../../../../shared/components/text-field/text-field.component';
 import { ToastService } from '../../../../../../shared/components/toast/toast.service';
+import { ActionStatusIndicatorComponent } from '../../../../shared/components/action-status-indicator/action-status-indicator.component';
 import type { MarketplaceConnection } from '../../../../shared/models/marketplace.models';
 import { VintedMessagingApiService } from '../../../messages/services/vinted-messaging-api.service';
 import {
@@ -33,6 +34,7 @@ import {
   selector: 'app-vinted-buyer-contact',
   templateUrl: './vinted-buyer-contact.component.html',
   imports: [
+    ActionStatusIndicatorComponent,
     ButtonComponent,
     ModalShellComponent,
     NumberInputComponent,
@@ -66,17 +68,31 @@ export class VintedBuyerContactComponent {
       return permission.executionMode === 'cloud' && permission.allowed;
     },
   });
-  private readonly completed = signal(false);
+  readonly completed = signal(false);
   readonly locked = computed(() => this.sending() || this.completed() || !!this.issue());
   readonly message = new FormControl('', { nonNullable: true });
   private readonly messageText = toSignal(this.message.valueChanges, { initialValue: '' });
   readonly offerPrice = signal<number | null>(null);
   private readonly priceField = viewChild(NumberInputComponent, { read: ElementRef<HTMLElement> });
+  readonly maxDiscount = computed(() => {
+    const { options, priceCents } = this.item();
+    if (!options || options.minCents >= priceCents) return null;
+    const percent = ((priceCents - options.minCents) * 100) / priceCents;
+    return {
+      price: options.minCents / 100,
+      percent: percent.toLocaleString('de-DE', { maximumFractionDigits: 1 }),
+    };
+  });
+  readonly suggestions = computed(
+    () =>
+      this.item().options?.suggestions.filter(
+        (suggestion) => suggestion.priceCents / 100 !== this.maxDiscount()?.price,
+      ) ?? [],
+  );
   readonly customPrice = computed(
     () =>
-      !this.item().options?.suggestions.some(
-        (suggestion) => suggestion.priceCents / 100 === this.offerPrice(),
-      ),
+      this.offerPrice() !== this.maxDiscount()?.price &&
+      !this.suggestions().some((suggestion) => suggestion.priceCents / 100 === this.offerPrice()),
   );
   readonly offerError = computed(() => {
     const amount = this.offerPrice();
@@ -164,7 +180,6 @@ export class VintedBuyerContactComponent {
       if (this.destroy.destroyed) return;
       if (result.outcome === 'sent') {
         this.completed.set(true);
-        this.toast.success(command.kind === 'offer' ? 'Angebot gesendet' : 'Nachricht gesendet');
         if (!command.conversationId) {
           void this.api
             .syncInbox(account)
@@ -172,7 +187,8 @@ export class VintedBuyerContactComponent {
               this.toast.warning('Versand bestätigt. Der Postfachabgleich steht noch aus.'),
             );
         }
-        this.sent.emit();
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        if (!this.destroy.destroyed) this.sent.emit();
         return;
       }
       this.issue.set(
@@ -180,11 +196,14 @@ export class VintedBuyerContactComponent {
           ? unknown
           : {
               price_changed: 'Der Artikelpreis hat sich geändert. Öffne das Inserat erneut.',
-              unavailable: 'Der Artikel ist nicht mehr verfügbar.',
+              unavailable: 'Der Artikel ist mit diesem Konto gerade nicht kaufbar.',
               invalid_target: 'Artikel oder Verkäufer stimmen nicht mehr überein.',
               forbidden: 'Der Versand ist für dieses Konto gesperrt.',
               rate_limited: 'Vinted begrenzt den Versand vorübergehend.',
-              unconfirmed: unknown,
+              unconfirmed:
+                command.kind === 'offer'
+                  ? 'Vinted konnte das Angebot nicht vorbereiten. Es wurde nichts gesendet.'
+                  : 'Vinted konnte den Chat nicht öffnen. Es wurde nichts gesendet.',
             }[result.errorCode],
       );
     } catch (error) {

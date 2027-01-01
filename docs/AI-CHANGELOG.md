@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Vinted-Angebote und Markieren über den Dialogrand
+
+- Vinteds Angebotsknopf heißt im geprüften Konto „bieten“. Der Worker erwartete „Bieten“ und meldete selbst bei fehlgeschlagenen Vorprüfungen einen nicht verfügbaren Artikel. Er wartet nun im richtigen Angebotsdialog auf die freigegebene Aktion und unterscheidet blockierte Artikel, abgebrochene Vorbereitung und unklaren Versand. Keine automatische Wiederholung.
+- Beim Kontowechsel bleiben Fotos und Verkäuferprofil sichtbar. Versand, Limit und Aktionen richten sich ausschließlich nach dem neu geprüften Konto. Der Maximalrabatt übernimmt Vinteds Mindestbetrag centgenau. Das Preisfeld ist schmaler, der Versand zeigt Fortschritt und erst nach Bestätigung einen grünen Haken.
+- Die gemeinsame Dialogsteuerung unterscheidet Markieren über den Rand von einem Klick auf den Hintergrund. Beide Fehler vor der Korrektur reproduziert. Anbieterablauf mit isoliertem Firefox und nachgestellten Antworten, Sniper und Postfach mit Maus, Touch und AXE geprüft. Den echten Vinted-Dialog ohne Versand angesehen. Keine echten Angebote oder Nachrichten gesendet und nichts gekauft.
+
 ## 2027-01-01 - Juna - Offene Sniper-Dialoge beim Aktualisieren erhalten
 
 - Eine erneuerte Anmeldung desselben Nutzers entfernte den Feed samt Dialog. Der Feed reagiert jetzt nur auf einen tatsächlichen Wechsel von Nutzer oder Arbeitsbereich. Neue Antworten zum selben Konto und Artikel erhalten den Entwurf beim Verhandeln und Schreiben. Ein Kontowechsel verwirft ihn weiterhin.

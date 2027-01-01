@@ -228,6 +228,25 @@ describe('ModalShellComponent', () => {
     },
   );
 
+  it('behält eine Auswahl über den Dialogrand und schließt erst bei einem echten Hintergrundklick', () => {
+    fixture.componentRef.setInput('closeOnBackdrop', true);
+    fixture.detectChanges();
+    const overlay = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+    const content = overlay.querySelector('[data-modal-content]') as HTMLElement;
+    const closed = vi.fn();
+    component.closed.subscribe(closed);
+    const drag = (from: HTMLElement, to: HTMLElement) => {
+      from.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      to.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      overlay.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    };
+    drag(content, overlay);
+    drag(overlay, content);
+    expect(closed).not.toHaveBeenCalled();
+    drag(overlay, overlay);
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
   it('keeps the dialog in the viewport while only its content scrolls', () => {
     const overlay = fixture.nativeElement.querySelector('[role="dialog"]');
     const card = overlay.querySelector('.linear-surface');

@@ -46,6 +46,112 @@ function change(){setCarrier(pickup.checked?'Abholstelle auswählen':'DHL 5,19 �
 function pick(){if(pickup.checked){map.hidden=false}else{carrier.hidden=true;alternative.hidden=false}}
 </script>`;
 
+test('sendet genau einmal über „bieten“ im Verhandlungsdialog und bestätigt den Preis im Käuferchat', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await browser.newPage();
+    const conversation = '00000000-0000-4000-8000-000000000033';
+    const eur = (amount: string) => ({ amount, currency_code: 'EUR' });
+    const markup = `<script>self.__next_f.push(${JSON.stringify([1, '0:' + JSON.stringify(listing) + '\n'])})</script>
+      <div data-testid="item-page-summary-plugin"><button>Kaufen</button>
+        <button id="openOffer">Verhandeln</button><span>ab 2,99 €</span></div>
+      <dialog id="negotiation">
+        <span>Artikelpreis: 55,00&nbsp;€</span><input id="offer" type="number" step=".01">
+        <button id="submitOffer" disabled>bieten</button>
+      </dialog>
+      <script>
+        fetch('https://core.vinted.de/api/v2/offers/request_options',{method:'POST',
+          body:JSON.stringify({item_ids:[88],seller_id:4,price:${JSON.stringify(listing.price)}})});
+        openOffer.onclick=async()=>{
+          await fetch('https://api.vinted.de/messaging/main/inquiries',{method:'POST',
+            body:JSON.stringify({item_ids:[88],receiver_id:4})});
+          negotiation.showModal();
+        };
+        offer.oninput=()=>setTimeout(()=>submitOffer.disabled=false,250);
+        submitOffer.onclick=async()=>{
+          await fetch('/fixture/offer',{method:'POST',body:offer.value});
+          negotiation.close();
+        };
+      </script>`;
+    const amounts: number[] = [];
+    await page.route('**/*', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const json = (body: object) =>
+        route.fulfill({
+          json: body,
+          headers: {
+            'access-control-allow-origin': 'https://www.vinted.de',
+            'access-control-allow-credentials': 'true',
+          },
+        });
+      if (path === '/api/v2/users/current') return json({ user: { id: 123, login: 'fixture' } });
+      if (path === '/items/88')
+        return route.fulfill({ contentType: 'text/html; charset=utf-8', body: markup });
+      if (path.endsWith('/request_options'))
+        return json({
+          request_options: {
+            min_price: eur('33'),
+            max_price: eur('55'),
+            max_offer_count: 25,
+            remaining_offer_count: 12,
+          },
+        });
+      if (path.endsWith('/inquiries'))
+        return json({ conversation_id: conversation, transaction_id: 73 });
+      if (path === '/fixture/offer') {
+        amounts.push(Number(route.request().postData()));
+        return json({});
+      }
+      if (path.endsWith('/conversations/' + conversation))
+        return json({
+          id: conversation,
+          core_id_deprecated: 55,
+          conversation_type: 'inquiry',
+          allow_reply: true,
+          opposite_users: [{ type: 'member', data: { id: 4 } }],
+          data: {
+            transaction_id: 73,
+            current_user_side: 'buyer',
+            items: [{ inventory_item_id: 88 }],
+          },
+          messages: amounts.map((amount) => ({
+            conversation_id: conversation,
+            data: {
+              id: 91,
+              entity_type: 'offer_request_message',
+              entity: {
+                user_id: 123,
+                offer_request_id: 91,
+                transaction_id: 73,
+                original_price: listing.price,
+                price: eur(String(amount)),
+              },
+            },
+          })),
+        });
+      return route.fulfill({ contentType: 'text/html', body: '<main>Test</main>' });
+    });
+    await page.goto('https://www.vinted.de/');
+    const result = await vintedBrowserActions(browser).sendBuyer!(
+      '123',
+      {
+        kind: 'offer',
+        itemId: '88',
+        sellerId: '4',
+        originalPriceCents: 5500,
+        priceCents: 3300,
+        currency: 'EUR',
+        conversationId: null,
+      },
+      async () => undefined,
+    );
+    assert.equal(result.outcome, 'sent', JSON.stringify(result));
+    assert.deepEqual(amounts, [33]);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('wartet auf die aktive Kaufaktion und erkennt eine vollständig aus dem Geldbeutel bezahlbare Bestellung', async () => {
   const browser = await firefox.launch();
   try {

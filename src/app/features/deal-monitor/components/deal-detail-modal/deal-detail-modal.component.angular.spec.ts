@@ -313,6 +313,40 @@ describe('DealDetailModalComponent', () => {
     },
   );
 
+  it('erhält beim Cloud-Kontowechsel Bilder und Profil, aber keine Versanddaten oder Freigaben', async () => {
+    const second = { ...account, connectionId: 'cloud-2', externalAccountId: '456' };
+    api.listAccounts.mockResolvedValueOnce([account, second]);
+    const fixture = await render();
+    const modal = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    modal.nextImage();
+    let finish!: (item: VintedBuyerItem) => void;
+    api.readItem.mockReturnValueOnce(
+      new Promise<VintedBuyerItem>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    modal.buyer.select(second.connectionId);
+    fixture.detectChanges();
+    expect(modal.detail()).toBeNull();
+    expect(modal.canBuy()).toBe(false);
+    expect(modal.canOffer()).toBe(false);
+    expect(modal.buyer.offerStatus()).toBeUndefined();
+    expect(host.textContent).toContain('Käuferkonto wird geprüft');
+    expect(host.textContent).not.toMatch(/3 von 25|Versand ab|Artikeldetails werden geladen/);
+    expect(host.textContent).toContain('24 Bewertungen');
+    expect(modal.activeImage()).toBe(item.images[1]);
+    finish({ ...item, options: { ...item.options!, remaining: 1 } });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(modal.activeImage()).toBe(item.images[1]);
+    expect(host.textContent).toContain('1 von 25');
+    expect(modal.canOffer()).toBe(true);
+    currentWorkspace.set(null);
+    fixture.detectChanges();
+    expect(modal.displayItem()).toBeNull();
+  });
+
   it('verwirft beim Kontowechsel den Wunschpreis und startet lokal keinen Cloud-Zugriff', async () => {
     const fixture = await render();
     const modal = fixture.componentInstance;
@@ -329,6 +363,43 @@ describe('DealDetailModalComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
       'Wähle für den Kauf in Flipbase ein Cloud-Konto.',
     );
+  });
+
+  it('setzt die genaue Preisuntergrenze und zeigt erst nach Bestätigung einen Haken', async () => {
+    api.readItem.mockResolvedValueOnce({ ...item, options: { ...item.options!, minCents: 4225 } });
+    const fixture = await render();
+    const contact = await openContact(fixture);
+    const host = fixture.nativeElement as HTMLElement;
+    Array.from(host.querySelectorAll('button'))
+      .find((button) => button.textContent.includes('Maximalrabatt'))
+      ?.click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('35 %');
+    expect(contact.offerPrice()).toBe(42.25);
+    expect(contact.command()).toMatchObject({ priceCents: 4225 });
+    expect(api.send).not.toHaveBeenCalled();
+    const pending = contact.send();
+    fixture.detectChanges();
+    expect(host.querySelector('[role=status]')?.textContent).toContain('Angebot wird gesendet');
+    expect(contact.command()).toBeNull();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(host.querySelector('[role=status]')?.textContent).toContain('Angebot gesendet');
+    expect(host.querySelector('app-action-status-indicator .animate-checkmark-pop')).not.toBeNull();
+    await pending;
+    expect(api.send).toHaveBeenCalledOnce();
+  });
+
+  it('meldet eine fehlgeschlagene Vorprüfung ohne Verkaufsbehauptung und ohne Erfolgshaken', async () => {
+    const fixture = await render();
+    const contact = await openContact(fixture);
+    contact.offerPrice.set(40);
+    api.send.mockResolvedValueOnce({ outcome: 'failed', errorCode: 'unconfirmed' });
+    await contact.send();
+    fixture.detectChanges();
+    expect(contact.issue()).toContain('nichts gesendet');
+    expect(fixture.nativeElement.querySelector('app-action-status-indicator')).toBeNull();
+    expect(api.syncInbox).not.toHaveBeenCalled();
   });
 
   it('warnt beim Schließen während des Versands und startet keinen neuen Versuch', async () => {
