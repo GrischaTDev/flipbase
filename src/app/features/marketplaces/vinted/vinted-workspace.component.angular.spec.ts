@@ -988,6 +988,24 @@ describe('Vinted-Bereich in Flipbase', () => {
       '_blank',
     );
   });
+  it('zeigt im Postfach unter Alle Konten das Sperrkennzeichen nur am betroffenen Konto', async () => {
+    api.listConnections.mockResolvedValue({
+      canManage: true,
+      connections: [fixtureConnections[0], { ...fixtureConnections[1], accountBanned: true }],
+    });
+    TestBed.inject(VintedAccountViewService).selectAccountView(true);
+    const { element, harness } = await render('/marketplaces/vinted/messages');
+    const select = element.querySelector<HTMLButtonElement>(
+      '[role="combobox"][aria-label="Vinted-Konto auswählen"]',
+    )!;
+    expect(select.textContent?.trim()).toBe('Alle Konten');
+    select.click();
+    harness.detectChanges();
+    const badges = element.querySelectorAll('[role="option"] app-badge');
+    expect(badges).toHaveLength(1);
+    expect(badges[0].textContent?.trim()).toBe('Gesperrt');
+    expect(badges[0].closest('[role="option"]')?.textContent).toContain('Testkonto B');
+  });
   it('zeigt nicht angebundene lokale Postfach- und Verkaufsquellen ohne Cloudabruf', async () => {
     api.listConnections.mockResolvedValue({
       canManage: true,

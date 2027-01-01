@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Gesperrte Vinted-Konten im Postfach erkennen
+
+- Unter „Alle Konten“ zeigt das Postfach hinter gesperrten Konten dasselbe rote „Gesperrt“ wie der Kleiderschrank. Beide Auswahlmenüs lassen gleich viel Platz für den Namen und das Schild. Die Konten bleiben auswählbar.
+- Den fehlenden Hinweis im Komponententest nachgestellt. Mit lokalen und Cloud-Testkonten in Chromium das geöffnete Menü, den Kontowechsel und die Rückkehr zu „Alle Konten“ geprüft. Neun Browserfälle einschließlich Tastatur, Touch-Emulation, Hell/Dunkel und AXE bestanden. Kein Test auf einem echten Handy.
+- Der lokale Vorabcheck mit Angular-Bau und die 71 Tests zur Prüfauswahl bestanden.
+
 ## 2027-01-01 - Juna - KI-Studiolicht und KI-Bilder beim Bearbeiten
 
 - „Farben angleichen“ per Umrechnung entfällt. Auf Nutzerwunsch ersetzt es das „KI-Studiolicht“ mit eigenem Bereich und 10 Credits je Foto. Die Bild-KI entwirft nur die Beleuchtung, Flipbase überträgt sie auf das Originalfoto. So kann die KI weder Artikel noch Schrift oder Muster verändern. Ein Referenzfoto ist freiwillig.
