@@ -13,6 +13,7 @@ import {
   parseBuyerResponse,
   type VintedBuyerRequest,
   type VintedBuyerResponse,
+  type VintedBuyerItem,
 } from '../../../../../../../supabase/functions/_shared/vinted-buyer.mjs';
 
 export type {
@@ -72,10 +73,45 @@ export class VintedBuyerService {
     );
   }
 
+  private readonly closing = new Map<string, Promise<void>>();
+  private readonly articles = new Map<string, { expires: number; item: VintedBuyerItem }>();
+
+  private checkAccount(account: MarketplaceConnection) {
+    const workspace = this.workspace.currentWorkspace();
+    if (
+      !this.auth.currentUser()?.id ||
+      !this.auth.session()?.access_token ||
+      !workspace ||
+      workspace.archived_at ||
+      workspace.id !== account.workspaceId ||
+      !this.workspace.canManageMarketplaceAccounts() ||
+      !account.externalAccountId ||
+      account.accountBanned ||
+      account.status !== 'connected' ||
+      account.executionMode !== 'cloud' ||
+      account.marketplace !== 'vinted'
+    )
+      throw new Error('Bitte wähle ein verbundenes Vinted-Cloud-Konto.');
+    const key = this.scopeKey(account);
+    const until = this.pausedUntil.get(key);
+    if (until && Date.parse(until) > Date.now()) throw new VintedBuyerRateLimitError(until);
+    this.pausedUntil.delete(key);
+    return key;
+  }
+
   async readItem(account: MarketplaceConnection, itemId: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const key = this.checkAccount(account) + ':' + itemId;
+    const cached = this.articles.get(key);
+    if (cached && cached.expires > Date.now()) return cached.item;
+    this.articles.delete(key);
     const value = await this.read(account, { kind: 'item', itemId }, signal);
     if (value.kind !== 'item' || value.item.itemId !== itemId)
       throw new Error('Das Inserat konnte nicht geprüft werden.');
+    if (value.item.available && !value.item.rateLimited && value.item.options?.remaining !== 0) {
+      if (this.articles.size >= 32) this.articles.delete(this.articles.keys().next().value!);
+      this.articles.set(key, { item: value.item, expires: Date.now() + 30_000 });
+    }
     return value.item;
   }
   async readOrders(account: MarketplaceConnection, page: number) {
@@ -167,36 +203,82 @@ export class VintedBuyerService {
     body: { query: VintedBuyerRequest } | { command: VintedBuyerCommand },
     signal?: AbortSignal,
   ): Promise<VintedBuyerResponse | VintedBuyerReceipt> {
+    const sending = 'command' in body;
+    const preview = !sending && body.query.kind === 'item' ? body.query.itemId : undefined;
+    const session = await this.connect(account, signal, preview);
+    try {
+      const result = await session.post(sending ? 'buyer-send' : 'buyer', body);
+      if (result.status === 410) {
+        if (sending) return { outcome: 'unknown', errorCode: 'unconfirmed' };
+        throw new Error('Die Vinted-Sitzung wurde beendet. Bitte lade die Daten erneut.');
+      }
+      if (sending) {
+        if (!result.ok) return { outcome: 'unknown', errorCode: 'unconfirmed' };
+        const receipt = parseBuyerReceipt(await result.json());
+        session.assertActive();
+        return receipt;
+      }
+      if (!result.ok) throw new Error('Die Vinted-Daten sind gerade nicht verfügbar.');
+      const response = parseBuyerResponse(await result.json());
+      session.assertActive();
+      if (response.kind === 'rate_limited') {
+        if (response.retryAt) this.pausedUntil.set(this.scopeKey(account), response.retryAt);
+        throw new VintedBuyerRateLimitError(response.retryAt);
+      }
+      return response;
+    } finally {
+      if (preview) void session.close();
+      else await session.close();
+    }
+  }
+
+  async connect(account: MarketplaceConnection, signal?: AbortSignal, preview?: string) {
+    signal?.throwIfAborted();
+    const key = this.checkAccount(account);
+    const previous = this.closing.get(key);
+    if (previous) {
+      await previous;
+      signal?.throwIfAborted();
+      if (this.checkAccount(account) !== key)
+        throw new Error('Die Kontoauswahl hat sich geändert.');
+    }
     const { workspaceId, connectionId, externalAccountId } = account;
     const scope = { workspaceId, connectionId };
-    const token = this.auth.session()?.access_token;
-    const user = this.auth.currentUser()?.id;
-    const active = () =>
-      this.auth.currentUser()?.id === user &&
-      this.workspace.currentWorkspace()?.id === workspaceId &&
-      !this.workspace.currentWorkspace()?.archived_at &&
-      this.workspace.canManageMarketplaceAccounts();
-    if (
-      !user ||
-      !token ||
-      !active() ||
-      !externalAccountId ||
-      account.accountBanned ||
-      account.status !== 'connected' ||
-      account.executionMode !== 'cloud' ||
-      account.marketplace !== 'vinted'
-    )
-      throw new Error('Bitte wähle ein verbundenes Vinted-Cloud-Konto.');
-    const key = this.scopeKey(account);
-    const until = this.pausedUntil.get(key);
-    if (until && Date.parse(until) > Date.now()) throw new VintedBuyerRateLimitError(until);
-    this.pausedUntil.delete(key);
-    signal?.throwIfAborted();
-    const sending = 'command' in body;
+    const token = this.auth.session()!.access_token;
+    if (!preview) this.articles.clear();
     const dialogId = crypto.randomUUID();
     const presence = new AbortController();
     const connected = signal ? AbortSignal.any([signal, presence.signal]) : presence.signal;
     let session: string | undefined;
+    const assertActive = () => {
+      if (
+        this.scopeKey(account) !== key ||
+        this.workspace.currentWorkspace()?.id !== workspaceId ||
+        this.workspace.currentWorkspace()?.archived_at ||
+        !this.workspace.canManageMarketplaceAccounts() ||
+        connected.aborted
+      )
+        throw new Error('Die Kontoauswahl hat sich geändert.');
+    };
+    let closing: Promise<void> | undefined;
+    const close = () => {
+      if (closing) return closing;
+      const open = session;
+      session = undefined;
+      if (!open) {
+        presence.abort();
+        return Promise.resolve();
+      }
+      closing = this.browser
+        .close(scope, open, token)
+        .catch(() => undefined)
+        .finally(() => {
+          presence.abort();
+          if (this.closing.get(key) === closing) this.closing.delete(key);
+        });
+      this.closing.set(key, closing);
+      return closing;
+    };
     try {
       await new Promise<void>((ready, reject) => {
         const timeout = setTimeout(() => {
@@ -220,48 +302,38 @@ export class VintedBuyerService {
             reject(error);
           });
       });
-      if (!active() || connected.aborted) throw new Error('Die Kontoauswahl hat sich geändert.');
-      session = await this.browser.open(scope, token, dialogId);
-      if (!active() || connected.aborted) throw new Error('Die Kontoauswahl hat sich geändert.');
-      const result = await fetch(
-        '/marketplace-browser/sessions/' + session + (sending ? '/buyer-send' : '/buyer'),
-        {
+      assertActive();
+      session = preview
+        ? await this.browser.open(
+            scope,
+            token,
+            dialogId,
+            undefined,
+            `vinted_preview:${externalAccountId}:${preview}`,
+          )
+        : await this.browser.open(scope, token, dialogId);
+      assertActive();
+      const post = async (path: 'buyer' | 'buyer-send' | 'buyer-checkout', body: object) => {
+        assertActive();
+        if (!session) throw new Error('Die Vinted-Sitzung wurde beendet.');
+        const result = await fetch('/marketplace-browser/sessions/' + session + '/' + path, {
           method: 'POST',
           headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...scope, accountId: externalAccountId, ...body }),
           cache: 'no-store',
-          signal: AbortSignal.any([connected, AbortSignal.timeout(sending ? 90_000 : 45_000)]),
-        },
-      );
-      // Nach einem abgebrochenen Browserauftrag hat der Worker die Sitzung schon beendet.
-      if (result.status === 410) {
-        session = undefined;
-        if (sending) return { outcome: 'unknown', errorCode: 'unconfirmed' };
-        throw new Error('Die Vinted-Sitzung wurde beendet. Bitte lade die Daten erneut.');
-      }
-      if (sending) {
-        if (!result.ok) return { outcome: 'unknown', errorCode: 'unconfirmed' };
-        const receipt = parseBuyerReceipt(await result.json());
-        if (!active()) throw new Error('Die Kontoauswahl hat sich geändert.');
-        return receipt;
-      }
-      if (!result.ok) throw new Error('Die Vinted-Daten sind gerade nicht verfügbar.');
-      const response = parseBuyerResponse(await result.json());
-      if (!active() || connected.aborted) throw new Error('Die Kontoauswahl hat sich geändert.');
-      if (response.kind === 'rate_limited') {
-        if (response.retryAt) this.pausedUntil.set(key, response.retryAt);
-        throw new VintedBuyerRateLimitError(response.retryAt);
-      }
-      return response;
-    } finally {
-      try {
-        if (session) {
-          // Weder geprüfte Daten noch der ursprüngliche Fehler dürfen beim Aufräumen verloren gehen.
-          await this.browser.close(scope, session, token).catch(() => undefined);
-        }
-      } finally {
-        presence.abort();
-      }
+          signal: AbortSignal.any([
+            connected,
+            AbortSignal.timeout(path === 'buyer' ? 45_000 : 90_000),
+          ]),
+        });
+        if (result.status === 410) session = undefined;
+        assertActive();
+        return result;
+      };
+      return { post, assertActive, close };
+    } catch (error) {
+      await close();
+      throw error;
     }
   }
 }

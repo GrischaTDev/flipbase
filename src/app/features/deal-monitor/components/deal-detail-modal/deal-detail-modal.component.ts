@@ -19,6 +19,7 @@ import {
   LucideEye,
   LucideExternalLink,
   LucideHeart,
+  LucideShoppingCart,
   LucideRuler,
   LucideSparkles,
   LucideTag,
@@ -77,16 +78,8 @@ export class DealDetailModalComponent {
   );
   private readonly api = inject(VintedBuyerService);
   readonly itemId = computed(() => favoriteIdentity(this.item()));
-  readonly checkoutItemId = computed(() =>
-    this.initialAction() === 'buy' &&
-    !this.item().is_hidden &&
-    this.buyer.selected()?.executionMode === 'cloud'
-      ? this.itemId()
-      : null,
-  );
+  readonly choosing = computed(() => this.initialAction() === 'buy');
   private readonly request = computed(() => {
-    // Die Kasse nutzt das Kontoprofil selbst. Keine zweite Sitzung für eine Vorschau öffnen.
-    if (this.checkoutItemId()) return undefined;
     const account = this.buyer.selected();
     const itemId = this.itemId();
     return account?.executionMode === 'cloud' && itemId ? { account, itemId } : undefined;
@@ -113,19 +106,13 @@ export class DealDetailModalComponent {
     () =>
       !!this.request() &&
       !!this.detail()?.available &&
+      !!this.detail()?.sellerId &&
+      this.detail()?.sellerId !== this.buyer.selected()?.externalAccountId &&
+      this.currency() === 'EUR' &&
       !this.details.isLoading() &&
       !this.item().is_hidden,
   );
-  readonly canContact = computed(() => {
-    const listing = this.detail();
-    return (
-      this.canBuy() &&
-      !!listing?.sellerId &&
-      listing.sellerId !== this.buyer.selected()?.externalAccountId &&
-      listing.currency === 'EUR' &&
-      !listing.rateLimited
-    );
-  });
+  readonly canContact = computed(() => this.canBuy() && !this.detail()?.rateLimited);
   readonly canOffer = computed(() => this.canContact() && !!this.detail()?.options?.remaining);
   readonly originalTotalCents = computed(() =>
     this.hasOriginalPrice() ? Math.round(this.item().total_price * 100) : null,
@@ -177,6 +164,7 @@ export class DealDetailModalComponent {
     external: LucideExternalLink,
     heart: LucideHeart,
     eye: LucideEye,
+    cart: LucideShoppingCart,
     prev: LucideChevronLeft,
     next: LucideChevronRight,
   };

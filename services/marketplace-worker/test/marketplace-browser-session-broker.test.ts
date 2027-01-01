@@ -1013,7 +1013,7 @@ test('emits session telemetry for parallel browser sessions and close duration',
   ]);
 });
 
-test('only background reads may start without a browser, every other action opens the browser', async () => {
+test('only background reads and bound listing previews may start without a browser', async () => {
   const opened: string[] = [];
   const handle = { run: async () => undefined as never, close: async () => undefined };
   const broker = createTestBroker({
@@ -1057,7 +1057,19 @@ test('only background reads may start without a browser, every other action open
   await broker.open({ ...scopeA, accountAction: { ...action, readPurpose: 'conversation' } });
   await broker.open({ ...scopeA, accountAction: { ...action, readPurpose: 'listing' } });
   await broker.open({ ...scopeA, accountAction: action });
-  assert.deepEqual(opened, ['sync', 'browser', 'browser', 'conversation', 'listing', 'browser']);
+  await broker.open(
+    { ...scopeA, accountAction: { ...action, dialogId: 'dialog' } },
+    'vinted_preview:123:41',
+  );
+  assert.deepEqual(opened, [
+    'sync',
+    'browser',
+    'browser',
+    'conversation',
+    'listing',
+    'browser',
+    'listing',
+  ]);
 });
 
 for (const [name, answers, outcome] of [

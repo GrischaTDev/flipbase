@@ -84,6 +84,12 @@ function setup({
   } as unknown as VintedAccountImport;
   const fallbackBrowser: BrowserInfo = {
     version: () => 'browser',
+    readBuyer: async (accountId, query) => {
+      events.push('browser:preview');
+      assert.equal(accountId, '123');
+      assert.deepEqual(query, { kind: 'item', itemId: '41' });
+      return { kind: 'rate_limited', retryAt: null };
+    },
     importAccount: async () => {
       events.push('browser:import');
       return browserSnapshot;
@@ -152,6 +158,46 @@ function setup({
     );
   return { handle, sync, checkListing, events, paths, attempts, browserSnapshot };
 }
+
+test('lässt die Vorschau bei abgelaufener Sitzung durch den Browser übernehmen, nie bei Fremdkonto oder Sperre', async () => {
+  for (const scenario of ['expired', 'document', 'foreign', 'banned', 'limited']) {
+    const { handle, events, paths } = setup({
+      accessExpiresAt: scenario === 'expired' ? null : undefined,
+      answer: (path) => {
+        if (path === '/api/v2/users/current')
+          return response({
+            user: {
+              id: scenario === 'foreign' ? 999 : 123,
+              login: 'testkonto',
+              is_account_banned: scenario === 'banned',
+            },
+          });
+        if (scenario === 'limited')
+          return response({}, { status: 429, retryAfter: '60', isChallenge: true });
+        return response({}, { status: 503 });
+      },
+    });
+    const read = () =>
+      handle.run((browser) => browser.readBuyer!('123', { kind: 'item', itemId: '41' }));
+    if (scenario === 'foreign' || scenario === 'banned') {
+      await assert.rejects(read());
+      assert.deepEqual(paths, ['/api/v2/users/current']);
+    } else {
+      const result = await read();
+      assert.ok(result.kind === 'rate_limited');
+      if (scenario === 'limited') assert.ok(result.retryAt);
+    }
+    await handle.close();
+    assert.equal(
+      events.includes('browser:preview'),
+      scenario === 'expired' || scenario === 'document',
+    );
+    assert.equal(
+      events.includes('browser:start'),
+      scenario === 'expired' || scenario === 'document',
+    );
+  }
+});
 
 test('confirms one published item directly without a browser or a full sync', async () => {
   const { handle, checkListing, events, paths } = setup();

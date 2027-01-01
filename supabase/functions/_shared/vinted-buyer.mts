@@ -101,6 +101,115 @@ export type VintedBuyerResponse =
   | { kind: 'order'; order: VintedBuyerOrderDetail }
   | { kind: 'rate_limited'; retryAt: string | null };
 
+export type CheckoutState = {
+  phase: 'review' | 'shipping' | 'payment' | 'submitted' | 'unknown';
+  quote: string;
+  itemCents: number;
+  feeCents: number;
+  shippingCents: number | null;
+  balanceCents: number;
+  totalCents: number | null;
+  delivery: 'home' | 'pickup' | null;
+  homeLabel: string | null;
+  pickupLabel: string | null;
+  address: string | null;
+  shipping: string | null;
+  payment: string | null;
+  choices: string[];
+  canPay: boolean;
+};
+
+export type CheckoutStep =
+  | { kind: 'delivery'; delivery: 'home' | 'pickup' }
+  | { kind: 'shipping' | 'payment' }
+  | { kind: 'back' }
+  | { kind: 'choose'; choice: string }
+  | { kind: 'pay'; quote: string };
+
+export type CheckoutCommand =
+  { kind: 'open'; itemId: string; sellerId: string; priceCents: number } | CheckoutStep;
+
+function checkoutText(input: unknown): string {
+  const value = text(input, 400);
+  return [...value].some((c) => c.charCodeAt(0) < 32) ? invalid() : value;
+}
+
+export function parseCheckoutCommand(input: unknown): CheckoutCommand {
+  const row = record(input);
+  const fields = Object.keys(row).length;
+  const kind = row['kind'];
+  if (kind === 'open' && fields === 4 && count(row['priceCents']) > 0)
+    return {
+      kind,
+      itemId: id(row['itemId']),
+      sellerId: id(row['sellerId']),
+      priceCents: count(row['priceCents']),
+    };
+  if ((kind === 'shipping' || kind === 'payment' || kind === 'back') && fields === 1)
+    return { kind };
+  if (fields !== 2) return invalid();
+  const delivery = row['delivery'];
+  if (kind === 'delivery' && (delivery === 'home' || delivery === 'pickup'))
+    return { kind, delivery };
+  if (kind === 'choose') return { kind, choice: checkoutText(row['choice']) };
+  if (kind === 'pay') return { kind, quote: uuid(row['quote']) };
+  return invalid();
+}
+
+export function parseCheckoutState(input: unknown): CheckoutState {
+  const row = record(input);
+  const phase = row['phase'];
+  const delivery = row['delivery'];
+  if (
+    phase !== 'review' &&
+    phase !== 'shipping' &&
+    phase !== 'payment' &&
+    phase !== 'submitted' &&
+    phase !== 'unknown'
+  )
+    return invalid();
+  if (delivery !== 'home' && delivery !== 'pickup' && delivery !== null) return invalid();
+  const label = (key: string) => (row[key] === null ? null : checkoutText(row[key]));
+  const amount = (key: string) => (row[key] === null ? null : count(row[key]));
+  const result: CheckoutState = {
+    phase,
+    delivery,
+    quote: uuid(row['quote']),
+    itemCents: count(row['itemCents']),
+    feeCents: count(row['feeCents']),
+    shippingCents: amount('shippingCents'),
+    balanceCents: count(row['balanceCents']),
+    totalCents: amount('totalCents'),
+    homeLabel: label('homeLabel'),
+    pickupLabel: label('pickupLabel'),
+    address: label('address'),
+    shipping: label('shipping'),
+    payment: label('payment'),
+    choices: list(row['choices'], 80).map(checkoutText),
+    canPay: bool(row['canPay']),
+  };
+  if (
+    !result.itemCents ||
+    (result.totalCents !== null &&
+      result.shippingCents !== null &&
+      result.itemCents + result.feeCents + result.shippingCents !==
+        result.totalCents + result.balanceCents)
+  )
+    return invalid();
+  if (
+    result.canPay &&
+    (phase !== 'review' ||
+      !delivery ||
+      !result.shipping ||
+      !result.address ||
+      result.shippingCents === null ||
+      result.totalCents === null ||
+      (result.totalCents > 0 && !result.payment))
+  )
+    return invalid();
+  return result;
+}
+
 function invalid(): never {
   throw new Error('Ungültige Vinted-Käuferdaten.');
 }

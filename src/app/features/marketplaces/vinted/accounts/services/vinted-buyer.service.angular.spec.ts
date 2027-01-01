@@ -6,6 +6,7 @@ import { WorkspaceService } from '../../../../../core/services/workspace.service
 import type { MarketplaceConnection } from '../../../shared/models/marketplace.models';
 import { MarketplaceApiService } from '../../../shared/services/marketplace-api.service';
 import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service';
+import { VintedCheckoutService } from './vinted-checkout.service';
 import { VintedBuyerService, VintedBuyerRateLimitError } from './vinted-buyer.service';
 
 describe('VintedBuyerService', () => {
@@ -54,6 +55,7 @@ describe('VintedBuyerService', () => {
           provide: WorkspaceService,
           useValue: {
             currentWorkspace: () => ({ id: workspaceId }),
+            currentRole: () => 'owner',
             canManageMarketplaceAccounts: () => canManage,
           },
         },
@@ -64,6 +66,7 @@ describe('VintedBuyerService', () => {
             session: () => ({ access_token: 'test' }),
           },
         },
+        VintedCheckoutService,
         { provide: MarketplaceApiService, useValue: api },
         { provide: VintedCloudBrowserApiService, useValue: browser },
       ],
@@ -114,6 +117,89 @@ describe('VintedBuyerService', () => {
     );
     expect(browser.close).toHaveBeenCalledWith(scope, 'session', 'test');
     expect(signal.aborted).toBe(true);
+  });
+
+  const item = {
+    itemId: '7',
+    title: 'Hose',
+    priceCents: 1200,
+    currency: 'EUR',
+    sellerId: '33',
+    available: true,
+    description: null,
+    images: [],
+    sellerName: null,
+    sellerRating: null,
+    sellerReviews: null,
+    shippingLabel: null,
+    options: null,
+    rateLimited: false,
+    retryAt: null,
+  };
+  it('bindet den Direktabruf an Konto und Artikel und verwirft den Cache nach 30 Sekunden', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ kind: 'item', item }));
+    const now = vi.spyOn(Date, 'now').mockReturnValue(2000);
+    try {
+      await service.readItem(account, '7');
+      expect(browser.open).toHaveBeenCalledWith(
+        expect.anything(),
+        'test',
+        expect.any(String),
+        undefined,
+        'vinted_preview:42:7',
+      );
+      await service.readItem(account, '7');
+      expect(browser.open).toHaveBeenCalledTimes(1);
+      canManage = false;
+      await expect(service.readItem(account, '7')).rejects.toThrow();
+      canManage = true;
+      await service.readItem({ ...account, externalAccountId: '99' }, '7');
+      expect(browser.open).toHaveBeenCalledTimes(2);
+      now.mockReturnValue(32001);
+      await service.readItem(account, '7');
+      expect(browser.open).toHaveBeenCalledTimes(3);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('öffnet eine Kasse genau einmal und wiederholt eine unklare Abbuchung nicht', async () => {
+    const quote = crypto.randomUUID();
+    const checkout = TestBed.inject(VintedCheckoutService);
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        phase: 'review',
+        quote,
+        delivery: 'home',
+        homeLabel: 'Hauslieferung',
+        pickupLabel: null,
+        itemCents: 1200,
+        feeCents: 130,
+        shippingCents: 320,
+        balanceCents: 0,
+        totalCents: 1650,
+        shipping: 'DHL',
+        address: 'Testadresse',
+        payment: 'Karte',
+        choices: [],
+        canPay: true,
+      }),
+    );
+    await checkout.open(account, item);
+    expect(fetchMock.mock.calls[0][0]).toBe('/marketplace-browser/sessions/session/buyer-checkout');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).command).toEqual({
+      kind: 'open',
+      itemId: '7',
+      sellerId: '33',
+      priceCents: 1200,
+    });
+    await expect(checkout.step({ kind: 'pay', quote: crypto.randomUUID() })).rejects.toThrow();
+    fetchMock.mockRejectedValueOnce(new Error('Netzwerk unterbrochen'));
+    expect((await checkout.step({ kind: 'pay', quote })).phase).toBe('unknown');
+    await expect(checkout.step({ kind: 'pay', quote })).rejects.toThrow();
+    expect(browser.open).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(browser.close).toHaveBeenCalledOnce();
   });
 
   it('fordert für eine vom Worker beendete Sitzung keinen zweiten Stopp an', async () => {

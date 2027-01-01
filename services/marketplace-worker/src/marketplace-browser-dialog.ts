@@ -1,4 +1,5 @@
 import type { ServerResponse } from 'node:http';
+import { isBuyerPreview, type BuyerPreviewTarget } from './marketplace-browser-buyer.ts';
 import { isVintedBuyerTarget, type VintedBuyerTarget } from './vinted-buyer-item.ts';
 import {
   MarketplaceBrowserSessionEndedError,
@@ -13,9 +14,15 @@ import {
 } from './supabase-marketplace-account-action-store.ts';
 
 /** Feste Ziele, die eine sichtbare Kontositzung nach dem Öffnen anzeigen darf. Keine freien Adressen. */
-export type BrowserDialogTarget = 'wallet_payout' | 'username_change' | VintedBuyerTarget;
+export type BrowserDialogTarget =
+  'wallet_payout' | 'username_change' | VintedBuyerTarget | BuyerPreviewTarget;
 export function isBrowserDialogTarget(value: unknown): value is BrowserDialogTarget {
-  return value === 'wallet_payout' || value === 'username_change' || isVintedBuyerTarget(value);
+  return (
+    value === 'wallet_payout' ||
+    value === 'username_change' ||
+    isVintedBuyerTarget(value) ||
+    isBuyerPreview(value)
+  );
 }
 interface DialogPresence {
   scope: BrowserSessionScope;
@@ -184,7 +191,10 @@ export class MarketplaceBrowserDialog {
         throw new Error('Der Anmeldedialog ist nicht verbunden.');
       if (target !== undefined && !isBrowserDialogTarget(target))
         throw new Error('Unbekanntes Ziel der Kontositzung');
-      if (isVintedBuyerTarget(presence.target) && target !== presence.target)
+      if (
+        (isVintedBuyerTarget(presence.target) || isBuyerPreview(presence.target)) &&
+        target !== presence.target
+      )
         throw new Error('Artikelziel des Dialogs wurde geändert');
       // Das Ziel gilt nur für diesen verbundenen Dialog und gelangt nie in den gespeicherten Auftrag.
       if (target) presence.target = target;
@@ -213,7 +223,10 @@ export class MarketplaceBrowserDialog {
         handedOff = false,
         finishAttempted = false;
       try {
-        opened = await broker.open(claim.scope);
+        const preview = isBuyerPreview(presence.target) ? presence.target : undefined;
+        if (preview && claim.target.accountId !== preview.split(':')[1])
+          throw new Error('Falsches Vinted-Konto');
+        opened = await broker.open(claim.scope, preview);
         if (!this.present(presence, claim.scope, dialogId)) {
           await broker.close(claim.scope, opened);
           await actions.finish(claim.scope, 'failed', null, 'dialog_closed');

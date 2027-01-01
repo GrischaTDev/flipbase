@@ -106,6 +106,8 @@ test('zeigt ausschließlich sichtbare Artikelfotos und die zugehörige Beschreib
     publishedAt: null,
     sellerId: '4',
     profile: undefined,
+    canBuy: null,
+    canOffer: false,
     priceCents: 1200,
     currency: 'EUR',
     description: 'Sehr gut',

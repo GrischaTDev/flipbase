@@ -2,6 +2,7 @@ import { posix } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import {
   parseVintedDirectResponse,
+  type BuyerOptionsRead,
   type VintedDirectResponse,
 } from './vinted-direct-allowed-addresses.ts';
 import { browserCommandLimit } from './browser-action-contracts.ts';
@@ -27,7 +28,7 @@ export interface ShippingOrder {
 
 export interface VintedDirectReadSession {
   readonly accessExpiresAt: number | null;
-  read(path: string): Promise<VintedDirectResponse>;
+  read(path: string, offer?: BuyerOptionsRead): Promise<VintedDirectResponse>;
   orderShippingLabel?(order: ShippingOrder): Promise<VintedDirectResponse>;
   close(): Promise<void>;
 }
@@ -206,8 +207,10 @@ export class ChromiumBrokerClient {
               ),
           }
         : {}),
-      read: async (path) =>
-        parseVintedDirectResponse(await this.command(profileId, 'directRead', { session, path })),
+      read: async (path, offer) =>
+        parseVintedDirectResponse(
+          await this.command(profileId, 'directRead', { session, path, offer }),
+        ),
       close: async () => {
         await this.command(profileId, 'closeDirectRead');
       },

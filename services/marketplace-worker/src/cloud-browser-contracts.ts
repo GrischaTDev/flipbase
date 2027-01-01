@@ -138,6 +138,11 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
   canEnterSetupInput?(): Promise<boolean>;
   /** Öffnet in der sichtbaren Kontositzung Vinteds eigene Auszahlseite; sendet nichts ab. */
   openWalletPayout?(): Promise<void>;
+  checkout?(
+    accountId: string,
+    command: import('../../../supabase/functions/_shared/vinted-buyer.mts').CheckoutCommand,
+    authorize: () => Promise<void>,
+  ): Promise<import('../../../supabase/functions/_shared/vinted-buyer.mts').CheckoutState>;
   sendBuyer?(
     accountId: string,
     command: import('../../../supabase/functions/_shared/vinted-buyer.mts').VintedBuyerCommand,

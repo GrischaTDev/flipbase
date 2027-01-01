@@ -92,7 +92,11 @@ export type VintedVerificationResult =
 
 /** Feste Vinted-Seite, die eine Kontositzung nach dem Öffnen anzeigt; nie eine freie Adresse. */
 export type BrowserSessionTarget =
-  'wallet_payout' | 'username_change' | `vinted_buy:${string}` | `vinted_offer:${string}`;
+  | 'wallet_payout'
+  | 'username_change'
+  | `vinted_preview:${string}`
+  | `vinted_buy:${string}`
+  | `vinted_offer:${string}`;
 
 export function accountMatchesBrowserTarget(
   target: BrowserSessionTarget,

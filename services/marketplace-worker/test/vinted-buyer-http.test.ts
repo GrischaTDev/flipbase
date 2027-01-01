@@ -132,6 +132,7 @@ async function buyerSession(
   options: {
     readOnly?: boolean;
     manage?: boolean;
+    owner?: boolean;
     allowed?: boolean;
     local?: boolean;
     changeVersion?: boolean;
@@ -153,7 +154,12 @@ async function buyerSession(
     },
   });
   store.rpc = async (name, body, token) => {
+    if (name === 'marketplace_account_owner') {
+      assert.equal(token, undefined);
+      return options.owner === false ? workerId : userId;
+    }
     assert.equal(token, scope.userAccessToken);
+    if (name === 'marketplace_can_manage_cloud') return options.manage ?? true;
     assert.equal(body['p_workspace_id'], workspaceId);
     if (name === 'marketplace_can_manage') return options.manage ?? true;
     assert.equal(body['p_connection_id'], connectionId);
@@ -222,6 +228,28 @@ async function buyerSession(
   const browser = isolatedBrowserActions(
     new BrowserSessionCommands({
       version: () => 'fixture',
+      checkout: async (accountId, command, authorize) => {
+        assert.equal(accountId, '42');
+        await beforeVintedWrite(authorize);
+        writes.push(command);
+        return {
+          phase: 'review',
+          quote: dialogId,
+          delivery: 'home',
+          homeLabel: 'Hauslieferung',
+          pickupLabel: null,
+          itemCents: 1200,
+          feeCents: 130,
+          shippingCents: 320,
+          balanceCents: 0,
+          totalCents: 1650,
+          shipping: 'DHL',
+          address: 'Testadresse',
+          payment: 'Karte',
+          choices: [],
+          canPay: true,
+        };
+      },
       sendBuyer: async (accountId, command, authorize) => {
         assert.equal(accountId, '42');
         await beforeVintedWrite(authorize);
@@ -258,6 +286,12 @@ async function buyerSession(
       stream = await connect();
       assert.ok(dialogs.ownsAccountSession(scope, sessionId, '42'));
     },
+    checkout: (command: unknown, accountId = '42') =>
+      fetch(base + sessionId + '/buyer-checkout', {
+        method: 'POST',
+        headers: { authorization: 'Bearer fixture', 'content-type': 'application/json' },
+        body: JSON.stringify({ workspaceId, connectionId, accountId, command }),
+      }),
     send: (extra = {}, session = sessionId) =>
       fetch(base + session + '/buyer-send', {
         method: 'POST',
@@ -273,6 +307,24 @@ async function buyerSession(
   };
 }
 
+test('bindet die Kasse an Inhaber, Cloud-Berechtigung, Konto und festgelegte Schritte', async (t) => {
+  const command = { kind: 'open', sellerId: '11', itemId: '7', priceCents: 1200 };
+  for (const options of [{ owner: false }, { manage: false }, { readOnly: true }]) {
+    const fixture = await buyerSession(t, options);
+    assert.equal((await fixture.checkout(command)).status, 403);
+    assert.deepEqual(fixture.writes, []);
+  }
+  const fixture = await buyerSession(t);
+  assert.equal((await fixture.checkout(command, '43')).status, 403);
+  assert.equal((await fixture.checkout({ ...command, sellerId: '42' })).status, 403);
+  assert.equal((await fixture.checkout({ ...command, url: 'https://example.test/' })).status, 400);
+  assert.equal((await fixture.checkout({ kind: 'pay' })).status, 400);
+  assert.deepEqual(fixture.writes, []);
+  const result = await fixture.checkout(command);
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).totalCents, 1650);
+  assert.deepEqual(fixture.writes, [command]);
+});
 test('erlaubt den Käuferauftrag nur für das verbundene Konto und die bestätigte Sitzung', async (t) => {
   const f = await buyerSession(t);
   for (const other of [

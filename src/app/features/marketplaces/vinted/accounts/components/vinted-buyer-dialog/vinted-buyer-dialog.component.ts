@@ -1,88 +1,160 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  type OnChanges,
+  type OnInit,
+  type SimpleChanges,
   computed,
-  effect,
   inject,
   input,
   output,
-  untracked,
+  signal,
 } from '@angular/core';
+import { CurrencyPipe } from '@angular/common';
+import { LucideShoppingBag } from '@lucide/angular';
+import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
+import { ConfirmDialogService } from '../../../../../../shared/components/confirm-dialog/confirm-dialog.service';
+import {
+  CustomSelectComponent,
+  type SelectOption,
+} from '../../../../../../shared/components/custom-select/custom-select.component';
 import { ModalShellComponent } from '../../../../../../shared/components/modal-shell/modal-shell.component';
 import type { MarketplaceConnection } from '../../../../shared/models/marketplace.models';
-import type { BrowserSessionTarget } from '../../models/marketplace-browser-contracts';
-import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import { VintedCloudBrowserComponent } from '../vinted-cloud-browser/vinted-cloud-browser.component';
+import type { VintedBuyerItem } from '../../services/vinted-buyer.service';
+import {
+  VintedCheckoutService,
+  type CheckoutState,
+  type CheckoutStep,
+} from '../../services/vinted-checkout.service';
+
+type Delivery = NonNullable<CheckoutState['delivery']>;
+const money = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 
 @Component({
   selector: 'app-vinted-buyer-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModalShellComponent, VintedCloudBrowserComponent],
-  providers: [MarketplaceAccountStore],
+  imports: [ButtonComponent, CurrencyPipe, CustomSelectComponent, ModalShellComponent],
+  providers: [VintedCheckoutService],
   templateUrl: './vinted-buyer-dialog.component.html',
 })
-export class VintedBuyerDialogComponent {
+export class VintedBuyerDialogComponent implements OnInit, OnChanges {
   readonly account = input.required<MarketplaceConnection>();
-  readonly itemId = input.required<string>();
-  readonly mode = input.required<'buy' | 'offer'>();
-  readonly originalPriceCents = input<number | null>(null);
-  readonly priceCents = input<number | null>(null);
+  readonly item = input.required<VintedBuyerItem>();
   readonly closed = output<void>();
-  readonly accounts = inject(MarketplaceAccountStore);
-  readonly confirmed = computed(() => {
-    const requested = this.account();
-    if (
-      !this.accounts.canManage() ||
-      !requested.externalAccountId ||
-      !/^[1-9]\d{0,31}$/.test(this.itemId())
-    )
-      return null;
+  readonly finished = output<void>();
+  readonly icon = LucideShoppingBag;
+  private readonly service = inject(VintedCheckoutService);
+  private readonly dialog = inject(ConfirmDialogService);
+  private readonly destroy = inject(DestroyRef);
+  readonly state = signal<CheckoutState | null>(null);
+  readonly pending = signal<'open' | 'change' | 'confirm' | 'pay' | null>('open');
+  readonly issue = signal<string | null>(null);
+  readonly complete = computed(() => {
+    const phase = this.state()?.phase;
+    return phase === 'submitted' || phase === 'unknown';
+  });
+  readonly selecting = computed(() => {
+    const phase = this.state()?.phase;
+    return phase === 'shipping' || phase === 'payment';
+  });
+  readonly locked = computed(() => !!this.pending() || !!this.issue() || this.complete());
+  readonly deliveryOptions = computed(() => {
+    const state = this.state();
+    const options: SelectOption<Delivery>[] = [];
+    if (state?.homeLabel) options.push({ value: 'home', label: state.homeLabel });
+    if (state?.pickupLabel) options.push({ value: 'pickup', label: state.pickupLabel });
+    return options;
+  });
+  readonly canPay = computed(() => {
+    const state = this.state();
     return (
-      this.accounts
-        .connections()
-        .find(
-          (c) =>
-            c.workspaceId === requested.workspaceId &&
-            c.connectionId === requested.connectionId &&
-            c.externalAccountId === requested.externalAccountId &&
-            c.status === 'connected' &&
-            !c.accountBanned &&
-            c.executionMode === 'cloud' &&
-            c.marketplace === 'vinted',
-        ) ?? null
+      !this.locked() &&
+      state?.phase === 'review' &&
+      state.canPay &&
+      state.itemCents === this.item().priceCents
     );
   });
-  readonly target = computed<BrowserSessionTarget | null>(() => {
-    const account = this.confirmed();
-    if (
-      !account ||
-      this.accounts.loading() ||
-      this.accounts.selectedConnection()?.connectionId !== account.connectionId
-    )
-      return null;
-    const target = account.externalAccountId + ':' + this.itemId();
-    if (this.mode() === 'buy') return `vinted_buy:${target}`;
-    const cents = this.priceCents();
-    if (cents === null) return `vinted_offer:${target}`;
-    const original = this.originalPriceCents();
-    if (
-      original === null ||
-      [original, cents].some(
-        (value) => !Number.isSafeInteger(value) || value < 1 || value > 999999999,
-      )
-    )
-      return null;
-    return `vinted_offer:${target}:${cents}:${original}`;
-  });
-  constructor() {
-    effect(() => {
-      const account = this.confirmed();
-      if (
-        account &&
-        !this.accounts.loading() &&
-        account.connectionId !== this.accounts.selectedConnection()?.connectionId
-      )
-        untracked(() => void this.accounts.selectConnection(account.connectionId, false));
+
+  ngOnInit(): void {
+    void this.update();
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    // Die Zahlungsfreigabe gilt nur für die beim Öffnen bestätigte Kombination.
+    if (changes['account']?.previousValue || changes['item']?.previousValue) {
+      this.state.set(null);
+      this.issue.set('Konto oder Artikel wurde geändert. Öffne die Kasse erneut.');
+    }
+  }
+
+  chooseDelivery(delivery: Delivery | null): void {
+    if (delivery && delivery !== this.state()?.delivery)
+      this.change({ kind: 'delivery', delivery });
+  }
+
+  change(step: Exclude<CheckoutStep, { kind: 'pay' }>): void {
+    if (this.locked() || !this.state()) return;
+    this.pending.set('change');
+    void this.update(step);
+  }
+
+  async confirmPayment(): Promise<void> {
+    const state = this.state();
+    if (!this.canPay() || !state || state.totalCents === null) return;
+    this.pending.set('confirm');
+    const total = money.format((state.totalCents + state.balanceCents) / 100);
+    const request = {
+      title: 'Kauf bestätigen?',
+      text: [
+        `Du kaufst „${this.item().title}“ für insgesamt ${total} mit dem Konto ${this.account().displayName}.`,
+        state.shipping,
+        state.balanceCents
+          ? money.format(state.balanceCents / 100) + ' aus deinem Vinted-Guthaben'
+          : null,
+        state.totalCents ? money.format(state.totalCents / 100) + ' über ' + state.payment : null,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      confirmLabel: 'Zahlungspflichtig bestellen',
+      cancelLabel: 'Abbrechen',
+    };
+    const unregister = this.destroy.onDestroy(() => {
+      if (this.dialog.request() === request) this.dialog.answer(false);
     });
+    const confirmed = await this.dialog.ask(request);
+    unregister();
+    this.pending.set(null);
+    if (!confirmed || this.destroy.destroyed || !this.canPay() || this.state() !== state) return;
+    this.pending.set('pay');
+    await this.update({ kind: 'pay', quote: state.quote });
+  }
+
+  close(): void {
+    if (this.pending() === 'pay' || this.pending() === 'confirm') return;
+    if (this.complete()) this.finished.emit();
+    else this.closed.emit();
+  }
+
+  private async update(step?: CheckoutStep): Promise<void> {
+    try {
+      const state = step
+        ? await this.service.step(step)
+        : await this.service.open(this.account(), this.item());
+      if (!this.issue() && !this.destroy.destroyed) this.state.set(state);
+    } catch (error) {
+      // Bei einem Verbindungsabbruch kann Vinted die Zahlung bereits erhalten haben.
+      if (step?.kind === 'pay') {
+        this.state.update((state) => state && { ...state, phase: 'unknown', canPay: false });
+      } else {
+        this.issue.set(
+          error instanceof Error && error.message
+            ? error.message
+            : 'Die Kasse ist derzeit nicht verfügbar.',
+        );
+      }
+    } finally {
+      this.pending.set(null);
+    }
   }
 }

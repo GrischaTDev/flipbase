@@ -4,6 +4,7 @@ import {
 } from './vinted-browser-selling-tree.ts';
 import { isVintedListingContentUnchanged } from './vinted-browser-listing-item.ts';
 import type { Page } from 'playwright';
+import { createVintedCheckout } from './vinted-checkout.ts';
 import { sendVintedBuyerAction } from './vinted-buyer-action.ts';
 import { readVintedBuyer } from './vinted-buyer-read.ts';
 import { setTimeout } from 'node:timers/promises';
@@ -115,6 +116,7 @@ export function vintedBrowserActions(
     };
   return {
     ...vintedListingBrowserActions(connection, currentPage, afterSessionRenewal),
+    checkout: afterSessionRenewal(createVintedCheckout(currentPage)),
     sendBuyer: afterSessionRenewal((accountId, command, authorize) =>
       sendVintedBuyerAction(currentPage(), accountId, command, authorize),
     ),
