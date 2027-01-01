@@ -1,5 +1,6 @@
 import type { VintedProfileDetails } from '../../vinted/accounts/models/vinted-profile-edit.models';
 import type { ImageCrop } from '../../../../core/models/image-crop';
+import type { VintedListingPhotoOptions } from '../../vinted/photos/models/vinted-listing-photo-options';
 import type { AccountScope, MarketplaceConnection, MarketplaceMetrics } from './marketplace.models';
 import type {
   MarketplaceNegotiationOffer,
@@ -39,6 +40,8 @@ export interface MarketplaceEntry extends AccountScope {
   readonly imageCrops?: readonly (ImageCrop | null)[];
   /** Nur für ältere Zuschnitte, die noch als Koordinaten vorliegen. */
   readonly localImageCrops?: Readonly<Record<string, ImageCrop>>;
+  /** Zuletzt für dieses Inserat gespeicherte Bildbearbeitung je privater Bildkennung. */
+  readonly localPhotoOptions?: VintedListingPhotoOptions;
   readonly imageUrls?: readonly string[];
   /** Private Bildkennungen in derselben Reihenfolge wie die angezeigten Vorschauen. */
   readonly localImageIds?: readonly string[];

@@ -26,12 +26,18 @@ import {
   type VintedListingPhotoFilter,
   type VintedListingPhotoOptions,
 } from '../../models/vinted-listing-photo-options';
+import {
+  DETAIL_SLIDERS,
+  LIGHT_COLOR_SLIDERS,
+  type VintedPhotoSliderKey,
+} from '../../models/vinted-photo-adjustment-sliders';
 import type { VintedListingPhotoScope } from '../../services/vinted-listing-photo-source.service';
 import { RelistPhotoBackgroundEditorComponent } from '../relist-photo-background-editor/relist-photo-background-editor.component';
 import {
   VintedListingPhotoPreviewComponent,
   type VintedListingPhotoPreviewFullscreenRequest,
 } from '../../../listings/components/vinted-listing-editor/vinted-listing-photo-preview.component';
+import { VintedPhotoColorMatchComponent } from './vinted-photo-color-match.component';
 import { VintedPhotoOrderComponent, type VintedPhotoMove } from './vinted-photo-order.component';
 import {
   VintedPhotoStudioLightboxComponent,
@@ -59,16 +65,6 @@ type StudioLightboxState =
 
 export type VintedPhotoStudioTab = 'background' | 'adjust' | 'tryon';
 
-export interface VintedPhotoAdjustmentSliderSpec {
-  readonly key: Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>;
-  readonly label: string;
-  readonly min: number;
-  readonly max: number;
-  readonly step: number;
-  readonly unit: string;
-  readonly bipolar: boolean;
-}
-
 @Component({
   selector: 'app-vinted-photo-studio',
   imports: [
@@ -80,6 +76,7 @@ export interface VintedPhotoAdjustmentSliderSpec {
     EntryPageLayoutComponent,
     NgTemplateOutlet,
     VintedListingPhotoPreviewComponent,
+    VintedPhotoColorMatchComponent,
     VintedPhotoOrderComponent,
     VintedPhotoStudioLightboxComponent,
     VintedPhotoStudioTryonComponent,
@@ -95,6 +92,8 @@ export class VintedPhotoStudioComponent {
   readonly selectedPhotoIndex = input(0);
   readonly photoScope = input<VintedListingPhotoScope | null>(null);
   readonly readOriginalPhoto = input<(photo: ListingImageDraft) => Promise<Blob>>();
+  /** Aktuelles Foto einschließlich eines noch ungespeicherten KI-Hintergrunds. */
+  readonly readPhoto = input.required<(photo: ListingImageDraft) => Promise<Blob>>();
   readonly workspaceId = input<string | null>(null);
   readonly photoOptions = input.required<VintedListingPhotoOptions>();
   readonly photoEditTarget = input<'all' | 'current'>('all');
@@ -114,6 +113,7 @@ export class VintedPhotoStudioComponent {
   readonly cropError = input<string | null>(null);
   readonly previewOverrides = input<Readonly<Record<string, string>>>({});
   readonly mediaFolderId = input<string | null>(null);
+  /** Bei bestehenden Inseraten landen KI-Bilder in der Mediathek, nur die Optik gehört zum Inserat. */
   readonly libraryOnly = input(false);
   readonly initialTab = input<VintedPhotoStudioTab>('background');
 
@@ -125,15 +125,10 @@ export class VintedPhotoStudioComponent {
   readonly photoSizeChange = output<number | string | null>();
   readonly photoFilterChange = output<VintedListingPhotoFilter>();
   readonly photoBorderChange = output<VintedListingPhotoBorder>();
-  readonly sliderChange = output<{
-    key: Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>;
-    value: string;
-  }>();
-  readonly sliderWheel = output<{
-    key: Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>;
-    event: WheelEvent;
-  }>();
-  readonly sliderReset = output<Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>>();
+  readonly sliderChange = output<{ key: VintedPhotoSliderKey; value: string }>();
+  readonly sliderWheel = output<{ key: VintedPhotoSliderKey; event: WheelEvent }>();
+  readonly sliderReset = output<VintedPhotoSliderKey>();
+  readonly colorsMatched = output<Readonly<Record<string, VintedListingPhotoAdjustment>>>();
   readonly rotate90 = output<void>();
   readonly flipX = output<void>();
   readonly cropRequested = output<void>();
@@ -146,10 +141,7 @@ export class VintedPhotoStudioComponent {
     crop: LucideCrop,
   };
 
-  protected readonly activeTab = linkedSignal<VintedPhotoStudioTab>(() => {
-    const initial = this.initialTab();
-    return this.libraryOnly() && initial === 'adjust' ? 'background' : initial;
-  });
+  protected readonly activeTab = linkedSignal<VintedPhotoStudioTab>(() => this.initialTab());
   protected readonly backgroundEditor = contentChild(RelistPhotoBackgroundEditorComponent);
   private readonly tryonEditor = viewChild(VintedPhotoStudioTryonComponent);
   protected readonly lightboxState = signal<StudioLightboxState | null>(null);
@@ -188,15 +180,11 @@ export class VintedPhotoStudioComponent {
       this.loadingCropPhoto() ||
       this.cropEditorOpen(),
   );
-  private readonly allTabs = [
+  protected readonly tabs = [
     { value: 'background', label: 'KI-Hintergrund' },
     { value: 'tryon', label: 'KI-Tragebild' },
     { value: 'adjust', label: 'Optik' },
   ] as const;
-
-  protected readonly tabs = computed(() =>
-    this.libraryOnly() ? this.allTabs.filter((tab) => tab.value !== 'adjust') : this.allTabs,
-  );
 
   protected readonly photoSizeOptions = [
     { value: 'none' as const, label: 'Keine Änderung' },
@@ -221,33 +209,9 @@ export class VintedPhotoStudioComponent {
     { value: 'large' as const, label: 'Groß' },
   ];
 
-  protected readonly lightColorSliders: readonly VintedPhotoAdjustmentSliderSpec[] = [
-    { key: 'exposure', label: 'Belichtung', min: -50, max: 50, step: 1, unit: '', bipolar: true },
-    { key: 'contrast', label: 'Kontrast', min: -50, max: 50, step: 1, unit: '', bipolar: true },
-    { key: 'warmth', label: 'Farbtemperatur', min: -50, max: 50, step: 1, unit: '', bipolar: true },
-    { key: 'saturation', label: 'Sättigung', min: -50, max: 50, step: 1, unit: '', bipolar: true },
-  ];
-
-  protected readonly detailSliders: readonly VintedPhotoAdjustmentSliderSpec[] = [
-    { key: 'sharpness', label: 'Schärfe', min: 0, max: 100, step: 1, unit: '', bipolar: false },
-    {
-      key: 'denoise',
-      label: 'Rauschminderung',
-      min: 0,
-      max: 100,
-      step: 1,
-      unit: '',
-      bipolar: false,
-    },
-    {
-      key: 'straighten',
-      label: 'Ausrichtung',
-      min: -15,
-      max: 15,
-      step: 0.5,
-      unit: '°',
-      bipolar: true,
-    },
+  protected readonly sliderGroups = [
+    { title: 'Licht & Farbe', sliders: LIGHT_COLOR_SLIDERS },
+    { title: 'Details & Ausrichtung', sliders: DETAIL_SLIDERS },
   ];
 
   protected readonly hasAnyEdits = computed(
@@ -260,7 +224,6 @@ export class VintedPhotoStudioComponent {
   );
 
   protected readonly studioSummary = computed(() => {
-    if (this.libraryOnly()) return 'Mediathek · Inserat bleibt unverändert';
     const replaced = this.effectiveReplacedCount();
     if (replaced > 0) {
       return replaced === 1 ? '1 KI-Hintergrund aktiv' : `${replaced} KI-Hintergründe aktiv`;
@@ -351,7 +314,7 @@ export class VintedPhotoStudioComponent {
   }
 
   protected selectTab(tab: string): void {
-    const match = this.tabs().find(({ value }) => value === tab);
+    const match = this.tabs.find(({ value }) => value === tab);
     if (!this.workspaceLocked() && match) this.activeTab.set(match.value);
   }
 
@@ -359,11 +322,12 @@ export class VintedPhotoStudioComponent {
     if (!this.backgroundBusy() && !this.tryonBusy()) this.closed.emit();
   }
 
-  protected formatSliderValue(
-    key: Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>,
-    unit: string,
-  ): string {
-    const value = this.activePhotoAdjustment()[key];
+  protected sliderValue(key: VintedPhotoSliderKey): number {
+    return this.activePhotoAdjustment()[key] ?? 0;
+  }
+
+  protected formatSliderValue(key: VintedPhotoSliderKey, unit: string): string {
+    const value = this.sliderValue(key);
     const prefix = value > 0 && key !== 'sharpness' && key !== 'denoise' ? '+' : '';
     return `${prefix}${value}${unit}`;
   }

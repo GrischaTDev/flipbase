@@ -658,6 +658,7 @@ function validatedPush(candidate) {
 const vintedMessageNotificationTitles = new Set([
   'Neue Nachricht',
   'Neuer Preisvorschlag',
+  'Preisvorschlag abgelehnt',
   'Artikel verkauft',
   'Artikel gekauft',
   'Bestellung storniert',

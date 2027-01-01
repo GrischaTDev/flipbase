@@ -136,7 +136,7 @@ describe('Private Vinted-Fotos', () => {
   it('reserviert nur den vorbereiteten JPEG-Ausschnitt im Bereich dieses Inserats', async () => {
     const f = editService();
     const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 0 as const };
-    const result = await f.service.stageEditImages(scope, { 'fb:7': file }, { 'fb:7': crop });
+    const result = await f.service.stageEditImages(scope, { 'fb:7': { file, crop } });
     expect(result).toEqual({ 'fb:7': 'fb:8' });
     expect(f.rpc).toHaveBeenCalledTimes(1);
     expect(f.rpc).toHaveBeenCalledWith('marketplace_reserve_listing_edit_image', {
@@ -156,6 +156,26 @@ describe('Private Vinted-Fotos', () => {
     expect(f.remove).not.toHaveBeenCalled();
   });
 
+  it('verknüpft die fertige Ausgabe mit dem zuvor hochgeladenen neuen Original', async () => {
+    const f = editService();
+    f.rpc.mockResolvedValueOnce({
+      data: { id: '9', storagePath: 'workspace-a/5/b.jpg' },
+      error: null,
+    });
+    const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 0 as const };
+    const look = { resize: 1600 };
+    const output = new File(['ausgabe'], 'foto.jpg', { type: 'image/jpeg' });
+    expect(
+      await f.service.stageEditImages(scope, {
+        'fb:7': { file: output, look, original: { file, crop } },
+      }),
+    ).toEqual({ 'fb:7': 'fb:9' });
+    expect(f.rpc.mock.calls[0]![1]).toMatchObject({ p_crop: crop, p_file_name: file.name });
+    expect(f.rpc.mock.calls[0]![1]).not.toHaveProperty('p_look');
+    expect(f.rpc.mock.calls[1]![1]).toMatchObject({ p_look: look, p_original_image_id: '8' });
+    expect(f.rpc.mock.calls[1]![1]).not.toHaveProperty('p_crop');
+  });
+
   it('gibt bei Fehlern vor dem Absenden alle Reservierungen frei und löscht nur freigegebene Dateien', async () => {
     const f = editService();
     f.rpc
@@ -166,7 +186,7 @@ describe('Private Vinted-Fotos', () => {
       .mockResolvedValueOnce({ error: null })
       .mockResolvedValueOnce({ error: { message: 'failed' } });
     await expect(
-      f.service.stageEditImages(scope, { 'fb:6': file, 'fb:7': file }),
+      f.service.stageEditImages(scope, { 'fb:6': { file }, 'fb:7': { file } }),
     ).rejects.toThrow();
     for (const id of ['8', '9']) {
       expect(f.rpc).toHaveBeenCalledWith('marketplace_discard_listing_image', { p_image_id: id });
@@ -180,7 +200,9 @@ describe('Private Vinted-Fotos', () => {
     const largeFile = new File(['image'], 'large.jpg', { type: 'image/jpeg' });
     Object.defineProperty(largeFile, 'size', { value: 15 * 1024 * 1024 + 1 });
     for (const invalid of [largeFile, new File(['image'], 'a.png', { type: 'image/png' })]) {
-      await expect(f.service.stageEditImages(scope, { 'fb:7': invalid })).rejects.toThrow();
+      await expect(
+        f.service.stageEditImages(scope, { 'fb:7': { file: invalid } }),
+      ).rejects.toThrow();
     }
     expect(f.rpc).not.toHaveBeenCalled();
     expect(f.upload).not.toHaveBeenCalled();

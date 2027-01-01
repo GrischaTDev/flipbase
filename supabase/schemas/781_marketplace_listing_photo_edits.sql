@@ -34,7 +34,8 @@ revoke all on function public.marketplace_lock_listing_edit_source(uuid, uuid, u
 -- Kein Zugriff auf Entwurfsänderungen nötig. Die bestehende Storage-Regel erlaubt exakt diesen Upload.
 create or replace function public.marketplace_reserve_listing_edit_image(
   p_workspace_id uuid, p_connection_id uuid, p_entry_id uuid,
-  p_file_name text, p_mime_type text, p_byte_size bigint, p_crop jsonb default null
+  p_file_name text, p_mime_type text, p_byte_size bigint, p_crop jsonb default null,
+  p_look jsonb default null, p_original_image_id text default null
 ) returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_actor uuid := (select auth.uid());
@@ -54,19 +55,33 @@ begin
   ) then
     raise exception 'Ungültiger Fotoausschnitt.' using errcode = '22023';
   end if;
+  -- Die Optik gilt für die ganze Fotoreihe und darf nur deren aktuelle Bilder nennen.
+  if p_look is not null and (p_crop is not null or p_look - array['resize','filter','border','adjustments','photoAdjustments'] <> '{}'::jsonb
+    or not public.marketplace_listing_photo_options_valid(p_look || '{"crops":{}}'::jsonb,
+      array(select (img->>'id')::bigint from jsonb_array_elements(coalesce(v_source.current_images, v_source.images)) img))) then
+    raise exception 'Ungültige Bildbearbeitung.' using errcode = '22023';
+  end if;
+  if p_original_image_id is not null and (p_look is null or p_original_image_id !~ '^[1-9][0-9]{0,18}$' or not exists (
+    select from public.marketplace_listing_images i
+    where i.id = p_original_image_id::bigint and i.workspace_id = p_workspace_id and i.draft_id = v_source.draft_id
+      and i.edit_entry_id = p_entry_id and i.created_by = v_actor and i.state = 'pending' and i.edit_crop is not null
+  )) then
+    raise exception 'Der Ausschnitt gehört nicht zu dieser Bearbeitung.' using errcode = '42501';
+  end if;
   insert into public.marketplace_listing_images(
-    workspace_id, draft_id, edit_entry_id, storage_path, file_name, mime_type, byte_size, created_by, edit_crop
+    workspace_id, draft_id, edit_entry_id, storage_path, file_name, mime_type, byte_size, created_by, edit_crop,
+    edit_look, edit_original_id
   ) values (
     p_workspace_id, v_source.draft_id, p_entry_id,
     p_workspace_id::text || '/' || v_source.draft_id::text || '/' || gen_random_uuid()::text || '.jpg',
-    p_file_name, p_mime_type, p_byte_size, v_actor, p_crop
+    p_file_name, p_mime_type, p_byte_size, v_actor, p_crop, p_look, p_original_image_id::bigint
   ) returning * into v_image;
   return jsonb_build_object('id', v_image.id::text, 'storagePath', v_image.storage_path);
 end;
 $$;
-revoke all on function public.marketplace_reserve_listing_edit_image(uuid, uuid, uuid, text, text, bigint, jsonb)
+revoke all on function public.marketplace_reserve_listing_edit_image(uuid, uuid, uuid, text, text, bigint, jsonb, jsonb, text)
   from public, anon;
-grant execute on function public.marketplace_reserve_listing_edit_image(uuid, uuid, uuid, text, text, bigint, jsonb)
+grant execute on function public.marketplace_reserve_listing_edit_image(uuid, uuid, uuid, text, text, bigint, jsonb, jsonb, text)
   to authenticated;
 
 -- Die Galerie und der Editor können dasselbe Foto in verschiedenen Größen und Formaten liefern.
@@ -172,6 +187,18 @@ begin
     for update of i for share of o;
     if not found then
       raise exception 'Upload fehlt oder gehört nicht zu dieser Bearbeitung.' using errcode = '42501';
+    end if;
+    -- Der neue Ausschnitt wird zum Original und muss deshalb ebenso vollständig vorliegen.
+    if v_asset.edit_original_id is not null then
+      perform 1 from public.marketplace_listing_images i
+      join storage.objects o on o.bucket_id = 'marketplace-listing-media' and o.name = i.storage_path
+      where i.id = v_asset.edit_original_id and i.draft_id = v_source.draft_id and i.workspace_id = p_workspace_id
+        and i.edit_entry_id = p_entry_id and i.created_by = p_user_id and i.state = 'pending' and i.edit_crop is not null
+        and o.metadata->>'size' = i.byte_size::text and o.metadata->>'mimetype' = i.mime_type
+      for update of i for share of o;
+      if not found then
+        raise exception 'Upload fehlt oder gehört nicht zu dieser Bearbeitung.' using errcode = '42501';
+      end if;
     end if;
     v_new := v_new || jsonb_build_array(jsonb_build_object(
       'id', v_asset.id::text, 'storagePath', v_asset.storage_path, 'fileName', v_asset.file_name,
@@ -329,7 +356,8 @@ begin
       'mimeType', i.mime_type, 'byteSize', i.byte_size
     ) as image
     from jsonb_array_elements(coalesce(p_source.current_images, p_source.images)) old
-    join public.marketplace_listing_images i on i.id = (p_replacements->>(old.value->>'id'))::bigint
+    join public.marketplace_listing_images output on output.id = (p_replacements->>(old.value->>'id'))::bigint
+    join public.marketplace_listing_images i on i.id = coalesce(output.edit_original_id, output.id)
     where i.workspace_id = p_source.workspace_id and i.draft_id = p_source.draft_id
       and i.edit_entry_id = p_entry_id and i.state = 'ready' and i.edit_crop is not null
   loop
@@ -370,6 +398,45 @@ $$;
 revoke all on function public.marketplace_apply_listing_crops(public.marketplace_listing_photo_sources, uuid, jsonb)
   from public, anon, authenticated, service_role;
 
+-- Nach bestätigter Veröffentlichung nur die Einstellungen merken. Ein späterer Relist
+-- und die nächste Bearbeitung beginnen damit wieder beim unveränderten Original.
+create or replace function public.marketplace_apply_listing_look(
+  p_source public.marketplace_listing_photo_sources, p_base text[], p_replacements jsonb
+) returns void language plpgsql volatile security invoker set search_path = '' as $$
+declare
+  v_look jsonb;
+  v_options jsonb := coalesce(public.marketplace_listing_source_options(p_source), '{"resize":null,"crops":{}}'::jsonb);
+  v_photos jsonb;
+begin
+  select i.edit_look into v_look
+  from jsonb_each_text(p_replacements) r
+  join public.marketplace_listing_images i on i.id = r.value::bigint
+  where i.edit_look is not null
+  order by i.id desc limit 1;
+  if v_look is null then return; end if;
+  select coalesce(jsonb_object_agg(entry.id, entry.value), '{}'::jsonb) into v_photos
+  from (
+    -- Aus der Anzeige entfernte Originale behalten ihre frühere Einstellung.
+    select old.key as id, old.value from jsonb_each(coalesce(v_options->'photoAdjustments', '{}'::jsonb)) old
+    where not (old.key = any(p_base))
+    union all
+    select coalesce(output.edit_original_id::text, new.key), new.value
+    from jsonb_each(coalesce(v_look->'photoAdjustments', '{}'::jsonb)) new
+    left join public.marketplace_listing_images output on output.id = (p_replacements->>new.key)::bigint
+  ) entry
+  where p_source.images @> jsonb_build_array(jsonb_build_object('id', entry.id));
+  v_options := (v_options - array['filter','border','adjustments','photoAdjustments'])
+    || (v_look - 'photoAdjustments')
+    || case when v_photos = '{}'::jsonb then '{}'::jsonb else jsonb_build_object('photoAdjustments', v_photos) end;
+  update public.marketplace_listing_photo_sources set saved_photo_options = v_options where id = p_source.id;
+  -- Die Ausgabedatei liegt jetzt bei Vinted und wird hier nicht mehr gebraucht.
+  update public.marketplace_listing_images set superseded_at = clock_timestamp()
+  where id in (select value::bigint from jsonb_each_text(p_replacements)) and edit_look is not null;
+end;
+$$;
+revoke all on function public.marketplace_apply_listing_look(public.marketplace_listing_photo_sources, text[], jsonb)
+  from public, anon, authenticated, service_role;
+
 -- Der Worker bestätigt erst nach erfolgreichem Abgleich bei Vinted. Cache und Fassung gehören in eine Transaktion.
 create or replace function public.marketplace_confirm_listing_edit_photos(
   p_workspace_id uuid, p_connection_id uuid, p_entry_id uuid,
@@ -399,17 +466,28 @@ begin
   ) then return false; end if;
   select jsonb_agg(a.value order by d.position) into v_images
   from unnest(p_desired) with ordinality d(id, position)
-  join jsonb_array_elements((v_edit->'images') || (v_edit->'replacements')) a
-    on a.value->>'id' = coalesce(p_replacements->>d.id, d.id);
+  left join public.marketplace_listing_images r on r.id = (p_replacements->>d.id)::bigint
+  left join public.marketplace_listing_images o on o.id = r.edit_original_id
+  join jsonb_array_elements((v_edit->'images') || (v_edit->'replacements') || case when o.id is null then '[]'::jsonb
+    else jsonb_build_array(jsonb_build_object('id', o.id::text, 'storagePath', o.storage_path, 'fileName', o.file_name,
+      'mimeType', o.mime_type, 'byteSize', o.byte_size)) end) a
+    -- Eine reine Farbausgabe steht nur bei Vinted; Flipbase zeigt weiterhin das Original.
+    on a.value->>'id' = case when r.edit_look is null then coalesce(r.id::text, d.id) else coalesce(o.id::text, d.id) end;
   if jsonb_array_length(v_images) is distinct from cardinality(p_desired) then return false; end if;
   if not public.marketplace_cache_listing_content(
     p_workspace_id, p_connection_id, p_entry_id, p_external_id, p_content, v_urls
   ) then return false; end if;
   update public.marketplace_listing_images set state = 'ready'
-  where id in (select value::bigint from jsonb_each_text(p_replacements))
+  where id in (select value::bigint from jsonb_each_text(p_replacements)
+      union all select i.edit_original_id from jsonb_each_text(p_replacements) r
+      join public.marketplace_listing_images i on i.id = r.value::bigint)
     and workspace_id = p_workspace_id and edit_entry_id = p_entry_id and state = 'pending';
   if p_replacements <> '{}'::jsonb then
     perform public.marketplace_apply_listing_crops(s, p_entry_id, p_replacements)
+    from public.marketplace_listing_photo_sources s
+    where s.workspace_id = p_workspace_id and s.connection_id = p_connection_id
+      and s.external_account_id = p_account_id and s.external_id = p_external_id;
+    perform public.marketplace_apply_listing_look(s, p_base, p_replacements)
     from public.marketplace_listing_photo_sources s
     where s.workspace_id = p_workspace_id and s.connection_id = p_connection_id
       and s.external_account_id = p_account_id and s.external_id = p_external_id;

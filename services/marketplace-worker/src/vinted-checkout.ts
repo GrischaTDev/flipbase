@@ -28,7 +28,10 @@ function verify(page: Page, address: string) {
   if (
     url.origin !== 'https://www.vinted.de' ||
     url.pathname !== '/checkout' ||
+    url.searchParams.getAll('purchase_id').length !== 1 ||
     !url.searchParams.get('purchase_id') ||
+    url.searchParams.getAll('order_type').length !== 1 ||
+    url.searchParams.getAll('order_id').length > 1 ||
     url.searchParams.get('order_type') !== 'transaction' ||
     url.href !== address
   )
@@ -117,7 +120,20 @@ async function review(page: Page, address: string, quote: string): Promise<Check
     pickup = deliveryBox(page, 'pickup');
   const [values, homeLabel, pickupLabel, addressText, shippingText, paymentText, enabled] =
     await Promise.all([
-      summary(page).innerText({ timeout }),
+      // In nebeneinanderliegenden Spans trennt innerText Beschriftung und Preis nicht.
+      summary(page).evaluate(
+        (element) => {
+          const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+          const parts = [];
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (node.parentElement?.checkVisibility({ visibilityProperty: true }))
+              parts.push(node.textContent);
+          }
+          return parts.join(' ');
+        },
+        undefined,
+        { timeout },
+      ),
       labelOf(home),
       labelOf(pickup),
       labelOf(page.locator('#shipping_address').getByRole('button').first()),
@@ -217,7 +233,7 @@ async function changedReview(page: Page, address: string, previous?: CheckoutSta
     last = state;
     await new Promise((resolve) => setTimeout(resolve, 250));
   } while (Date.now() < until);
-  return last ?? invalid();
+  return invalid();
 }
 
 async function confirmed(
@@ -323,16 +339,25 @@ export function createVintedCheckout(currentPage: () => Page) {
       } catch {
         throw new VintedCheckoutError('checkout_navigation');
       }
+      const initial = new URL(page.url());
+      verify(page, initial.href);
+      await summary(page)
+        .waitFor({ state: 'visible', timeout: 12000 })
+        .catch(() => {
+          throw new VintedCheckoutError('checkout_summary');
+        });
+      // Erst die geladene Übersicht an die endgültige Adresse derselben Bestellung binden.
       const address = page.url();
       verify(page, address);
-      const [identity] = await Promise.all([
-        readVintedAccountIdentity(page),
-        summary(page)
-          .waitFor({ state: 'visible', timeout: 12000 })
-          .catch(() => {
-            throw new VintedCheckoutError('checkout_summary');
-          }),
-      ]);
+      const params = new URL(address).searchParams;
+      if (
+        ['purchase_id', 'order_id'].some(
+          (key) =>
+            initial.searchParams.has(key) && initial.searchParams.get(key) !== params.get(key),
+        )
+      )
+        throw new VintedCheckoutError('checkout_navigation');
+      const identity = await readVintedAccountIdentity(page);
       if (identity?.id !== accountId) throw new VintedCheckoutError('checkout_account');
       const current = await changedReview(page, address).catch(() => {
         throw new VintedCheckoutError('checkout_summary');

@@ -12,6 +12,43 @@ import {
   AccountActionRequestError,
   type SupabaseMarketplaceAccountActionStore,
 } from './supabase-marketplace-account-action-store.ts';
+import {
+  VintedInteractionRequiredError,
+  VintedLoginPendingError,
+  VintedLoginRejectedError,
+  VintedVerificationRequiredError,
+} from './vinted-browser-reader.ts';
+
+/** Nur feste Fehlercodes und Texte dürfen die geschlossene Kassensitzung verlassen. */
+export class CheckoutOpenError extends AccountActionRequestError {
+  constructor(error: unknown) {
+    const issue =
+      error instanceof VintedCheckoutError ? VintedCheckoutError.fromCode(error.code) : null;
+    if (issue) super(422, issue.code, issue.message);
+    else if (
+      error instanceof VintedInteractionRequiredError ||
+      error instanceof VintedVerificationRequiredError
+    )
+      super(
+        422,
+        'vinted_interaction_required',
+        'Vinted verlangt eine Bestätigung für dieses Konto.',
+      );
+    else if (error instanceof VintedLoginPendingError || error instanceof VintedLoginRejectedError)
+      super(422, 'checkout_account', new VintedCheckoutError('checkout_account').message);
+    else if (
+      (error instanceof RequestError || error instanceof AccountActionRequestError) &&
+      error.status === 403
+    )
+      super(403, 'account_action_forbidden', 'Der Zugriff auf die Kasse wurde verweigert.');
+    else
+      super(
+        error instanceof RequestError && error.status === 503 ? 503 : 502,
+        'checkout_unavailable',
+        'Die Vinted-Kasse konnte nicht geladen werden.',
+      );
+  }
+}
 
 export function checkoutOperation(
   scope: BrowserSessionScope,
@@ -46,16 +83,15 @@ export function checkoutOperation(
     if (!present() || manage !== true || owner !== scope.userId) throw new RequestError(403);
   };
   return async (browser) => {
-    if (!browser.checkout) throw new RequestError(503);
-    await authorize();
-    const result = parseCheckoutState(
-      await browser.checkout(accountId, command, authorize).catch((error: unknown) => {
-        if (error instanceof VintedCheckoutError && command.kind === 'open')
-          throw new AccountActionRequestError(422, error.code, error.message);
-        throw error;
-      }),
-    );
-    if (!present()) throw new RequestError(403);
-    return result;
+    try {
+      if (!browser.checkout) throw new RequestError(503);
+      await authorize();
+      const result = parseCheckoutState(await browser.checkout(accountId, command, authorize));
+      if (!present()) throw new RequestError(403);
+      return result;
+    } catch (error) {
+      if (command.kind === 'open') throw new CheckoutOpenError(error);
+      throw error;
+    }
   };
 }

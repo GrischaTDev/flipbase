@@ -7,18 +7,29 @@ import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// Gewichtete Richtwerte (Sekunden) fuer gleichmaessiges Sharding schwerer Browserdateien.
-const workerBrowserWeights = new Map([
-  ['vinted-listing-submit.browser.test.ts', 220],
-  ['vinted-listing-choices.browser.test.ts', 160],
-  ['vinted-listing-fields.browser.test.ts', 130],
-  ['vinted-listing-photos.browser.test.ts', 110],
-  ['vinted-login.browser.test.ts', 90],
-  ['vinted-listing-update.browser.test.ts', 90],
-  ['vinted-login-trace.browser.test.ts', 60],
+// In der CI gemessene Laufzeiten (Sekunden, Stand 01.01.2027); ohne Eintrag gelten 20.
+// Eine Datei läuft intern nacheinander und begrenzt damit ihre Gruppe nach unten.
+export const workerBrowserWeights = new Map([
+  ['vinted-listing-submit-confirmation.browser.test.ts', 275],
+  ['vinted-listing-fields.browser.test.ts', 210],
+  ['vinted-listing-relist.browser.test.ts', 200],
+  ['vinted-listing-submit.browser.test.ts', 185],
+  ['vinted-listing-update.browser.test.ts', 180],
+  ['vinted-listing-choices.browser.test.ts', 170],
+  ['vinted-listing-submit-response.browser.test.ts', 140],
+  ['vinted-listing-photos.browser.test.ts', 75],
+  ['vinted-listing-accessories.browser.test.ts', 70],
+  ['vinted-login.browser.test.ts', 60],
+  ['vinted-login-stale-session.browser.test.ts', 55],
   ['vinted-listing-content.browser.test.ts', 50],
-  ['vinted-listing-accessories.browser.test.ts', 50],
-  ['vinted-listing-price.browser.test.ts', 40],
+  ['vinted-listing-submit-transport.browser.test.ts', 45],
+  ['vinted-listing-category.browser.test.ts', 40],
+  ['vinted-listing-content-transport.browser.test.ts', 35],
+  ['vinted-listing-price.browser.test.ts', 35],
+  ['vinted-listing-result.browser.test.ts', 35],
+  ['vinted-created-listing.browser.test.ts', 30],
+  ['vinted-listing-delete.browser.test.ts', 30],
+  ['vinted-session-refresh.browser.test.ts', 25],
 ]);
 
 export function parseWorkerBrowserShard(shard) {

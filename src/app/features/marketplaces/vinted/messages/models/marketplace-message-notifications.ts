@@ -28,6 +28,7 @@ export type VintedNotificationCategorySettings = Readonly<
 export const vintedNotificationTitles = {
   message: 'Neue Nachricht',
   offer_received: 'Neuer Preisvorschlag',
+  offer_rejected: 'Preisvorschlag abgelehnt',
   sale_sold: 'Artikel verkauft',
   purchase_created: 'Artikel gekauft',
   order_cancelled: 'Bestellung storniert',
@@ -67,7 +68,12 @@ export interface MessageNotification {
   readonly itemImageUrl?: string;
   readonly conversationId: string;
   readonly eventKind:
-    'message' | 'offer_request_message' | 'status_message' | 'action_message' | 'payment_message';
+    | 'message'
+    | 'offer_request_message'
+    | 'offer_rejected'
+    | 'status_message'
+    | 'action_message'
+    | 'payment_message';
   readonly notificationKind?: VintedNotificationKind;
 }
 export interface MessageNotificationFeed {
@@ -175,8 +181,10 @@ export function parseMessageNotificationFeed(
     const notificationKind = item['notificationKind'];
     if (
       !Number.isFinite(Date.parse(observedAt)) ||
+      (eventKind === 'offer_rejected') !== (notificationKind === 'offer_rejected') ||
       (eventKind !== 'message' &&
         eventKind !== 'offer_request_message' &&
+        eventKind !== 'offer_rejected' &&
         eventKind !== 'status_message' &&
         eventKind !== 'action_message' &&
         eventKind !== 'payment_message')
@@ -218,6 +226,7 @@ export function parseMessageNotificationFeed(
 const notificationCategories: Readonly<Record<VintedNotificationKind, NotificationCategory>> = {
   message: 'messages',
   offer_received: 'messages',
+  offer_rejected: 'messages',
   sale_sold: 'sales',
   purchase_created: 'purchases',
   order_cancelled: 'sales',
@@ -256,7 +265,10 @@ export function messageNotificationToInbox(item: MessageNotification): AppNotifi
     type: kind === 'sale_sold' ? 'sale' : 'alert',
     ...(item.itemImageUrl ? { thumbnailUrl: item.itemImageUrl } : {}),
     category: notificationCategories[kind],
-    title: title + (sender ? ' von ' + sender : ''),
+    title:
+      kind === 'offer_rejected' && item.senderName
+        ? item.senderName + ' hat deinen Preisvorschlag abgelehnt'
+        : title + (sender ? ' von ' + sender : ''),
     message: 'Vinted-Konto: ' + item.accountName + '.',
     timestamp: item.observedAt,
     read: item.read,

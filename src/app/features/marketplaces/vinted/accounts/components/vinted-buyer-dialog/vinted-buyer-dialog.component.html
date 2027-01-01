@@ -214,14 +214,24 @@
         >Zurück</app-button
       >
       <div class="w-32">
-        <app-button
-          variant="primary"
-          [fullWidth]="true"
-          [disabled]="!canPay()"
-          [loading]="pending() === 'pay'"
-          (clicked)="confirmPayment()"
-          >Zahlen</app-button
-        >
+        @if (retryable()) {
+          <app-button
+            variant="primary"
+            [fullWidth]="true"
+            [disabled]="!!pending()"
+            (clicked)="retryOpen()"
+            >Wiederholen</app-button
+          >
+        } @else {
+          <app-button
+            variant="primary"
+            [fullWidth]="true"
+            [disabled]="!canPay()"
+            [loading]="pending() === 'pay'"
+            (clicked)="confirmPayment()"
+            >Zahlen</app-button
+          >
+        }
       </div>
     }
   </div>

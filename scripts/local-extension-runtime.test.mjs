@@ -10,6 +10,7 @@ import { parseLocalExtensionRequest } from '../supabase/functions/_shared/market
 const require = createRequire(import.meta.url);
 require('../tools/flipbase-extension/vinted-local-inbox-events.js');
 const core = require('../tools/flipbase-extension/vinted-local-core.js');
+const vintedListing = require('../tools/flipbase-extension/vinted-listing-runtime.js');
 
 test('publication creation dates agree in local and cloud import without guessing from photo or edit times', async () => {
   const { parseVintedAccountImport } =
@@ -1800,7 +1801,7 @@ test('Website bridge checks source and origin, preserves request correlation and
   assert.equal(replies.at(-1).origin, appOrigin);
   assert.ok(!JSON.stringify(replies).includes(secret));
   const announcement = replies.findLast(({ reply }) => reply.type === 'FLIPBASE_EXTENSION_STATUS');
-  assert.equal(announcement.reply.version, '1.14.27');
+  assert.equal(announcement.reply.version, '1.14.28');
   assert.equal(announcement.reply.localAccount.boundUsername, 'maike');
   assert.equal(announcement.reply.localAccount.boundConnectionId, connectionId);
 });
@@ -2023,7 +2024,7 @@ test('Manifest narrows application and provider access and keeps Kleinanzeigen a
     script.matches.includes('https://www.vinted.de/*'),
   );
   assert.equal(vintedContent.js.at(-1), 'vinted-local-account.js');
-  assert.equal(manifest.version, '1.14.27');
+  assert.equal(manifest.version, '1.14.28');
   assert.ok(
     manifest.content_scripts.some(
       (script) =>
@@ -5026,4 +5027,78 @@ test('local and cloud import read a temporary Vinted restriction with its end da
     banned: false,
     banDate: null,
   });
+});
+
+test('Fotoregler eines Auftrags gelten mit und ohne Tönung nur in ihrem erlaubten Bereich', () => {
+  const workspaceId = '20000000-0000-4000-8000-000000000001';
+  const connectionId = '20000000-0000-4000-8000-000000000002';
+  const older = {
+    exposure: 4,
+    contrast: -50,
+    warmth: 50,
+    saturation: 0,
+    sharpness: 100,
+    denoise: 0,
+    straighten: -1.5,
+    flipX: true,
+  };
+  const parse = (adjustments) =>
+    vintedListing.parseSnapshot(
+      {
+        connectionId,
+        inventoryItemId: null,
+        aiPhoto: false,
+        bump: false,
+        content: {
+          title: 'Hemd',
+          description: 'Blau',
+          priceCents: 1200,
+          currency: 'EUR',
+          categoryId: 5,
+          categoryLabel: 'Hemden',
+          brandId: null,
+          brandLabel: '',
+          sizeId: null,
+          sizeLabel: '',
+          conditionId: 2,
+          conditionLabel: 'Sehr gut',
+          colorIds: [],
+          colorLabels: [],
+          materialIds: [],
+          materialLabels: [],
+          packageSizeId: 1,
+          attributes: {},
+        },
+        images: [
+          {
+            id: '7',
+            storagePath: workspaceId + '/5/30000000-0000-4000-8000-000000000001.jpg',
+            fileName: 'Foto.jpg',
+            mimeType: 'image/jpeg',
+            byteSize: 123,
+          },
+        ],
+        photoOptions: { resize: null, crops: {}, photoAdjustments: { 7: adjustments } },
+      },
+      workspaceId,
+      connectionId,
+    ).photoOptions.photoAdjustments['7'];
+  assert.deepEqual({ ...parse(older) }, older);
+  assert.deepEqual({ ...parse({ ...older, tint: -12 }) }, { ...older, tint: -12 });
+  for (const invalid of [
+    null,
+    { ...older, tint: 51 },
+    { ...older, tint: 0.5 },
+    { ...older, tint: '3' },
+    { ...older, warmth: -51 },
+    { ...older, sharpness: -1 },
+    { ...older, denoise: 101 },
+    { ...older, straighten: 0.25 },
+    { ...older, straighten: '1' },
+    { ...older, straighten: 15.5 },
+    { ...older, flipX: 1 },
+    { ...older, unbekannt: 1 },
+    { exposure: 4 },
+  ])
+    assert.throws(() => parse(invalid), JSON.stringify(invalid));
 });

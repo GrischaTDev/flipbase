@@ -25,6 +25,31 @@ export type {
   VintedOfferOptions,
 } from '../../../../../../../supabase/functions/_shared/vinted-buyer.mjs';
 
+export const buyerSendUnknown = 'Versand unklar. Prüfe vor einem erneuten Versand dein Postfach.';
+
+export function buyerSendIssue(
+  result: Exclude<VintedBuyerReceipt, { outcome: 'sent' }>,
+  kind: VintedBuyerCommand['kind'],
+) {
+  return result.outcome === 'unknown'
+    ? buyerSendUnknown
+    : {
+        price_changed: 'Der Artikelpreis hat sich geändert. Öffne das Inserat erneut.',
+        unavailable: 'Der Artikel ist mit diesem Konto gerade nicht kaufbar.',
+        invalid_target: 'Artikel oder Verkäufer stimmen nicht mehr überein.',
+        forbidden: 'Der Versand ist für dieses Konto gesperrt.',
+        rate_limited: 'Vinted begrenzt den Versand vorübergehend.',
+        offer_options: 'Vinted hat die Angebotsgrenzen nicht bestätigt. Es wurde nichts gesendet.',
+        offer_dialog: 'Vinted hat den Angebotsdialog nicht geöffnet. Es wurde nichts gesendet.',
+        offer_chat: 'Vinted hat den Käuferchat nicht geladen. Es wurde nichts gesendet.',
+        offer_price: 'Vinted hat deinen Angebotspreis nicht bestätigt. Es wurde nichts gesendet.',
+        unconfirmed:
+          kind === 'offer'
+            ? 'Vinted konnte das Angebot nicht vorbereiten. Es wurde nichts gesendet.'
+            : 'Vinted konnte den Chat nicht öffnen. Es wurde nichts gesendet.',
+      }[result.errorCode];
+}
+
 export class VintedBuyerRateLimitError extends Error {
   constructor(readonly retryAt: string | null) {
     super(
@@ -184,8 +209,10 @@ export class VintedBuyerService {
     this.pending.add(key);
     try {
       // Die Preisvorschau und der Versand teilen sich das angemeldete Kontoprofil.
-      const pricing = this.pricing.get(this.scopeKey(account));
+      const scope = this.scopeKey(account);
+      const pricing = this.pricing.get(scope);
       if (pricing) await pricing;
+      if (scope !== this.scopeKey(account)) return { outcome: 'failed', errorCode: 'forbidden' };
       const result = await this.session(account, { command }, signal);
       if (
         !('outcome' in result) ||

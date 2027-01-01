@@ -2061,6 +2061,193 @@ test('Flipbase-Fotos vor dem ersten Abgleich bearbeiten und erst beim Speichern 
   await checkPage(page, errors);
 });
 
+/** Artikel auf Holz; der Farbstich ahmt den automatischen Weißabgleich eines Handys nach. */
+async function shirtPhoto(page: Page, cast: readonly [number, number, number], size: number) {
+  return Buffer.from(
+    await page.evaluate(
+      ({ cast, size }) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 300;
+        canvas.height = 400;
+        const context = canvas.getContext('2d')!;
+        const pixels = context.createImageData(300, 400);
+        for (let y = 0; y < 400; y++)
+          for (let x = 0; x < 300; x++) {
+            const shirt = Math.abs(x - 150) < size && Math.abs(y - 200) < size * 1.2;
+            const light = 0.9 + (x + y) / 5000 + (shirt ? 0.1 * Math.sin(x / 9 + y / 21) : 0);
+            const color = shirt ? [62, 84, 128] : [176, 150, 122];
+            pixels.data.set(
+              [...color.map((value, channel) => value * light * cast[channel]!), 255],
+              (y * 300 + x) * 4,
+            );
+          }
+        context.putImageData(pixels, 0, 0);
+        return canvas.toDataURL('image/jpeg', 0.95).split(',')[1]!;
+      },
+      { cast, size },
+    ),
+    'base64',
+  );
+}
+
+test('Farben eines veröffentlichten Inserats an ein Referenzfoto angleichen und speichern @marketplace-preview', async ({
+  page,
+}) => {
+  const { content } = listingCurrentContentFixture();
+  const errors = await prepareListing(page, {
+    title: content.title,
+    text: content.description,
+    textState: 'loaded',
+    price: 20.5,
+    listingContent: content,
+    imageUrls: [],
+  });
+  const photos = [
+    await shirtPhoto(page, [1, 1, 1], 80),
+    await shirtPhoto(page, [1.07, 1, 0.84], 100),
+    await shirtPhoto(page, [0.82, 0.88, 0.84], 90),
+  ];
+  const localImage = (id: string) => ({
+    id,
+    storagePath: workspaceId + '/5/' + id + '.jpg',
+    fileName: 'Foto.jpg',
+    mimeType: 'image/jpeg' as const,
+    byteSize: photos[0]!.length,
+  });
+  const draft: VintedListingDraft = {
+    id: '5',
+    workspaceId,
+    connectionId: accountIds[0],
+    revision: 1,
+    content,
+    images: ['1', '2', '3'].map(localImage),
+    photoOptions: { resize: null, crops: {} },
+    inventoryItemId: null,
+    createdAt: '2026-11-04T00:00:00Z',
+    updatedAt: '2026-11-04T00:00:00Z',
+  };
+  await page.route('**/rest/v1/rpc/marketplace_read_listing_photo_sources', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            externalId: '98765',
+            draft,
+            currentPhotoOptions: draft.photoOptions,
+            currentImages: null,
+          },
+        ],
+      },
+    }),
+  );
+  const reservations: Record<string, unknown>[] = [];
+  await page.route('**/rest/v1/rpc/marketplace_reserve_listing_edit_image', (route) => {
+    reservations.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: '8', storagePath: localImage('8').storagePath } });
+  });
+  let uploaded: Buffer | undefined;
+  await page.route('**/storage/v1/**', async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'GET')
+      return route.fulfill({
+        contentType: 'image/jpeg',
+        body: photos[Number(/\/5\/(\d)\.jpg/.exec(path)![1]) - 1]!,
+      });
+    if (path.includes('/object/sign/'))
+      return route.fulfill({
+        json: (request.postDataJSON().paths as string[]).map((path) => ({
+          path,
+          signedURL: '/object/sign/marketplace-listing-media/' + path + '?token=fixture',
+          error: null,
+        })),
+      });
+    const form = await new Request('http://fixture.test/upload', {
+      method: 'POST',
+      headers: { 'content-type': request.headers()['content-type'] },
+      body: new Uint8Array(request.postDataBuffer()!),
+    }).formData();
+    const file = Array.from(form.values()).find((value) => typeof value !== 'string');
+    if (!file || typeof file === 'string') throw new Error('Angeglichenes Foto fehlt.');
+    uploaded = Buffer.from(await file.arrayBuffer());
+    return route.fulfill({
+      json: { Key: 'marketplace-listing-media/' + localImage('8').storagePath },
+    });
+  });
+  const intents: VintedListingEditIntent[] = [];
+  await page.route('**/marketplace-browser/listings/edit/intent', (route) => {
+    const { entryId, intent } = route.request().postDataJSON();
+    validateAccountActionPayload('listing_edit_intent', { entryId, intent });
+    intents.push(intent);
+    return route.fulfill({ json: { status: 'confirmed' } });
+  });
+  await page.goto(detailPath);
+  const detail = page.locator('app-vinted-listing-detail');
+  const save = detail.getByRole('button', { name: 'Speichern', exact: true });
+  await expect(save).toBeDisabled();
+  await detail.getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true }).click();
+  await detail.getByRole('tab', { name: 'Optik', exact: true }).click();
+  const match = detail.getByRole('region', { name: 'Farben angleichen', exact: true });
+  await expect(match.getByRole('combobox', { name: 'Referenzfoto', exact: true })).toContainText(
+    'Titelbild',
+  );
+  await match.getByRole('button', { name: 'Angleichen', exact: true }).click();
+  await expect(match.getByRole('listitem')).toHaveCount(2);
+  await expect(match.getByText('Unsicher', { exact: true })).toHaveCount(0);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await match.scrollIntoViewIfNeeded();
+    await page.evaluate(axe.source);
+    expect(
+      await match.evaluate(
+        async (element) =>
+          (await (window as unknown as { axe: typeof axe }).axe.run(element as HTMLElement))
+            .violations,
+      ),
+    ).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+  await match.getByRole('checkbox', { name: 'Foto 3', exact: true }).click();
+  await match.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+  await expect(match.getByRole('listitem')).toHaveCount(0);
+  await expect(detail.getByText('Fotoanpassungen aktiv', { exact: true })).toBeVisible();
+  await detail.getByRole('button', { name: 'Fertig & zurück', exact: true }).click();
+  await save.click();
+  await expect(page.locator('app-toast-container')).toContainText(
+    'Inserat erfolgreich aktualisiert',
+  );
+  expect(reservations).toHaveLength(1);
+  expect(reservations[0]).toMatchObject({
+    p_entry_id: entryId,
+    p_look: { resize: null, photoAdjustments: { '2': { sharpness: 0, flipX: false } } },
+  });
+  expect(reservations[0]).not.toHaveProperty('p_crop');
+  const base = ['fb:1', 'fb:2', 'fb:3'];
+  expect(intents[0]?.photos).toEqual({ base, desired: base, replacements: { 'fb:2': 'fb:8' } });
+  // Dieselbe Stelle des Untergrunds stimmt danach mit dem Referenzfoto überein.
+  const background = (photo: Buffer) =>
+    page.evaluate(async (base64) => {
+      const image = new Image();
+      image.src = 'data:image/jpeg;base64,' + base64;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return [...context.getImageData(20, 20, 1, 1).data.slice(0, 3)];
+    }, photo.toString('base64'));
+  const distance = async (photo: Buffer) => {
+    const [reference, color] = [await background(photos[0]!), await background(photo)];
+    return Math.max(...color.map((value, index) => Math.abs(value - reference[index]!)));
+  };
+  expect(await distance(photos[1]!)).toBeGreaterThan(12);
+  expect(await distance(uploaded!)).toBeLessThanOrEqual(5);
+  await checkPage(page, errors);
+});
+
 for (const width of [1440, 390]) {
   test.describe('Inseratbearbeitung', () => {
     test.use({ hasTouch: width === 390 });

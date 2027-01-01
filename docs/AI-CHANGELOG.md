@@ -8,7 +8,27 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 
 - Unter „Alle Konten“ steht im Dropdown und in der mobilen Auswahl ein kleines rotes „Gesperrt“ hinter dem Kontonamen. Im geschlossenen Filter behält der Name seine Breite. Die Auswahl und das Einblenden gesperrter Inserate funktionieren wie bisher.
 - Eine ausstehende Kontoprüfung oder ein getrenntes Konto erhält kein Schild. Beim Schalter für gesperrte Konten können Screenreader jetzt auch die Anzahl vorlesen.
-- In Chromium mit Testkonten bei 320, 390 und 1440 Pixeln in Hell und Dunkel geprüft, einschließlich Kontowechsel, Tastatur, Touch und AXE. Die Freigabe über GitHub steht aus.
+- Der lokale Vorabcheck und die Tests zur Prüfauswahl bestanden. In Chromium mit Testkonten bei 320, 390 und 1440 Pixeln in Hell und Dunkel geprüft, einschließlich Kontowechsel, Tastatur, Touch und AXE. Kein Test auf einem echten Handy.
+
+## 2027-01-01 - Juna - Käuferangebote im Hintergrund und Vinted-Kasse
+
+- Angebotsdialog im Sniper und im Käuferchat beim Start schließen, laufenden Versand anzeigen und den Abgleich erst nach Bestätigung auslösen. Eine synchronisierte Ablehnung löst auch ohne neue Chatnachricht einmalig eine Meldung aus. Der Erstimport bleibt still.
+- „Zur Kasse“ trennt die Vorbereitung von der Zahlung. Vorbereitungsfehler bleiben nach dem Browserstopp unterscheidbar. Die Übersicht berücksichtigt nachgeladene Bestelldaten und direkt nebeneinander stehende Beträge. Hauptbild und Vorschauen folgen dem Fotoformat.
+- Den falschen Sitzungsfehler im Broker und das Laden der Preisübersicht in Firefox nachgestellt. Statuswechsel und Doppelschutz über den Datenbankimport, Schema und Migration im Abgleich geprüft. Die Vinted-Kasse in Brave ohne Zahlung geöffnet. Kein reales Angebot und kein Kauf. Der konkrete Fehler des früheren Liveversuchs bleibt offen. Pre-Fire und Verkäuferland in der Machbarkeitsanalyse eingeordnet.
+
+## 2027-01-01 - Juna - Langsame Worker-Browsergruppe in der CI aufgeteilt
+
+- Die Gruppe 1/4 der Worker-Browsertests wurde nach 15 Minuten abgebrochen, obwohl alle 58 Tests bestanden waren. Ursache war eine einzelne Testdatei mit rund 850 Sekunden Laufzeit, die intern nacheinander läuft. Sie ist jetzt fachlich in fünf Dateien geteilt: Veröffentlichen, Relist, Bestätigung, Speicherantwort und getrennter Tab.
+- Die Gewichte der Gruppen beruhen auf gemessenen CI-Zeiten. Ein Vertragstest meldet ungleiche Gruppen und Gewichte ohne Testdatei.
+- Geprüft: alle 39 Testfälle vorher und nachher vorhanden und lokal grün.
+
+## 2027-01-01 - Juna - Fotofarben angleichen und Optik beim Bearbeiten
+
+- Die Belichtungsautomatik des Handys färbt Fotos desselben Artikels unterschiedlich. Im Reiter „Optik“ gleicht „Farben angleichen“ Farbton und Helligkeit an ein Referenzfoto an, mit Vorher-/Nachher-Ansicht und Auswahl je Foto. Die Berechnung läuft im Browser ohne KI-Dienst und Credits. Neuer Regler „Tönung“ für grünliche und rötliche Fotos.
+- Der Reiter „Optik“ fehlte beim Bearbeiten veröffentlichter Inserate absichtlich, weil nur Zuschnitte gespeichert werden konnten. Jetzt lassen sich dort auch Farben, Filter, Rahmen und Größe speichern. Originale bleiben unverändert, nur die Ausgabe für Vinted ändert sich.
+- Die Prüfung auf Bearbeitungen übersah Anpassungen einzelner Fotos. Dadurch blieb „Zurücksetzen“ für die Reihe gesperrt.
+- Geprüft mit App-, Worker-, Erweiterungs- und Datenbanktests, Schemaabgleich sowie Browserfällen auf Handy und Desktop mit nachgestellten Fotos. Mit echten Handyfotos und einem echten Vinted-Inserat noch nicht geprüft. Der Marketplace-Worker muss ausgerollt und die Erweiterung auf 1.14.28 aktualisiert werden.
+- Ein KI-Legebild für faltige Artikel ist gewünscht und folgt später.
 
 ## 2027-01-01 - Juna - Vinted-Angebotsbutton und Käuferschutz beim Verhandeln
 
