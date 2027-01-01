@@ -6128,6 +6128,8 @@ export type Database = {
           draft_id: number
           edit_crop: Json | null
           edit_entry_id: string | null
+          edit_look: Json | null
+          edit_original_id: number | null
           file_name: string
           id: number
           mime_type: string
@@ -6144,6 +6146,8 @@ export type Database = {
           draft_id: number
           edit_crop?: Json | null
           edit_entry_id?: string | null
+          edit_look?: Json | null
+          edit_original_id?: number | null
           file_name: string
           id?: never
           mime_type: string
@@ -6159,6 +6163,8 @@ export type Database = {
           draft_id?: number
           edit_crop?: Json | null
           edit_entry_id?: string | null
+          edit_look?: Json | null
+          edit_original_id?: number | null
           file_name?: string
           id?: never
           mime_type?: string
@@ -6168,6 +6174,13 @@ export type Database = {
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "marketplace_listing_images_edit_original_id_fkey"
+            columns: ["edit_original_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_listing_images"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "marketplace_listing_images_workspace_id_draft_id_fkey"
             columns: ["workspace_id", "draft_id"]
@@ -17644,6 +17657,10 @@ export type Database = {
         Args: { p_permission_id: number; p_user_id: string; p_version?: number }
         Returns: boolean
       }
+      marketplace_listing_photo_adjustment_valid: {
+        Args: { p_adjustment: Json }
+        Returns: boolean
+      }
       marketplace_listing_photo_key: {
         Args: { p_url: string }
         Returns: string
@@ -18552,7 +18569,9 @@ export type Database = {
           p_crop?: Json
           p_entry_id: string
           p_file_name: string
+          p_look?: Json
           p_mime_type: string
+          p_original_image_id?: string
           p_workspace_id: string
         }
         Returns: Json

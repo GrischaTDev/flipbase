@@ -111,6 +111,7 @@ describe('VintedPhotoStudioComponent', () => {
     fixture.componentRef.setInput('images', [photo]);
     fixture.componentRef.setInput('selectedPhoto', photo);
     fixture.componentRef.setInput('workspaceId', 'ws-1');
+    fixture.componentRef.setInput('readPhoto', vi.fn());
     fixture.componentRef.setInput('photoOptions', emptyVintedListingPhotoOptions());
     fixture.componentRef.setInput('activePhotoAdjustment', emptyVintedListingPhotoAdjustment());
     fixture.componentRef.setInput('canAdjustSelectedPhoto', true);
@@ -166,6 +167,7 @@ describe('VintedPhotoStudioComponent', () => {
     fixture.componentRef.setInput('images', [photo]);
     fixture.componentRef.setInput('selectedPhoto', photo);
     fixture.componentRef.setInput('workspaceId', 'ws-1');
+    fixture.componentRef.setInput('readPhoto', vi.fn());
     fixture.componentRef.setInput('photoOptions', emptyVintedListingPhotoOptions());
     fixture.componentRef.setInput('activePhotoAdjustment', emptyVintedListingPhotoAdjustment());
     fixture.detectChanges();

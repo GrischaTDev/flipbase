@@ -5,6 +5,7 @@ import {
   emptyVintedListingPhotoAdjustment,
   isNeutralVintedListingPhotoAdjustment,
   isNeutralVintedListingPhotoOptions,
+  isPhotoAdjustmentOverride,
   type VintedListingPhotoAdjustment,
   type VintedListingPhotoBackgroundCalm,
   type VintedListingPhotoOptions,
@@ -134,7 +135,10 @@ export class VintedListingDraftPhotos {
       if (!current) return false;
       return (
         !!current.crop ||
-        !isNeutralVintedListingPhotoAdjustment(this.perPhotoAdjustments()[current.key]) ||
+        isPhotoAdjustmentOverride(
+          this.perPhotoAdjustments()[current.key],
+          this.photoAdjustments(),
+        ) ||
         !!this.photoBackgroundCalm()[current.key] ||
         !!this.photoBackgroundReplacements()[current.key] ||
         !!this.directBackgroundOriginals()[current.key]
@@ -331,7 +335,7 @@ export class VintedListingDraftPhotos {
     const perPhoto = Object.fromEntries(
       currentImages.flatMap((image) => {
         const adj = this.perPhotoAdjustments()[image.key];
-        return adj && !isNeutralVintedListingPhotoAdjustment(adj) ? [[image.key, adj]] : [];
+        return isPhotoAdjustmentOverride(adj, globalAdj) ? [[image.key, adj]] : [];
       }),
     );
     const backgroundCalm = Object.fromEntries(

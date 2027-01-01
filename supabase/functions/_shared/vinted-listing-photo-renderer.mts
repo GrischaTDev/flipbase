@@ -271,21 +271,24 @@ export async function renderVintedListingPhoto(
     target.drawImage(canvas, innerX, innerY, innerWidth, innerHeight);
     target.restore();
     const warmth = adj?.warmth ?? 0;
+    const tint = adj?.tint ?? 0;
     const denoise = adj?.denoise ?? 0;
     const sharpness = adj?.sharpness ?? 0;
-    if (warmth !== 0 || denoise > 0 || sharpness > 0) {
+    if (warmth !== 0 || tint !== 0 || denoise > 0 || sharpness > 0) {
       const ix = Math.max(0, Math.round(innerX));
       const iy = Math.max(0, Math.round(innerY));
       const iw = Math.max(1, Math.min(outputWidth - ix, Math.round(innerWidth)));
       const ih = Math.max(1, Math.min(outputHeight - iy, Math.round(innerHeight)));
       const imageData = target.getImageData(ix, iy, iw, ih);
       const data = imageData.data;
-      if (warmth !== 0) {
+      if (warmth !== 0 || tint !== 0) {
         const w = warmth / 50;
         const red = 1 + 0.25 * w;
+        const green = 1 - 0.25 * (tint / 50);
         const blue = 1 - 0.25 * w;
         for (let i = 0; i < data.length; i += 4) {
           data[i] = data[i]! * red;
+          data[i + 1] = data[i + 1]! * green;
           data[i + 2] = data[i + 2]! * blue;
         }
       }

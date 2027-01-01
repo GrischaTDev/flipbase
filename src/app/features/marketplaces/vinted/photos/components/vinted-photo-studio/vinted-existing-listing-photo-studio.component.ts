@@ -13,8 +13,22 @@ import type { ListingImageDraft } from '../../../../../../shared/components/list
 import type { RelistBackgroundReplacement } from '../../models/relist-photo-background-style';
 import {
   emptyVintedListingPhotoAdjustment,
-  emptyVintedListingPhotoOptions,
+  isPhotoAdjustmentOverride,
+  type VintedListingPhotoAdjustment,
+  type VintedListingPhotoOptions,
 } from '../../models/vinted-listing-photo-options';
+import {
+  PhotoSliderWheel,
+  adjustPhotoSeries,
+  photoSliderValue,
+  withoutPhotoAdjustment,
+  type VintedPhotoSliderKey,
+} from '../../models/vinted-photo-adjustment-sliders';
+import {
+  NEUTRAL_PHOTO_LOOK,
+  isNeutralPhotoLook,
+  type VintedPhotoSeriesLook,
+} from '../../models/vinted-photo-series-look';
 import type { VintedListingPhotoScope } from '../../services/vinted-listing-photo-source.service';
 import { formatAiListingFolderName } from '../../models/vinted-media-library';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
@@ -36,6 +50,10 @@ export class VintedExistingListingPhotoStudioComponent {
   readonly photos = input.required<readonly ProductImageDraft[]>();
   readonly readOriginal = input.required<(image: ProductImageDraft) => Promise<Blob>>();
   readonly listingTitle = input('');
+  readonly look = input.required<VintedPhotoSeriesLook>();
+  /** Bestehende KI-Hintergründe je Bildschlüssel; ihre fertigen Farben bleiben unverändert. */
+  readonly backgroundReplacements = input<Readonly<Record<string, string>>>({});
+  readonly lookChange = output<VintedPhotoSeriesLook>();
   readonly closed = output<void>();
 
   private readonly mediaLibrary = inject(VintedMediaLibraryService);
@@ -43,13 +61,44 @@ export class VintedExistingListingPhotoStudioComponent {
   private readonly saved = new WeakSet<Blob>();
   private aiListingFolderScope: VintedListingPhotoScope | null = null;
   private aiListingFolderId: string | null = null;
-  protected readonly photoOptions = computed(() => ({
-    ...emptyVintedListingPhotoOptions(),
+  protected readonly photoOptions = computed<VintedListingPhotoOptions>(() => ({
+    ...this.look(),
     crops: Object.fromEntries(
-      this.photos().flatMap(({ key, previewCrop }) => (previewCrop ? [[key, previewCrop]] : [])),
+      this.photos().flatMap(({ key, crop, previewCrop }) => {
+        // Zugeschnittene private Fotos sind bereits fertig, importierte beginnen beim Original.
+        const pending = key.startsWith('fb:') ? previewCrop : (crop ?? previewCrop);
+        return pending ? [[key, pending]] : [];
+      }),
     ),
+    backgroundReplacements: this.backgroundReplacements(),
   }));
-  protected readonly adjustment = emptyVintedListingPhotoAdjustment();
+  protected readonly editTarget = signal<'all' | 'current'>('all');
+  private readonly sliderWheel = new PhotoSliderWheel();
+  private readonly series = computed(() => ({
+    adjustments: this.look().adjustments ?? emptyVintedListingPhotoAdjustment(),
+    photoAdjustments: this.look().photoAdjustments ?? {},
+  }));
+  protected readonly adjustment = computed(() => {
+    const { adjustments, photoAdjustments } = this.series();
+    const photo = this.targetPhoto();
+    return (photo && photoAdjustments[photo]) || adjustments;
+  });
+  protected readonly canAdjustSelected = computed(() => {
+    const photo = this.selectedPhoto();
+    return !!photo && !this.backgroundReplacements()[photo.key];
+  });
+  protected readonly hasAdjustablePhoto = computed(() =>
+    this.images().some(({ key }) => !this.backgroundReplacements()[key]),
+  );
+  protected readonly canAdjustTarget = computed(() =>
+    this.editTarget() === 'current' ? this.canAdjustSelected() : this.hasAdjustablePhoto(),
+  );
+  protected readonly canReset = computed(() => {
+    const photo = this.targetPhoto();
+    if (!photo) return !isNeutralPhotoLook(this.look());
+    const { adjustments, photoAdjustments } = this.series();
+    return isPhotoAdjustmentOverride(photoAdjustments[photo], adjustments);
+  });
   protected readonly selectedIndex = signal(0);
   protected readonly images = computed<readonly ListingImageDraft[]>(() =>
     this.photos().map(({ key, previewUrl, fileName, file }, index) => ({
@@ -78,10 +127,10 @@ export class VintedExistingListingPhotoStudioComponent {
     const selected = images[this.selectedIndex()];
     const photo = selected && targets.includes(selected) ? selected : targets[0];
     if (!photo) return null;
-    const read = async (image: ProductImageDraft) => {
+    const read = async (image: Pick<ListingImageDraft, 'key'>) => {
       if (this.destroy.destroyed || this.scope() !== scope)
         throw new Error('Das Foto kann diesem Konto nicht zugeordnet werden.');
-      return image.key.startsWith('fb:') && image.file ? image.file : this.readOriginal()(image);
+      return this.readPhoto(image);
     };
     const source = await read(photo);
     if (this.destroy.destroyed || this.scope() !== scope) return null;
@@ -98,6 +147,61 @@ export class VintedExistingListingPhotoStudioComponent {
       }),
     } satisfies RelistBackgroundSource;
   };
+
+  /** Aktueller Stand des Fotos; ein neuer Ausschnitt liegt nur bei privaten Fotos fertig vor. */
+  protected readonly readPhoto = async ({ key }: Pick<ListingImageDraft, 'key'>): Promise<Blob> => {
+    const photo = this.photos().find((image) => image.key === key);
+    if (!photo) throw new Error('Das Foto gehört nicht mehr zum Inserat.');
+    return key.startsWith('fb:') && photo.file ? photo.file : this.readOriginal()(photo);
+  };
+
+  private targetPhoto(): string | null {
+    return this.editTarget() === 'current' ? (this.selectedPhoto()?.key ?? null) : null;
+  }
+
+  protected changeLook(patch: Partial<VintedPhotoSeriesLook>): void {
+    if (!this.saving()) this.lookChange.emit({ ...this.look(), ...patch });
+  }
+
+  protected changePhotoSize(value: number | string | null): void {
+    this.changeLook({ resize: typeof value === 'number' ? value : null });
+  }
+
+  protected adjust(patch: Partial<VintedListingPhotoAdjustment>): void {
+    if (this.canAdjustTarget())
+      this.changeLook(adjustPhotoSeries(this.series(), patch, this.targetPhoto()));
+  }
+
+  protected changeSlider(key: VintedPhotoSliderKey, value: string): void {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) this.adjust({ [key]: photoSliderValue(key, parsed) });
+  }
+
+  protected scrollSlider(key: VintedPhotoSliderKey, event: WheelEvent): void {
+    if (!this.canAdjustTarget() || this.saving()) return;
+    const steps = this.sliderWheel.steps(key, event);
+    if (steps !== null)
+      this.adjust({ [key]: photoSliderValue(key, (this.adjustment()[key] ?? 0) + steps) });
+  }
+
+  protected applyColorMatch(
+    adjustments: Readonly<Record<string, VintedListingPhotoAdjustment>>,
+  ): void {
+    this.changeLook({ photoAdjustments: { ...this.look().photoAdjustments, ...adjustments } });
+  }
+
+  protected resetLook(): void {
+    const photo = this.targetPhoto();
+    if (this.saving()) return;
+    this.lookChange.emit(
+      photo
+        ? {
+            ...this.look(),
+            photoAdjustments: withoutPhotoAdjustment(this.series().photoAdjustments, photo),
+          }
+        : NEUTRAL_PHOTO_LOOK,
+    );
+  }
 
   protected selectPhoto(index: number): void {
     this.selectedIndex.set(index);

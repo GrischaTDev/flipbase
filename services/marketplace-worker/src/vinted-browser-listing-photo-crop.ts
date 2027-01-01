@@ -13,7 +13,7 @@ export type VintedListingPhotoDownload = (
 ) => Promise<{ bytes: Uint8Array; mimeType: 'image/jpeg' | 'image/png' | 'image/webp' }>;
 
 /**
- * Schneidet die in `photos.crops` genannten Fotos zu. Quelle ist die bei Vinted gespeicherte
+ * Bearbeitet die in `photos.crops` genannten Fotos. Quelle ist die bei Vinted gespeicherte
  * Fassung; Originale in Flipbase bleiben unberührt. Das Ergebnis ist eine kurzlebige JPEG-Datei
  * je Stelle in `desired`. Die Maske wird dabei nicht verändert.
  */
@@ -25,17 +25,19 @@ export async function renderVintedListingPhotoCrops(
   const replacements: VintedListingPhotoReplacement[] = [];
   const usedNames = new Set<string>();
   for (const [index, url] of photos.desired.entries()) {
-    const crop = photos.crops?.[url];
-    if (!crop) continue;
+    const edit = photos.crops?.[url];
+    if (!edit) continue;
+    const { look, ...crop } = edit;
     const source = await download(url);
     const encoded = await page.evaluate(renderVintedListingPhoto, {
       base64: Buffer.from(source.bytes).toString('base64'),
       mimeType: source.mimeType,
       resize: null,
+      ...look,
       crop,
     });
     const bytes = new Uint8Array(Buffer.from(encoded, 'base64'));
-    if (bytes.byteLength < 1) throw new Error('Das Foto konnte nicht zugeschnitten werden.');
+    if (bytes.byteLength < 1) throw new Error('Das Foto konnte nicht bearbeitet werden.');
     const fileName = createRandomVintedUploadFileName('image/jpeg', usedNames);
     usedNames.add(fileName);
     replacements.push({ index, mimeType: 'image/jpeg', bytes, fileName });

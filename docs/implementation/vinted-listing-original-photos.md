@@ -1,6 +1,6 @@
 # Originalfotos für Vinted-Inserate
 
-Stand: 23.12.2026. Umsetzung: Juna.
+Stand: 01.01.2027. Umsetzung: Juna.
 
 ## Speicherung und Anzeige
 
@@ -61,6 +61,21 @@ nicht übernommen. Die Ausgabedatei bleibt im Arbeitsspeicher und wird weder als
 neues Original hochgeladen noch zurück in den Flipbase-Bildsatz geschrieben.
 
 Rahmen, Farbänderungen und Ausgabegröße ändern das gespeicherte Foto nicht.
+
+### Optik beim Bearbeiten und Farbangleich
+
+Der Reiter „Optik“ gilt auch für veröffentlichte Inserate. Beim Speichern entsteht
+je betroffenem Foto eine fertige Ausgabe für Vinted (`edit_look`). Kommt ein neuer
+Zuschnitt hinzu, wird er ohne Farben als neues Original abgelegt und mit der Ausgabe
+verbunden (`edit_original_id`). Nach der Bestätigung durch Vinted hält
+`saved_photo_options` die Einstellungen fest; die Ausgabedatei wird freigegeben.
+Importierte Vinted-Fotos ohne eigenes Original bearbeitet der Worker beim Speichern.
+
+„Farben angleichen“ vergleicht die Farbverteilung verkleinerter Fotos mit einem
+Referenzfoto und setzt je Foto Belichtung, Farbtemperatur und Tönung. Der Vergleich
+läuft im Browser ohne KI-Dienst. Teilen sich zwei Fotos zu wenige Farben, etwa bei
+einem Etikett, ist das Foto als „Unsicher“ markiert und nicht vorausgewählt. Fertige
+KI-Hintergründe bleiben unverändert.
 
 ## Zugriff und Nachweise
 

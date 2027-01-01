@@ -72,12 +72,33 @@ export function isNeutralVintedListingPhotoAdjustment(
     value.exposure === 0 &&
     value.contrast === 0 &&
     value.warmth === 0 &&
+    !value.tint &&
     value.saturation === 0 &&
     value.sharpness === 0 &&
     value.denoise === 0 &&
     value.straighten === 0 &&
     value.flipX === false
   );
+}
+
+/** Ein neutrales Einzelfoto zählt nur, wenn für alle übrigen Fotos eine Anpassung gilt. */
+export function isPhotoAdjustmentOverride(
+  value: VintedListingPhotoAdjustment | null | undefined,
+  forAll: VintedListingPhotoAdjustment | null | undefined,
+): value is VintedListingPhotoAdjustment {
+  return (
+    !!value &&
+    !(isNeutralVintedListingPhotoAdjustment(value) && isNeutralVintedListingPhotoAdjustment(forAll))
+  );
+}
+
+/** Ein neutraler Farbstich bleibt ungespeichert, damit ältere Fassungen vergleichbar bleiben. */
+export function patchVintedListingPhotoAdjustment(
+  base: VintedListingPhotoAdjustment,
+  patch: Partial<VintedListingPhotoAdjustment>,
+): VintedListingPhotoAdjustment {
+  const { tint, ...rest } = { ...base, ...patch };
+  return tint ? { ...rest, tint } : rest;
 }
 
 export function resolveVintedListingPhotoAdjustment(
@@ -99,8 +120,14 @@ export function isNeutralVintedListingPhotoOptions(
     ? !!options.backgroundCalm?.[imageKey]
     : !!options.backgroundCalm && Object.keys(options.backgroundCalm).length > 0;
   const adjustment = resolveVintedListingPhotoAdjustment(options, imageKey);
+  const hasPhotoAdjustment =
+    !imageKey &&
+    Object.values(options.photoAdjustments ?? {}).some((value) =>
+      isPhotoAdjustmentOverride(value, options.adjustments),
+    );
   return (
     options.resize === null &&
+    !hasPhotoAdjustment &&
     !hasCrop &&
     !hasBackgroundCalm &&
     !(imageKey
@@ -152,7 +179,7 @@ export function remapVintedListingPhotoOptions(
   if (options.photoAdjustments) {
     for (const [key, adj] of Object.entries(options.photoAdjustments)) {
       const mapped = keyMap.get(key) ?? (targetIds.includes(key) ? key : null);
-      if (mapped && !isNeutralVintedListingPhotoAdjustment(adj)) {
+      if (mapped && isPhotoAdjustmentOverride(adj, options.adjustments)) {
         photoAdjustments[mapped] = adj;
       }
     }
@@ -193,13 +220,13 @@ function parsePhotoAdjustment(raw: unknown, fail: () => never): VintedListingPho
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail();
   const adj = raw as Record<string, unknown>;
   if (
-    Object.keys(adj).length !== ADJUSTMENT_KEYS.length ||
+    Object.keys(adj).length !== ADJUSTMENT_KEYS.length + (Object.hasOwn(adj, 'tint') ? 1 : 0) ||
     ADJUSTMENT_KEYS.some((key) => !Object.hasOwn(adj, key)) ||
     typeof adj['flipX'] !== 'boolean'
   )
     return fail();
-  for (const key of ['exposure', 'contrast', 'warmth', 'saturation'] as const) {
-    const val = adj[key];
+  for (const key of ['exposure', 'contrast', 'warmth', 'saturation', 'tint'] as const) {
+    const val = key === 'tint' ? (Object.hasOwn(adj, key) ? adj[key] : 0) : adj[key];
     if (typeof val !== 'number' || !Number.isSafeInteger(val) || val < -50 || val > 50)
       return fail();
   }
@@ -221,6 +248,7 @@ function parsePhotoAdjustment(raw: unknown, fail: () => never): VintedListingPho
     exposure: adj['exposure'] as number,
     contrast: adj['contrast'] as number,
     warmth: adj['warmth'] as number,
+    ...(adj['tint'] ? { tint: adj['tint'] as number } : {}),
     saturation: adj['saturation'] as number,
     sharpness: adj['sharpness'] as number,
     denoise: adj['denoise'] as number,

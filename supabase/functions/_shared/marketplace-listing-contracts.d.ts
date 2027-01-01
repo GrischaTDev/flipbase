@@ -99,11 +99,25 @@ export interface VintedListingPhotoAdjustment {
   readonly exposure: number;
   readonly contrast: number;
   readonly warmth: number;
+  /** Grün (negativ) bis Magenta (positiv); fehlt bei neutralem Wert. */
+  readonly tint?: number;
   readonly saturation: number;
   readonly sharpness: number;
   readonly denoise: number;
   readonly straighten: number;
   readonly flipX: boolean;
+}
+/** Sichtbare Bearbeitung eines einzelnen Fotos ohne Zuschnitt. */
+export interface VintedListingPhotoLook {
+  readonly resize: number | null;
+  readonly filter?: VintedListingPhotoFilter;
+  readonly border?: VintedListingPhotoBorder;
+  readonly adjustments?: VintedListingPhotoAdjustment;
+}
+
+/** Bearbeitetes Vinted-Foto ohne privates Original: Ausschnitt und bei Bedarf die Optik. */
+export interface VintedListingPhotoEdit extends VintedListingPhotoCrop {
+  readonly look?: VintedListingPhotoLook;
 }
 export interface VintedListingPhotoBackgroundCalm {
   readonly maskId: string;

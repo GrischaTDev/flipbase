@@ -4,6 +4,14 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Fotofarben angleichen und Optik beim Bearbeiten
+
+- Die Belichtungsautomatik des Handys färbt Fotos desselben Artikels unterschiedlich. Im Reiter „Optik“ gleicht „Farben angleichen“ Farbton und Helligkeit an ein Referenzfoto an, mit Vorher-/Nachher-Ansicht und Auswahl je Foto. Die Berechnung läuft im Browser ohne KI-Dienst und Credits. Neuer Regler „Tönung“ für grünliche und rötliche Fotos.
+- Der Reiter „Optik“ fehlte beim Bearbeiten veröffentlichter Inserate absichtlich, weil nur Zuschnitte gespeichert werden konnten. Jetzt lassen sich dort auch Farben, Filter, Rahmen und Größe speichern. Originale bleiben unverändert, nur die Ausgabe für Vinted ändert sich.
+- Die Prüfung auf Bearbeitungen übersah Anpassungen einzelner Fotos. Dadurch blieb „Zurücksetzen“ für die Reihe gesperrt.
+- Geprüft mit App-, Worker-, Erweiterungs- und Datenbanktests, Schemaabgleich sowie Browserfällen auf Handy und Desktop mit nachgestellten Fotos. Mit echten Handyfotos und einem echten Vinted-Inserat noch nicht geprüft. Der Marketplace-Worker muss ausgerollt und die Erweiterung auf 1.14.28 aktualisiert werden.
+- Ein KI-Legebild für faltige Artikel ist gewünscht und folgt später.
+
 ## 2027-01-01 - Juna - Telefonnummern der Vinted-Konten verschlüsselt speichern
 
 - Die bisherige Zugriffsbeschränkung ließ die Nummern in der Tabelle als Klartext stehen. Die Migration verschlüsselt alle bestehenden Einträge in derselben Transaktion. Neue und geänderte Nummern werden vor dem Speichern verschlüsselt. Der zufällige Schlüssel liegt in Supabase Vault.

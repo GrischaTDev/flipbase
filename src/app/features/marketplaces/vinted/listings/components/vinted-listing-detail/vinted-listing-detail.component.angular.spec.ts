@@ -89,6 +89,7 @@ async function settle() {
 function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, string> = {}) {
   const listingImages = {
     stageEditImages: vi.fn().mockResolvedValue({ 'fb:2': 'fb:22' }),
+    renderLook: vi.fn(),
     downloadOriginal: vi.fn().mockResolvedValue(new Blob(['image'], { type: 'image/jpeg' })),
   };
   const params = new BehaviorSubject(
@@ -374,7 +375,13 @@ describe('Reaktive Inseratdetails', () => {
     fixture.detectChanges();
     await settle();
     expect(root.querySelector('app-vinted-photo-studio')).not.toBeNull();
-    expect(root.querySelector('#vinted-photo-studio-tab-adjust')).toBeNull();
+    root.querySelector<HTMLButtonElement>('#vinted-photo-studio-tab-adjust')!.click();
+    fixture.detectChanges();
+    const look = root.querySelector('#vinted-photo-studio-panel-adjust')!;
+    expect(look.textContent).toContain('Farben angleichen');
+    // Der Zuschnitt bleibt beim Bearbeiten in der Fotobox des Inserats.
+    expect(look.textContent).not.toContain('Zuschneiden');
+    expect(look.textContent).not.toContain('90° drehen');
 
     const back = Array.from(root.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('Fertig & zurück'),
@@ -562,11 +569,9 @@ describe('Reaktive Inseratdetails', () => {
       expect(listingImages.stageEditImages).not.toHaveBeenCalled();
       await component.save();
       await component.savingTask;
-      expect(listingImages.stageEditImages).toHaveBeenCalledWith(
-        scope,
-        { 'fb:2': file },
-        { 'fb:2': crop },
-      );
+      expect(listingImages.stageEditImages).toHaveBeenCalledWith(scope, {
+        'fb:2': { file, crop },
+      });
       const intent = store.saveListingIntent.mock.calls[0]![2];
       expect(intent.base?.photoUrls).toEqual(base);
       expect(intent.photos).toEqual({ base, desired, replacements: { 'fb:2': 'fb:22' } });
@@ -608,6 +613,7 @@ describe('Reaktive Inseratdetails', () => {
     fixture.componentRef.setInput('scope', component.photoStudioScope());
     fixture.componentRef.setInput('photos', component.photoDrafts());
     fixture.componentRef.setInput('readOriginal', component.readPhotoForCrop);
+    fixture.componentRef.setInput('look', component.photoLook.current());
     const studio = fixture.componentInstance;
     expect(studio['images']()[0]?.originalPreviewUrl).toBe('https://private.example.test/1');
     const series = await studio['prepareBackground'](null);
@@ -615,6 +621,52 @@ describe('Reaktive Inseratdetails', () => {
     expect(await series?.seriesPhotos[1]?.loadOriginal()).toBe(file);
     expect(listingImages.downloadOriginal).toHaveBeenCalledExactlyOnceWith('workspace-a/5/a.jpg');
     expect(listingImages.stageEditImages).not.toHaveBeenCalled();
+  });
+
+  it('speichert im Studio geänderte Optik und stellt sie nach einem Fehler wieder her', async () => {
+    const { component, store, listingImages } = localListing();
+    const rendered = new File(['fertig'], 'foto.jpg', { type: 'image/jpeg' });
+    listingImages.renderLook.mockResolvedValue(rendered);
+    listingImages.stageEditImages.mockRejectedValueOnce(new Error('Upload fehlgeschlagen'));
+    await settle();
+    component.edit();
+    const fixture = TestBed.createComponent(VintedExistingListingPhotoStudioComponent);
+    fixture.componentRef.setInput('scope', component.photoStudioScope());
+    fixture.componentRef.setInput('photos', component.photoDrafts());
+    fixture.componentRef.setInput('readOriginal', component.readPhotoForCrop);
+    fixture.componentRef.setInput('look', component.photoLook.current());
+    const studio = fixture.componentInstance;
+    studio.lookChange.subscribe((look) => {
+      component.onPhotoLookChanged(look);
+      fixture.componentRef.setInput('look', look);
+    });
+    studio['selectPhoto'](1);
+    studio['editTarget'].set('current');
+    studio['changeSlider']('warmth', '12');
+    expect(component.canSave()).toBe(true);
+    const look = component.photoLook.current();
+    expect(look.photoAdjustments?.['fb:2']?.warmth).toBe(12);
+    studio['resetLook']();
+    expect(component.canSave()).toBe(false);
+    component.onPhotoLookChanged(look);
+    await component.save();
+    await component.savingTask;
+    expect(store.saveListingIntent).not.toHaveBeenCalled();
+    component.edit();
+    expect(component.photoLook.current()).toEqual(look);
+    await component.save();
+    await component.savingTask;
+    expect(listingImages.stageEditImages.mock.calls[1]![1]).toEqual({
+      'fb:2': {
+        file: rendered,
+        look: { resize: null, photoAdjustments: { '2': look.photoAdjustments!['fb:2'] } },
+      },
+    });
+    expect(store.saveListingIntent.mock.calls[0]![2].photos).toEqual({
+      base: ['fb:1', 'fb:2'],
+      desired: ['fb:1', 'fb:2'],
+      replacements: { 'fb:2': 'fb:22' },
+    });
   });
 
   it('übergibt beim Umsortieren auch im Kategoriewechsel nur lokale Bildkennungen', async () => {
@@ -1352,6 +1404,7 @@ it('loads the selected selling category and saves its explicit target group agai
   });
   expect(component.canSave()).toBe(true);
   await component.save();
+  await component.savingTask;
   expect(server.saveListingContent).toHaveBeenCalledWith(
     account.connectionId,
     'a',

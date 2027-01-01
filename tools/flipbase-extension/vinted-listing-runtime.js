@@ -1140,47 +1140,25 @@
         )
           throw invalid();
         const parseAdjustment = (item) => {
-          const adj = fields(item, [
-            'exposure',
-            'contrast',
-            'warmth',
-            'saturation',
-            'sharpness',
-            'denoise',
-            'straighten',
-            'flipX',
-          ]);
-          if (typeof adj.flipX !== 'boolean') throw invalid();
-          for (const key of ['exposure', 'contrast', 'warmth', 'saturation']) {
-            if (
-              typeof adj[key] !== 'number' ||
-              !Number.isSafeInteger(adj[key]) ||
-              adj[key] < -50 ||
-              adj[key] > 50
-            )
-              throw invalid();
-          }
-          for (const key of ['sharpness', 'denoise']) {
-            if (
-              typeof adj[key] !== 'number' ||
-              !Number.isSafeInteger(adj[key]) ||
-              adj[key] < 0 ||
-              adj[key] > 100
-            )
-              throw invalid();
-          }
+          const colors = ['exposure', 'contrast', 'warmth', 'saturation'];
+          if (item && Object.hasOwn(item, 'tint')) colors.push('tint');
+          const adj = fields(item, [...colors, 'sharpness', 'denoise', 'straighten', 'flipX']);
+          const within = (key, min, max) =>
+            Number.isSafeInteger(adj[key]) && adj[key] >= min && adj[key] <= max;
           if (
+            typeof adj.flipX !== 'boolean' ||
+            !colors.every((key) => within(key, -50, 50)) ||
+            !['sharpness', 'denoise'].every((key) => within(key, 0, 100)) ||
+            !Number.isInteger(adj.straighten * 2) ||
             typeof adj.straighten !== 'number' ||
-            !Number.isFinite(adj.straighten) ||
-            adj.straighten < -15 ||
-            adj.straighten > 15 ||
-            !Number.isInteger(adj.straighten * 2)
+            Math.abs(adj.straighten) > 15
           )
             throw invalid();
           return Object.freeze({
             exposure: adj.exposure,
             contrast: adj.contrast,
             warmth: adj.warmth,
+            ...(adj.tint ? { tint: adj.tint } : {}),
             saturation: adj.saturation,
             sharpness: adj.sharpness,
             denoise: adj.denoise,

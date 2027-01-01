@@ -17,6 +17,7 @@ import type { ListingImageDraft } from '../../../../../../shared/components/list
 import {
   isNeutralVintedListingPhotoAdjustment,
   isNeutralVintedListingPhotoOptions,
+  isPhotoAdjustmentOverride,
   resolveVintedListingPhotoAdjustment,
   type VintedListingPhotoOptions,
 } from '../../../photos/models/vinted-listing-photo-options';
@@ -321,7 +322,7 @@ export class VintedListingPhotoPreviewComponent {
     const opts = this.options();
     return (
       !!opts.crops[photo.key] ||
-      !isNeutralVintedListingPhotoAdjustment(opts.photoAdjustments?.[photo.key]) ||
+      isPhotoAdjustmentOverride(opts.photoAdjustments?.[photo.key], opts.adjustments) ||
       !!opts.backgroundCalm?.[photo.key] ||
       !!opts.backgroundReplacements?.[photo.key]
     );
