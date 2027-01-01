@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { InvoiceService } from './invoice.service';
 import { Sale, InventoryItem } from '../models/flipbase.models';
@@ -27,7 +27,11 @@ describe('Invoice & Email Confirmation Service (§ 25a UStG Engine)', () => {
     service = runInInjectionContext(injector, () => new InvoiceService());
   });
 
-  it('should generate a compliant § 25a UStG invoice for a Sale', async () => {
+  it('should generate a compliant § 25a UStG invoice for a Sale', async ({ onTestFinished }) => {
+    vi.useFakeTimers({ now: new Date(2026, 7, 18, 12), toFake: ['Date'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const sale: Sale = {
       id: 'sale-1',
       workspace_id: 'ws-1',
