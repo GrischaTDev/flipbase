@@ -53,6 +53,7 @@ type Facts = Record<
 export type ListingCopyMode = 'rewrite' | 'details' | 'optimize' | 'complete';
 export interface ListingCopyEvidence {
   readonly hasPhotos: boolean;
+  readonly reviewDetails: boolean;
   readonly articleNotes: string;
 }
 
@@ -118,8 +119,8 @@ function normalizeText(value: string): string {
 const withoutSize = /^(?:einheitsgr(?:ö|oe)(?:ß|ss)e|one size|os|keine)$/iu;
 
 function titleSize(copy: Copy, facts: Facts): string {
-  if (withoutSize.test((facts.size || copy.size).trim())) return '';
-  if (facts.size.trim()) return facts.size.trim();
+  if (withoutSize.test(copy.size.trim())) return '';
+  if (facts.size.trim()) return copy.size.trim();
   const size = copy.size.trim();
   if (!fitNote.test(facts.description) && !fitNote.test(facts.title)) return size;
   // Ohne Inseratsfeld darf bei widersprüchlichen Größen nur die bereits im Titel gewählte Größe bleiben.
@@ -392,7 +393,18 @@ function stripDuplicateDetailLines(intro: string, extraIconLines: readonly strin
     .trim();
 }
 
-/** Vorgaben des Verkäufers gewinnen; ohne Foto zählt ein KI-Wert nur, wenn er im Text steht. */
+// „Daunenjacke“ allein belegt kein Material „Daunen“, ein „M“ im Wort keine Größe.
+function mentionsValue(source: string, value: string) {
+  const words = (text: string) =>
+    ' ' +
+    normalizeText(text)
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim() +
+    ' ';
+  return words(source).includes(words(value));
+}
+
+/** Nur bei der erneuten Detailprüfung dürfen belegte Korrekturen bestehende Werte ersetzen. */
 function withArticleFacts(
   copy: Copy,
   facts: Facts,
@@ -400,18 +412,26 @@ function withArticleFacts(
   evidence: ListingCopyEvidence,
 ): Copy {
   const source = normalizeText([facts.title, facts.description, evidence.articleNotes].join(' '));
+  const notes = normalizeText(evidence.articleNotes);
   const result = { ...copy };
   for (const field of [...attributeFields, 'condition'] as const) {
     const suggested = certainValue(copy[field]);
-    const supported =
-      !isOptimizing(mode) || evidence.hasPhotos || source.includes(normalizeText(suggested));
-    result[field] = facts[field].trim() || (supported ? suggested : '');
+    const supported = !isOptimizing(mode) || evidence.hasPhotos || mentionsValue(source, suggested);
+    // Kategorien sind Katalogpfade. Der Hinweis nennt meist nur die Artikelart im Singular.
+    const fromNotes = notes && (field === 'category' || mentionsValue(notes, suggested));
+    const correction =
+      evidence.reviewDetails &&
+      (evidence.hasPhotos || fromNotes) &&
+      !(field === 'size' && hasSizeComparison(suggested));
+    result[field] =
+      (correction && suggested) || facts[field].trim() || (supported ? suggested : '');
   }
   if (hasSizeComparison(result.size)) result.size = '';
   // Eine erkannte Grundfarbe ist genauer als „Bunt“.
   const colors = result.color.split(',').map((color) => color.trim());
   const plainColors = colors.filter((color) => !/^(?:bunt|mehrfarbig)$/iu.test(color));
-  if (!facts.color.trim() && plainColors.length) result.color = plainColors.join(', ');
+  if ((!facts.color.trim() || facts.color !== result.color) && plainColors.length)
+    result.color = plainColors.join(', ');
   const usable = (term: string) =>
     Boolean(certainValue(term)) &&
     !hasSizeComparison(term) &&
@@ -465,7 +485,11 @@ export function formatListingCopy(
     (name && `Ich verkaufe hier: ${name}${copy.color ? ' in ' + copy.color : ''}.`);
   const join = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
   const body = join(intro, details.text);
-  const tags = listingHashtags(copy, facts, mode);
+  // Alte Tags wie #Steppjacke nach einer Korrektur nicht wieder in den Vorschlag einfügen.
+  const corrected =
+    evidence.reviewDetails &&
+    attributeFields.some((field) => facts[field] && copy[field] !== facts[field]);
+  const tags = listingHashtags(copy, corrected ? { ...facts, description: '' } : facts, mode);
   while (tags.length > minTags && body.length + 2 + tags.join(' ').length > descriptionLimit)
     tags.pop();
   let description = join(body, translatedTitles(copy), tags.join(' '));

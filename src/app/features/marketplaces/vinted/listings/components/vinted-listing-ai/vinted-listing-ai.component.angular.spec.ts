@@ -268,6 +268,163 @@ describe('VintedListingAiComponent & VintedListingAiService', () => {
     ]);
   });
 
+  it('prüft bei vollständigen Angaben alle Originalfotos und zeigt nur gültige Änderungen zur Auswahl', async () => {
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn().mockResolvedValue({ width: 1, height: 1, close: vi.fn() }),
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,x');
+    readPhotoMock.mockResolvedValue(new Blob());
+    searchBrandMock.mockResolvedValue([{ id: 88, name: 'Adidas' }]);
+    const category = { id: 44, parentId: 1, title: 'Schals', path: 'Modeaccessoires > Schals' };
+    const input = createInput({
+      mode: 'optimize',
+      categories: [category],
+      photos: Array.from({ length: 20 }, (_, i) => ({
+        originalPreviewUrl: 'blob:' + i,
+      })) as unknown as ListingAiInput['photos'],
+      content: {
+        ...emptyVintedListingContent(),
+        title: 'Schal',
+        description: 'Ein Schal.',
+        categoryId: 44,
+        categoryLabel: category.path,
+        brandLabel: 'Nike',
+        brandId: 123,
+        sizeLabel: 'M',
+        conditionLabel: 'Gut',
+        colorLabels: ['Schwarz'],
+        materialLabels: ['Wolle'],
+        attributes: {
+          accessory_department: '575',
+          accessory_department_label: 'Herren',
+          text_height: '62',
+          pattern: '1',
+        },
+      },
+      extraFields: [
+        { key: 'text_height', label: 'Länge', kind: 'text', unit: 'cm' },
+        {
+          key: 'pattern',
+          label: 'Muster',
+          kind: 'choice',
+          required: false,
+          multiple: false,
+          limit: 1,
+          options: [
+            { id: 1, label: 'Karo' },
+            { id: 2, label: 'Streifen' },
+          ],
+        },
+      ],
+    });
+    invokeMock.mockResolvedValue({
+      data: {
+        suggestion: {
+          title: 'Schal',
+          description: 'Ein Schal.',
+          category: category.path,
+          brand: 'Adidas',
+          size: 'M',
+          color: 'Weiß',
+          material: 'Baumwolle, Fantasiestoff',
+          condition: 'Sehr gut',
+          audience: 'Damen',
+          extraFields: { text_height: ['68'], pattern: ['Streifen'], other: ['x'] },
+        },
+      },
+      error: null,
+    });
+    const service = TestBed.runInInjectionContext(() => new VintedListingAiService());
+    const patch = await service.suggest(
+      input,
+      new AbortController().signal,
+      'Weiß, nicht Schwarz.',
+    );
+    const body = invokeMock.mock.calls[0][1].body;
+    expect(body.photos).toHaveLength(20);
+    expect(body.facts.audience).toBe('Herren');
+    expect(body.extraFields).toEqual([
+      { key: 'text_height', label: 'Länge (cm)', value: '62' },
+      { key: 'pattern', label: 'Muster', value: 'Karo', choices: ['Karo', 'Streifen'] },
+    ]);
+    expect(patch).toEqual({
+      brand: { id: 88, name: 'Adidas' },
+      color: 'Weiß',
+      condition: 'Sehr gut',
+      department: { id: 576, label: 'Damen' },
+      extras: [
+        { key: 'text_height', label: 'Länge', previous: '62', value: '68', stored: '68' },
+        { key: 'pattern', label: 'Muster', previous: 'Karo', value: 'Streifen', stored: '2' },
+      ],
+    });
+    const text = await service.suggest({ ...input, textOnly: true }, new AbortController().signal);
+    expect(text).toEqual({});
+    expect(invokeMock.mock.calls[1][1].body.photos).toEqual([]);
+    expect(invokeMock.mock.calls[1][1].body.reviewDetails).toBeUndefined();
+  });
+
+  it('prüft bei abgewählter Kategorie die Korrekturen gegen den bisherigen Katalog', async () => {
+    const categories = ['Schals', 'Jacken'].map((title, i) => ({
+      id: i + 1,
+      parentId: null,
+      title,
+      path: title,
+    }));
+    const input = createInput({
+      mode: 'optimize',
+      categories,
+      content: {
+        ...emptyVintedListingContent(),
+        title: 'Schal',
+        description: 'Ein Schal.',
+        categoryId: 1,
+        categoryLabel: 'Schals',
+        colorLabels: ['Schwarz'],
+      },
+    });
+    invokeMock.mockResolvedValue({
+      data: {
+        suggestion: {
+          title: 'Jacke',
+          description: 'Eine Jacke.',
+          category: 'Jacken',
+          size: 'L',
+          color: 'Weiß',
+          material: '',
+          brand: '',
+        },
+      },
+      error: null,
+    });
+    const fixture = TestBed.createComponent(VintedListingAiComponent);
+    const root = fixture.nativeElement as HTMLElement;
+    const applied: ListingAiPatch[] = [];
+    fixture.componentInstance.applied.subscribe((patch) => applied.push(patch));
+    fixture.componentRef.setInput('source', input);
+    fixture.componentRef.setInput('scope', 'category');
+    fixture.detectChanges();
+    root.querySelector('button')!.click();
+    fixture.detectChanges();
+    const action = () => root.querySelector<HTMLButtonElement>('[modal-footer] button')!;
+    action().click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const checkbox = (label: string) =>
+      root.querySelector<HTMLButtonElement>(`[role="checkbox"][aria-label="${label}"]`);
+    expect(checkbox('Größe')).toBeTruthy();
+    checkbox('Kategorie')!.click();
+    fixture.detectChanges();
+    expect(checkbox('Größe')).toBeNull();
+    action().click();
+    expect(applied).toEqual([{ title: 'Jacke', description: 'Eine Jacke.', color: 'Weiß' }]);
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+  });
+
   it('füllt ein neues Inserat aus Fotos bis hin zu Zustand, Größe und zwei Farben', async () => {
     vi.stubGlobal(
       'createImageBitmap',

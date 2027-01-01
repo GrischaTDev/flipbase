@@ -423,7 +423,6 @@ export class VintedListingDraftFields {
     const categoryId = this.currentCategoryId();
     if (
       categoryId === null ||
-      this.content().attributes['accessory_department'] ||
       !this.categorySchema()
         ?.fields.find((field) => field.field === 'accessory_department')
         ?.choices.some((choice) => choice.id === department.id && !choice.disabled)
@@ -602,7 +601,7 @@ export class VintedListingDraftFields {
   }
 
   /** Übernimmt nach einem Kategoriewechsel den bereinigten Stand in die Formularfelder. */
-  private syncCategoryControls(): void {
+  syncCategoryControls(): void {
     const categoryId = this.currentCategoryId();
     if (
       categoryId === null ||
