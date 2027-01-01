@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-02 - Juna - Versand und Zahlungsart in der Vinted-Kasse live geprüft
+
+- In Flipbase mit dem freigegebenen Konto zwei Inserate bis zur Bestellübersicht geprüft. Die Kasse öffnete sich bei beiden. Bei vollständiger Deckung durch das Guthaben blieb die Zahlungsart gesperrt.
+- Beim Wechsel zwischen DHL Päckchen und DHL Paket fehlte anschließend der Versanddienst und der alte Preis blieb stehen. Beim Wechsel zwischen PayPal und Google Pay zeigte Flipbase jeweils „Bankkarte“ an. „Zahlen“ blieb dabei aktiv. Erst nach erneutem Öffnen zeigte die Kasse die gewählte Option korrekt an. Bei weiteren Auswahlversuchen lief die Sitzung zweimal ab.
+- Ursprünglichen Versanddienst und Zahlungsart nach erneutem Öffnen bestätigt und die Feedansicht wiederhergestellt. Keine Bestellung oder Zahlung ausgelöst. Die Auswahl einer konkreten Abholstelle und der Zahlungsabschluss blieben ungeprüft. Keine Änderung am Anwendungscode.
+
 ## 2027-01-01 - Juna - Gesperrte Vinted-Konten im Postfach erkennen
 
 - Unter „Alle Konten“ zeigt das Postfach hinter gesperrten Konten dasselbe rote „Gesperrt“ wie der Kleiderschrank. Beide Auswahlmenüs lassen gleich viel Platz für den Namen und das Schild. Die Konten bleiben auswählbar.
