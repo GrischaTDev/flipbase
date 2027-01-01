@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-01 - Juna - Telefonnummern der Vinted-Konten verschlüsselt speichern
+
+- Die bisherige Zugriffsbeschränkung ließ die Nummern in der Tabelle als Klartext stehen. Die Migration verschlüsselt alle bestehenden Einträge in derselben Transaktion. Neue und geänderte Nummern werden vor dem Speichern verschlüsselt. Der zufällige Schlüssel liegt in Supabase Vault.
+- Die bisherige Schnittstelle bleibt über eine Ansicht erhalten. Nur der jeweilige Inhaber bekommt die Nummer entschlüsselt. Die Oberfläche bleibt unverändert. Berechtigte Datenbankadministratoren mit Zugriff auf Vault können die Daten weiterhin entschlüsseln.
+- Die Umstellung mit zwei Testnummern einschließlich Vorwahl und führender Null in isolierter Supabase geprüft. Über PostgREST die bisherigen Lese- und Schreibwege sowie den Fremdzugriff getestet. Die produktive Umstellung erfolgt erst mit dem Release. Ältere Sicherungen bleiben unverändert.
+
 ## 2027-01-01 - Juna - Preisfeld im Vinted-Angebot rechts ausrichten
 
 - „Dein Preis“ steht rechts über den Beträgen. Der Maximalrabatt bleibt links als Textbutton ohne gelbe Fläche bedienbar, auch nach der Auswahl.
