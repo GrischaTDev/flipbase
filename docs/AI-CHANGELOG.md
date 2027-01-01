@@ -13,6 +13,12 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Der vollständige Ablauf ohne vorhandenes Konto bestand im Browser mit nachgebauter Erweiterung am Desktop und bei 390 px einschließlich AXE. Kein Test mit der Erweiterung aus dem Store und einem echten Vinted-Konto.
 - Offen: Der Store-Link funktioniert erst nach der Freigabe durch Google, deshalb vorher nicht ausliefern. Die Freigabe gilt weiterhin 24 Stunden ohne automatische Verlängerung. Die Testanleitung für die Prüfer ist in der Dokumentation angepasst, im Dashboard noch nicht.
 
+## 2027-01-01 - Juna - Erreichbare Kontaktadresse in Rechtstexten und Vertragsmails
+
+- Website, Musterformular und Vertragsmails nannten `kontakt@flipbase.de`. Dieses Postfach ist beim Mailanbieter nicht angelegt. Alle Stellen nennen jetzt `hello@flipbase.de`, auch die Rückfalladresse für eingehende Kündigungen und Widerrufe sowie die Store-Angaben.
+- Impressum, AGB und Widerrufsbelehrung tragen den Stand 1. Januar 2027. Die Fassung für die Zustimmung bleibt bei `2026-12-12`, weil sich nur die Kontaktadresse geändert hat.
+- Bereits verschickte Vertragsmails enthalten weiterhin die alte Adresse.
+
 ## 2027-01-01 - Juna - Direktabruf, Kaufwahl und Kasse im Vinted Sniper
 
 - Für jedes geöffnete Inserat startete bisher ein Cloud-Browser. Die Vorschau liest jetzt zuerst direkt im bestätigten Konto, verwirft fremde Identitäten und speichert erfolgreiche Details für 30 Sekunden im Arbeitsspeicher. Bei einem Fehler kann der bisherige Leser übernehmen. Bei einer Anfragesperre bleibt die Pause erhalten. Der Discord-Bot ergänzt Treffer mit Abstand, ein zweiter Bot für den gesamten Feed entfällt.
