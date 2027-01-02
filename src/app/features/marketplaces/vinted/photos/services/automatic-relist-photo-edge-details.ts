@@ -238,6 +238,38 @@ export function preserveRelistPhotoDetailInterior(
   for (const at of protectedPixels) opacity[at] = 255;
 }
 
+// Bei Fransen kann die ausgerichtete Kontur die Lücke um wenige Pixel verfehlen.
+// Drei gemeinsame Proben müssen den Wechsel beider Untergründe bestätigen.
+function matchesGapBackground(
+  pixel: number,
+  original: RelistCvMat,
+  replacement: RelistCvMat,
+  cutout: Uint8Array,
+  scene: Uint8Array,
+): boolean {
+  const { cols: width, rows: height, data: source } = original;
+  const edited = replacement.data;
+  const before = materialColor(source, pixel);
+  if (distanceSquared(before, edited, pixel) < 24 ** 2) return false;
+  const after = materialColor(edited, pixel);
+  const x = pixel % width;
+  const y = Math.floor(pixel / width);
+  let matches = 0;
+  for (const { dx, dy } of BACKGROUND_SAMPLES) {
+    if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue;
+    const sample = pixel + dy * width + dx;
+    if (Math.max(cutout[sample]!, scene[sample]!) > AUTOMATIC_RELIST_TRANSPARENT_ALPHA_THRESHOLD)
+      continue;
+    if (
+      distanceSquared(before, source, sample) > 22 ** 2 ||
+      distanceSquared(after, edited, sample) > 22 ** 2
+    )
+      continue;
+    if (++matches === 3) return true;
+  }
+  return false;
+}
+
 export function markRelistPhotoTransparentGaps(
   cv: RelistOpenCv,
   cutoutOpacity: RelistCvMat,
@@ -249,8 +281,14 @@ export function markRelistPhotoTransparentGaps(
   useCvObjects((keep) => {
     const narrowGap = keep(cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5)));
     cv.threshold(cutoutOpacity, gaps, 127, 255, cv.THRESH_BINARY);
+    const openings = keep(new cv.Mat());
+    const fringe = keep(cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(11, 11)));
+    cv.morphologyEx(gaps, openings, cv.MORPH_CLOSE, fringe);
+    cv.subtract(openings, gaps, openings);
+    cv.dilate(openings, openings, narrowGap);
     cv.morphologyEx(gaps, gaps, cv.MORPH_CLOSE, narrowGap);
     const closed = gaps.data;
+    const candidates = openings.data;
     const cutout = cutoutOpacity.data;
     const scene = sceneOutline?.data;
     const transparent = AUTOMATIC_RELIST_TRANSPARENT_ALPHA_THRESHOLD;
@@ -258,6 +296,14 @@ export function markRelistPhotoTransparentGaps(
     const edited = replacement.data;
     // Beim Weichzeichnen können sich die beiden Seiten einer schmalen Öffnung wieder verbinden.
     for (let pixel = 0; pixel < closed.length; pixel++) {
+      if (
+        scene &&
+        candidates[pixel] &&
+        matchesGapBackground(pixel, original, replacement, cutout, scene)
+      ) {
+        closed[pixel] = 255;
+        continue;
+      }
       if (!closed[pixel]) continue;
       const opacity = Math.max(cutout[pixel]!, scene?.[pixel] ?? 0);
       // Bei gemischter Deckung nur öffnen, wenn beide Masken Hintergrund zeigen

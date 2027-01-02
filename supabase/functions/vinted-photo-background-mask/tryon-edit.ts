@@ -196,9 +196,14 @@ export function tryonEditParameters(input: TryonEditInput) {
       ...promptLines,
       (input.prompts ?? defaultAiSystemPrompts).photo_tryon_fidelity,
       'Match the visible product colors side by side with the source, not a generic version of this garment. Sample the largest evenly lit fabric area, then the narrow accent lines and darkest threads separately. Keep their midtone chroma, brightness, undertone and contrast. Adapt the scene exposure to the item, with soft neutral frontal fill. No pastel haze, lifted blacks, warm filter or extra saturation. Match stitch spacing, zipper teeth, buttons and edge widths at the same scale relative to the garment.',
+      ...(input.garmentSlot === 'scarf' && !input.templateImage && input.framing !== 'flatlay'
+        ? [
+            'Drape the scarf naturally around the neck. A loose wrap with both ends hanging on either side of the chest at slightly different heights is preferred. Keep a realistic length relative to the wearer; do not extend the fabric to fill the frame.',
+          ]
+        : []),
       ...(input.garmentSlot === 'scarf'
         ? [
-            'Use the photographed end of the scarf as a direct texture transfer. Keep the full hem facing the camera, with minimal foreshortening. Preserve the label size and distance to the edge. If there are loose ends, copy their exact silhouette: measure individual strand thickness and length as fractions of the flat hem width in the source. Keep them short and hair-fine where shown, slender and slightly irregular with visible air between them. Continue each stripe in the matching yarn color. Avoid exaggerated length, heavy ropes or oversized knots. Keep a plain hem plain.',
+            'Let the fabric fold, overlap and hang naturally. Match the fabric details, not the pose or outline of the product photo. Preserve the label size and distance to the edge without duplicating it. If there are loose ends, measure individual strand thickness and length as fractions of the flat hem width in the source. Keep them short and hair-fine where shown, slender and slightly irregular with visible air between them. Continue each stripe in the matching yarn color. Avoid exaggerated length, heavy ropes or oversized knots. Keep a plain hem plain.',
           ]
         : []),
       ...(input.customPrompt

@@ -35,6 +35,7 @@ Deno.test(
     const params = tryonEditParameters(parsed);
     assertMatch(params.prompt, /Edit ONLY the first photograph/i);
     assertMatch(params.prompt, /individual strand thickness/);
+    assertEquals(params.prompt.includes('both ends hanging'), false);
     assertEquals(params.prompt.includes('Location:'), false);
     assertMatch(params.prompt, /Replace ONLY the scarf or neckwear/i);
     assertMatch(params.prompt, /Product fidelity is mandatory/i);
@@ -108,6 +109,9 @@ Deno.test('Spiegelselfie respektiert den Bildausschnitt und bewahrt Fransen und 
   assertMatch(prompt, /natural mirror selfie/);
   assertMatch(prompt, /even front light/);
   assertMatch(prompt, /label size and distance/);
+  assertMatch(prompt, /both ends hanging/);
+  assertMatch(prompt, /realistic length relative to the wearer/);
+  assertEquals(prompt.includes('full hem facing'), false);
   assertMatch(prompt, /entire face outside/);
   assertMatch(prompt, /individual strand thickness/);
   assertMatch(prompt, /midtone chroma/);
