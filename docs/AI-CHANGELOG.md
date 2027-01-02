@@ -4,6 +4,10 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-02 - Juna - Freigabe und Nachprüfung der Vinted-Kasse vorbereiten
+
+- Den aktuellen Hauptzweig übernommen und die beiden Einträge zur Kasse neben dem Eintrag zu den Kontofiltern erhalten. Der lokale Entwicklungscheck und die gezielten Worker-Tests decken den Bestellentwurf ab. Der abschließende Live-Test erfolgt nach der Veröffentlichung ohne Zahlungsabschluss.
+
 ## 2027-01-02 - Juna - Auswahl in der Vinted-Kasse abgleichen und Startseite überspringen
 
 - Vor der Korrektur dauerte der Sitzungsstart in zwei Live-Messungen 8,0 und 9,7 Sekunden, die anschließende Kassenanfrage 13,2 und 14,6 Sekunden. Die erneute Wahl derselben Abholstelle führte zu einem vermeintlichen Sitzungsablauf. Hauslieferung und ursprünglichen Dienst anschließend wiederhergestellt.
@@ -15,6 +19,11 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - In Flipbase mit dem freigegebenen Konto zwei Inserate bis zur Bestellübersicht geprüft. Die Kasse öffnete sich bei beiden. Bei vollständiger Deckung durch das Guthaben blieb die Zahlungsart gesperrt.
 - Beim Wechsel zwischen DHL Päckchen und DHL Paket fehlte anschließend der Versanddienst und der alte Preis blieb stehen. Beim Wechsel zwischen PayPal und Google Pay zeigte Flipbase jeweils „Bankkarte“ an. „Zahlen“ blieb dabei aktiv. Erst nach erneutem Öffnen zeigte die Kasse die gewählte Option korrekt an. Bei weiteren Auswahlversuchen lief die Sitzung zweimal ab.
 - Ursprünglichen Versanddienst und Zahlungsart nach erneutem Öffnen bestätigt und die Feedansicht wiederhergestellt. Keine Bestellung oder Zahlung ausgelöst. Die Auswahl einer konkreten Abholstelle und der Zahlungsabschluss blieben ungeprüft. Keine Änderung am Anwendungscode.
+
+## 2027-01-02 - Juna - Gesperrte Vinted-Konten in allen Kontofiltern
+
+- Unter „Alle Konten“ steht das rote „Gesperrt“ jetzt auch in Übersicht, Bewertungen, Verlauf, Verkäufen, Entwürfen, Statistik und Versandscheinen sowie im Vinted-Filter im Versand. Alle zehn Filter verwenden dieselbe Kennzeichnung. Die Konten bleiben auswählbar.
+- In Chromium mit Testkonten alle zehn Menüs geöffnet, das gesperrte Konto ausgewählt und zu „Alle Konten“ zurückgewechselt. Tastatur, Touch-Emulation, Hell/Dunkel und AXE an den Filtern sowie zehn bestehende Browserfälle und 71 Tests zur Prüfauswahl bestanden. Kein Test auf einem echten Handy.
 
 ## 2027-01-01 - Juna - Gesperrte Vinted-Konten im Postfach erkennen
 

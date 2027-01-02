@@ -40,6 +40,7 @@ import { WorkspaceService } from '../../core/services/workspace.service';
 import { FulfillmentService } from '../../core/services/fulfillment.service';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { marketplacePlatformLabel } from '../../shared/models/marketplace-platform';
+import { vintedAccountFilterBadge } from '../marketplaces/vinted/accounts/models/marketplace-presentation';
 import { ShippingLabelFormatDirective } from '../marketplaces/vinted/sales/components/vinted-shipping-labels/shipping-label-format.directive';
 import { ShippingLabelPrintDialogComponent } from '../marketplaces/vinted/sales/components/shipping-label-print-dialog/shipping-label-print-dialog.component';
 import { VintedShippingLabelStore } from '../marketplaces/vinted/sales/services/vinted-shipping-label.store';
@@ -132,7 +133,11 @@ export class ShippingComponent {
   ]);
   readonly accounts = computed(() => [
     { value: 'all', label: 'Alle Konten' },
-    ...this.connections().map((a) => ({ value: a.id, label: a.display_name })),
+    ...this.connections().map((account) => ({
+      value: account.id,
+      label: account.display_name,
+      listBadge: vintedAccountFilterBadge(account.status, account.account_banned),
+    })),
   ]);
   readonly methods = [
     { value: 'all', label: 'Alle Arten' },

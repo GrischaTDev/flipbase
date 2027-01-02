@@ -154,7 +154,6 @@ it('kennzeichnet im Kontofilter nur bestehende Vinted-Sperren', async () => {
   const fixture = await render();
   const banned = { ...account, connectionId: 'banned', displayName: 'Archiv', accountBanned: true };
   fixture.componentRef.setInput('appearance', 'chips');
-  fixture.componentRef.setInput('showBanBadges', true);
   fixture.componentRef.setInput('allowAllAccounts', true);
   fixture.componentRef.setInput('allAccountsSelected', true);
   fixture.componentRef.setInput('connections', [

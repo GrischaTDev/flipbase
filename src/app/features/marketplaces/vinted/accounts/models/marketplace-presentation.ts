@@ -43,6 +43,12 @@ export function vintedAccountBanLabel(
   return `Gesperrt · noch ${days} ${days === 1 ? 'Tag' : 'Tage'}`;
 }
 
+export function vintedAccountFilterBadge(status: string, accountBanned = false) {
+  return accountBanned && status !== 'disconnected'
+    ? { text: 'Gesperrt', tone: 'critical' as const }
+    : undefined;
+}
+
 /** Schild an Inseraten und Chats eines gesperrten Kontos. */
 export function vintedAccountBanBadge(
   banUntil: string | null | undefined,
