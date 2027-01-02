@@ -62,7 +62,7 @@ import { VintedAccountPreviewsStore } from '../../services/vinted-account-previe
 import { VintedWorkspaceCacheService } from '../../../services/vinted-workspace-cache.service';
 import { MarketplaceAccountsComponent } from '../marketplace-accounts/marketplace-accounts.component';
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
-import { VintedSetupComponent } from '../vinted-setup/vinted-setup.component';
+import { VintedFirstAccountComponent } from '../vinted-first-account/vinted-first-account.component';
 import { LockedFeatureBadgeComponent } from '../../../../../../shared/components/locked-feature-badge/locked-feature-badge.component';
 import { VintedAccountPhoneStore } from '../../services/vinted-account-phone.store';
 import { VintedAccountPhoneComponent } from '../vinted-account-phone/vinted-account-phone.component';
@@ -88,7 +88,7 @@ import { VintedAccountPhoneComponent } from '../vinted-account-phone/vinted-acco
     ModalShellComponent,
     NoticeBannerComponent,
     ProductThumbnailComponent,
-    VintedSetupComponent,
+    VintedFirstAccountComponent,
     MarketplaceAccountsComponent,
     MarketplaceSyncProgressComponent,
   ],
@@ -340,7 +340,7 @@ export class VintedAccountGridComponent {
       const method = this.queryParams().get('add');
       const management = this.management();
       if (
-        (method !== 'local' && method !== 'cloud') ||
+        (method !== 'local' && method !== 'cloud' && method !== 'account') ||
         !management ||
         this.accounts.loading() ||
         !this.accounts.canManage()
@@ -353,7 +353,8 @@ export class VintedAccountGridComponent {
           queryParamsHandling: 'merge',
           replaceUrl: true,
         });
-        management.openDialog(undefined, method);
+        if (method === 'local' && management.resumeLocalSetup()) return;
+        management.openDialog(undefined, method === 'account' ? undefined : method);
       });
     });
   }

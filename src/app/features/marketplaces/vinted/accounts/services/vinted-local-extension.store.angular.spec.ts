@@ -53,6 +53,7 @@ describe('Lokale Vinted-Freigabe', () => {
       typeof signal<{ boundConnectionId: string; state: string } | null | undefined>
     >;
     installed: ReturnType<typeof signal<boolean>>;
+    checkInstallation: ReturnType<typeof vi.fn>;
   };
   let refresh: ReturnType<typeof vi.fn>;
   beforeEach(async () => {
@@ -72,6 +73,7 @@ describe('Lokale Vinted-Freigabe', () => {
       cancel: vi.fn(),
       localAccount: signal({ boundConnectionId: localConnection.connectionId, state: 'linked' }),
       installed: signal(true),
+      checkInstallation: vi.fn(),
     };
     refresh = vi.fn().mockResolvedValue({
       ...localConnection,
@@ -126,6 +128,33 @@ describe('Lokale Vinted-Freigabe', () => {
     );
     expect(store.binding()).toEqual(binding);
     expect(store.imported()).toBeNull();
+  });
+  it('liest das angemeldete Vinted-Konto schon ohne Flipbase-Konto und übernimmt es ohne zweite Abfrage', async () => {
+    store.connection.set(null);
+    await settle();
+    const identity = await store.identify();
+    expect(identity).toEqual(prepared);
+    await loadConnection(localConnection);
+    await store.prepare(identity);
+    expect(store.prepared()).toEqual(prepared);
+    expect(bridge.request).toHaveBeenCalledExactlyOnceWith('FLIPBASE_VINTED_LOCAL_PREPARE');
+  });
+  it('wartet auf die nächste Statusmeldung der Erweiterung, aber nicht unbegrenzt', async () => {
+    vi.useFakeTimers();
+    try {
+      bridge.localAccount.set(null);
+      const reported = store.waitForBrowserProfile();
+      await vi.advanceTimersByTimeAsync(1_000);
+      bridge.localAccount.set({ boundConnectionId: localConnection.connectionId, state: 'linked' });
+      await vi.advanceTimersByTimeAsync(200);
+      expect(await reported).toBe(true);
+      bridge.localAccount.set(null);
+      const missing = store.waitForBrowserProfile();
+      await vi.advanceTimersByTimeAsync(5_200);
+      expect(await missing).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('liest explizit ein Gespräch ohne den Kontowechsel zu überholen', async () => {
     api.read.mockResolvedValue({ ...binding, messagesRead: true });

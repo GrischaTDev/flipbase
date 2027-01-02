@@ -10,7 +10,8 @@ import { VintedFavoriteSettingsComponent } from './messages/components/vinted-fa
 import { VintedMessageSettingsComponent } from './messages/components/vinted-message-settings/vinted-message-settings.component';
 import { VintedSettingsComponent } from './accounts/components/vinted-settings/vinted-settings.component';
 import { VintedLocalConnectComponent } from './accounts/components/vinted-local-connect/vinted-local-connect.component';
-import { VintedSetupComponent } from './accounts/components/vinted-setup/vinted-setup.component';
+import { VintedFirstAccountComponent } from './accounts/components/vinted-first-account/vinted-first-account.component';
+import { VintedLocalSetupComponent } from './accounts/components/vinted-local-setup/vinted-local-setup.component';
 import { VintedLocalExtensionApiService } from './accounts/services/vinted-local-extension-api.service';
 import { VintedMessagingApiService } from './messages/services/vinted-messaging-api.service';
 import { VintedLocalExtensionBridge } from './accounts/services/vinted-local-extension-bridge';
@@ -211,8 +212,12 @@ beforeAll(async () => {
       path: 'src/app/features/marketplaces/vinted/listings/components/vinted-listing-age/vinted-listing-age.component.ts',
     },
     {
-      type: VintedSetupComponent,
-      path: 'src/app/features/marketplaces/vinted/accounts/components/vinted-setup/vinted-setup.component.ts',
+      type: VintedFirstAccountComponent,
+      path: 'src/app/features/marketplaces/vinted/accounts/components/vinted-first-account/vinted-first-account.component.ts',
+    },
+    {
+      type: VintedLocalSetupComponent,
+      path: 'src/app/features/marketplaces/vinted/accounts/components/vinted-local-setup/vinted-local-setup.component.ts',
     },
     {
       type: VintedLocalConnectComponent,
@@ -460,7 +465,7 @@ beforeEach(() => {
             { path: '', redirectTo: 'accounts', pathMatch: 'full' },
             { path: 'accounts', component: VintedAccountGridComponent },
             { path: 'settings', component: VintedSettingsComponent },
-            { path: 'setup', component: VintedSetupComponent },
+            { path: 'setup', redirectTo: 'accounts', pathMatch: 'full' },
             { path: 'manage', redirectTo: 'accounts', pathMatch: 'full' },
             {
               path: 'feedback',
@@ -588,7 +593,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     ).toHaveBeenCalledWith({
       workspaceId: TestBed.inject(WorkspaceService).currentWorkspace()?.id,
     });
-    expect(element.querySelector('app-vinted-setup')).toBeNull();
+    expect(element.querySelector('app-vinted-first-account')).toBeNull();
     expect(api.readSnapshot).not.toHaveBeenCalled();
   });
 
@@ -785,14 +790,13 @@ describe('Vinted-Bereich in Flipbase', () => {
     expect(element.textContent).toContain('Du bleibst bei Vinted angemeldet');
     expect(localApi.revoke).not.toHaveBeenCalled();
   });
-  it('öffnet den lesenden lokalen Piloten ohne Cloudanmeldung und ohne erfundenen Store-Link', async () => {
+  it('öffnet die lokale Einrichtung ohne Cloudanmeldung', async () => {
     const { element } = await render(
       `/marketplaces/vinted/local-connect/${fixtureConnections[0].connectionId}`,
     );
     expect(element.textContent).toContain('Profil und Inserate aus Deinem Browserprofil');
-    expect(element.textContent).toContain('24 Stunden');
+    expect(element.textContent).toContain('Erweiterung installieren');
     expect(element.querySelector('app-vinted-cloud-browser')).toBeNull();
-    expect(element.querySelector('a[href*="chromewebstore"]')).toBeNull();
     expect(browserApi.available).not.toHaveBeenCalled();
     expect(browserApi.syncConnection).not.toHaveBeenCalled();
     expect(
@@ -887,7 +891,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     expect(element.textContent).toContain('Konto lokal verknüpft');
     expect(element.textContent).toContain('Jetzt synchronisieren');
     expect(element.textContent).toContain('Arbeitstab automatisch');
-    expect(element.textContent).not.toContain('1. Erweiterung installieren');
+    expect(element.textContent).not.toContain('Erweiterung installieren');
     expect(element.querySelector('a[href="https://www.vinted.de/"]')).toBeNull();
   });
   it('übernimmt nach einem Kontowechsel kein verspätetes lokales Synchronisierungsergebnis', async () => {
@@ -963,29 +967,17 @@ describe('Vinted-Bereich in Flipbase', () => {
     expect(element.querySelector('app-vinted-account-grid dd')).toBeNull();
     expect(browserApi.syncConnection).not.toHaveBeenCalled();
   });
-  it('führt beim ersten Einstieg durch die Erweiterungseinrichtung statt zur Cloudanmeldung', async () => {
+  it('führt beim ersten Einstieg direkt zum Dialog „Konto hinzufügen“', async () => {
     api.listConnections.mockResolvedValue({ canManage: true, connections: [] });
-    const { element } = await render('/marketplaces/vinted');
-    expect(element.querySelector('app-vinted-setup')).not.toBeNull();
-    expect(element.textContent).toContain('Erweiterung installieren');
+    const { element, harness } = await render('/marketplaces/vinted');
     expect(element.querySelector('app-vinted-cloud-browser')).toBeNull();
-    expect(element.querySelector('a[href*="chromewebstore"]')).toBeNull();
-    expect(
-      element.querySelector('app-vinted-setup a[href^="/marketplaces/vinted/accounts"]'),
-    ).toBeNull();
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        source: window,
-        origin: location.origin,
-        data: { type: 'FLIPBASE_EXTENSION_STATUS', installed: true, vintedLocal: true },
-      }),
-    );
-    TestBed.tick();
-    expect(
-      element.querySelector('app-vinted-setup a[href^="/marketplaces/vinted/accounts"]'),
-    ).not.toBeNull();
-    expect(element.querySelector('a[href="https://www.vinted.de/"]')?.getAttribute('target')).toBe(
-      '_blank',
+    const add = element.querySelector<HTMLAnchorElement>('app-vinted-first-account a');
+    expect(add?.textContent).toContain('Konto hinzufügen');
+    add?.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(element.querySelector('app-modal-shell')?.textContent).toContain(
+      'Vinted-Konto hinzufügen',
     );
   });
   it.each(['messages', 'overview', 'profile', 'sales', 'activity'])(
@@ -1575,24 +1567,8 @@ describe('Vinted-Bereich in Flipbase', () => {
       ),
     ).toEqual(['Testkonto B', 'Testkonto A']);
   });
-  it('legt ein neues Konto lokal an, auch wenn der Cloudbrowser nicht verfügbar ist', async () => {
+  it('richtet ein Konto lokal ein, auch wenn der Cloudbrowser nicht verfügbar ist', async () => {
     cloudApi.available.mockResolvedValue(false);
-    const created = {
-      ...fixtureConnections[1],
-      displayName: 'Mein Konto',
-      externalAccountId: null,
-    };
-    api.listConnections.mockResolvedValue({
-      canManage: true,
-      connections: [fixtureConnections[0]],
-    });
-    api.createConnection.mockImplementation(async () => {
-      api.listConnections.mockResolvedValue({
-        canManage: true,
-        connections: [fixtureConnections[0], created],
-      });
-      return created;
-    });
     const { element, harness } = await render('/marketplaces/vinted/manage');
     [...element.querySelectorAll<HTMLButtonElement>('button')]
       .find((button) => button.textContent?.includes('Konto hinzufügen'))
@@ -1607,11 +1583,10 @@ describe('Vinted-Bereich in Flipbase', () => {
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await harness.fixture.whenStable();
     harness.detectChanges();
-    expect(harness.routeNativeElement?.querySelector('app-vinted-local-connect')).not.toBeNull();
-    expect(harness.routeNativeElement?.textContent).toContain('Kontoverbindung: Mein Konto');
-    expect(harness.routeNativeElement?.querySelector('app-vinted-cloud-browser')).toBeNull();
+    expect(element.querySelector('[role="dialog"] app-vinted-local-setup')).not.toBeNull();
+    expect(element.querySelector('app-vinted-cloud-browser')).toBeNull();
     expect(browserApi.available).not.toHaveBeenCalled();
-    expect(api.createConnection).toHaveBeenCalledWith(created.workspaceId, 'Mein Konto');
+    expect(api.createConnection).not.toHaveBeenCalled();
   });
   it('wechselt im Kontodialog bei Cloudauswahl zur zugehörigen Anmeldung', async () => {
     api.listConnections.mockResolvedValue({ canManage: true, connections: [] });
@@ -1664,50 +1639,6 @@ describe('Vinted-Bereich in Flipbase', () => {
       expect(harness.routeNativeElement?.querySelector('app-vinted-cloud-browser')).not.toBeNull();
     });
     expect(harness.routeNativeElement?.querySelector('[role="dialog"]')).not.toBeNull();
-  });
-  it('behält den Namen bei, wenn das lokale Anlegen vom Server abgelehnt wird', async () => {
-    api.createConnection.mockRejectedValue(new MarketplaceApiError('unavailable'));
-    const { element, harness } = await render('/settings/marketplaces');
-    [...element.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent?.includes('Konto hinzufügen'))
-      ?.click();
-    harness.detectChanges();
-    const component = harness.fixture.debugElement.query(By.directive(MarketplaceAccountsComponent))
-      .componentInstance as MarketplaceAccountsComponent;
-    component.selectConnectionMethod('local');
-    component.name.setValue('Mein Konto');
-    await component.save();
-    harness.detectChanges();
-    expect(component.name.value).toBe('Mein Konto');
-    expect(component.dialog()?.mode).toBe('create');
-    expect(element.querySelector('[role="alert"]')).not.toBeNull();
-    expect(element.querySelector('app-vinted-cloud-browser')).toBeNull();
-    expect(browserApi.available).not.toHaveBeenCalled();
-  });
-  it('öffnet nach dem Schließen des Dialogs keine verspätet angelegte lokale Verbindung', async () => {
-    let finishCreate: ((account: (typeof fixtureConnections)[0]) => void) | undefined;
-    api.createConnection.mockReturnValue(
-      new Promise<(typeof fixtureConnections)[0]>((resolve) => {
-        finishCreate = resolve;
-      }),
-    );
-    const { element, harness } = await render('/settings/marketplaces');
-    [...element.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent?.includes('Konto hinzufügen'))
-      ?.click();
-    harness.detectChanges();
-    const component = harness.fixture.debugElement.query(By.directive(MarketplaceAccountsComponent))
-      .componentInstance as MarketplaceAccountsComponent;
-    component.selectConnectionMethod('local');
-    component.name.setValue('Mein Konto');
-    const saving = component.save();
-    component.closeDialog();
-    finishCreate?.(fixtureConnections[1]);
-    await saving;
-    harness.detectChanges();
-    expect(component.dialog()).toBeNull();
-    expect(harness.routeNativeElement?.querySelector('app-marketplace-accounts')).not.toBeNull();
-    expect(harness.routeNativeElement?.querySelector('app-vinted-local-connect')).toBeNull();
   });
   it('öffnet nur die zum Link gehörende Kontoverbindung', async () => {
     const { element } = await render(

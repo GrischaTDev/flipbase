@@ -52,13 +52,6 @@ describe('Vinted-Bereichsgrenzen', () => {
     expect(isVintedNavigationActive('/marketplaces/vinted/statistics', url)).toBe(true);
     expect(isVintedNavigationActive('/marketplaces/vinted/listings', url)).toBe(false);
   });
-  it('behält Einrichtung außerhalb des täglichen Menüs', () => {
-    expect(
-      VINTED_WORKSPACE_NAVIGATION_GROUPS.flatMap((group) => group.items).some(
-        (item) => item.path === '/marketplaces/vinted/setup',
-      ),
-    ).toBe(false);
-  });
   it.each([
     ['/marketplaces/vinted?connectionId=account-a', true],
     ['/marketplaces/vinted/local-connect/account-a', true],

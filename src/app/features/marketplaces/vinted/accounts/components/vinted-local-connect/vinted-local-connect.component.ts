@@ -1,5 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
@@ -8,10 +15,17 @@ import { NoticeBannerComponent } from '../../../../../../shared/components/notic
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedLocalExtensionBridge } from '../../services/vinted-local-extension-bridge';
 import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
+import { VintedLocalSetupComponent } from '../vinted-local-setup/vinted-local-setup.component';
 
 @Component({
   selector: 'app-vinted-local-connect',
-  imports: [DatePipe, ButtonComponent, CardComponent, NoticeBannerComponent],
+  imports: [
+    DatePipe,
+    ButtonComponent,
+    CardComponent,
+    NoticeBannerComponent,
+    VintedLocalSetupComponent,
+  ],
   templateUrl: './vinted-local-connect.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
@@ -30,12 +44,13 @@ export class VintedLocalConnectComponent {
         .connections()
         .find((account) => account.connectionId === this.parameters().get('connectionId')) ?? null,
   );
-  readonly otherProfileAccount = computed(() => {
+  /** Bleibt bis zum Abschluss offen, auch wenn die Freigabe währenddessen schon gültig wird. */
+  readonly setupOpen = signal(false);
+  readonly showSetup = computed(() => {
     const binding = this.extension.localAccount();
-    const connection = this.connection();
-    return binding && connection && binding.boundConnectionId !== connection.connectionId
-      ? binding
-      : null;
+    const boundElsewhere =
+      binding !== undefined && binding?.boundConnectionId !== this.connection()?.connectionId;
+    return this.setupOpen() || !this.local.hasValidBinding() || boundElsewhere;
   });
   constructor() {
     this.extension.checkInstallation();

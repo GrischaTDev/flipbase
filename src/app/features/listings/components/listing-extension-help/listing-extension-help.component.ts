@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { BROWSER_EXTENSION_STORE_URL } from '../../../../core/config/browser-extension-store';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 
@@ -12,6 +13,7 @@ import { ModalShellComponent } from '../../../../shared/components/modal-shell/m
   },
 })
 export class ListingExtensionHelpComponent {
+  protected readonly storeUrl = BROWSER_EXTENSION_STORE_URL;
   readonly open = input(false);
   readonly checking = input(false);
   readonly available = input(false);

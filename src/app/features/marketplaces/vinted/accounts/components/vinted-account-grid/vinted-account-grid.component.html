@@ -373,7 +373,7 @@
     </div>
   </app-card>
 } @else if (!accounts.loading() && !accounts.error()) {
-  <app-vinted-setup />
+  <app-vinted-first-account />
 }
 @if (cloudHintAccount(); as account) {
   <app-modal-shell

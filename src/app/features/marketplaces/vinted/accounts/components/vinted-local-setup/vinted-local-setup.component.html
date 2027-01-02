@@ -1,0 +1,115 @@
+<div class="space-y-4">
+  @switch (stage()) {
+    @case ('extension') {
+      <h3 class="text-base font-bold tracking-tight text-fb-text-primary">
+        Erweiterung installieren
+      </h3>
+      @if (installable) {
+        <ol class="list-decimal space-y-2 pl-5 text-sm leading-6 text-fb-text-secondary">
+          <li>Klicke auf „Erweiterung installieren“. Der Chrome Web Store öffnet sich.</li>
+          <li>Klicke dort auf „Hinzufügen“ und bestätige die Installation.</li>
+          <li>Komm zu diesem Tab zurück. Flipbase erkennt die Erweiterung automatisch.</li>
+        </ol>
+        <p role="status" class="flex items-center gap-2 text-sm text-fb-text-secondary">
+          @if (extension.checkingInstallation()) {
+            <app-loading-indicator />Erweiterung wird gesucht …
+          } @else {
+            Noch keine Erweiterung erkannt.
+          }
+        </p>
+      } @else {
+        <app-notice-banner>
+          Die Erweiterung läuft nur am Computer in Chrome, Edge oder Brave. Öffne Flipbase dort und
+          füge Dein Vinted-Konto hinzu.
+        </app-notice-banner>
+      }
+    }
+    @case ('account') {
+      <app-badge tone="success">Erweiterung erkannt</app-badge>
+      <h3 class="text-base font-bold tracking-tight text-fb-text-primary">
+        Vinted-Konto verbinden
+      </h3>
+      @if (otherProfileAccount(); as binding) {
+        <app-notice-banner announcement="alert">
+          Dieses Browserprofil ist bereits mit
+          {{ binding.boundUsername ? '@' + binding.boundUsername : 'einem anderen Vinted-Konto' }}
+          verknüpft. Verwende für dieses Konto ein anderes Browserprofil und installiere die
+          Erweiterung dort.
+        </app-notice-banner>
+      } @else {
+        <ol class="list-decimal space-y-2 pl-5 text-sm leading-6 text-fb-text-secondary">
+          <li>Melde Dich in diesem Browser bei Deinem Vinted-Konto an.</li>
+          <li>Klicke auf „Konto verbinden“ und bestätige das Fenster der Erweiterung.</li>
+        </ol>
+      }
+      @if (progress(); as current) {
+        <p role="status" class="flex items-center gap-2 text-sm text-fb-text-primary">
+          <app-loading-indicator />
+          @switch (current) {
+            @case ('account') {
+              Vinted-Konto wird geprüft …
+            }
+            @case ('confirmation') {
+              Bestätige &#64;{{ username() }} im Fenster der Erweiterung.
+            }
+            @case ('import') {
+              Profil und Inserate werden übernommen …
+            }
+          }
+        </p>
+      }
+    }
+    @case ('done') {
+      <div role="status" class="space-y-2">
+        <app-badge tone="success">Verbunden</app-badge>
+        <h3 class="text-base font-bold tracking-tight text-fb-text-primary">
+          &#64;{{ username() }} ist verbunden
+        </h3>
+        <p class="text-sm text-fb-text-secondary">
+          {{ importedListings() }}
+          {{ importedListings() === 1 ? 'Inserat' : 'Inserate' }} übernommen.
+        </p>
+      </div>
+    }
+  }
+  @if (visibleError(); as message) {
+    <app-notice-banner announcement="alert">{{ message }}</app-notice-banner>
+  }
+  @if (!actionsInFooter()) {
+    <div class="flex flex-wrap gap-2">
+      <ng-container [ngTemplateOutlet]="actionsTemplate" />
+    </div>
+  }
+</div>
+
+<ng-template #actionsTemplate>
+  @switch (stage()) {
+    @case ('extension') {
+      @if (installable) {
+        @if (installationStarted()) {
+          <app-button (clicked)="reloadPage()">Erneut prüfen</app-button>
+        }
+        <app-button
+          variant="primary"
+          [href]="storeUrl"
+          target="_blank"
+          (clicked)="startInstallation()"
+          >Erweiterung installieren</app-button
+        >
+      }
+    }
+    @case ('account') {
+      <app-button href="https://www.vinted.de/" target="_blank">Vinted öffnen</app-button>
+      <app-button
+        variant="primary"
+        [loading]="progress() !== null"
+        [disabled]="otherProfileAccount() !== null"
+        (clicked)="connect()"
+        >Konto verbinden</app-button
+      >
+    }
+    @case ('done') {
+      <app-button variant="primary" (clicked)="finished.emit()">Fertig</app-button>
+    }
+  }
+</ng-template>

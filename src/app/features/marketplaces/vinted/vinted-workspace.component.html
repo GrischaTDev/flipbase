@@ -51,7 +51,7 @@
         aria-hidden="true"
       />
     }
-    @if (showingSetup() || showingLocalConnection() || showingCloudConnection()) {
+    @if (showingLocalConnection() || showingCloudConnection()) {
       @if (!teamSeller()) {
         <app-button header-actions link="/marketplaces/vinted/accounts">Alle Konten</app-button>
       }
@@ -137,7 +137,7 @@
     />
   } @else if (!store.loading() && !store.error()) {
     @if (!teamSeller()) {
-      <app-vinted-setup />
+      <app-vinted-first-account />
     }
   }
 </div>

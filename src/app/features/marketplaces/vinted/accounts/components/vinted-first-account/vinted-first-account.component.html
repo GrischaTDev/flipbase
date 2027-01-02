@@ -1,0 +1,12 @@
+<app-card
+  title="Willkommen bei Vinted in Flipbase"
+  subtitle="Verbinde Dein erstes Vinted-Konto und verwalte Inserate und Nachrichten an einem Ort."
+>
+  <app-button
+    variant="primary"
+    link="/marketplaces/vinted/accounts"
+    [queryParams]="addAccountParams"
+    [disabled]="!accounts.canManage()"
+    >Konto hinzufügen</app-button
+  >
+</app-card>

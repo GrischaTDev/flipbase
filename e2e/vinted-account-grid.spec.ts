@@ -81,16 +81,9 @@ for (const [width, theme] of [
       await expect(dialog.getByRole('radio', { name: /Cloudbrowser/ })).toBeDisabled();
       await dialog.getByRole('radio', { name: /Lokale Erweiterung/ }).click();
       await dialog.getByRole('textbox', { name: 'Interner Name in Flipbase' }).fill('Beta lokal');
-      await dialog
-        .getByRole('button', { name: 'Weiter zur lokalen Verbindung', exact: true })
-        .click();
-      await expect
-        .poll(() => calls.filter((call) => call.name === 'marketplace_create_connection').length)
-        .toBe(1);
-      await expect(page).toHaveURL(
-        /\/marketplaces\/vinted\/local-connect\/25000000-0000-4000-8000-000000000024$/,
-      );
-      await expect(page.locator('app-vinted-local-connect')).toBeVisible();
+      await dialog.getByRole('button', { name: 'Weiter', exact: true }).click();
+      await expect(dialog.locator('app-vinted-local-setup')).toBeVisible();
+      expect(calls.some((call) => call.name === 'marketplace_create_connection')).toBe(false);
       expect(calls.some((call) => call.name === 'browser_cloud_setup_begin')).toBe(false);
     });
   });

@@ -24,7 +24,12 @@ const legacyBusyMessages = new Set([
   'Ein lokaler Vorgang wird noch ausgeführt. Warte kurz und versuche es erneut.',
   'In diesem Vinted-Tab läuft bereits ein Abgleich.',
 ]);
+const statusRequestTypes: ReadonlySet<RequestType> = new Set([
+  'FLIPBASE_VINTED_LOCAL_READINESS',
+  'FLIPBASE_VINTED_LOCAL_RECHECK',
+]);
 interface PendingRequest {
+  readonly type: RequestType;
   readonly resolve: (result: unknown) => void;
   readonly reject: (error: Error) => void;
   readonly timer: ReturnType<typeof setTimeout>;
@@ -96,12 +101,14 @@ export class VintedLocalExtensionBridge {
       this.cancel();
     });
   }
+  /** Ein Kontowechsel beendet offene Kontovorgänge, aber nicht die allgemeine Statusabfrage. */
   cancel(): void {
-    for (const request of this.pending.values()) {
+    for (const [requestId, request] of this.pending) {
+      if (!this.destroyed && statusRequestTypes.has(request.type)) continue;
       clearTimeout(request.timer);
+      this.pending.delete(requestId);
       request.reject(new Error('Die lokale Verbindungsansicht wurde geschlossen oder gewechselt.'));
     }
-    this.pending.clear();
   }
   checkInstallation(): void {
     if (this.destroyed) return;
@@ -128,11 +135,11 @@ export class VintedLocalExtensionBridge {
         this.pending.delete(requestId);
         reject(
           new Error(
-            'Die Erweiterung hat nicht geantwortet. Prüfe, ob der lokale Pilot installiert und Vinted in diesem Browserprofil geöffnet ist.',
+            'Die Erweiterung hat nicht geantwortet. Prüfe, ob sie installiert und Vinted in diesem Browserprofil geöffnet ist.',
           ),
         );
       }, 60_000);
-      this.pending.set(requestId, { resolve, reject, timer });
+      this.pending.set(requestId, { type, resolve, reject, timer });
       window.postMessage(
         { type, requestId, ...(payload === undefined ? {} : { payload }) },
         location.origin,

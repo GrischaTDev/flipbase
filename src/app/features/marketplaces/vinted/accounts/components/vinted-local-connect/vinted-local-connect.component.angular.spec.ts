@@ -13,6 +13,10 @@ import {
   type VintedLocalAccountStatus,
 } from '../../services/vinted-local-extension-bridge';
 import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
+import { VintedLocalSetupComponent } from '../vinted-local-setup/vinted-local-setup.component';
+import { AuthService } from '../../../../../../core/services/auth.service';
+import { WorkspaceService } from '../../../../../../core/services/workspace.service';
+import { BadgeComponent } from '../../../../../../shared/components/badge/badge.component';
 import { createMarketplaceFixtures } from '../../../../shared/testing/marketplace-fixtures';
 import { VintedLocalConnectComponent } from './vinted-local-connect.component';
 
@@ -22,7 +26,8 @@ const account = {
   executionMode: 'local' as const,
 };
 const profileAccount = signal<VintedLocalAccountStatus | null | undefined>(undefined);
-const prepare = vi.fn();
+const validBinding = signal(false);
+const identify = vi.fn().mockRejectedValue(new Error('Melde Dich zuerst an.'));
 let restore: (() => void) | undefined;
 beforeAll(async () => {
   restore = await prepareMarketplaceRendering([
@@ -30,6 +35,11 @@ beforeAll(async () => {
       type: VintedLocalConnectComponent,
       path: 'src/app/features/marketplaces/vinted/accounts/components/vinted-local-connect/vinted-local-connect.component.ts',
     },
+    {
+      type: VintedLocalSetupComponent,
+      path: 'src/app/features/marketplaces/vinted/accounts/components/vinted-local-setup/vinted-local-setup.component.ts',
+    },
+    { type: BadgeComponent, path: 'src/app/shared/components/badge/badge.component.ts' },
     { type: ButtonComponent, path: 'src/app/shared/components/button/button.component.ts' },
     { type: CardComponent, path: 'src/app/shared/components/card/card.component.ts' },
     {
@@ -43,6 +53,7 @@ beforeEach(() => {
   TestBed.resetTestingModule();
   vi.clearAllMocks();
   profileAccount.set(undefined);
+  validBinding.set(false);
   const parameters = convertToParamMap({ connectionId: account.connectionId });
   TestBed.configureTestingModule({
     providers: [
@@ -61,6 +72,11 @@ beforeEach(() => {
           selectConnection: vi.fn(),
         },
       },
+      { provide: AuthService, useValue: { currentUser: signal({ id: 'operator' }) } },
+      {
+        provide: WorkspaceService,
+        useValue: { currentWorkspace: signal({ id: account.workspaceId }) },
+      },
       {
         provide: VintedLocalExtensionBridge,
         useValue: {
@@ -77,13 +93,12 @@ beforeEach(() => {
           connection: signal(null),
           error: signal(null),
           notice: signal(null),
-          prepared: signal(null),
           binding: signal(null),
           imported: signal(null),
           busy: signal(false),
-          hasValidBinding: () => false,
+          hasValidBinding: validBinding,
           canRevoke: () => false,
-          prepare,
+          identify,
         },
       },
     ],
@@ -94,36 +109,40 @@ function render() {
   fixture.detectChanges();
   return fixture;
 }
-it('führt die vorbereitete Verbindung durch Profilprüfung und Freigabe ohne weitere Kontoanlage', () => {
-  const fixture = render();
-  expect(fixture.nativeElement.textContent).toContain('Chrome oder');
-  expect(fixture.nativeElement.textContent).toContain('Brave');
-  expect(fixture.nativeElement.textContent).toContain('Entpackte Erweiterung laden');
-  expect(fixture.nativeElement.textContent).toContain('Vorbereitete Verbindung bestätigen');
-  expect(fixture.nativeElement.textContent).not.toContain('Logo-Blase');
-  expect(fixture.nativeElement.textContent).toContain('Nachrichtenzugriff freigeben');
-  expect(fixture.nativeElement.textContent).not.toContain(
-    'Postfach, Verkäufe und automatische Aktionen',
+function connectButton(root: HTMLElement): HTMLButtonElement | undefined {
+  return [...root.querySelectorAll('button')].find((element) =>
+    element.textContent?.includes('Konto verbinden'),
   );
+}
+it('führt ohne gültige Freigabe direkt durch die gemeinsame Einrichtung', () => {
+  const root = render().nativeElement as HTMLElement;
+  expect(root.querySelector('app-vinted-local-setup')).not.toBeNull();
+  expect(root.textContent).toContain('Erweiterung erkannt');
+  expect(root.textContent).not.toContain('Entwicklermodus');
+  expect(root.textContent).not.toContain('Jetzt synchronisieren');
 });
-it('verhindert Kontoprüfung für ein anders verknüpftes Browserprofil', () => {
+it('zeigt bei gültiger Freigabe die Verwaltung statt der Einrichtung', () => {
+  validBinding.set(true);
+  const root = render().nativeElement as HTMLElement;
+  expect(root.querySelector('app-vinted-local-setup')).toBeNull();
+  expect(root.textContent).toContain('Jetzt synchronisieren');
+  expect(root.textContent).toContain('Nachrichtenzugriff freigeben');
+});
+it('verhindert das Verbinden in einem anders verknüpften Browserprofil', () => {
   profileAccount.set({
     boundUsername: 'andereskonto',
     boundConnectionId: '35000000-0000-4000-8000-000000000022',
     expiresAt: '2026-10-07T10:00:00.000Z',
     state: 'linked',
   });
-  const fixture = render();
-  expect(fixture.nativeElement.textContent).toContain('@andereskonto');
-  const button = [...fixture.nativeElement.querySelectorAll('button')].find(
-    (element: HTMLButtonElement) =>
-      element.textContent?.includes('Angemeldetes Vinted-Konto prüfen'),
-  ) as HTMLButtonElement | undefined;
+  const root = render().nativeElement as HTMLElement;
+  expect(root.textContent).toContain('@andereskonto');
+  const button = connectButton(root);
   expect(button?.disabled).toBe(true);
   button?.click();
-  expect(prepare).not.toHaveBeenCalled();
+  expect(identify).not.toHaveBeenCalled();
 });
-it('erlaubt die erneute Prüfung der vorhandenen Profilverknüpfung', () => {
+it('erneuert eine abgelaufene Verknüpfung desselben Browserprofils', async () => {
   profileAccount.set({
     boundUsername: null,
     boundConnectionId: account.connectionId,
@@ -131,11 +150,11 @@ it('erlaubt die erneute Prüfung der vorhandenen Profilverknüpfung', () => {
     state: 'expired',
   });
   const fixture = render();
-  const button = [...fixture.nativeElement.querySelectorAll('button')].find(
-    (element: HTMLButtonElement) =>
-      element.textContent?.includes('Angemeldetes Vinted-Konto prüfen'),
-  ) as HTMLButtonElement | undefined;
+  const button = connectButton(fixture.nativeElement);
   expect(button?.disabled).toBe(false);
   button?.click();
-  expect(prepare).toHaveBeenCalledOnce();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  expect(identify).toHaveBeenCalledOnce();
+  expect(fixture.nativeElement.textContent).toContain('Melde Dich zuerst an.');
 });
