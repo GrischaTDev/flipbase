@@ -296,6 +296,53 @@ test('wartet auf die aktive Kaufaktion und erkennt eine vollständig aus dem Gel
   }
 });
 
+test('wechselt mit vollständigem Guthaben von Hauslieferung zu „Wähle eine Abholstelle“ und prüft erst nach der Wahl die Summe', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await browser.newPage();
+    const wallet = checkoutPage
+      .replace(/<aside>[\s\S]*?<\/aside>/, checkoutSummary)
+      .replace('Abholstelle auswählen', 'Wähle eine Abholstelle')
+      .replace('PayPal , Ändern', 'Informationen zur Zahlungsmethode');
+    let opens = 0;
+    await page.route('**/*', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/v2/users/current')
+        return route.fulfill({ json: { user: { id: 123, login: 'fixture' } } });
+      if (path !== '/checkout') return route.abort();
+      opens++;
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: wallet });
+    });
+    const checkout = vintedBrowserActions(browser).checkout!;
+    const authorize = async () => undefined;
+    const start = await checkout(
+      '123',
+      { kind: 'open', sellerId: '4', priceCents: 5500, itemId: '88' },
+      authorize,
+      { transactionId: '22', purchaseId: 'example_1234567890123' },
+    );
+    assert.equal(start.delivery, 'home');
+    assert.equal(start.totalCents, 0);
+    const pickup = await checkout('123', { kind: 'delivery', delivery: 'pickup' }, authorize);
+    assert.equal(pickup.delivery, 'pickup');
+    assert.equal(pickup.shipping, null);
+    assert.equal(pickup.canPay, false);
+    const stations = await checkout('123', { kind: 'shipping' }, authorize);
+    const result = await checkout(
+      '123',
+      { kind: 'choose', choice: stations.choices[0]! },
+      authorize,
+    );
+    assert.equal(result.shipping, stations.choices[0]);
+    assert.equal(result.totalCents, 0);
+    assert.equal(result.balanceCents, 6364);
+    assert.equal(result.payment, null);
+    assert.equal(opens, 1);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('wartet auf Dienst, Preis und Zahlungsart und akzeptiert dieselbe Abholstelle erneut', async () => {
   const browser = await firefox.launch();
   try {
@@ -410,6 +457,102 @@ test('liest bei stehen gebliebener Zahlungsart nur dieselbe Kasse nach und verwi
     await assert.rejects(checkout('123', choice, authorize));
     await assert.rejects(checkout('123', { kind: 'pay', quote: confirmed.quote }, authorize));
     assert.deepEqual({ opens, summaries, payments }, { opens: 1, summaries: 3, payments: 0 });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('übernimmt denselben Entwurf für Abholstelle und Zahlungsart ohne erneuten Kaufklick', async () => {
+  const browser = await firefox.launch();
+  try {
+    for (const blocked of [false, true]) {
+      const context = await browser.newContext();
+      const requests: string[] = [];
+      const purchaseId = 'example_1234567890123';
+      await context.route('**/*', async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.pathname === '/api/v2/users/current')
+          return route.fulfill({ json: { user: { id: 123, login: 'fixture' } } });
+        requests.push(request.method() + ' ' + url.pathname + url.search);
+        if (url.pathname === '/items/88')
+          return route.fulfill({
+            contentType: 'text/html',
+            body: '<meta name="csrf-token" content="fixture">' + itemPage,
+          });
+        if (url.pathname === '/api/v2/purchases/checkout/build') {
+          assert.deepEqual(request.postDataJSON(), {
+            purchase_items: [{ id: '22', type: 'transaction' }],
+          });
+          return route.fulfill({
+            headers: {
+              'access-control-allow-origin': 'https://www.vinted.de',
+              'access-control-allow-credentials': 'true',
+            },
+            json: {
+              code: 0,
+              checkout: {
+                id: purchaseId,
+                components: { order_summary_v2: { order_items: [{ id: 88 }] } },
+              },
+            },
+          });
+        }
+        if (url.pathname === '/checkout')
+          return route.fulfill({
+            contentType: 'text/html; charset=utf-8',
+            body: checkoutPage
+              .replace('id="pickup"', 'id="pickup" checked')
+              .replace('id="home" checked', 'id="home"')
+              .replace('DHL 5,19 € Hauslieferung, Ändern', 'Wähle eine Abholstelle')
+              .replace(
+                '<div id="methods" hidden>',
+                '<div id="methods" role="radiogroup" aria-label="Andere Zahlungsmethoden" hidden><label><input type="radio" name="type" checked>PayPal</label>',
+              )
+              .replace(
+                'type="radio" onchange="payment.textContent=',
+                'type="radio" name="type" data-inactive="payment.textContent=',
+              ),
+          });
+        return route.abort();
+      });
+      await context.newPage();
+      const commands = new BrowserSessionCommands(vintedBrowserActions(browser));
+      const actions = isolatedBrowserActions({ request: (input) => commands.request(input) });
+      const authorize = async () => undefined;
+      const initial = await actions.checkout!(
+        '123',
+        { kind: 'open', sellerId: '4', priceCents: 5500, itemId: '88' },
+        authorize,
+        { transactionId: '22', purchaseId: blocked ? null : purchaseId },
+      );
+      assert.equal(initial.canPay, false);
+      assert.equal(initial.delivery, 'pickup');
+      const stations = await actions.checkout!('123', { kind: 'shipping' }, authorize);
+      const point = await actions.checkout!(
+        '123',
+        { kind: 'choose', choice: stations.choices[0]! },
+        authorize,
+      );
+      assert.equal(point.shipping, 'DHL 5,19 € Testweg 1 Abholstelle');
+      const payment = await actions.checkout!('123', { kind: 'payment' }, authorize);
+      assert.deepEqual(payment.choices, ['PayPal', 'Klarna']);
+      const changed = await actions.checkout!(
+        '123',
+        { kind: 'choose', choice: 'Klarna' },
+        authorize,
+      );
+      assert.equal(changed.payment, 'Klarna');
+      assert.equal(changed.totalCents, 3964);
+      assert.notEqual(changed.quote, initial.quote);
+      const again = await actions.checkout!('123', { kind: 'payment' }, authorize);
+      assert.deepEqual(again.choices, payment.choices);
+      assert.deepEqual(requests, [
+        ...(blocked ? ['GET /items/88', 'POST /api/v2/purchases/checkout/build'] : []),
+        'GET /checkout?purchase_id=' + purchaseId + '&order_id=22&order_type=transaction',
+      ]);
+      await context.close();
+    }
   } finally {
     await browser.close();
   }

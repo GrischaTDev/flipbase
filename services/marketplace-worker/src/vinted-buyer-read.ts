@@ -513,6 +513,14 @@ async function readBuyerPricing(
   });
 }
 
+export function buyerListingFromHtml(html: string, itemId: string) {
+  const scripts = Array.from(
+    html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi),
+    (match) => match[1]!,
+  );
+  return buyerListing(scripts, itemId);
+}
+
 async function readDirectBuyerItem(
   source: VintedDirectReader,
   itemId: string,
@@ -523,11 +531,7 @@ async function readDirectBuyerItem(
   if (article.status === 429)
     return { kind: 'rate_limited', retryAt: offerRetryAt(article.retryAfter) };
   if (article.status !== 200 || !article.isHtml) return invalid();
-  const scripts = Array.from(
-    article.body.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi),
-    (match) => match[1]!,
-  );
-  const listing = buyerListing(scripts, itemId);
+  const listing = buyerListingFromHtml(article.body, itemId);
   const { sellerId, priceCents, currency, canBuy } = listing;
   if (canBuy === null) return invalid();
   const age = parseVintedItemPagePublicationAgeLabel(article.body, itemId);
@@ -549,6 +553,12 @@ async function readDirectBuyerItem(
   return finishBuyerItem(source, item, true);
 }
 
+export function matchesBuyerAccount(current: unknown, accountId: string) {
+  return (
+    parseVintedAccountIdentity(current)?.id === accountId && !parseVintedAccountBan(current)?.banned
+  );
+}
+
 export async function readVintedBuyer(
   page: Page | VintedDirectReader,
   accountId: string,
@@ -558,10 +568,7 @@ export async function readVintedBuyer(
   async function checkAccount() {
     if (page instanceof VintedDirectReader) {
       const current = await readVintedJson(page, '/api/v2/users/current');
-      if (
-        parseVintedAccountIdentity(current)?.id !== accountId ||
-        parseVintedAccountBan(current)?.banned
-      )
+      if (!matchesBuyerAccount(current, accountId))
         throw new VintedBuyerIdentityError('Das gewählte Konto ist nicht verfügbar.');
       return;
     }

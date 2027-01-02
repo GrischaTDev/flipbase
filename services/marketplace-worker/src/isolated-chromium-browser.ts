@@ -17,6 +17,7 @@ import {
 } from './vinted-sync-direct-or-browser.ts';
 import { requestVintedShippingLabel } from './vinted-browser-shipping-label.ts';
 import { VintedDirectBlockPause } from './vinted-direct-block-pause.ts';
+import { openCheckoutSession } from './vinted-checkout-session.ts';
 
 interface IsolatedChromiumOptions {
   sessionImage?: string;
@@ -58,6 +59,7 @@ export class IsolatedChromiumBrowser {
   private readonly directReads = new VintedDirectBlockPause();
   // Ein abgelehnter Schein darf für den nächsten regulären Kontoabgleich keinen Browser erzwingen.
   private readonly shippingBlocks = new VintedDirectBlockPause();
+  private readonly checkoutBlocks = new VintedDirectBlockPause();
   constructor(options: IsolatedChromiumOptions) {
     this.options = options;
   }
@@ -127,6 +129,31 @@ export class IsolatedChromiumBrowser {
   async open(profileId: string, start?: 'checkout'): Promise<CloudBrowserHandle> {
     const lease = await this.options.profiles.acquire(profileId);
     this.leases.set(profileId, lease);
+    const { launcher, network } = this.options;
+    if (
+      start === 'checkout' &&
+      launcher.openDirectRead &&
+      this.checkoutBlocks.mayReadDirectly(profileId)
+    ) {
+      const route = await network.resolve(profileId).catch(() => undefined);
+      if (route?.kind === 'proxy' && route.server.startsWith('http:')) {
+        const proxy = { server: route.server, username: route.username, password: route.password };
+        return openCheckoutSession({
+          profileId,
+          policy: this.checkoutBlocks,
+          openDirect: (target) =>
+            launcher.openDirectRead!(lease.directory, proxy, undefined, target),
+          startBrowser: () => this.start(profileId, lease, 'checkout', route),
+          release: async (startAttempted) => {
+            if (this.leases.get(profileId) !== lease) return;
+            // Ein unbestätigter Start hält das Profil bis zum bestätigten Stopp gesperrt.
+            if (startAttempted) return this.stop(profileId);
+            await lease.confirmStopped();
+            this.leases.delete(profileId);
+          },
+        });
+      }
+    }
     return this.start(profileId, lease, start);
   }
 
@@ -174,6 +201,7 @@ export class IsolatedChromiumBrowser {
     profileId: string,
     lease: ChromiumProfileLease,
     start?: 'checkout',
+    route?: ChromiumProfileNetwork,
   ): Promise<CloudBrowserHandle> {
     let handle: CloudBrowserHandle;
     let phase: ChromiumStartError['phase'] = 'network';
@@ -183,7 +211,7 @@ export class IsolatedChromiumBrowser {
       ? await readLoginEnvironment(lease.directory, this.options.sessionImage)
       : undefined;
     try {
-      network = await this.options.network.resolve(profileId);
+      network = route ?? (await this.options.network.resolve(profileId));
       phase = 'launch';
       handle = await this.options.launcher.launch(lease.directory, {
         headless: false,

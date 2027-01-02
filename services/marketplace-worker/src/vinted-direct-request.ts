@@ -6,6 +6,17 @@ import { pathToFileURL } from 'node:url';
 import type { ShippingOrder, ShippingTarget } from './chromium-broker-client.ts';
 import { Impit } from 'impit';
 import {
+  checkoutPreparation,
+  inquiryUrl,
+  type PreparationStep,
+  type CheckoutPayload,
+} from './vinted-direct-checkout.ts';
+import {
+  checkoutBuildUrl,
+  parseCheckoutPreparation,
+  type CheckoutPreparation,
+} from './vinted-checkout-draft.ts';
+import {
   buyerOptionsUrl,
   buyerPricingBody,
   buyerPricingHeaders,
@@ -32,6 +43,7 @@ export type DirectReadBrowser = 'firefox';
 interface VintedRequestBody {
   token: string;
   body:
+    | CheckoutPayload['body']
     | ShippingOrder
     | ReturnType<typeof buyerPricingBody>
     | {
@@ -155,7 +167,10 @@ export const requestThroughProxy: DirectRequest = async (
     const request = (address: string) =>
       impit.fetch(address, {
         method: payload
-          ? url === buyerOptionsUrl || url === buyerPricingUrl
+          ? url === buyerOptionsUrl ||
+            url === buyerPricingUrl ||
+            url === inquiryUrl ||
+            url === checkoutBuildUrl
             ? 'POST'
             : 'PUT'
           : 'GET',
@@ -223,6 +238,7 @@ export const requestThroughProxy: DirectRequest = async (
 };
 
 interface DirectReadSession {
+  checkout?: ReturnType<typeof checkoutPreparation>;
   preview?: { itemId: string; token: string };
   shipping?: ShippingTarget & {
     shipmentId?: string;
@@ -236,7 +252,7 @@ interface DirectReadSession {
   accessExpiresAt: number | null;
 }
 
-/** Kurzlebiger Direktzugriff. Nur ein gebundener Versandauftrag darf einmalig einen Schein anfordern. */
+/** Schreibzugriffe sind ausschließlich an den jeweiligen Versand- oder Kassenauftrag gebunden. */
 export class VintedDirectRequests {
   private readonly sessions = new Map<string, DirectReadSession>();
   private readonly request: DirectRequest;
@@ -250,19 +266,28 @@ export class VintedDirectRequests {
     profileDirectory: string,
     proxy: DirectReadProxy,
     shipping?: ShippingTarget,
+    checkout?: CheckoutPreparation,
   ): { session: string; accessExpiresAt: number | null } {
+    if (shipping && checkout) throw new Error('Uneindeutiger Direktauftrag');
     this.close(profileId);
     const cookies = readVintedProfileCookies(profileDirectory);
     const accessExpiresAt = vintedAccessExpiresAt(cookies);
     const id = randomUUID();
-    this.sessions.set(profileId, {
+    const session: DirectReadSession = {
       id,
       ...(shipping ? { shipping: { ...shipping } } : {}),
       expiresAt: Date.now() + sessionLifetimeMs,
       cookies,
       proxy,
       accessExpiresAt,
-    });
+    };
+    if (checkout)
+      session.checkout = checkoutPreparation(
+        parseCheckoutPreparation(checkout),
+        (path, payload) => this.send(session, path, payload),
+        pageCsrfToken,
+      );
+    this.sessions.set(profileId, session);
     return { session: id, accessExpiresAt };
   }
 
@@ -275,6 +300,12 @@ export class VintedDirectRequests {
     return session;
   }
 
+  async prepareCheckout(profileId: string, sessionId: string, step: PreparationStep) {
+    const prepare = this.session(profileId, sessionId).checkout;
+    if (!prepare) throw new Error('Kassenauftrag fehlt');
+    return prepare(step);
+  }
+
   async read(
     profileId: string,
     sessionId: string,
@@ -282,6 +313,7 @@ export class VintedDirectRequests {
     offer?: unknown,
   ): Promise<VintedDirectResponse> {
     const session = this.session(profileId, sessionId);
+    if (session.checkout) throw new Error('Kassenauftrag erlaubt keine freien Abrufe');
     const target = session.shipping;
     if (offer !== undefined) {
       const input = offer as BuyerOptionsRead | null;
