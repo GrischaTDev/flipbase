@@ -1,6 +1,9 @@
 import type { SupabaseService } from '../../../../../core/services/supabase.service';
 
+export class MissingPhotoBackgroundError extends Error {}
+
 interface AiPhotoResponse {
+  readonly skipped?: 'no_background';
   readonly imageBase64: string;
   readonly imageMimeType: 'image/png';
 }
@@ -40,6 +43,8 @@ export async function requestAiPhoto(
       details && typeof details === 'object' && 'error' in details ? details.error : null;
     throw new AiPhotoRequestError(typeof code === 'string' ? code : '');
   }
+  if (body.action === 'extract-foreground' && data?.skipped === 'no_background')
+    throw new MissingPhotoBackgroundError();
   if (data?.imageMimeType !== 'image/png' || !data.imageBase64)
     throw new Error('OpenAI hat keine gültige Bildvorschau geliefert.');
   return new Blob([Uint8Array.from(atob(data.imageBase64), (char) => char.charCodeAt(0))], {

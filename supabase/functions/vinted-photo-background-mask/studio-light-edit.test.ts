@@ -85,6 +85,7 @@ function dependencies(
     authorize: () => Promise.resolve(true),
     openAiKey: () => 'key',
     reserve: unused,
+    reservePhoto: unused,
     save: unused,
     uploadMask: unused,
     downloadStoredMask: unused,

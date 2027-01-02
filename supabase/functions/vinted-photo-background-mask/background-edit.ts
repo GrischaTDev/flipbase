@@ -28,6 +28,7 @@ export class OpenAiBackgroundError extends Error {
 }
 
 export class UncertainForegroundError extends Error {}
+export class MissingBackgroundError extends UncertainForegroundError {}
 
 function pngSize(bytes: Uint8Array): string | null {
   if (
@@ -127,6 +128,7 @@ async function checkForegroundTransparency(bytes: Uint8Array): Promise<void> {
     if (alpha <= 4) transparent++;
     if (opaque >= minimum && transparent >= minimum) return;
   }
+  if (opaque >= width * height * 0.95) throw new MissingBackgroundError();
   throw new UncertainForegroundError('Keine ausreichend getrennte Artikelfläche.');
 }
 
@@ -148,6 +150,7 @@ export function backgroundEditParameters(input: BackgroundEditInput) {
       background: 'transparent',
       prompt: [
         prompts.photo_foreground_cutout,
+        'In close-ups, labels, stitching and the material around them belong to the same item. Never isolate a label from its fabric. When the item fills the photo, keep it opaque up to the edges. Do not invent a background.',
         edges,
         'Make the spaces between strands fully transparent, even inside the silhouette. Only actual material is opaque. Preserve semi-transparent fiber edges.',
       ].join('\n'),

@@ -2701,7 +2701,7 @@ test('ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau @mark
           limit: 1000,
           unknown: 0,
           estimatedUsd: 0.0004,
-          prices: { rewrite: 1, details: 2, 'generate-background': 25 },
+          prices: { rewrite: 1, details: 2, 'replace-background': 20 },
           recent: [],
         },
       });

@@ -1,3 +1,4 @@
+import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { assertEquals, assertNotEquals } from 'jsr:@std/assert@1';
 import {
   backgroundEditParameters,
@@ -5,8 +6,9 @@ import {
   OpenAiBackgroundError,
   parseAutomaticEditInput,
   UncertainForegroundError,
+  MissingBackgroundError,
 } from './background-edit.ts';
-import { createMaskHandler, type MaskDependencies } from './index.ts';
+import { createMaskHandler, reserveBackgroundPhoto, type MaskDependencies } from './index.ts';
 import { encodeBase64 } from './provider.ts';
 
 const WORKSPACE_ID = '11111111-1111-4111-8111-111111111111';
@@ -32,6 +34,9 @@ function createDeps(overrides: Partial<MaskDependencies> = {}): MaskDependencies
     save: async () => undefined,
     uploadMask: async () => undefined,
     downloadStoredMask: async () => SAMPLE_PNG,
+    reservePhoto: async () => {
+      throw new Error('Unerwartete Fotobuchung');
+    },
     editBackground: async () => SAMPLE_PNG,
     ...overrides,
   };
@@ -291,6 +296,34 @@ Deno.test('meldet fehlenden OpenAI-Zugriff und Provider-Timeout getrennt', async
   }
 });
 
+Deno.test(
+  'meldet eine bildfüllende Nahaufnahme ohne Fehler und speichert keine unbrauchbare Maske',
+  async () => {
+    let uploaded = false;
+    let code: unknown;
+    const handler = createMaskHandler(
+      createDeps({
+        editBackground: async () => {
+          throw new MissingBackgroundError();
+        },
+        uploadMask: async () => {
+          uploaded = true;
+        },
+        save: async (_id, values) => {
+          code = values['error_code'];
+        },
+      }),
+    );
+    const response = await handler(
+      makeRequest({ ...editBody, action: 'extract-foreground', size: '1024x1536' }),
+    );
+    assertEquals(response.status, 200);
+    assertEquals(await response.json(), { skipped: 'no_background' });
+    assertEquals(uploaded, false);
+    assertEquals(code, 'no_background');
+  },
+);
+
 Deno.test('trennt Freisteller, Szene und manuellen Auftrag im privaten OpenAI-Cache', async () => {
   const hashes: string[] = [];
   const cache = new Set<string>();
@@ -396,6 +429,7 @@ Deno.test(
       parseAutomaticEditInput('extract-foreground', editDataUrl, scene.size, undefined),
     );
     assertEquals(cutout.prompt.includes('spaces between strands fully transparent'), true);
+    assertEquals(cutout.prompt.includes('Never isolate a label from its fabric'), true);
     assertEquals(
       submitted[0],
       await digest(new TextEncoder().encode(JSON.stringify([imageHash, null, parameters]))),
@@ -444,5 +478,99 @@ Deno.test(
     const res = await failing(makeRequest(editBody));
     assertEquals(res.status, 502);
     assertEquals(savedStatus, 'failed');
+  },
+);
+
+Deno.test(
+  'bucht fünf ausgewählte Fotos einmal mit je 20 Credits, auch bei zwei Nahaufnahmen und Cachetreffern',
+  async () => {
+    const paid = new Map<string, number>();
+    const scenes = new Set<string>();
+    const payer = crypto.randomUUID();
+    const runId = crypto.randomUUID();
+    const admin = createClient('https://test.invalid', 'test-key', {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        fetch: async (url, options) => {
+          const path = new URL(String(url));
+          const values = JSON.parse(String(options?.body ?? '{}'));
+          if (path.pathname.endsWith('/rpc/reserve_team_listing_credits')) {
+            assertEquals(values.p_operation, 'replace-background');
+            assertEquals(values.p_run_id, runId);
+            assertEquals(values.p_user_id, USER_ID);
+            if (paid.has(values.p_id)) return Response.json('already_requested');
+            if (paid.size === 5) return Response.json('credit_limit');
+            paid.set(values.p_id, values.p_credits);
+            return Response.json('reserved');
+          }
+          assertEquals(path.pathname, '/rest/v1/listing_ai_usage');
+          if (options?.method === 'PATCH') {
+            assertEquals(values.estimated_cost_usd, 0);
+            return new Response(null, { status: 204 });
+          }
+          if (options?.method === 'POST') {
+            assertEquals([values.user_id, values.actor_id, values.credits], [payer, USER_ID, 0]);
+            if (scenes.has(values.id)) return Response.json({ code: '23505' }, { status: 409 });
+            scenes.add(values.id);
+            return new Response(null, { status: 201 });
+          }
+          const id = path.searchParams.get('id')?.slice(3);
+          return Response.json(id && paid.get(id) === 20 ? { user_id: payer } : null);
+        },
+      },
+    });
+    let cached = false;
+    let closeUp = false;
+    let generated = 0;
+    const handler = createMaskHandler(
+      createDeps({
+        reservePhoto: (photo, scene, hit) => reserveBackgroundPhoto(admin, photo, scene, hit),
+        reserve: async () => ({ id: MASK_ID, storagePath: 'image.png', cached }),
+        downloadStoredMask: async () => editSource,
+        editBackground: async (_, input, charge) => {
+          assertEquals(charge.prepaid, true);
+          if (closeUp) throw new MissingBackgroundError();
+          if (input.action === 'generate-background') generated++;
+          return editSource;
+        },
+      }),
+    );
+    const common = {
+      workspaceId: WORKSPACE_ID,
+      imageDataUrl: editDataUrl,
+      size: '1024x1536',
+      runId,
+    };
+    const scene = { ...common, action: 'generate-background', backgroundPrompt: 'Holz' };
+    const submit = (body: unknown) => handler(makeRequest(body));
+    for (let i = 0; i < 5; i++) {
+      const photoRequestId = crypto.randomUUID();
+      const extract = { ...common, action: 'extract-foreground', photoRequestId };
+      cached = i === 4;
+      closeUp = i === 1 || i === 3;
+      const mask = await submit(extract);
+      assertEquals(mask.status, 200);
+      if (closeUp) {
+        assertEquals(await mask.json(), { skipped: 'no_background' });
+        continue;
+      }
+      const request = { ...scene, photoRequestId };
+      assertEquals((await submit(request)).status, 200);
+      if (i === 0) {
+        assertEquals((await (await submit(request)).json()).error, 'already_requested');
+        assertEquals((await (await submit(extract)).json()).error, 'already_requested');
+        assertEquals((await submit({ ...request, imageDataUrl: SAMPLE_JPEG_DATA_URI })).ok, false);
+      }
+    }
+    const denied = await submit({
+      ...common,
+      action: 'extract-foreground',
+      photoRequestId: crypto.randomUUID(),
+    });
+    assertEquals(denied.status, 429);
+    assertEquals(await denied.json(), { error: 'credit_limit' });
+    assertEquals([...paid.values()], [20, 20, 20, 20, 20]);
+    assertEquals(scenes.size, 3);
+    assertEquals(generated, 2);
   },
 );

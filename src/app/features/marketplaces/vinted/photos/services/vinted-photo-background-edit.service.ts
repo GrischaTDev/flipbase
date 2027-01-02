@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../../../core/services/supabase.service';
 import {
+  type AutomaticRelistPhotoFrame,
   RELIST_ALIGNMENT_MESSAGE,
   RELIST_CUTOUT_MESSAGE,
   AUTOMATIC_RELIST_MINIMUM_ALPHA_CLASS_RATIO,
@@ -13,7 +14,11 @@ import {
   prepareReferencePhoto,
   type AiPhotoSize,
 } from './vinted-ai-photo-source';
-import { AiPhotoRequestError, requestAiPhoto } from './vinted-ai-photo-request';
+import {
+  AiPhotoRequestError,
+  MissingPhotoBackgroundError,
+  requestAiPhoto,
+} from './vinted-ai-photo-request';
 import { compositeRelistPhoto, RELIST_EDGE_SAMPLE_RADIUS } from '../models/relist-photo-composite';
 import {
   assertAutomaticRelistPhotoSupport,
@@ -25,6 +30,7 @@ type BackgroundEditRequest = {
   imageDataUrl: string;
   runId?: string;
   retryId?: string;
+  photoRequestId?: string;
 } & (
   | { action: 'extract-foreground'; size: AiPhotoSize }
   | { action: 'generate-background'; size: AiPhotoSize; backgroundPrompt: string }
@@ -64,13 +70,20 @@ const ERROR_MESSAGES = new Map([
 
 export class RelistPhotoSeriesUnavailableError extends Error {}
 
-async function checkAutomaticCutout(cutout: Blob, signal?: AbortSignal): Promise<void> {
+async function checkAutomaticCutout(
+  cutout: Blob,
+  frame?: AutomaticRelistPhotoFrame,
+  signal?: AbortSignal,
+): Promise<void> {
   const bitmap = await createImageBitmap(cutout);
   try {
     signal?.throwIfAborted();
     const context = canvasContext(bitmap.width, bitmap.height);
     context.drawImage(bitmap, 0, 0);
-    const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    // Der künstliche Rand des Modellformats zählt nicht als ersetzbarer Hintergrund.
+    const pixels = frame
+      ? context.getImageData(frame.x, frame.y, frame.width, frame.height).data
+      : context.getImageData(0, 0, bitmap.width, bitmap.height).data;
     const minimumCount = Math.ceil(
       (pixels.length / 4) * AUTOMATIC_RELIST_MINIMUM_ALPHA_CLASS_RATIO,
     );
@@ -80,9 +93,9 @@ async function checkAutomaticCutout(cutout: Blob, signal?: AbortSignal): Promise
       const alpha = pixels[offset]!;
       if (alpha <= AUTOMATIC_RELIST_TRANSPARENT_ALPHA_THRESHOLD) transparent++;
       if (alpha > AUTOMATIC_RELIST_OPAQUE_ALPHA_THRESHOLD) opaque++;
-      if (transparent >= minimumCount && opaque >= minimumCount) return;
     }
-    throw new Error(RELIST_CUTOUT_MESSAGE);
+    if (opaque >= (pixels.length / 4) * 0.95) throw new MissingPhotoBackgroundError();
+    if (transparent < minimumCount || opaque < minimumCount) throw new Error(RELIST_CUTOUT_MESSAGE);
   } finally {
     bitmap.close();
   }
@@ -197,22 +210,22 @@ export class VintedPhotoBackgroundEditService {
     );
     const key = Array.from(signature, (n) => n.toString(16).padStart(2, '0')).join('');
     const retryId = this.retries.get(key);
-    const fresh = retryId ? { retryId } : {};
+    const photo = {
+      ...request,
+      workspaceId,
+      runId,
+      photoRequestId: crypto.randomUUID(),
+      ...(retryId ? { retryId } : {}),
+    };
     try {
-      const cutout = await this.requestEdit(
-        { action: 'extract-foreground', workspaceId, runId, ...request, ...fresh },
-        signal,
-      );
-      await checkAutomaticCutout(cutout, signal);
+      const cutout = await this.requestEdit({ action: 'extract-foreground', ...photo }, signal);
+      await checkAutomaticCutout(cutout, frame, signal);
       signal?.throwIfAborted();
       onBackgroundStart?.();
       const scene = await this.requestEdit(
         {
-          workspaceId,
+          ...photo,
           backgroundPrompt: background,
-          runId,
-          ...fresh,
-          ...request,
           ...(backgroundReferenceDataUrl
             ? { action: 'generate-series-background' as const, backgroundReferenceDataUrl }
             : { action: 'generate-background' as const }),

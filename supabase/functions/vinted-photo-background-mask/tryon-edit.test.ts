@@ -160,6 +160,9 @@ Deno.test(
       save: async () => undefined,
       uploadMask: async () => undefined,
       downloadStoredMask: async () => new Uint8Array(),
+      reservePhoto: async () => {
+        throw new Error('Unerwartete Fotobuchung');
+      },
       editBackground: async () => new Uint8Array(),
       generateTryon: async (_key, input) => {
         calledWithTemplate = Boolean(input.templateImage);

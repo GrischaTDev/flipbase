@@ -3,6 +3,7 @@ import type {
   RelistBackgroundPhoto,
   RelistBackgroundReplacement,
 } from '../../models/relist-photo-background-style';
+import { MissingPhotoBackgroundError } from '../../services/vinted-ai-photo-request';
 import {
   RelistPhotoSeriesUnavailableError,
   VintedPhotoBackgroundEditService,
@@ -14,6 +15,7 @@ export interface RelistBackgroundPreview extends RelistBackgroundReplacement {
 
 export class RelistPhotoBackgroundSeries {
   readonly results = signal<readonly RelistBackgroundPreview[]>([]);
+  readonly skipped = signal<ReadonlySet<string>>(new Set());
   readonly selectedKey = signal('');
   readonly selected = computed(() =>
     this.results().find((item) => item.key === this.selectedKey()),
@@ -31,7 +33,12 @@ export class RelistPhotoBackgroundSeries {
     this.selectedKey.set(result.key);
   }
 
+  skip(key: string): void {
+    this.skipped.update((keys) => new Set(keys).add(key));
+  }
+
   clear(): void {
+    this.skipped.set(new Set());
     this.results.set([]);
     this.selectedKey.set('');
     this.failures.set(new Map());
@@ -56,7 +63,7 @@ export class RelistPhotoBackgroundSeries {
       ? new Map(this.failures())
       : new Map<string, { label: string; reason: string }>();
     if (onlyKey) errors.delete(onlyKey);
-    let reference = this.results().find((item) => item.key === title.key)?.file;
+    let reference = this.results()[0]?.file;
     try {
       if (savedTitle && savedTitle.key !== title.key) {
         reference = await savedTitle.load();
@@ -64,7 +71,8 @@ export class RelistPhotoBackgroundSeries {
       }
       for (const [index, photo] of photos.entries()) {
         if (signal.aborted) return;
-        if (this.results().some((item) => item.key === photo.key)) continue;
+        if (this.skipped().has(photo.key) || this.results().some((item) => item.key === photo.key))
+          continue;
         if (onlyKey && photo.key !== onlyKey) continue;
         const position = `${photo.label} (${index + 1}/${photos.length})`;
         this.activeKey.set(photo.key);
@@ -96,7 +104,7 @@ export class RelistPhotoBackgroundSeries {
             runId,
           );
           signal.throwIfAborted();
-          if (index === 0) {
+          if (!this.results().length) {
             reference ??= variants.file;
             this.setTitle({ key: photo.key, source, ...variants });
           } else {
@@ -104,12 +112,16 @@ export class RelistPhotoBackgroundSeries {
           }
         } catch (error) {
           if (signal.aborted) return;
+          if (error instanceof MissingPhotoBackgroundError) {
+            this.skip(photo.key);
+            continue;
+          }
           const reason =
             error instanceof Error
               ? error.message
               : 'Der Hintergrund konnte nicht erstellt werden.';
           errors.set(photo.key, { label: photo.label, reason });
-          if (index === 0 || error instanceof RelistPhotoSeriesUnavailableError) break;
+          if (!reference || error instanceof RelistPhotoSeriesUnavailableError) break;
         }
       }
       this.failures.set(errors);

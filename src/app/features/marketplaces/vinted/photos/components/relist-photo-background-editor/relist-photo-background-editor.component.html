@@ -213,6 +213,16 @@
         >
       </div>
     </div>
+  } @else if (viewState() === 'skipped') {
+    <div class="fb-wizard-panel-enter space-y-4">
+      <p role="status" class="text-sm font-semibold text-fb-text-primary">
+        Kein Hintergrund zum Ersetzen
+      </p>
+      <app-vinted-photo-result-tiles [tiles]="stageTiles()" [reviewing]="true" />
+      <app-button variant="secondary" [fullWidth]="true" (clicked)="discard()"
+        >Zurück zur Auswahl</app-button
+      >
+    </div>
   } @else {
     <div class="fb-wizard-panel-enter space-y-4">
       @if (failures().length) {

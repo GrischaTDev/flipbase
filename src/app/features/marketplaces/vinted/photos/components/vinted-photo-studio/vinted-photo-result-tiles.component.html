@@ -62,6 +62,23 @@
           </button>
         }
       </div>
+    } @else if (tile.status === 'skipped') {
+      <div
+        class="relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-subtle text-center text-xs text-fb-text-primary"
+      >
+        @if (tile.originalPreviewUrl; as originalUrl) {
+          <img
+            [src]="originalUrl"
+            alt=""
+            class="absolute inset-0 size-full object-cover opacity-20"
+          />
+        }
+        <span class="relative rounded-lg bg-fb-surface/90 px-2 py-1">
+          <strong class="block">{{ tile.label }}</strong>
+          <span>Übersprungen</span>
+          <span class="sr-only">Kein Hintergrund zum Ersetzen</span>
+        </span>
+      </div>
     } @else if (tile.status === 'failed') {
       <div
         class="flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-fb-critical-border bg-fb-critical-surface p-2 text-center text-xs text-fb-critical"

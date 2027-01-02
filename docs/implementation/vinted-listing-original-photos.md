@@ -87,6 +87,13 @@ Das KI-Fotostudio steht beim Erstellen und beim Bearbeiten eines Inserats bereit
   ein. Die Wahl gilt für die gesamte Vorschau einschließlich der ausgewählten
   Serienfotos. Der Wechsel löst keinen weiteren KI-Aufruf aus. In der Mediathek
   landet automatisch das KI-Ergebnis, im Inserat die übernommene Variante.
+  Jedes zur Bearbeitung ausgewählte Foto kostet 20 Credits, auch bei einem
+  Cachetreffer oder wenn kein Hintergrund erkennbar ist. Eine vorab abgewählte
+  Aufnahme kostet nichts. Die Erkennung bucht den vollen Preis einmal. Die
+  zugehörige Szene wird unter derselben Serienkennung mit 0 Credits erfasst.
+  Bedeckt der erkannte Artikel mindestens 95 Prozent des Fotos, überspringt
+  Flipbase das Foto und behält das Original. Die Serie nutzt das erste geeignete
+  Foto als Vorlage. Bei einem erneuten Versuch bleiben übersprungene Fotos außen vor.
 - Ein **KI-Tragebild** kommt als zusätzliches Foto hinzu, höchstens bis zu 20 Fotos.
 
 Jedes fertige KI-Bild liegt sofort in der Mediathek. Wer das Studio mit einem offenen

@@ -14,6 +14,8 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Zwei weitere Formulierungen mit demselben Schalfoto in Außenaufnahme und Selfie über die bestehende Anbindung verglichen. Die erste lieferte kürzere Fransen und bleibt im Einsatz. Geschätzte Länge am sichtbaren Saum rund 40 und 50 Prozent der Breite gegenüber 30 Prozent im Original. Garnstärke und Etikett können weiterhin abweichen.
 - 24 Funktionstests, 35 gezielte Angular-Tests und sieben Chromium-Fälle mit simulierten Antworten einschließlich Variantenwechsel, Teilserie und AXE geprüft. Den Serienfall nach einem Neuladen der Entwicklungsvorschau separat erfolgreich wiederholt.
 - In PR #1145 zeigten Liste und Einzelabruf im Test der gespeicherten Beschreibung unterschiedliche Stände. Mit verzögerter Liste lokal reproduziert. Beide verwenden nun einen gemeinsamen Datensatz. Verzögerte Gegenprobe und acht gezielte Browserfälle bestanden. Die Anwendung blieb bei dieser Korrektur unverändert.
+- Nahaufnahmen ohne erkennbaren Hintergrund bleiben unverändert. Die Serie setzt mit dem nächsten Foto fort. Unbrauchbare oder leere Masken bleiben als Fehler sichtbar. Mit 25 Funktionstests, 42 Angular-Tests und drei Chromium-Fällen einschließlich einer simulierten Nahaufnahme und AXE geprüft.
+- Der Hintergrundwechsel kostet 20 Credits pro ausgewähltem Foto, auch bei übersprungenen Nahaufnahmen. Preis vor der Erstellung und im Verbrauch angepasst. Ein Test mit simulierten Buchungen prüft fünf Fotos einschließlich zweier Nahaufnahmen, Cachetreffer und doppelte Anfragen. 26 Funktionstests, 44 Angular-Tests und zehn Chromium-Fälle mit simulierten Antworten einschließlich AXE bestanden.
 
 ## 2027-01-02 - Juna - Store-Freigabe für den Einrichtungsdialog geprüft
 
