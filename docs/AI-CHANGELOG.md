@@ -4,6 +4,19 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-02 - Juna - Updates der Browser-Erweiterung automatisch einreichen
+
+- Das Dienstkonto ist im Chrome Web Store verknüpft. GitHub erhält über Google Cloud nur für den Veröffentlichungsauftrag auf dem Hauptzweig ein kurzlebiges Token. Paketbau und Tests laufen getrennt.
+- Der PR prüft die Version der Erweiterung. Nach erfolgreichen Pflichtprüfungen reicht GitHub nur neue Pakete ein. Laufende Prüfungen bleiben erhalten. Google entscheidet über die Freigabe.
+- Paket, Versionsvergleich, Upload, verzögerte Antworten und Fehlermeldungen mit simulierten Store-Antworten geprüft. Die echte Anmeldung aus GitHub ist erst auf `master` möglich.
+- Vorabcheck bestanden (276 bestanden, 4 übersprungen). 424 Paket- und Erweiterungstests bestanden, das ZIP war bytegleich mit der Einreichung. Von sechs Fehlern im vollständigen Workflow-Testlauf bestanden fünf unter Linux. Auch dort fehlt auf dem unveränderten Hauptzweig die Registrierung der Vinted-Adresse `/api/v2/purchases/checkout/build`.
+
+## 2027-01-02 - Juna - Flipbase für Deutschland beim Chrome Web Store eingereicht
+
+- Das bestätigte Händlerprofil zeigt die Geschäftsnummer. Im Store stehen die unterstützten Marktplatzseiten. Google kann die Installation ohne Anmeldung prüfen. Benutzername und Passwort blieben leer.
+- Paket 1.14.28 aus `fb15833d5` gebaut. Nach Ergänzung fehlender Testdateien in der isolierten Kopie bestanden alle 422 ausgewählten Tests. Den Installationshinweis im ZIP mit simulierter Erweiterungslaufzeit geprüft, ohne echtes Marktplatzkonto.
+- Google bestätigte den Eingang. Die Veröffentlichung nach bestandener Prüfung ist aktiviert. Den Einrichtungsdialog erst nach Freigabe und Prüfung des Store-Links ausliefern, danach die Testanleitung anpassen.
+
 ## 2027-01-02 - Juna - Vinted-Kasse direkt vorbereiten
 
 - Konto und Inserat werden parallel geprüft. Der Host bereitet nur für die gewählte Kombination aus Konto, Artikel, Verkäufer und Preis einen Entwurf vor. Die direkte Übersicht kann keine Zahlung auslösen. Bei der Auswahl übernimmt der Browser dieselbe Bestellung. Unklare Schreibversuche werden nicht wiederholt.

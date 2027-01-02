@@ -1,0 +1,88 @@
+name: Publish Flipbase extension
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flipbase-chrome-store
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: >-
+      ${{ github.repository == 'GrischaTDev/flipbase' && github.ref == 'refs/heads/master' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      artifact: ${{ steps.zip.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Set up locked npm
+        id: project-npm
+        run: |
+          package_manager="$(node -p "require('./package.json').packageManager")"
+          npm install --global "$package_manager" --ignore-scripts --no-audit --no-fund
+          test "npm@$(npm --version)" = "$package_manager"
+          echo "cache=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+          echo "version=$(npm --version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.project-npm.outputs.cache }}
+          key: ${{ runner.os }}-${{ runner.arch }}-npm-${{ steps.project-npm.outputs.version }}-${{ hashFiles('package-lock.json') }}
+      - name: Test and package the extension
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test scripts/package-browser-extension.test.mjs scripts/local-extension-*.test.mjs scripts/kleinanzeigen-*.test.mjs
+          npm run extension:package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: zip
+        with:
+          name: chrome-store-${{ github.run_attempt }}
+          path: dist/browser-extension/*.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
+          path: dist/browser-extension
+      - name: Refuse an outdated release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq '.object.sha')"
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        id: google
+        with:
+          workload_identity_provider: ${{ vars.CHROME_STORE_PROVIDER }}
+          service_account: ${{ vars.CHROME_STORE_SERVICE_ACCOUNT }}
+          create_credentials_file: false
+          export_environment_variables: false
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+      - name: Submit new versions for review
+        env:
+          CHROME_STORE_TOKEN: ${{ steps.google.outputs.access_token }}
+          CHROME_STORE_PUBLISHER_ID: ${{ vars.CHROME_STORE_PUBLISHER_ID }}
+        run: node scripts/publish-browser-extension.mjs --submit

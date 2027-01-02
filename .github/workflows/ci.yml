@@ -67,6 +67,7 @@ jobs:
       landing_required: ${{ steps.preflight.outputs.landing_required }}
       marketplace_check_plan: ${{ steps.preflight.outputs.marketplace_check_plan }}
       extension_required: ${{ steps.preflight.outputs.extension_required }}
+      chrome_store: ${{ steps.store.outputs.required }}
       worker_browser_required: ${{ steps.preflight.outputs.worker_browser_required }}
       worker_browser_matrix: ${{ steps.preflight.outputs.worker_browser_matrix }}
       worker_image_required: ${{ steps.preflight.outputs.worker_image_required }}
@@ -88,6 +89,13 @@ jobs:
           git merge-base --is-ancestor "$BASE_SHA" "$GITHUB_SHA"
           current_master=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq '.object.sha')
           test "$GITHUB_SHA" = "$current_master"
+
+      - name: Check extension version and select store updates
+        id: store
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/publish-browser-extension.mjs --check-version
 
       - name: Check migration completeness before validation
         env:
@@ -1208,3 +1216,15 @@ jobs:
               --target "$GITHUB_SHA"
             echo "Release $TAG erfolgreich erstellt."
           fi
+
+  chrome-store-release:
+    name: Chrome Web Store
+    needs: [changes, required-checks, deploy]
+    if: >-
+      ${{ !cancelled() && github.repository == 'GrischaTDev/flipbase' && github.ref == 'refs/heads/master' &&
+          (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.changes.outputs.chrome_store == 'true')) &&
+          needs.required-checks.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/chrome-store-release.yml
