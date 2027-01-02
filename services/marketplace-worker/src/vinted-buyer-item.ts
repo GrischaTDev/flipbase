@@ -96,7 +96,8 @@ export async function openVintedBuyerItem(
         }
         if (!offerOptionsLoaded) await page.waitForLoadState('load', { timeout: 4000 });
       };
-      await Promise.all([waitForControls(), verifyAccount()]);
+      // Für die bekannte Transaktion wird kein Kaufknopf mehr betätigt.
+      await Promise.all([verifyAccount(), verifyOnly ? undefined : waitForControls()]);
     } else await verifyAccount();
     verifyItem();
     if (verifyOnly) return;

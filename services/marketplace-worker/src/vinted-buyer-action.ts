@@ -103,7 +103,7 @@ export async function buildVintedCheckout(
   const { payload } = await buyerRequest(page, checkoutBuildUrl, {
     write: { csrf, body: checkoutBuildBody(transactionId) },
   });
-  return checkoutDraftFromResponse(payload, transactionId, target).draft;
+  return checkoutDraftFromResponse(payload, transactionId, target);
 }
 
 async function openOffer(page: Page, command: OfferCommand) {

@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Impit } from 'impit';
+import { checkoutResponse, eur, purchaseId } from '../test-support/vinted-checkout-response.ts';
 import { profileId, profileRoot } from '../test-support/vinted-direct-profile.ts';
 import {
   chromiumHostOperations,
@@ -19,52 +20,8 @@ import { isVintedDirectReadPath } from '../src/vinted-direct-allowed-addresses.t
 const proxy = { server: 'http://proxy.example:8080' };
 const open = { kind: 'open', sellerId: '4', priceCents: 5500, itemId: '88' } as const;
 const target = { accountId: '123', command: open };
-const eur = (amount: string) => ({ amount, currency_code: 'EUR' });
-const line = (title: string, value: string) => ({ title, price: eur(value) });
-const purchaseId = 'example_1234567890123';
 const inquiry = 'https://api.vinted.de/messaging/main/inquiries';
 const build = 'https://core.vinted.de/api/v2/purchases/checkout/build';
-function example() {
-  return {
-    code: 0,
-    checkout: {
-      id: purchaseId,
-      components: {
-        order_summary_v2: {
-          order_items: [{ id: 88 }],
-          fees_and_discounts: [
-            line('Artikel', '55.00'),
-            line('Vinted-Gebühr', '3.45'),
-            line('Versand', '5.19'),
-          ],
-          subtotal: line('Zwischensumme', '63.64'),
-          deductions: [line('Aus deinem Geldbeutel', '-24.00')],
-        },
-        pay_button_v2: { total: line('Gesamtpreis', '39.64') },
-        shipping_address: {
-          address: {
-            user_id: 123,
-            is_complete: true,
-            line1: 'Testweg 1',
-            postal_code: '12345',
-            city: 'Teststadt',
-          },
-        },
-        shipping_pickup_options: {
-          address_is_missing: false,
-          selected_pickup_option: 2,
-          pickup_options: {
-            home: { price: eur('6.19') },
-            pickup: { price: eur('5.19'), contains_different_prices: true },
-          },
-        },
-        payment_method: {
-          selected_payment_method: { pay_in_method: { translated_name: 'PayPal' } },
-        },
-      },
-    },
-  };
-}
 
 async function fixture(t: TestContext) {
   const root = await profileRoot(Date.now() + 3600000);
@@ -127,7 +84,7 @@ async function fixture(t: TestContext) {
     assert.deepEqual(JSON.parse(String(init.body)), {
       purchase_items: [{ id: '22', type: 'transaction' }],
     });
-    return Response.json(example(), { status: config.buildStatus });
+    return Response.json(checkoutResponse(), { status: config.buildStatus });
   });
   const provider = new IsolatedChromiumBrowser({
     profiles: {
@@ -181,7 +138,7 @@ async function fixture(t: TestContext) {
                       purchaseId: config.buildStatus === 403 ? null : purchaseId,
                     });
                 }
-                return checkoutDraftFromResponse(example(), '22', target).review!;
+                return checkoutDraftFromResponse(checkoutResponse(), '22', target).review!;
               },
             }),
         };
@@ -202,6 +159,7 @@ test('erste Übersicht ohne Browser, identischer Entwurf erst zur Auswahl, keine
   const preview = await prepare(handle, async () => {
     approvals++;
   });
+  assert.equal(await handle.run(async (browser) => browser.version()), 'direct-checkout');
   assert.equal(approvals, 2);
   assert.deepEqual(posts, [inquiry, build]);
   assert.deepEqual(events, ['close-direct']);
@@ -279,10 +237,12 @@ test('bei abgelehntem Aufbau nur die bekannte Transaktion fortsetzen, vor dem er
   config.buildStatus = 403;
   const handle = await connect();
   await prepare(handle);
+  assert.equal(await handle.run(async (browser) => browser.version()), 'checkout-browser-build');
   await handle.close();
   config.profileStatus = 403;
   const next = await connect();
   await prepare(next);
+  assert.equal(await next.run(async (browser) => browser.version()), 'isolated-session-v1');
   await next.close();
   assert.deepEqual(posts, [inquiry, build]);
   assert.equal(events.filter((x) => x === 'browser').length, 2);
@@ -340,9 +300,9 @@ test('Schließen verhindert einen ausstehenden Schreibversuch und räumt einen u
 });
 
 test('falscher Artikel oder Kontobezug stoppt, ungeprüfte Summen liefern keine Vorschau', () => {
-  const read = (data: ReturnType<typeof example>) =>
+  const read = (data: ReturnType<typeof checkoutResponse>) =>
     checkoutDraftFromResponse(data, '22', target).review;
-  const data = example();
+  const data = checkoutResponse();
   const {
     order_summary_v2: summary,
     pay_button_v2: pay,

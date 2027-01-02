@@ -147,6 +147,7 @@ async function buyerSession(
     disconnect?: boolean;
     checkout?: boolean;
     checkoutTarget?: boolean;
+    deniedBuild?: boolean;
     checkoutFailure?: Error;
     expired?: boolean;
     stopFailed?: boolean;
@@ -206,7 +207,12 @@ async function buyerSession(
           open: async (_profile, start) => {
             assert.equal(start, options.checkoutTarget ? 'checkout' : undefined);
             return {
-              run: async (operation) => operation(browser),
+              run: async (operation) =>
+                operation(
+                  options.deniedBuild
+                    ? { ...browser, version: () => 'checkout-browser-build' }
+                    : browser,
+                ),
               close: async () => {
                 if (options.stopFailed) throw new Error('Nicht bestätigter Browserstopp');
               },
@@ -369,6 +375,17 @@ test('die Kasse ohne Umweg über die Startseite lässt nur den gewählten Artike
   assert.match(response.headers.get('server-timing') ?? '', /^checkout-browser;dur=\d+$/);
   assert.equal((await f.checkout({ ...open, itemId: '8' })).status, 403);
   assert.deepEqual(f.writes, [open]);
+});
+
+test('nur das Öffnen meldet einen abgelehnten Direktaufbau ohne Kontodaten', async (t) => {
+  const f = await buyerSession(t, { checkout: true, checkoutTarget: true, deniedBuild: true });
+  const initial = await f.checkout(open);
+  assert.match(
+    initial.headers.get('server-timing') ?? '',
+    /^checkout-browser;dur=\d+, checkout-build-denied$/,
+  );
+  const next = await f.checkout({ kind: 'shipping' });
+  assert.match(next.headers.get('server-timing') ?? '', /^checkout-browser;dur=\d+$/);
 });
 
 test('eine nicht bestätigte Auswahl meldet keinen Sitzungsablauf', async (t) => {

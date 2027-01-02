@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-02 - Juna - Bestellübersicht nach der Browserprüfung früher anzeigen
+
+- Mit dem freigegebenen Käuferkonto auf dem Server geprüft. Konto, Inserat und Transaktion gelangen direkt. Beim Aufbau des Entwurfs verlangte Vinted mit HTTP 403 eine Browserprüfung. Der Worker kennzeichnet diesen Rückweg in `Server-Timing` mit `checkout-build-denied`.
+- Die Kasse verwendet die geprüfte Antwort des Browsers für eine Vorschau und lädt dieselbe Bestellseite im Hintergrund. Die erste Auswahl wartet auf den Abgleich von Bestellung, Konto und Preis. Die Vorschau gibt keine Zahlung frei. Bei unvollständiger Antwort bleibt die vollständige Prüfung vor der Anzeige erhalten.
+- Zwei isolierte Live-Proben mit dem geänderten Kassenablauf ohne Veröffentlichung. Vom Start der Kassenanfrage bis zur Vorschau vergingen 13,88 und 15,61 Sekunden. Bei sofortiger Auswahl erschienen vier Zahlungsarten nach weiteren 5,50 und sieben Abholstellen nach weiteren 7,98 Sekunden. Keine Zahlung. Die Laufzeit ab dem Klick in der veröffentlichten Oberfläche steht noch aus.
+
 ## 2027-01-02 - Juna - Vinted-Kasse direkt vorbereiten
 
 - Konto und Inserat werden parallel geprüft. Der Host bereitet nur für die gewählte Kombination aus Konto, Artikel, Verkäufer und Preis einen Entwurf vor. Die direkte Übersicht kann keine Zahlung auslösen. Bei der Auswahl übernimmt der Browser dieselbe Bestellung. Unklare Schreibversuche werden nicht wiederholt.
