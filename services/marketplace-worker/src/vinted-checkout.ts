@@ -162,6 +162,20 @@ function deliveryBox(page: Page, mode: 'home' | 'pickup') {
   });
 }
 
+function matchesShipping(
+  shipping: string,
+  delivery: CheckoutState['delivery'],
+  cents: number | null,
+) {
+  const prices = [...shipping.matchAll(/([0-9]+),([0-9]{2})\s*€/gu)];
+  return (
+    prices.length === 1 &&
+    Number(prices[0]![1]) * 100 + Number(prices[0]![2]) === cents &&
+    delivery !== null &&
+    (delivery === 'home' ? /Hauslieferung/i : /Abholstelle/i).test(shipping)
+  );
+}
+
 async function review(page: Page, address: string, quote: string): Promise<CheckoutState> {
   verify(page, address);
   const home = deliveryBox(page, 'home'),
@@ -185,8 +199,18 @@ async function review(page: Page, address: string, quote: string): Promise<Check
   const selected = (text: string | null) =>
     text && !/(?:wählen|hinzufügen|eintragen|auswählen)$/i.test(text) ? text : null;
   const shipping = selected(shippingText);
+  if (delivery && !shippingText) return invalid();
+  if (shipping && !matchesShipping(shipping, delivery, amounts.shippingCents)) return invalid();
+  if (!shipping) {
+    amounts.shippingCents = null;
+    amounts.totalCents = null;
+    amounts.balanceCents = 0;
+  }
   const payment =
-    amounts.totalCents === 0 || paymentText?.startsWith('Informationen zur Zahlung')
+    amounts.totalCents === 0 ||
+    /^(?:Informationen zur Zahlung|Bankkarte Kredit- oder Debitkarte verwenden)/i.test(
+      paymentText ?? '',
+    )
       ? null
       : selected(paymentText);
   const canPay = !!(
@@ -247,11 +271,21 @@ async function choices(page: Page, kind: Method) {
   return available;
 }
 
-async function changedReview(page: Page, address: string, previous?: CheckoutState) {
+type Selection =
+  | { kind: 'shipping' | 'payment'; choice: string; delivery: CheckoutState['delivery'] }
+  | { kind: 'delivery'; delivery: 'home' | 'pickup' };
+
+function matchesSelection(state: CheckoutState, selection: Selection) {
+  if (state.delivery !== selection.delivery) return false;
+  if (selection.kind === 'delivery') return true;
+  return state[selection.kind] === selection.choice;
+}
+
+async function changedReview(page: Page, address: string, selection?: Selection, limit = 6500) {
   const quote = randomUUID();
   // Die Auswahl und die neu berechneten Beträge treffen im Anbieterformular getrennt ein.
   let last: CheckoutState | undefined;
-  const until = Date.now() + 6500;
+  const until = Date.now() + limit;
   do {
     verify(page, address);
     const state = await review(page, address, quote).catch(() => undefined);
@@ -259,10 +293,7 @@ async function changedReview(page: Page, address: string, previous?: CheckoutSta
       state &&
       last &&
       JSON.stringify(state) === JSON.stringify(last) &&
-      (!previous ||
-        previous.shipping !== state.shipping ||
-        previous.payment !== state.payment ||
-        previous.delivery !== state.delivery)
+      (!selection || matchesSelection(state, selection))
     )
       return state;
     last = state;
@@ -310,6 +341,30 @@ interface OpenCheckout {
   current: CheckoutState;
 }
 
+async function reloadReview(session: OpenCheckout, selection?: Selection) {
+  const { page, address, accountId } = session;
+  // Nur die bereits geöffnete Bestellung erneut lesen. Keine Auswahl oder Zahlung wiederholen.
+  verify(page, address);
+  await page.goto(address, { waitUntil: 'domcontentloaded', timeout: 15000 });
+  await summary(page).waitFor({ state: 'visible', timeout: 12000 });
+  verify(page, address);
+  const [identity, state] = await Promise.all([
+    readVintedAccountIdentity(page),
+    changedReview(page, address, selection),
+  ]);
+  verify(page, address);
+  if (identity?.id !== accountId || state.itemCents !== session.target.priceCents) return invalid();
+  return state;
+}
+
+async function selectedReview(session: OpenCheckout, selection: Selection) {
+  const { page, address } = session;
+  const result = await changedReview(page, address, selection, 4500).catch(() => undefined);
+  if (!result) return reloadReview(session, selection);
+  if (result.itemCents !== session.target.priceCents) return invalid();
+  return result;
+}
+
 async function changeChoice(
   session: OpenCheckout,
   command: Extract<CheckoutCommand, { kind: 'choose' | 'back' }>,
@@ -317,34 +372,32 @@ async function changeChoice(
   const { page, current, address } = session;
   const mode = current.phase;
   if (mode !== 'payment' && mode !== 'shipping') return invalid();
-  if (command.kind === 'back') {
-    // Die Auswahl kann eingebettet sein. Die bestehende Kasse erneut lesen, nie erneut „Kaufen“ klicken.
+  if (command.kind === 'back') return reloadReview(session);
+  if (!current.choices.includes(command.choice)) return invalid();
+  const options = await choices(page, mode);
+  const option = options.get(command.choice);
+  if (!option || (await labelOf(option)) !== command.choice) return invalid();
+  verify(page, address);
+  await option.click({ timeout });
+  if (mode === 'shipping' && current.delivery === 'pickup') {
+    const save = page.getByRole('button', { name: 'Bestätigen', exact: true });
+    await save.waitFor({ state: 'visible', timeout });
     verify(page, address);
-    await page.goto(address, { waitUntil: 'domcontentloaded', timeout: 15000 });
-    await summary(page).waitFor({ state: 'visible', timeout: 12000 });
-  } else {
-    if (!current.choices.includes(command.choice)) return invalid();
-    const options = await choices(page, mode);
-    const option = options.get(command.choice);
-    if (!option || (await labelOf(option)) !== command.choice) return invalid();
-    verify(page, address);
-    await option.click({ timeout });
-    if (mode === 'shipping' && current.delivery === 'pickup') {
-      const save = page.getByRole('button', { name: 'Bestätigen', exact: true });
-      await save.waitFor({ state: 'visible', timeout });
-      verify(page, address);
-      if (
-        !(await page
-          .getByRole('listitem')
-          .getByRole('button', { name: /€.*Abholstelle/i })
-          .count())
-      )
-        return invalid();
-      await save.click({ timeout });
-      await save.waitFor({ state: 'hidden', timeout });
-    }
+    if (
+      !(await page
+        .getByRole('listitem')
+        .getByRole('button', { name: /€.*Abholstelle/i })
+        .count())
+    )
+      return invalid();
+    await save.click({ timeout });
+    await save.waitFor({ state: 'hidden', timeout });
   }
-  return changedReview(page, address, command.kind === 'choose' ? current : undefined);
+  return selectedReview(session, {
+    kind: mode,
+    choice: command.choice,
+    delivery: current.delivery,
+  });
 }
 
 export function createVintedCheckout(currentPage: () => Page) {
@@ -392,11 +445,14 @@ export function createVintedCheckout(currentPage: () => Page) {
         )
       )
         throw new VintedCheckoutError('checkout_navigation');
-      const identity = await readVintedAccountIdentity(page);
+      const [identity, current] = await Promise.all([
+        readVintedAccountIdentity(page),
+        changedReview(page, address).catch(() => {
+          throw new VintedCheckoutError('checkout_summary');
+        }),
+      ]);
       if (identity?.id !== accountId) throw new VintedCheckoutError('checkout_account');
-      const current = await changedReview(page, address).catch(() => {
-        throw new VintedCheckoutError('checkout_summary');
-      });
+      verify(page, address);
       if (current.itemCents !== command.priceCents) throw new VintedCheckoutError('checkout_item');
       session = { accountId, target: command, page, address, current };
       page.once('close', () => {
@@ -449,8 +505,7 @@ export function createVintedCheckout(currentPage: () => Page) {
       if (command.delivery === current.delivery || !(await option.isEnabled({ timeout })))
         return invalid();
       await option.click({ timeout });
-      active.current = await changedReview(page, address, current);
-      if (active.current.delivery !== command.delivery) return invalid();
+      active.current = await selectedReview(active, command);
     } else {
       if (command.kind === 'payment' && current.totalCents === 0) return invalid();
       const button = changeButton(page, command.kind);

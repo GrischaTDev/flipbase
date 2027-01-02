@@ -6,7 +6,7 @@ import {
 } from './chromium-account-profile-registry.ts';
 
 interface BrowserProvider {
-  open(profileId: string): Promise<CloudBrowserHandle>;
+  open(profileId: string, start?: 'checkout'): Promise<CloudBrowserHandle>;
   stop(profileId: string): Promise<void>;
 }
 
@@ -29,8 +29,8 @@ export class MarketplaceProfileBrowser {
   constructor(providers: BrowserProviders) {
     this.providers = providers;
   }
-  async open(profileId: string): Promise<CloudBrowserHandle> {
-    return (await this.resolveProvider(profileId)).open(profileId);
+  async open(profileId: string, start?: 'checkout'): Promise<CloudBrowserHandle> {
+    return (await this.resolveProvider(profileId)).open(profileId, start);
   }
   async openShipping(profileId: string, connectionId: string): Promise<CloudBrowserHandle> {
     await this.resolveProvider(profileId);

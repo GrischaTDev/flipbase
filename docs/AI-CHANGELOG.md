@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-02 - Juna - Auswahl in der Vinted-Kasse abgleichen und Startseite überspringen
+
+- Vor der Korrektur dauerte der Sitzungsstart in zwei Live-Messungen 8,0 und 9,7 Sekunden, die anschließende Kassenanfrage 13,2 und 14,6 Sekunden. Die erneute Wahl derselben Abholstelle führte zu einem vermeintlichen Sitzungsablauf. Hauslieferung und ursprünglichen Dienst anschließend wiederhergestellt.
+- Die an Konto und Artikel gebundene Kasse lädt direkt das Inserat. Die Kontoprüfung läuft parallel zum Laden der Bedienelemente. Versanddienst, Lieferart, Preis und Zahlungsart werden mit der Auswahl abgeglichen. Bei ausbleibender Bestätigung liest der Worker dieselbe Bestellung einmal neu. Er wiederholt keinen Klick auf „Kaufen“ oder „Zahlen“.
+- Den veralteten Versandstand im isolierten Firefox nachgestellt. Verzögerte Preis- und Zahlungsänderungen sowie die erneute Wahl einer Abholstelle mit nachgestellten Vinted-Seiten geprüft. Die Live-Nachprüfung der Korrektur setzt die Veröffentlichung von Anwendung und Marketplace-Worker voraus. Keine Live-Zahlung.
+
 ## 2027-01-02 - Juna - Versand und Zahlungsart in der Vinted-Kasse live geprüft
 
 - In Flipbase mit dem freigegebenen Konto zwei Inserate bis zur Bestellübersicht geprüft. Die Kasse öffnete sich bei beiden. Bei vollständiger Deckung durch das Guthaben blieb die Zahlungsart gesperrt.

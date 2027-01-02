@@ -2,6 +2,10 @@ import type { Page, Response } from 'playwright';
 import { VintedCheckoutError } from '../../../supabase/functions/_shared/vinted-buyer.mts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { buyerListing, requestForItem } from './vinted-buyer-read.ts';
+import {
+  observeVintedSessionRefresh,
+  waitForVintedSessionRenewal,
+} from './vinted-session-renewal.ts';
 import { beforeVintedWrite } from './vinted-write-authorization.ts';
 
 export type VintedBuyerTarget = `vinted_buy:${string}` | `vinted_offer:${string}`;
@@ -47,7 +51,10 @@ export async function openVintedBuyerItem(
       throw new Error('Vinted-Konto stimmt nicht überein');
   };
 
-  await verifyAccount();
+  const checkout = action === 'vinted_buy';
+  const freshCheckout = checkout && expected && page.url() === 'about:blank';
+  if (freshCheckout) observeVintedSessionRefresh(page);
+  else await verifyAccount();
   page.on('response', observeLimit);
   try {
     const response = await page.goto(`https://www.vinted.de/items/${itemId}`, {
@@ -55,8 +62,9 @@ export async function openVintedBuyerItem(
       timeout: 20_000,
     });
     if (!response?.ok()) throw new Error('Vinted-Artikel nicht verfügbar');
+    if (freshCheckout && !(await waitForVintedSessionRenewal(page, authorize, 20000)))
+      throw new VintedCheckoutError('checkout_account');
     verifyItem();
-    const checkout = action === 'vinted_buy';
     const trigger = checkout
       ? page
           .getByTestId('item-buy-button')
@@ -79,15 +87,16 @@ export async function openVintedBuyerItem(
       )
         throw new VintedCheckoutError('checkout_item');
       // Vinted zeigt den Knopf bereits im HTML. Erst die Seite selbst fragt die Preisoptionen an.
-      if (listing.canOffer && !offerOptionsLoaded) {
-        await page
-          .waitForResponse((response) => !!requestForItem(response, itemId), { timeout: 3500 })
-          .catch(() => undefined);
-      }
-      if (!offerOptionsLoaded) await page.waitForLoadState('load', { timeout: 4000 });
-      verifyItem();
-    }
-    await verifyAccount();
+      const waitForControls = async () => {
+        if (listing.canOffer && !offerOptionsLoaded) {
+          await page
+            .waitForResponse((response) => !!requestForItem(response, itemId), { timeout: 3500 })
+            .catch(() => undefined);
+        }
+        if (!offerOptionsLoaded) await page.waitForLoadState('load', { timeout: 4000 });
+      };
+      await Promise.all([waitForControls(), verifyAccount()]);
+    } else await verifyAccount();
     verifyItem();
     // Schon das Öffnen eines Entwurfs kann bei Vinted einen Vorgang vorbereiten.
     await beforeVintedWrite(authorize);

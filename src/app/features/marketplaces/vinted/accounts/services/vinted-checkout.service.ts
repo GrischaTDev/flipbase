@@ -51,7 +51,10 @@ export class VintedCheckoutService {
     });
     this.account = account;
     try {
-      this.session = await this.buyer.connect(account, this.stop.signal);
+      this.session = await this.buyer.connect(account, this.stop.signal, {
+        kind: 'checkout',
+        itemId: item.itemId,
+      });
       if (this.stop.signal.aborted) throw new Error('Die Kasse ist geschlossen.');
       return await this.request(command);
     } catch (error) {
