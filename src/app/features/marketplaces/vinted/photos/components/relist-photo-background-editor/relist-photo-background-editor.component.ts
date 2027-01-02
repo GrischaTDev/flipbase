@@ -24,6 +24,7 @@ import {
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../../../shared/components/custom-select/custom-select.component';
 import type { ListingImageDraft } from '../../../../../../shared/components/listing-image-editor/listing-image-draft';
+import { SegmentedChoiceComponent } from '../../../../../../shared/components/segmented-choice/segmented-choice.component';
 import { TextFieldComponent } from '../../../../../../shared/components/text-field/text-field.component';
 import {
   noRelistBackgroundPattern,
@@ -41,7 +42,10 @@ import {
   VintedPhotoResultTilesComponent,
   type VintedPhotoResultTile,
 } from '../vinted-photo-studio/vinted-photo-result-tiles.component';
-import { RelistPhotoBackgroundSeries } from './relist-photo-background-series';
+import {
+  RelistPhotoBackgroundSeries,
+  type RelistBackgroundPreview,
+} from './relist-photo-background-series';
 import { VintedBackgroundTemplatesComponent } from './vinted-background-templates.component';
 
 type BackgroundScope = 'single' | 'selection' | 'all';
@@ -66,6 +70,7 @@ export interface RelistBackgroundSource {
     ButtonComponent,
     CustomSelectComponent,
     LucideDynamicIcon,
+    SegmentedChoiceComponent,
     TextFieldComponent,
     VintedBackgroundTemplatesComponent,
     VintedPhotoResultTilesComponent,
@@ -102,7 +107,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
   private readonly series = new RelistPhotoBackgroundSeries();
   private readonly prepared = signal<RelistBackgroundSource | null>(null);
   private readonly singleResult = signal<
-    (RelistBackgroundReplacement & { description: string }) | null
+    (RelistBackgroundPreview & { description: string }) | null
   >(null);
   private readonly excludedResultKeys = signal<ReadonlySet<string>>(new Set());
   private readonly announced = new WeakSet<Blob>();
@@ -183,7 +188,15 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
     const single = this.singleResult();
     return single?.key === key ? single : undefined;
   });
-  readonly previewUrl = signal<string | null>(null);
+  protected readonly outputChoices = [
+    { value: 'ai', label: 'KI-Ergebnis' },
+    { value: 'faithful', label: 'Originalgetreu' },
+  ] as const;
+  protected readonly outputMode = signal<'ai' | 'faithful'>('ai');
+  readonly previewUrl = computed(() => {
+    const result = this.selectedResult();
+    return result ? (this.resultPreviewUrls()[result.key] ?? null) : null;
+  });
   private readonly resultPreviewUrls = signal<Readonly<Record<string, string>>>({});
   protected readonly phase = signal<'loading' | 'extracting' | 'generating' | null>(null);
   readonly busy = computed(() => this.phase() !== null || this.accepting());
@@ -384,12 +397,6 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
   constructor() {
     inject(DestroyRef).onDestroy(() => this.generation?.abort());
     effect((onCleanup) => {
-      const file = this.selectedResult()?.file;
-      const url = file ? URL.createObjectURL(file) : null;
-      this.previewUrl.set(url);
-      if (url) onCleanup(() => URL.revokeObjectURL(url));
-    });
-    effect((onCleanup) => {
       const urls: Record<string, string> = {};
       const items = this.batchScope()
         ? this.series.results()
@@ -397,7 +404,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
           ? [this.selectedResult()!]
           : [];
       for (const item of items) {
-        urls[item.key] = URL.createObjectURL(item.file);
+        urls[item.key] = URL.createObjectURL(this.replacement(item).file);
       }
       this.resultPreviewUrls.set(urls);
       onCleanup(() => {
@@ -533,7 +540,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
         );
         return;
       }
-      const file = await this.editor.generateAutomatically(
+      const variants = await this.editor.generateAutomatically(
         source.workspaceId,
         source.source,
         background,
@@ -543,7 +550,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
         },
       );
       if (!controller.signal.aborted) {
-        this.singleResult.set({ key, source: source.source, file, description: background });
+        this.singleResult.set({ key, source: source.source, ...variants, description: background });
       }
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -561,14 +568,24 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
     this.generation?.abort();
   }
 
+  private replacement({
+    key,
+    source,
+    file,
+    faithful,
+  }: RelistBackgroundPreview): RelistBackgroundReplacement {
+    return { key, source, file: this.outputMode() === 'faithful' && faithful ? faithful : file };
+  }
+
   protected accept(): void {
     if (this.busy() || this.locked()) return;
     if (this.batchScope()) {
       const replacements = this.includedSeriesReplacements();
-      if (replacements.length) this.seriesAccepted.emit(replacements);
+      if (replacements.length)
+        this.seriesAccepted.emit(replacements.map((result) => this.replacement(result)));
     } else {
       const result = this.selectedResult();
-      if (result) this.accepted.emit({ key: result.key, source: result.source, file: result.file });
+      if (result) this.accepted.emit(this.replacement(result));
     }
   }
 
@@ -622,6 +639,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
   }
 
   private clearPreviews(): void {
+    this.outputMode.set('ai');
     this.singleResult.set(null);
     this.clearSeries();
   }

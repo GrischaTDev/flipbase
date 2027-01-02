@@ -203,7 +203,8 @@ export function tryonEditParameters(input: TryonEditInput) {
         : []),
       ...(input.garmentSlot === 'scarf'
         ? [
-            'Let the fabric fold, overlap and hang naturally. Match the fabric details, not the pose or outline of the product photo. Preserve the label size and distance to the edge without duplicating it. If there are loose ends, measure individual strand thickness and length as fractions of the flat hem width in the source. Keep them short and hair-fine where shown, slender and slightly irregular with visible air between them. Continue each stripe in the matching yarn color. Avoid exaggerated length, heavy ropes or oversized knots. Keep a plain hem plain.',
+            'Let the fabric fold, overlap and hang naturally. Match the fabric details, not the pose or outline of the product photo. Preserve the label size and distance to the edge without duplicating it. Keep a plain hem plain.',
+            'For fringe, measure individual strand thickness and length as fractions of the flat hem width in the source. At both ends reproduce the same number and spacing of fine strands per stripe, in the matching yarn color. For short fine fringe aim for tips about one quarter of a hem width below the woven edge, never more than one third, with individual threads about 1/60 of the width. Leave small irregular gaps. Do not group threads into thick cords, braids or tassels. Only keep longer or heavier fringe if clearly present on the actual item.',
           ]
         : []),
       ...(input.customPrompt

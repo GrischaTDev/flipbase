@@ -116,6 +116,8 @@ Deno.test('Spiegelselfie respektiert den Bildausschnitt und bewahrt Fransen und 
   assertMatch(prompt, /individual strand thickness/);
   assertMatch(prompt, /midtone chroma/);
   assertMatch(prompt, /fractions of the flat hem width/);
+  assertMatch(prompt, /short fine fringe.*one quarter.*one third.*1\/60/);
+  assertMatch(prompt, /Keep a plain hem plain/);
   assertMatch(prompt, /matching yarn color/);
   assertMatch(prompt, /narrow accent lines and darkest threads separately/);
   for (const patch of [

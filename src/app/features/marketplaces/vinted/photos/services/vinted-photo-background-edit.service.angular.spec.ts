@@ -79,9 +79,15 @@ describe('VintedPhotoBackgroundEditService', () => {
       .mockResolvedValueOnce(providerResponse('background'));
     const signal = new AbortController().signal;
     const sceneStarted = vi.fn(() => expect(invoke).toHaveBeenCalledTimes(1));
-    await expect(
-      service.generateAutomatically(workspaceId, original, background, signal, sceneStarted),
-    ).resolves.toBe(result);
+    const variants = await service.generateAutomatically(
+      workspaceId,
+      original,
+      background,
+      signal,
+      sceneStarted,
+    );
+    expect(variants.file).toBe(vi.mocked(composeAutomaticRelistPhoto).mock.calls[0]![2]);
+    expect(variants.faithful).toBe(result);
 
     const request = {
       runId: invoke.mock.calls[0]![1].body.runId,

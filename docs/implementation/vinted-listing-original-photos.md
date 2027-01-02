@@ -81,6 +81,12 @@ Das KI-Fotostudio steht beim Erstellen und beim Bearbeiten eines Inserats bereit
   deshalb immer aus dem Original. Ein Referenzfoto ist freiwillig; ohne Auswahl gibt
   das erste Ergebnis das Licht der übrigen Fotos vor.
 - **KI-Hintergrund** und **KI-Studiolicht** ersetzen das jeweilige Foto.
+  Beim Hintergrundwechsel zeigt „KI-Ergebnis“ standardmäßig das vollständige
+  generierte Bild. Hier können auch kleine Details wie Etiketten abweichen.
+  „Originalgetreu“ setzt die Originalpixel des Artikels in den neuen Hintergrund
+  ein. Die Wahl gilt für die gesamte Vorschau einschließlich der ausgewählten
+  Serienfotos. Der Wechsel löst keinen weiteren KI-Aufruf aus. In der Mediathek
+  landet automatisch das KI-Ergebnis, im Inserat die übernommene Variante.
 - Ein **KI-Tragebild** kommt als zusätzliches Foto hinzu, höchstens bis zu 20 Fotos.
 
 Jedes fertige KI-Bild liegt sofort in der Mediathek. Wer das Studio mit einem offenen

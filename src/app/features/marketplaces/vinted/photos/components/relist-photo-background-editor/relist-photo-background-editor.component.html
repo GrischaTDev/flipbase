@@ -274,6 +274,17 @@
         </div>
       }
 
+      @if (openResultCount()) {
+        <app-segmented-choice
+          label="Bildvariante"
+          [options]="outputChoices"
+          [fullWidth]="true"
+          [value]="outputMode()"
+          [disabled]="busy() || locked()"
+          (valueChange)="outputMode.set($event ?? 'ai')"
+        />
+      }
+
       <app-vinted-photo-result-tiles
         [tiles]="stageTiles()"
         [reviewing]="true"

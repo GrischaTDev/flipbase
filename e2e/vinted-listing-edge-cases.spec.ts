@@ -4028,6 +4028,11 @@ for (const [width, theme] of [
       await expect(backgroundEditor.getByRole('status')).toHaveText('Hintergrund wird erstellt …');
       await expect(generate).toHaveCount(0);
       finishGeneration();
+      await expect(
+        backgroundEditor.getByRole('button', { name: 'KI-Ergebnis', exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true');
+      await expect(preview).toHaveJSProperty('naturalWidth', Number(fixtures.size.split('x')[0]));
+      await backgroundEditor.getByRole('button', { name: 'Originalgetreu', exact: true }).click();
       await expect(preview).toHaveAttribute('src', /^blob:/);
       await expect(preview).toHaveJSProperty('naturalWidth', photoWidth);
       await expect(preview).toHaveJSProperty('naturalHeight', photoHeight);
@@ -4579,13 +4584,23 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
     }, url);
   const surface = [185, 178, 157];
   const decoded = await sample(reference);
-  // Die JPEG-Referenz muss den neuen Untergrund und den restaurierten Originalartikel zeigen.
+  const generatedColor = [251, 218, 112];
+  // Die JPEG-Referenz stammt aus der KI-Szene des Titelbilds.
   for (const [actual, expected] of [
-    [decoded.article, fixtures[0]!.product],
+    [decoded.article, generatedColor],
     [decoded.surface, surface],
   ] as const)
     expect(actual.every((value, i) => Math.abs(value - expected[i]!) < 5)).toBe(true);
   const resultImage = editor.getByRole('img', { name: /^Vorschau für / });
+  const aiResult = backgroundEditor.getByRole('button', { name: 'KI-Ergebnis', exact: true });
+  await expect(aiResult).toHaveAttribute('aria-pressed', 'true');
+  await galleryButton(0).tap();
+  await expect(resultImage).toHaveAttribute('src', /^blob:/);
+  expect(await sample((await resultImage.getAttribute('src'))!)).toEqual({
+    article: generatedColor,
+    surface,
+  });
+  await backgroundEditor.getByRole('button', { name: 'Originalgetreu', exact: true }).tap();
   for (const [index, photo] of fixtures.entries()) {
     await galleryButton(index).tap();
     await expect(resultImage).toHaveAttribute('src', /^blob:/);
@@ -4638,6 +4653,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   scenes.length = 0;
   await generate.tap();
   await expect(apply).toBeEnabled();
+  await expect(aiResult).toHaveAttribute('aria-pressed', 'true');
   expect(saved.size).toBe(0);
   await apply.tap();
   await expect(apply).toHaveCount(0);
@@ -4649,9 +4665,12 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   for (const [index, photo] of fixtures.entries()) {
     await galleryButton(index).tap();
     await expect(galleryPhoto).toHaveAttribute('src', index === 1 ? photoUrls[index]! : /^blob:/);
-    await expect(galleryPhoto).toHaveJSProperty('naturalWidth', photo.width);
+    await expect(galleryPhoto).toHaveJSProperty(
+      'naturalWidth',
+      index === 1 ? photo.width : photo.width > photo.height ? 1536 : 1024,
+    );
     expect(await sample((await galleryPhoto.getAttribute('src'))!)).toEqual({
-      article: photo.product,
+      article: index === 1 ? photo.product : generatedColor,
       surface: index === 1 ? [50, 69, 96] : surface,
     });
   }

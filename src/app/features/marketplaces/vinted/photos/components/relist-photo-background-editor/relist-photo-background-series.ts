@@ -8,8 +8,12 @@ import {
   VintedPhotoBackgroundEditService,
 } from '../../services/vinted-photo-background-edit.service';
 
+export interface RelistBackgroundPreview extends RelistBackgroundReplacement {
+  readonly faithful?: Blob;
+}
+
 export class RelistPhotoBackgroundSeries {
-  readonly results = signal<readonly RelistBackgroundReplacement[]>([]);
+  readonly results = signal<readonly RelistBackgroundPreview[]>([]);
   readonly selectedKey = signal('');
   readonly selected = computed(() =>
     this.results().find((item) => item.key === this.selectedKey()),
@@ -22,7 +26,7 @@ export class RelistPhotoBackgroundSeries {
     [...this.failures().values()].map((entry) => entry.label + ': ' + entry.reason).join('\n'),
   );
 
-  setTitle(result: RelistBackgroundReplacement): void {
+  setTitle(result: RelistBackgroundPreview): void {
     this.results.set([result]);
     this.selectedKey.set(result.key);
   }
@@ -77,7 +81,7 @@ export class RelistPhotoBackgroundSeries {
           }
           this.activeStep.set('extracting');
           this.progress.set(`${position} · Artikel wird erkannt …`);
-          const file = await editor.generateAutomatically(
+          const variants = await editor.generateAutomatically(
             workspaceId,
             source,
             background,
@@ -93,10 +97,10 @@ export class RelistPhotoBackgroundSeries {
           );
           signal.throwIfAborted();
           if (index === 0) {
-            reference ??= file;
-            this.setTitle({ key: photo.key, source, file });
+            reference ??= variants.file;
+            this.setTitle({ key: photo.key, source, ...variants });
           } else {
-            this.results.update((current) => [...current, { key: photo.key, source, file }]);
+            this.results.update((current) => [...current, { key: photo.key, source, ...variants }]);
           }
         } catch (error) {
           if (signal.aborted) return;

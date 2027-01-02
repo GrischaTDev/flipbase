@@ -175,7 +175,7 @@ export class VintedPhotoBackgroundEditService {
     onBackgroundStart?: () => void,
     backgroundReference?: Blob,
     runId = crypto.randomUUID(),
-  ): Promise<File> {
+  ): Promise<{ file: Blob; faithful: File }> {
     signal?.throwIfAborted();
     await assertAutomaticRelistPhotoSupport(signal);
     const { request, frame } = await prepareAiPhoto(image, signal);
@@ -219,7 +219,9 @@ export class VintedPhotoBackgroundEditService {
         },
         signal,
       );
-      return await composeAutomaticRelistPhoto(image, cutout, scene, signal, frame);
+      if (scene.size > MAX_RESULT_BYTES) throw new Error('Die Bildvorschau ist zu groß.');
+      const faithful = await composeAutomaticRelistPhoto(image, cutout, scene, signal, frame);
+      return { file: scene, faithful };
     } catch (error) {
       if (
         error instanceof Error &&
