@@ -34,6 +34,8 @@ Deno.test(
 
     const params = tryonEditParameters(parsed);
     assertMatch(params.prompt, /Edit ONLY the first photograph/i);
+    assertMatch(params.prompt, /individual strand thickness/);
+    assertEquals(params.prompt.includes('Location:'), false);
     assertMatch(params.prompt, /Replace ONLY the scarf or neckwear/i);
     assertMatch(params.prompt, /Product fidelity is mandatory/i);
     assertMatch(params.prompt, /second photograph is the sole reference for the item/i);
@@ -74,6 +76,9 @@ Deno.test(
     });
 
     const params = tryonEditParameters(parsed);
+    assertMatch(params.prompt, /Direct camera photo/);
+    assertMatch(params.prompt, /No staged bedroom/);
+    assertMatch(params.prompt, /zipper teeth/);
     assertMatch(params.prompt, /jacket, coat, or outerwear/i);
     assertMatch(params.prompt, /no recognizable face/i);
     assertMatch(params.prompt, /Product fidelity is mandatory/i);
@@ -95,6 +100,22 @@ Deno.test(
     assertEquals(capturedImages[0]?.name, 'product.png');
   },
 );
+
+Deno.test('Spiegelselfie respektiert den Bildausschnitt und bewahrt Fransen und Farbstärke', () => {
+  const body = { imageDataUrl: sampleProductDataUrl, garmentSlot: 'scarf', mirrorSelfie: true };
+  const { prompt } = tryonEditParameters(parseTryonEditInput(body));
+  assertMatch(prompt, /natural mirror selfie/);
+  assertMatch(prompt, /entire face outside/);
+  assertMatch(prompt, /individual strand thickness/);
+  assertMatch(prompt, /midtone chroma/);
+  for (const patch of [
+    { mirrorSelfie: 'false' },
+    { framing: 'flatlay' },
+    { templateImageDataUrl: sampleTemplateDataUrl },
+  ]) {
+    assertThrows(() => parseTryonEditInput({ ...body, ...patch }));
+  }
+});
 
 Deno.test('parseTryonEditInput weist unbekannte Artikeltypen und zu lange Hinweise ab', () => {
   assertThrows(() =>

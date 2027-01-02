@@ -422,7 +422,14 @@ export function composeVerifiedPriorFallback(
     const alpha = keep(new cv.Mat());
     cv.GaussianBlur(sourcePrior, alpha, new cv.Size(5, 5), 0.85);
     const gaps = keep(new cv.Mat());
-    markRelistPhotoTransparentGaps(cv, sourcePrior, alignedScenePrior, gaps);
+    markRelistPhotoTransparentGaps(
+      cv,
+      sourcePrior,
+      alignedScenePrior,
+      gaps,
+      originalRgb,
+      alignedScene,
+    );
     cv.subtract(alpha, gaps, alpha);
     const alphaImage = createImageData(width, height);
     const softened = alpha.data;

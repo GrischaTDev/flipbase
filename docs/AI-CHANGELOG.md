@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-02 - Juna - Fransen freistellen und Tragebilder originalgetreuer gestalten
+
+- Zwischen Schalfransen blieb alter Hintergrund sichtbar. Freisteller und Szene erhalten präzisere Vorgaben. Bei schmalen Öffnungen mit Restdeckung prüft Flipbase beide Masken und die Farbänderung vor dem Einsetzen des neuen Hintergrunds.
+- Tragebilder berücksichtigen Garnstärke, Farbtöne und Besätze. Spiegelselfies sind wählbar, Innenräume variieren. Nach dem Verwerfen verschwindet der Vorschauhinweis. Im Studiolicht entfällt das Entfernen der KI-Bearbeitung.
+- Geprüft mit künstlichen Fransen, Komponenten- und Funktionstests sowie fünf Chromium-Abläufen mit simulierten KI-Antworten einschließlich AXE. Offen bleibt die Bildqualität mit echten Schalfotos und dem Live-Modell.
+
 ## 2027-01-02 - Juna - Bestellübersicht nach der Browserprüfung früher anzeigen
 
 - Mit dem freigegebenen Käuferkonto auf dem Server geprüft. Konto, Inserat und Transaktion gelangen direkt. Beim Aufbau des Entwurfs verlangte Vinted mit HTTP 403 eine Browserprüfung. Der Worker kennzeichnet diesen Rückweg in `Server-Timing` mit `checkout-build-denied`.

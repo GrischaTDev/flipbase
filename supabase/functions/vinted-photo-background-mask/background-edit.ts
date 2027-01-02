@@ -138,11 +138,19 @@ export function backgroundEditParameters(input: BackgroundEditInput) {
     quality: 'high',
     output_format: 'png',
   };
+  const edges =
+    'Trace each visible fringe, fine yarn, cord, lace and loop separately from attachment to tip. Preserve strand widths and spacing. Never bridge the gaps or keep any of the original surface between strands.';
+  const gaps =
+    'Continue the new surface through every visible gap between strands, including tiny enclosed openings. Preserve partial coverage on fine fibers.';
   if (input.action === 'extract-foreground') {
     return {
       ...parameters,
       background: 'transparent',
-      prompt: prompts.photo_foreground_cutout,
+      prompt: [
+        prompts.photo_foreground_cutout,
+        edges,
+        'Make the spaces between strands fully transparent, even inside the silhouette. Only actual material is opaque. Preserve semi-transparent fiber edges.',
+      ].join('\n'),
     };
   }
   if (input.action === 'generate-background') {
@@ -152,6 +160,8 @@ export function backgroundEditParameters(input: BackgroundEditInput) {
       prompt: [
         ...(input.backgroundReference ? [prompts.photo_background_reference] : []),
         prompts.photo_background_generate,
+        edges,
+        gaps,
         `Desired background: ${JSON.stringify(input.description)}`,
       ].join('\n'),
     };
@@ -161,6 +171,8 @@ export function backgroundEditParameters(input: BackgroundEditInput) {
     background: 'opaque',
     prompt: [
       prompts.photo_background_replace,
+      edges,
+      gaps,
       `Desired background: ${JSON.stringify(input.description)}`,
     ].join('\n'),
   };

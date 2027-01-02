@@ -25,6 +25,7 @@ export interface VintedPhotoTryonTemplate {
 export interface VintedPhotoTryonGenerateRequest {
   readonly workspaceId: string;
   readonly productBlob: Blob;
+  readonly mirrorSelfie?: boolean;
   readonly templateBlob?: Blob | null;
   readonly garmentSlot: VintedTryonGarmentSlot;
   readonly framing: VintedTryonFraming;
@@ -64,7 +65,7 @@ export const TRYON_FRAMING_OPTIONS: readonly {
   { value: 'upper_body', label: 'Oberkörper' },
   { value: 'full_body', label: 'Ganzkörper' },
   { value: 'closeup', label: 'Detail-Nahaufnahme' },
-  { value: 'flatlay', label: 'Outfit-Flatlay' },
+  { value: 'flatlay', label: 'Outfit flach ausgelegt' },
 ];
 
 export const TRYON_STYLE_OPTIONS: readonly {

@@ -391,6 +391,11 @@ Deno.test(
         scene.backgroundPrompt,
       ),
     );
+    assertEquals(parameters.prompt.includes('through every visible gap'), true);
+    const cutout = backgroundEditParameters(
+      parseAutomaticEditInput('extract-foreground', editDataUrl, scene.size, undefined),
+    );
+    assertEquals(cutout.prompt.includes('spaces between strands fully transparent'), true);
     assertEquals(
       submitted[0],
       await digest(new TextEncoder().encode(JSON.stringify([imageHash, null, parameters]))),

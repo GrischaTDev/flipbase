@@ -219,6 +219,7 @@ export class VintedPhotoTryonService {
           framing: request.framing,
           style: request.style,
           setting: request.setting,
+          mirrorSelfie: request.mirrorSelfie ?? false,
           customPrompt: (request.customPrompt ?? '').trim(),
           size: '1024x1536',
         },

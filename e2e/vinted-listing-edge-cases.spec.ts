@@ -2276,8 +2276,12 @@ test('Studiolicht und Tragebild ergänzen ein veröffentlichtes Inserat @marketp
     light.getByText('Studiolicht für 2 Fotos übernommen.', { exact: true }),
   ).toBeVisible();
 
+  await expect(studio.getByRole('button', { name: 'KI-Bearbeitung entfernen' })).toHaveCount(0);
   await areas.getByRole('tab', { name: 'KI-Tragebild', exact: true }).click();
+  await detail.getByRole('checkbox', { name: 'Spiegelselfie' }).click();
+  await checkStudio();
   await detail.locator('[data-tryon-generate] button').click();
+  await expect.poll(() => requests.at(-1)?.['mirrorSelfie']).toBe(true);
   await detail
     .getByRole('button', { name: 'Als zusätzliches Foto übernehmen', exact: true })
     .click();

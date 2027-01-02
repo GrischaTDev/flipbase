@@ -22,6 +22,7 @@ import {
   LucideX,
 } from '@lucide/angular';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
+import { CustomCheckboxComponent } from '../../../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { CustomSelectComponent } from '../../../../../../shared/components/custom-select/custom-select.component';
 import type { ListingImageDraft } from '../../../../../../shared/components/listing-image-editor/listing-image-draft';
 import { TextFieldComponent } from '../../../../../../shared/components/text-field/text-field.component';
@@ -49,7 +50,13 @@ type TryonViewState = 'configure' | 'processing' | 'review';
 
 @Component({
   selector: 'app-vinted-photo-studio-tryon',
-  imports: [ButtonComponent, CustomSelectComponent, LucideDynamicIcon, TextFieldComponent],
+  imports: [
+    ButtonComponent,
+    CustomCheckboxComponent,
+    CustomSelectComponent,
+    LucideDynamicIcon,
+    TextFieldComponent,
+  ],
   templateUrl: './vinted-photo-studio-tryon.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0 space-y-4' },
@@ -94,6 +101,7 @@ export class VintedPhotoStudioTryonComponent {
 
   protected readonly mode = signal<'options' | 'template'>('options');
   protected readonly garmentSlot = signal<VintedTryonGarmentSlot>('scarf');
+  protected readonly mirrorSelfie = signal(false);
   protected readonly framing = signal<VintedTryonFraming>('upper_body');
   protected readonly style = signal<VintedTryonStyle>('headless');
   protected readonly setting = signal<VintedTryonSetting>('daylight_studio');
@@ -292,6 +300,7 @@ export class VintedPhotoStudioTryonComponent {
         framing: template?.framing ?? this.framing(),
         style: template?.style ?? this.style(),
         setting: template?.setting ?? this.setting(),
+        mirrorSelfie: !template && this.framing() !== 'flatlay' && this.mirrorSelfie(),
         customPrompt: this.customPrompt(),
       });
       store?.({ file: result, source: 'ai_tryon', series: false });
@@ -332,8 +341,8 @@ export class VintedPhotoStudioTryonComponent {
       type: blob.type || 'image/png',
     });
     this.photoAdded.emit(file);
-    this.statusMessage.set('Tragebild als zusätzliches Artikelfoto übernommen.');
     this.discardGeneratedResult();
+    this.statusMessage.set('Tragebild als zusätzliches Artikelfoto übernommen.');
   }
 
   protected async saveGeneratedAsTemplate(): Promise<void> {
@@ -368,6 +377,7 @@ export class VintedPhotoStudioTryonComponent {
   }
 
   protected discardGeneratedResult(): void {
+    this.statusMessage.set('');
     this.revokeGeneratedPreview();
     this.generatedBlob.set(null);
     this.saveResultOpen.set(false);

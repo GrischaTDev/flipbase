@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { prepareMarketplaceRendering } from '../../../../../../../../e2e/support/marketplace-rendering';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../../../shared/components/card/card.component';
+import { CustomCheckboxComponent } from '../../../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { CustomSelectComponent } from '../../../../../../shared/components/custom-select/custom-select.component';
 import { FormFieldComponent } from '../../../../../../shared/components/form-field/form-field.component';
 import { TextFieldComponent } from '../../../../../../shared/components/text-field/text-field.component';
@@ -40,6 +41,10 @@ beforeAll(async () => {
     },
     { type: ButtonComponent, path: 'src/app/shared/components/button/button.component.ts' },
     { type: CardComponent, path: 'src/app/shared/components/card/card.component.ts' },
+    {
+      type: CustomCheckboxComponent,
+      path: 'src/app/shared/components/custom-checkbox/custom-checkbox.component.ts',
+    },
     {
       type: CustomSelectComponent,
       path: 'src/app/shared/components/custom-select/custom-select.component.ts',
@@ -139,6 +144,29 @@ describe('VintedPhotoStudioTryonComponent', () => {
     root.querySelector<HTMLButtonElement>('[data-tryon-accept] button')!.click();
     expect(added).toHaveBeenCalledOnce();
     expect(storeResult).toHaveBeenCalledOnce();
+  });
+
+  it('fordert ein Spiegelselfie ohne Gesicht an und entfernt beim Verwerfen den Vorschauhinweis', async () => {
+    const fixture = TestBed.createComponent(VintedPhotoStudioTryonComponent);
+    fixture.componentRef.setInput('workspaceId', 'ws-1');
+    fixture.componentRef.setInput('selectedPhoto', createPhoto());
+    fixture.componentRef.setInput('photoCount', 1);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('app-custom-checkbox button')!.click();
+    root.querySelector<HTMLButtonElement>('[data-tryon-generate] button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(generateTryonMock).toHaveBeenCalledWith(
+      expect.objectContaining({ mirrorSelfie: true, style: 'headless' }),
+    );
+    expect(root.textContent).toContain('Prüfe die Vorschau');
+    Array.from(root.querySelectorAll('button'))
+      .find((button) => button.textContent.includes('Verwerfen'))!
+      .click();
+    fixture.detectChanges();
+    expect(root.textContent).not.toContain('Prüfe die Vorschau');
+    expect(root.querySelector('[data-tryon-generate]')).not.toBeNull();
   });
 
   it('erstellt ein Tragebild über eine gespeicherte Vorlage und übernimmt es als zusätzliches Foto', async () => {

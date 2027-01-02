@@ -73,7 +73,7 @@ function paintFloralPatternBackground(mat: RelistCvMat): void {
 }
 
 describe('automatic-relist-photo-fallback', () => {
-  it('lässt den schmalen Zwischenraum zwischen zwei Fransen frei', () => {
+  it.each([0, 72])('lässt den Zwischenraum zwischen Fransen bei Alpha %i frei', (opacity) => {
     useCvObjects((keep) => {
       const size = 160;
       const original = keep(new cv.Mat(size, size, cv.CV_8UC3, new cv.Scalar(244, 240, 232)));
@@ -91,6 +91,9 @@ describe('automatic-relist-photo-fallback', () => {
         paintRect(mask, x, y, width, height, [255]);
       }
 
+      paintRect(mask, 76, 104, 1, 20, [opacity]);
+      // Ein querliegender Faden bleibt auch bei unsicherer Maske sichtbar.
+      for (const rgb of [original, scene]) paintRect(rgb, 76, 110, 1, 1, [61, 36, 77]);
       const analysis = composeVerifiedPriorFallback(cv, {
         originalRgb: original,
         cutoutRgb: cutout,
@@ -105,6 +108,7 @@ describe('automatic-relist-photo-fallback', () => {
       expect(alphaAt(72)).toBe(255);
       expect(alphaAt(80)).toBe(255);
       expect(alphaAt(76)).toBe(0);
+      if (opacity) expect(analysis.alpha.data[(110 * size + 76) * 4 + 3]).toBeGreaterThan(0);
       expect(analysis.background.data[(114 * size + 76) * 4 + 1]).toBe(123);
     });
   });

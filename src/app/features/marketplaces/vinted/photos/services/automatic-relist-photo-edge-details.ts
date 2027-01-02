@@ -243,6 +243,8 @@ export function markRelistPhotoTransparentGaps(
   cutoutOpacity: RelistCvMat,
   sceneOutline: RelistCvMat | null,
   gaps: RelistCvMat,
+  original: RelistCvMat,
+  replacement: RelistCvMat,
 ): void {
   useCvObjects((keep) => {
     const narrowGap = keep(cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5)));
@@ -252,12 +254,20 @@ export function markRelistPhotoTransparentGaps(
     const cutout = cutoutOpacity.data;
     const scene = sceneOutline?.data;
     const transparent = AUTOMATIC_RELIST_TRANSPARENT_ALPHA_THRESHOLD;
+    const source = original.data;
+    const edited = replacement.data;
     // Beim Weichzeichnen können sich die beiden Seiten einer schmalen Öffnung wieder verbinden.
     for (let pixel = 0; pixel < closed.length; pixel++) {
-      closed[pixel] =
-        closed[pixel] && cutout[pixel]! <= transparent && (!scene || scene[pixel]! <= transparent)
-          ? 255
-          : 0;
+      if (!closed[pixel]) continue;
+      const opacity = Math.max(cutout[pixel]!, scene?.[pixel] ?? 0);
+      // Bei gemischter Deckung nur öffnen, wenn beide Masken Hintergrund zeigen
+      // und die neue Szene dort tatsächlich eine andere Oberfläche enthält.
+      const softGap =
+        scene &&
+        opacity > transparent &&
+        opacity < 115 &&
+        distanceSquared(materialColor(source, pixel), edited, pixel) > 48 ** 2;
+      closed[pixel] = opacity <= transparent || softGap ? 255 : 0;
     }
   });
 }
