@@ -9,6 +9,12 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - [Laufzeiten, Vinted-Antworten und Grenzen des Direktabrufs](research/2027-01-02-vinted-direct-checkout.md) dokumentiert. Die produktive Flipbase-Kasse brauchte 18,40 s. Bei Vinted stimmten alle sechs Beträge aus Entwurf, Aktualisierung und sichtbarer Kasse überein. Keine Zahlung ausgelöst.
 - 47 Worker- und Browserfälle sowie vier lokale Proben bestanden. Der bestehende Direktabruf lehnt die Kassenwege vor dem Netzwerkzugriff ab. Ein Live-Test der serverseitigen Vorbereitung ohne Browser bleibt offen. Keine Funktionsänderung.
 
+## 2027-01-02 - Juna - Überholte Worker-Auslieferung wieder nachholbar
+
+- Nach dem KI-Studiolicht überholte ein weiterer Merge die Auslieferung des Marketplace-Workers. Der vorgesehene Auftrag „deploy-existing“ scheiterte, weil neuere Versionen des GitHub-Programms Protokolle mit Farbzeichen verweigern. Das Release-Skript lädt das Protokoll jetzt direkt von GitHub. Die Anmeldung geht dabei nicht an den Speicherlink.
+- Der Worker wurde mit Freigabe über den regulären Auftrag „release“ ausgerollt und auf dem Server bestätigt.
+- Geprüft: Tests für Farbzeichen, fehlende Anmeldung, Fehlantworten und Größenbegrenzung. Die Vorprüfung fand für den gescheiterten Auftrag lesend alle drei Abbilder. Ein echter Rollout über „deploy-existing“ steht noch aus.
+
 ## 2027-01-02 - Juna - Freigabe und Nachprüfung der Vinted-Kasse vorbereiten
 
 - Den aktuellen Hauptzweig übernommen und die beiden Einträge zur Kasse neben dem Eintrag zu den Kontofiltern erhalten. Der lokale Entwicklungscheck und die gezielten Worker-Tests decken den Bestellentwurf ab. Der abschließende Live-Test erfolgt nach der Veröffentlichung ohne Zahlungsabschluss.
