@@ -10,6 +10,7 @@ import {
   planMarketplaceRelease as planMarketplaceReleaseImplementation,
   publicMarketplaceImage,
   publicationReceipt,
+  publisherJobLogs,
 } from './marketplace-release.mjs';
 
 function planMarketplaceRelease(environment, options = {}) {
@@ -1309,5 +1310,71 @@ test('öffentliche Config darf zum GitHub-CDN weiterleiten, ohne den Registry-Be
       registryFixture({ redirectHost: 'other.example' }),
     ),
     /Unerwartetes Ziel/u,
+  );
+});
+
+test('Publisherprotokoll mit Farbzeichen liefert den vollständigen Imagebeleg', async () => {
+  const commit = 'a'.repeat(40);
+  const storage = 'https://logs.example.test/job.txt?sig=1';
+  const redirect = () => new Response(null, { status: 302, headers: { location: storage } });
+  const images = {
+    worker_digest: ['grischatdev/flipbase-marketplace-worker', `sha256:${'1'.repeat(64)}`],
+    broker_digest: ['grischatdev/flipbase-chromium-broker', `sha256:${'2'.repeat(64)}`],
+    session_digest: ['grischatdev/flipbase-chromium-session', `sha256:${'3'.repeat(64)}`],
+  };
+  const time = '2027-01-01T23:40:00.1234567Z';
+  const log = [
+    `${time} \u001b[36;1mdocker push\u001b[0m`,
+    ...Object.values(images).flatMap(([name, digest]) => [
+      `${time} The push refers to repository [ghcr.io/${name}]`,
+      `${time} sha-${commit}: digest: ${digest} size: 1234`,
+    ]),
+  ].join('\n');
+  const requests = [];
+  const logs = await publisherJobLogs(7, {
+    token: 'test-token',
+    request: async (url, options) => {
+      requests.push([url, options.headers?.Authorization]);
+      return requests.length === 1 ? redirect() : new Response(log);
+    },
+  });
+  // Die Anmeldung geht nur an GitHub, nie an den signierten Speicherlink.
+  assert.deepEqual(requests, [
+    ['https://api.github.com/repos/GrischaTDev/flipbase/actions/jobs/7/logs', 'Bearer test-token'],
+    [storage, undefined],
+  ]);
+  const step = {
+    status: 'completed',
+    conclusion: 'success',
+    started_at: '2027-01-01T23:39:00Z',
+    completed_at: '2027-01-01T23:41:00Z',
+  };
+  const job = {
+    id: 7,
+    status: 'completed',
+    conclusion: 'success',
+    steps: [
+      'Check local extension and worker forms before manual publication',
+      'Build and check selected marketplace images',
+      'Publish verified marketplace images',
+    ].map((name) => ({ name, ...step })),
+  };
+  assert.deepEqual(publicationReceipt(commit, job, logs), {
+    job_id: 7,
+    ...Object.fromEntries(Object.entries(images).map(([field, [, digest]]) => [field, digest])),
+  });
+});
+
+test('Fehlende Anmeldung, Weiterleitung oder zu große Protokolle geben keinen Release frei', async () => {
+  const redirect = () =>
+    new Response(null, { status: 302, headers: { location: 'https://logs.example.test/job.txt' } });
+  const load = (responses, token = 'test-token') =>
+    publisherJobLogs(7, { token, request: async () => responses.shift() });
+  await assert.rejects(load([], ''), /Anmeldung/u);
+  await assert.rejects(load([new Response('nein', { status: 403 })]), /kein Publisherprotokoll/u);
+  await assert.rejects(load([redirect(), new Response('weg', { status: 404 })]), /nicht lesbar/u);
+  await assert.rejects(
+    load([redirect(), new Response(new Uint8Array(8 * 1024 * 1024 + 1))]),
+    /zu groß/u,
   );
 });
