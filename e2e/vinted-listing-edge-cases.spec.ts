@@ -620,7 +620,7 @@ async function prepareListing(page: Page, listing: ListingFixture) {
       });
     });
   }
-  const entry = {
+  const storedEntry = () => ({
     id: entryId,
     externalId: '98765',
     publicationState: 'active',
@@ -629,7 +629,7 @@ async function prepareListing(page: Page, listing: ListingFixture) {
     currency: 'EUR',
     imageUrl: listing.imageUrls ? (listing.imageUrls[0] ?? null) : images[0],
     imageUrls: listing.imageUrls ?? images,
-  };
+  });
   const runtimeErrors: string[] = [];
   page.on('pageerror', (error) => runtimeErrors.push(error.message));
   page.on('console', (message) => {
@@ -648,7 +648,7 @@ async function prepareListing(page: Page, listing: ListingFixture) {
         ...scope,
         profile: null,
         publications: {
-          items: [{ ...scope, ...entry }],
+          items: [{ ...scope, ...storedEntry() }],
           total: 1,
           nextCursor: null,
         },
@@ -671,6 +671,7 @@ async function prepareListing(page: Page, listing: ListingFixture) {
       });
     }
     expect(query.get('id')).toBe(`eq.${entryId}`);
+    const entry = storedEntry();
     return route.fulfill({ json: { id: entryId, external_id: entry.externalId, body: entry } });
   });
   await page.route('**/rest/v1/rpc/marketplace_read_sync_schedule', (route) =>
@@ -1530,7 +1531,8 @@ test('Beschreibungen stammen beim Öffnen und Relisten aus dem gespeicherten Hin
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const title = 'Inserat mit gespeicherter Beschreibung';
-  const errors = await prepareListing(page, { title, text: null, textState: 'not_loaded' });
+  const listing: ListingFixture = { title, text: null, textState: 'not_loaded' };
+  const errors = await prepareListing(page, listing);
   const reads: Record<string, unknown>[] = [];
   await page.route('**/marketplace-browser/listings/edit/read', async (route) => {
     reads.push(route.request().postDataJSON() as Record<string, unknown>);
@@ -1547,7 +1549,7 @@ test('Beschreibungen stammen beim Öffnen und Relisten aus dem gespeicherten Hin
       response.request().postDataJSON().p_connection_id === accountIds[0],
   );
   await page.goto(detailPath);
-  const snapshot = await (await imported).json();
+  await imported;
   const detail = page.locator('app-vinted-listing-detail');
   await expect(detail).not.toContainText('Beschreibung wird von Vinted geladen');
   await expect(
@@ -1555,27 +1557,13 @@ test('Beschreibungen stammen beim Öffnen und Relisten aus dem gespeicherten Hin
   ).toBeVisible();
   await expect(detail.locator('app-listing-transfer-action')).toHaveCount(0);
   expect(reads).toEqual([]);
-  await page.route('**/rest/v1/rpc/marketplace_read_snapshot', (route) =>
-    route.fulfill({
-      json: {
-        ...snapshot,
-        publications: {
-          ...snapshot.publications,
-          items: snapshot.publications.items.map((item: { id: string }) =>
-            item.id === entryId
-              ? {
-                  ...item,
-                  text: 'Im Hintergrund gespeicherter Beschreibungstext.',
-                  textState: 'loaded',
-                }
-              : item,
-          ),
-        },
-      },
-    }),
-  );
-  await page.reload();
   const description = detail.getByRole('textbox', { name: 'Beschreibung', exact: true });
+  await expect(description).toHaveValue('');
+
+  // Liste und Einzelabruf lesen nach dem Neuladen denselben gespeicherten Stand.
+  listing.text = 'Im Hintergrund gespeicherter Beschreibungstext.';
+  listing.textState = 'loaded';
+  await page.reload();
   await expect(description).toHaveValue('Im Hintergrund gespeicherter Beschreibungstext.');
   await detail.getByRole('button', { name: 'Zurück zum Kleiderschrank', exact: true }).click();
   await page.getByRole('link', { name: `Inserat ${title} öffnen` }).click();
