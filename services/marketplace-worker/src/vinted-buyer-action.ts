@@ -9,6 +9,12 @@ import { readVintedCsrfToken } from './vinted-browser-messages.ts';
 import { readVintedIdentityStatus } from './vinted-browser-reader.ts';
 import { buyerPriceCents, offerRetryAt, readVintedBuyerItemPage } from './vinted-buyer-read.ts';
 import { isMessagingId } from './vinted-inbox-events.ts';
+import {
+  checkoutBuildBody,
+  checkoutBuildUrl,
+  checkoutDraftFromResponse,
+  type CheckoutPreparation,
+} from './vinted-checkout-draft.ts';
 import { identifierOrNull as id, recordOrNull as record } from './vinted-response-values.ts';
 import { beforeVintedWrite, type VintedWriteAuthorization } from './vinted-write-authorization.ts';
 
@@ -39,8 +45,7 @@ function checkStatus(status: number, retryAfter: string | null) {
   if (status < 200 || status >= 300) throw new BuyerActionError('unconfirmed');
 }
 
-// Nur das bestätigte Gespräch lesen oder genau einen beauftragten Schreibversuch machen.
-async function messagingRequest(
+async function buyerRequest(
   page: Page,
   url: string,
   options: { write?: { csrf: string; body: Record<string, unknown> }; readToken?: string },
@@ -81,6 +86,24 @@ async function messagingRequest(
     payload,
     readToken: checkedToken(payload['read_after_write_token'] ?? result.readToken),
   };
+}
+
+/** Nur bei ausdrücklich abgelehntem Entwurfsaufbau und mit bereits bekannter Transaktion. */
+export async function buildVintedCheckout(
+  page: Page,
+  target: CheckoutPreparation,
+  transactionId: string,
+  authorize: () => Promise<void>,
+) {
+  const csrf = checkedToken(await readVintedCsrfToken(page));
+  const identity = await readVintedIdentityStatus(page, 'identify');
+  if (!csrf || !identity || identity === 'forbidden' || identity.id !== target.accountId)
+    throw new BuyerActionError('forbidden');
+  await beforeVintedWrite(authorize);
+  const { payload } = await buyerRequest(page, checkoutBuildUrl, {
+    write: { csrf, body: checkoutBuildBody(transactionId) },
+  });
+  return checkoutDraftFromResponse(payload, transactionId, target).draft;
 }
 
 async function openOffer(page: Page, command: OfferCommand) {
@@ -364,7 +387,7 @@ export async function sendVintedBuyerAction(
     const inquiry =
       command.kind === 'offer'
         ? await openOffer(page, command)
-        : await messagingRequest(page, inquiryUrl, {
+        : await buyerRequest(page, inquiryUrl, {
             write: {
               csrf: csrf!,
               body: { item_ids: [command.itemId], receiver_id: command.sellerId },
@@ -377,7 +400,7 @@ export async function sendVintedBuyerAction(
     const url = messaging + 'conversations/' + messagingId;
     const readChat = async (readToken?: string) => {
       checkLimit();
-      const { payload } = await messagingRequest(page, url, { readToken });
+      const { payload } = await buyerRequest(page, url, { readToken });
       checkLimit();
       return buyerConversation(payload, accountId, command, messagingId, transactionId);
     };
@@ -401,7 +424,7 @@ export async function sendVintedBuyerAction(
     } else {
       await allowWrite();
       attempted = true;
-      const reply = await messagingRequest(page, url + '/replies', {
+      const reply = await buyerRequest(page, url + '/replies', {
         write: {
           csrf: csrf!,
           body: {

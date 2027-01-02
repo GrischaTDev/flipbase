@@ -4,6 +4,13 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-02 - Juna - Vinted-Kasse direkt vorbereiten
+
+- Konto und Inserat werden parallel geprüft. Der Host bereitet nur für die gewählte Kombination aus Konto, Artikel, Verkäufer und Preis einen Entwurf vor. Die direkte Übersicht kann keine Zahlung auslösen. Bei der Auswahl übernimmt der Browser dieselbe Bestellung. Unklare Schreibversuche werden nicht wiederholt.
+- Bei Vinted mit dem freigegebenen Konto einen Paketshop bestätigt (2,19 s für die Aktualisierung), Google Pay ausgewählt und wieder PayPal angeklickt. Keine Zahlung. Die Zahlungsarten blieben aufgeklappt. Der Worker liest in diesem Fall das markierte Optionsfeld.
+- Die bisherige Flipbase-Kasse brauchte vom ersten erfassten Statusabruf bis zur Antwort mindestens 25,61 s, davon 16,11 s für die Kassenanfrage. Das Guthaben deckte den Betrag. Beim Wechsel zur Abholung konnte Flipbase die Auswahl nicht bestätigen. „Wähle eine Abholstelle“ wird nun als fehlende Auswahl erkannt.
+- Lokal die Direktanfragen, Berechtigungen, Abbrüche und den Wechsel zum isolierten Firefox mit Testantworten geprüft, auch bei vollständigem Guthaben. Der neue Worker kennzeichnet Dauer und Abrufweg in `Server-Timing`. Die Live-Messung in Flipbase setzt die Veröffentlichung von Worker, Broker und Sitzungsabbild voraus.
+
 ## 2027-01-02 - Juna - Direktabruf der Vinted-Kasse untersuchen
 
 - [Laufzeiten, Vinted-Antworten und Grenzen des Direktabrufs](research/2027-01-02-vinted-direct-checkout.md) dokumentiert. Die produktive Flipbase-Kasse brauchte 18,40 s. Bei Vinted stimmten alle sechs Beträge aus Entwurf, Aktualisierung und sichtbarer Kasse überein. Keine Zahlung ausgelöst.

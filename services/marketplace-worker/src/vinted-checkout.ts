@@ -9,6 +9,12 @@ import {
 } from '../../../supabase/functions/_shared/vinted-buyer.mts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { openVintedBuyerItem } from './vinted-buyer-item.ts';
+import { buildVintedCheckout } from './vinted-buyer-action.ts';
+import { parseCheckoutDraft, type CheckoutDraft } from './vinted-checkout-draft.ts';
+import {
+  observeVintedSessionRefresh,
+  waitForVintedSessionRenewal,
+} from './vinted-session-renewal.ts';
 import { readVintedBuyer } from './vinted-buyer-read.ts';
 import { beforeVintedWrite } from './vinted-write-authorization.ts';
 
@@ -43,6 +49,20 @@ function summary(page: Page) {
 }
 function payButton(page: Page) {
   return summary(page).getByRole('button', { name: 'Zahlen', exact: true });
+}
+function paymentGroup(page: Page) {
+  return page.getByRole('radiogroup', { name: 'Andere Zahlungsmethoden', exact: true });
+}
+const allowedPayment =
+  /^(?:PayPal|Klarna|Apple Pay|Google Pay|Bankkonto|Visa|Mastercard|Banküberweisung|Sofortüberweisung|Vinted-Guthaben)\b/i;
+async function selectedPayment(page: Page) {
+  // Vinted lässt die Liste nach der Auswahl teilweise offen. Die Bankkarten-Schaltfläche ist keine Auswahl.
+  const group = paymentGroup(page);
+  if (!(await group.isVisible())) return labelOf(changeButton(page, 'payment'));
+  const selected = group.getByRole('radio', { checked: true });
+  if ((await selected.count()) !== 1 || !(await selected.isEnabled({ timeout }))) return null;
+  const name = await labelOf(selected);
+  return name && allowedPayment.test(name) ? name : null;
 }
 function changeButton(page: Page, kind: Method) {
   if (kind === 'shipping')
@@ -187,7 +207,7 @@ async function review(page: Page, address: string, quote: string): Promise<Check
       labelOf(pickup),
       labelOf(page.locator('#shipping_address').getByRole('button').first()),
       labelOf(changeButton(page, 'shipping')),
-      labelOf(changeButton(page, 'payment')),
+      selectedPayment(page),
       payButton(page)
         .isEnabled({ timeout: 1000 })
         .catch(() => false),
@@ -197,7 +217,9 @@ async function review(page: Page, address: string, quote: string): Promise<Check
   const isPickup = pickupLabel && (await pickup.isChecked({ timeout }));
   const delivery = isHome && !isPickup ? 'home' : isPickup && !isHome ? 'pickup' : null;
   const selected = (text: string | null) =>
-    text && !/(?:wählen|hinzufügen|eintragen|auswählen)$/i.test(text) ? text : null;
+    text && !/^(?:Wähle |Wähl )|(?:wählen|hinzufügen|eintragen|auswählen)$/i.test(text)
+      ? text
+      : null;
   const shipping = selected(shippingText);
   if (delivery && !shippingText) return invalid();
   if (shipping && !matchesShipping(shipping, delivery, amounts.shippingCents)) return invalid();
@@ -244,7 +266,10 @@ async function choices(page: Page, kind: Method) {
     .locator('#shipping_pickup_details')
     .getByRole('checkbox', { name: /€.*Hauslieferung/i });
   const stations = page.getByRole('listitem').getByRole('button', { name: /€.*Abholstelle/i });
-  const controls = kind === 'payment' ? page.getByRole('radio') : shipping.or(stations);
+  const controls =
+    kind === 'payment'
+      ? ((await paymentGroup(page).isVisible()) ? paymentGroup(page) : page).getByRole('radio')
+      : shipping.or(stations);
   await controls
     .first()
     .waitFor({ state: 'visible', timeout })
@@ -258,13 +283,7 @@ async function choices(page: Page, kind: Method) {
       /Zahlen|bestellen|hinzufügen|abschließen/i.test(label)
     )
       continue;
-    if (
-      kind === 'payment' &&
-      !/^(?:PayPal|Klarna|Apple Pay|Google Pay|Bankkonto|Visa|Mastercard|Banküberweisung|Sofortüberweisung|Vinted-Guthaben)\b/i.test(
-        label,
-      )
-    )
-      continue;
+    if (kind === 'payment' && !allowedPayment.test(label)) continue;
     if (available.has(label)) continue;
     available.set(label, option);
   }
@@ -400,6 +419,37 @@ async function changeChoice(
   });
 }
 
+async function resumeCheckout(
+  page: Page,
+  accountId: string,
+  command: Target,
+  authorize: () => Promise<void>,
+  input: CheckoutDraft,
+) {
+  let draft = parseCheckoutDraft(input);
+  if (!draft.purchaseId) {
+    await openVintedBuyerItem(
+      page,
+      `vinted_buy:${accountId}:${command.itemId}`,
+      authorize,
+      command,
+      true,
+    );
+    draft = await buildVintedCheckout(page, { accountId, command }, draft.transactionId, authorize);
+  } else observeVintedSessionRefresh(page);
+  if (!draft.purchaseId) return invalid();
+  const url = new URL('https://www.vinted.de/checkout');
+  url.searchParams.set('purchase_id', draft.purchaseId);
+  url.searchParams.set('order_id', draft.transactionId);
+  url.searchParams.set('order_type', 'transaction');
+  await beforeVintedWrite(authorize);
+  const response = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
+  if (!response?.ok()) throw new VintedCheckoutError('checkout_navigation');
+  if (!(await waitForVintedSessionRenewal(page, authorize, 20000)))
+    throw new VintedCheckoutError('checkout_account');
+  verify(page, url.href);
+}
+
 export function createVintedCheckout(currentPage: () => Page) {
   let session: OpenCheckout | undefined;
   let started = false;
@@ -407,18 +457,21 @@ export function createVintedCheckout(currentPage: () => Page) {
     accountId: string,
     input: CheckoutCommand,
     authorize: () => Promise<void>,
+    draft?: CheckoutDraft,
   ): Promise<CheckoutState> => {
     const command = parseCheckoutCommand(input);
     const page = currentPage();
     if (command.kind === 'open') {
       if (started || command.sellerId === accountId) return invalid();
       started = true;
-      await openVintedBuyerItem(
-        page,
-        `vinted_buy:${accountId}:${command.itemId}`,
-        authorize,
-        command,
-      );
+      if (draft) await resumeCheckout(page, accountId, command, authorize, draft);
+      else
+        await openVintedBuyerItem(
+          page,
+          `vinted_buy:${accountId}:${command.itemId}`,
+          authorize,
+          command,
+        );
       try {
         await page.waitForURL(
           (url) => url.origin === 'https://www.vinted.de' && url.pathname === '/checkout',
@@ -508,16 +561,18 @@ export function createVintedCheckout(currentPage: () => Page) {
       active.current = await selectedReview(active, command);
     } else {
       if (command.kind === 'payment' && current.totalCents === 0) return invalid();
-      const button = changeButton(page, command.kind);
-      const label = await labelOf(button);
-      if (
-        !label ||
-        /zahlen|zahlungspflichtig|bestellen|abschließen|Informationen zur Zahlung/i.test(label) ||
-        (await button.evaluate((node) => !!node.closest('aside,[role="complementary"]')))
-      )
-        return invalid();
-      verify(page, address);
-      await button.click({ timeout });
+      if (command.kind !== 'payment' || !(await paymentGroup(page).isVisible())) {
+        const button = changeButton(page, command.kind);
+        const label = await labelOf(button);
+        if (
+          !label ||
+          /zahlen|zahlungspflichtig|bestellen|abschließen|Informationen zur Zahlung/i.test(label) ||
+          (await button.evaluate((node) => !!node.closest('aside,[role="complementary"]')))
+        )
+          return invalid();
+        verify(page, address);
+        await button.click({ timeout });
+      }
       const available = await choices(page, command.kind);
       verify(page, address);
       active.current = {

@@ -24,6 +24,7 @@ export async function openVintedBuyerItem(
   target: VintedBuyerTarget,
   authorize: () => Promise<void>,
   expected?: { sellerId: string; priceCents: number },
+  verifyOnly = false,
 ): Promise<void> {
   if (!isVintedBuyerTarget(target)) throw new Error('Ungültiges Vinted-Artikelziel');
   const [action, accountId, itemId, priceCents, originalPriceCents] = target.split(':');
@@ -98,6 +99,7 @@ export async function openVintedBuyerItem(
       await Promise.all([waitForControls(), verifyAccount()]);
     } else await verifyAccount();
     verifyItem();
+    if (verifyOnly) return;
     // Schon das Öffnen eines Entwurfs kann bei Vinted einen Vorgang vorbereiten.
     await beforeVintedWrite(authorize);
     verifyItem();

@@ -364,7 +364,9 @@ async function buyerSession(
 const open = { kind: 'open', sellerId: '11', itemId: '7', priceCents: 1200 };
 test('die Kasse ohne Umweg über die Startseite lässt nur den gewählten Artikel zu', async (t) => {
   const f = await buyerSession(t, { checkout: true, checkoutTarget: true });
-  assert.equal((await f.checkout(open)).status, 200);
+  const response = await f.checkout(open);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('server-timing') ?? '', /^checkout-browser;dur=\d+$/);
   assert.equal((await f.checkout({ ...open, itemId: '8' })).status, 403);
   assert.deepEqual(f.writes, [open]);
 });

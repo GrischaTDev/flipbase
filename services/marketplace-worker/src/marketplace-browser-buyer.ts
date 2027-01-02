@@ -53,9 +53,21 @@ export function buyerSessionOperation(
   dialogs: Pick<MarketplaceBrowserDialog, 'ownsAccountSession'> &
     Partial<Pick<MarketplaceBrowserDialog, 'claimBuyerSend'>>,
   actions?: Pick<SupabaseMarketplaceAccountActionStore, 'rpc'>,
+  response?: Pick<import('node:http').ServerResponse, 'setHeader'>,
 ): (browser: BrowserInfo) => Promise<VintedBuyerResponse | VintedBuyerReceipt | CheckoutState> {
-  if (route === 'buyer-checkout')
-    return checkoutOperation(scope, sessionId, body, dialogs, actions);
+  if (route === 'buyer-checkout') {
+    const checkout = checkoutOperation(scope, sessionId, body, dialogs, actions);
+    return async (browser) => {
+      const start = performance.now();
+      const result = await checkout(browser);
+      const path = browser.version() === 'direct-checkout' ? 'direct' : 'browser';
+      response?.setHeader(
+        'Server-Timing',
+        'checkout-' + path + ';dur=' + Math.round(performance.now() - start),
+      );
+      return result;
+    };
+  }
   const accountId = body['accountId'];
   const present = () => dialogs.ownsAccountSession(scope, sessionId, accountId);
   if (typeof accountId !== 'string' || !present()) throw new RequestError(403);
