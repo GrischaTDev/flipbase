@@ -126,7 +126,11 @@ export function openCheckoutSession(options: SessionOptions): CloudBrowserHandle
       if (closed || running) throw new VintedCheckoutError('checkout_navigation');
       const result = Promise.resolve().then(() =>
         operation({
-          version: () => (browser ? 'isolated-session-v1' : 'direct-checkout'),
+          version: () => {
+            if (!browser) return 'direct-checkout';
+            // Nur eine bestätigte Ablehnung beim Aufbau lässt die Transaktion ohne Entwurf zurück.
+            return draft?.purchaseId === null ? 'checkout-browser-build' : 'isolated-session-v1';
+          },
           checkout,
         }),
       );
