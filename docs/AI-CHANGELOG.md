@@ -4,6 +4,11 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-02 - Juna - Direktabruf der Vinted-Kasse untersuchen
+
+- [Laufzeiten, Vinted-Antworten und Grenzen des Direktabrufs](research/2027-01-02-vinted-direct-checkout.md) dokumentiert. Die produktive Flipbase-Kasse brauchte 18,40 s. Bei Vinted stimmten alle sechs Beträge aus Entwurf, Aktualisierung und sichtbarer Kasse überein. Keine Zahlung ausgelöst.
+- 47 Worker- und Browserfälle sowie vier lokale Proben bestanden. Der bestehende Direktabruf lehnt die Kassenwege vor dem Netzwerkzugriff ab. Ein Live-Test der serverseitigen Vorbereitung ohne Browser bleibt offen. Keine Funktionsänderung.
+
 ## 2027-01-02 - Juna - Freigabe und Nachprüfung der Vinted-Kasse vorbereiten
 
 - Den aktuellen Hauptzweig übernommen und die beiden Einträge zur Kasse neben dem Eintrag zu den Kontofiltern erhalten. Der lokale Entwicklungscheck und die gezielten Worker-Tests decken den Bestellentwurf ab. Der abschließende Live-Test erfolgt nach der Veröffentlichung ohne Zahlungsabschluss.
