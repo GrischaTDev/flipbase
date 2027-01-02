@@ -4,6 +4,12 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-02 - Juna - Überholte Worker-Auslieferung wieder nachholbar
+
+- Nach dem KI-Studiolicht überholte ein weiterer Merge die Auslieferung des Marketplace-Workers. Der vorgesehene Auftrag „deploy-existing“ scheiterte, weil neuere Versionen des GitHub-Programms Protokolle mit Farbzeichen verweigern. Das Release-Skript lädt das Protokoll jetzt direkt von GitHub. Die Anmeldung geht dabei nicht an den Speicherlink.
+- Der Worker wurde mit Freigabe über den regulären Auftrag „release“ ausgerollt und auf dem Server bestätigt.
+- Geprüft: Tests für Farbzeichen, fehlende Anmeldung, Fehlantworten und Größenbegrenzung. Die Vorprüfung fand für den gescheiterten Auftrag lesend alle drei Abbilder. Ein echter Rollout über „deploy-existing“ steht noch aus.
+
 ## 2027-01-02 - Juna - Gesperrte Vinted-Konten in allen Kontofiltern
 
 - Unter „Alle Konten“ steht das rote „Gesperrt“ jetzt auch in Übersicht, Bewertungen, Verlauf, Verkäufen, Entwürfen, Statistik und Versandscheinen sowie im Vinted-Filter im Versand. Alle zehn Filter verwenden dieselbe Kennzeichnung. Die Konten bleiben auswählbar.

@@ -102,6 +102,10 @@ Funktionsstand auf dem Server per SHA-256 mit `master` vergleichen.
   Der Job hat seine 15 Minuten überschritten. Eine Testdatei läuft intern
   nacheinander, deshalb die längste Datei fachlich teilen und die gemessenen Zeiten in
   `workerBrowserWeights` (`scripts/run-marketplace-checks.mjs`) nachziehen.
+- „Der Auftrag wurde durch einen neueren Hauptzweig überholt“ beim Marketplace-Deploy:
+  Ein weiterer Merge kam dazwischen. Der neuere Lauf liefert den Worker nur aus, wenn er
+  selbst Worker-Dateien ändert. Sonst mit Freigabe „Publish Marketplace Images“ mit
+  `deploy-existing` und der vollständigen Kennung des eigenen Merge-Commits starten.
 - „Marketplace-Serverzugang ist noch nicht freigeschaltet“ im Marketplace-Release
   ist erwartet, solange `MARKETPLACE_DEPLOY_ENABLED` fehlt, und kein PR-Fehler.
 - Jede neue Fehlerursache, die nicht in dieser Liste steht, als Zeile in

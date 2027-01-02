@@ -90,14 +90,40 @@ function publicationJobs(jobs) {
   );
 }
 
-async function jobLogs(jobId) {
+/** Lädt das Protokoll direkt: Neuere gh-Versionen verweigern Ausgaben mit Farbzeichen. */
+export async function publisherJobLogs(
+  jobId,
+  { request = fetch, token = process.env.GH_TOKEN } = {},
+) {
   assertRelease(Number.isSafeInteger(jobId) && jobId > 0, 'Ungültige Publisher-Jobkennung.');
-  const { stdout } = await exec('gh', ['api', `repos/${repository}/actions/jobs/${jobId}/logs`], {
-    encoding: 'utf8',
-    timeout: 30000,
-    maxBuffer: 8 * 1024 * 1024,
+  assertRelease(!!token, 'Die GitHub-Anmeldung für das Publisherprotokoll fehlt.');
+  const redirect = await request(
+    `https://api.github.com/repos/${repository}/actions/jobs/${jobId}/logs`,
+    {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(30000),
+      redirect: 'manual',
+    },
+  );
+  const target = URL.parse(redirect.headers.get('location') ?? '');
+  assertRelease(
+    redirect.status === 302 && target?.protocol === 'https:',
+    'GitHub lieferte kein Publisherprotokoll.',
+  );
+  // Der signierte Speicherlink erhält ausdrücklich keine GitHub-Anmeldung.
+  const response = await request(target.href, {
+    signal: AbortSignal.timeout(30000),
+    redirect: 'error',
   });
-  return stdout;
+  assertRelease(response.ok, 'Das Publisherprotokoll ist nicht lesbar.');
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of response.body) {
+    length += chunk.length;
+    assertRelease(length <= 8 * 1024 * 1024, 'Das Publisherprotokoll ist zu groß.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 /** Ein vollständiger Pushbeleg muss aus genau einem erfolgreichen Veröffentlichungsschritt stammen. */
@@ -197,7 +223,7 @@ export async function planMarketplaceRelease(
   environment,
   {
     api: readApi = githubApi,
-    logs = jobLogs,
+    logs = publisherJobLogs,
     now = () => performance.now(),
     wait = waitForDelay,
   } = {},
