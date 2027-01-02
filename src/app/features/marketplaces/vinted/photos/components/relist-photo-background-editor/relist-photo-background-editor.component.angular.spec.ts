@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../../../e2e/support/marketplace-rendering';
 import type { RelistBackgroundReplacement } from '../../models/relist-photo-background-style';
+import { MissingPhotoBackgroundError } from '../../services/vinted-ai-photo-request';
 import { VintedPhotoBackgroundEditService } from '../../services/vinted-photo-background-edit.service';
 import { RelistPhotoBackgroundEditorComponent } from './relist-photo-background-editor.component';
 
@@ -20,6 +21,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function variants(file = new Blob(['edited'])) {
+  return { file, faithful: new File(['faithful'], 'originalgetreu.png') };
+}
+
 function openEditor({ photoCount = 3, hasTitleReplacement = true } = {}) {
   vi.stubGlobal(
     'URL',
@@ -30,7 +35,7 @@ function openEditor({ photoCount = 3, hasTitleReplacement = true } = {}) {
       static override revokeObjectURL = vi.fn();
     },
   );
-  const generate = vi.fn();
+  const generate = vi.fn<VintedPhotoBackgroundEditService['generateAutomatically']>();
   TestBed.configureTestingModule({
     imports: [RelistPhotoBackgroundEditorComponent],
     providers: [
@@ -38,9 +43,9 @@ function openEditor({ photoCount = 3, hasTitleReplacement = true } = {}) {
     ],
   });
   const fixture = TestBed.createComponent(RelistPhotoBackgroundEditorComponent);
-  const originals = [new Blob(['title']), new Blob(['detail-2']), new Blob(['detail-3'])].slice(
-    0,
-    photoCount,
+  const originals = Array.from(
+    { length: photoCount },
+    (_, index) => new Blob([index ? 'detail-' + (index + 1) : 'title']),
   );
   const titleReplacement = new Blob(['saved-title']);
   const loadTitle = vi.fn(async () => titleReplacement);
@@ -109,19 +114,52 @@ it('wählt alle Artikelfotos beim Öffnen voraus und lädt sie erst beim Erstell
     hasTitleReplacement: false,
   });
   expect(ui.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Alle');
-  expect(creditEstimate()).toBe('Bis zu 60 Credits · 3 Fotos');
+  expect(creditEstimate()).toBe('60 Credits · 3 Fotos');
   expect(prepare).not.toHaveBeenCalled();
-  generate.mockResolvedValue(new Blob(['edited']));
+  generate.mockResolvedValue(variants());
   await click('KI-Hintergrund erstellen');
   expect(prepare).toHaveBeenCalledExactlyOnceWith(['0', '1', '2']);
   expect(generate).toHaveBeenCalledTimes(3);
 });
 
+it.each([true, false])(
+  'berechnet nur vorab ausgewählte Fotos, einschließlich Nahaufnahmen (alle: %s)',
+  async (all) => {
+    const { click, fixture, generate, prepare, creditEstimate, ui } = openEditor({
+      photoCount: 5,
+      hasTitleReplacement: false,
+    });
+    expect(creditEstimate()).toBe('100 Credits · 5 Fotos');
+    if (!all) {
+      await click('Auswählen');
+      fixture.componentInstance.togglePhoto('2');
+      fixture.componentInstance.togglePhoto('4');
+      fixture.detectChanges();
+      expect(creditEstimate()).toBe('60 Credits · 3 Fotos');
+    }
+    generate.mockResolvedValue(variants());
+    if (all) {
+      generate
+        .mockResolvedValueOnce(variants())
+        .mockRejectedValueOnce(new MissingPhotoBackgroundError())
+        .mockResolvedValueOnce(variants())
+        .mockRejectedValueOnce(new MissingPhotoBackgroundError());
+    }
+    await click('KI-Hintergrund erstellen');
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(
+      all ? ['0', '1', '2', '3', '4'] : ['0', '2', '4'],
+    );
+    expect(generate).toHaveBeenCalledTimes(all ? 5 : 3);
+    if (all) expect(ui.textContent).toContain('3 erstellt · 2 übersprungen');
+    expect(creditEstimate()).toBe('');
+  },
+);
+
 it('erlaubt bei nur einem Artikelfoto einen neuen Hintergrund trotz vorhandener Bearbeitung', async () => {
   const { ui, click, generate, prepare, creditEstimate } = openEditor({ photoCount: 1 });
   expect(ui.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Alle');
-  expect(creditEstimate()).toBe('Bis zu 20 Credits · 1 Foto');
-  generate.mockResolvedValue(new Blob(['edited']));
+  expect(creditEstimate()).toBe('20 Credits · 1 Foto');
+  generate.mockResolvedValue(variants());
   await click('KI-Hintergrund erstellen');
   expect(prepare).toHaveBeenCalledExactlyOnceWith(['0']);
 });
@@ -141,7 +179,7 @@ it.each([
   'sendet für %s mit Muster %s die passende Fläche an die Bildbearbeitung',
   async (style, pattern, surface, detail) => {
     const { click, fixture, generate } = openEditor();
-    generate.mockResolvedValue(new Blob(['result']));
+    generate.mockResolvedValue(variants());
     await click('Dieses Foto');
     fixture.componentInstance['selectStyle'](style);
     fixture.componentInstance['selectPattern'](pattern);
@@ -151,6 +189,69 @@ it.each([
     const prompt = generate.mock.calls[0]?.[2];
     expect(prompt).toMatch(surface);
     expect(prompt).toMatch(detail);
+  },
+);
+
+it('überspringt eine Nahaufnahme am Anfang und verwendet die erste passende Szene als Referenz', async () => {
+  const { ui, click, fixture, generate, accepted, creditEstimate } = openEditor({
+    hasTitleReplacement: false,
+  });
+  const scene = variants();
+  const store = vi.fn();
+  fixture.componentRef.setInput('storeResult', store);
+  generate
+    .mockRejectedValueOnce(new MissingPhotoBackgroundError())
+    .mockResolvedValueOnce(scene)
+    .mockResolvedValueOnce(variants());
+  await click('KI-Hintergrund erstellen');
+  expect(generate.mock.calls[1]![5]).toBeUndefined();
+  expect(generate.mock.calls[2]![5]).toBe(scene.file);
+  expect(ui.querySelector('[role="alert"]')).toBeNull();
+  expect(ui.querySelector('[role="status"]')?.textContent).toContain('2 erstellt · 1 übersprungen');
+  expect(creditEstimate()).toBe('');
+  expect(store).toHaveBeenCalledTimes(2);
+  expect(fixture.componentInstance.doneLightboxItems().map(({ key }) => key)).toEqual(['1', '2']);
+  await click('2 Bilder übernehmen');
+  expect(accepted.mock.calls[0]![0].map(({ key }) => key)).toEqual(['1', '2']);
+});
+
+it('wiederholt echte Fehler ohne die übersprungene Nahaufnahme erneut anzufordern', async () => {
+  const { ui, click, originals, generate, accepted, creditEstimate } = openEditor({
+    hasTitleReplacement: false,
+  });
+  const cover = variants();
+  generate
+    .mockResolvedValueOnce(cover)
+    .mockRejectedValueOnce(new MissingPhotoBackgroundError())
+    .mockRejectedValueOnce(new Error('Zuordnung unsicher.'))
+    .mockResolvedValueOnce(variants());
+  await click('KI-Hintergrund erstellen');
+  expect(ui.querySelector('[role="alert"]')?.textContent).toBe('Foto 3: Zuordnung unsicher.');
+  expect(creditEstimate()).toBe('20 Credits · 1 Foto');
+  await click('Foto 3 wiederholen');
+  expect(generate.mock.calls.map((call) => call[1])).toEqual([...originals, originals[2]]);
+  expect(generate.mock.calls[3]![5]).toBe(cover.file);
+  await click('2 Bilder übernehmen');
+  expect(accepted.mock.calls[0]![0].map(({ key }) => key)).toEqual(['0', '2']);
+});
+
+it.each(['Alle', 'Dieses Foto'])(
+  'lässt bei „%s“ ohne Hintergrund alle Originale unverändert',
+  async (scope) => {
+    const { ui, click, fixture, generate, accepted } = openEditor({ hasTitleReplacement: false });
+    if (scope === 'Dieses Foto') await click(scope);
+    generate.mockRejectedValue(new MissingPhotoBackgroundError());
+    await click('KI-Hintergrund erstellen');
+    expect(ui.querySelector('[role="alert"]')).toBeNull();
+    expect(ui.querySelector('[role="status"]')?.textContent).toContain(
+      'Kein Hintergrund zum Ersetzen',
+    );
+    expect(fixture.componentInstance.openResultCount()).toBe(0);
+    expect(fixture.componentInstance.previewUrl()).toBeNull();
+    expect(ui.textContent).not.toContain('übernehmen');
+    expect(accepted).not.toHaveBeenCalled();
+    await click('Zurück zur Auswahl');
+    expect(ui.querySelector('[data-background-generate]')).not.toBeNull();
   },
 );
 
@@ -167,8 +268,10 @@ it('übernimmt bei einem Teilfehler auf ausdrücklichen Klick ausschließlich di
     creditEstimate,
   } = openEditor();
   const detail = new Blob(['edited-detail']);
-  generate.mockRejectedValueOnce(new Error('Zuordnung unsicher.')).mockResolvedValueOnce(detail);
-  expect(creditEstimate()).toBe('Bis zu 40 Credits · 2 Fotos');
+  generate
+    .mockRejectedValueOnce(new Error('Zuordnung unsicher.'))
+    .mockResolvedValueOnce(variants(detail));
+  expect(creditEstimate()).toBe('40 Credits · 2 Fotos');
   expect(ui.textContent).toContain('Vom Titelbild');
   expect(prepare).not.toHaveBeenCalled();
   expect(loadTitle).not.toHaveBeenCalled();
@@ -179,7 +282,7 @@ it('übernimmt bei einem Teilfehler auf ausdrücklichen Klick ausschließlich di
     [originals[2], titleReplacement],
   ]);
   expect(ui.querySelector('[role="alert"]')?.textContent).toContain('Foto 2: Zuordnung unsicher.');
-  expect(creditEstimate()).toBe('Bis zu 20 Credits · 1 Foto');
+  expect(creditEstimate()).toBe('20 Credits · 1 Foto');
   expect(accepted).not.toHaveBeenCalled();
   await click('Hintergrund übernehmen');
   expect(accepted).toHaveBeenCalledExactlyOnceWith([
@@ -197,7 +300,7 @@ it('behält eine vor dem Umfangwechsel eingegebene Beschreibung bei und erstellt
   field.dispatchEvent(new Event('input'));
   fixture.detectChanges();
   await click('Alle');
-  generate.mockResolvedValue(new Blob(['result']));
+  generate.mockResolvedValue(variants());
   await click('KI-Hintergrund erstellen');
   expect(loadTitle).not.toHaveBeenCalled();
   expect(generate.mock.calls[0]![1]).toBe(originals[0]);
@@ -205,10 +308,31 @@ it('behält eine vor dem Umfangwechsel eingegebene Beschreibung bei und erstellt
   expect(generate.mock.calls[0]![5]).toBeUndefined();
 });
 
+it('wechselt die Bildvariante lokal und archiviert das KI-Ergebnis nur einmal', async () => {
+  const { click, fixture, generate, originals } = openEditor();
+  const { file, faithful } = variants();
+  const store = vi.fn();
+  const accept = vi.fn();
+  fixture.componentRef.setInput('storeResult', store);
+  fixture.componentInstance.accepted.subscribe(accept);
+  generate.mockResolvedValue({ file, faithful });
+  await click('Dieses Foto');
+  await click('KI-Hintergrund erstellen');
+  await click('Originalgetreu');
+  await click('KI-Ergebnis');
+  await click('Originalgetreu');
+  await click('Hintergrund übernehmen');
+  expect(generate).toHaveBeenCalledOnce();
+  expect(store).toHaveBeenCalledOnce();
+  expect(store.mock.calls[0]![0].file).toBe(file);
+  expect(accept.mock.calls[0]![0].file).toBe(faithful);
+  expect(accept.mock.calls[0]![0].source).toBe(originals[0]);
+});
+
 it('verwendet die fertige Einzelvorschau als Serienreferenz und übernimmt sie zusammen mit den Detailfotos', async () => {
   const { click, fixture, originals, loadTitle, generate, accepted, creditEstimate } = openEditor();
   const previews = originals.map((_, index) => new Blob([`preview-${index}`]));
-  for (const preview of previews) generate.mockResolvedValueOnce(preview);
+  for (const preview of previews) generate.mockResolvedValueOnce(variants(preview));
   fixture.detectChanges();
 
   await click('Dieses Foto');
@@ -216,7 +340,7 @@ it('verwendet die fertige Einzelvorschau als Serienreferenz und übernimmt sie z
   expect(generate).toHaveBeenCalledOnce();
   expect(generate.mock.calls[0]![1]).toBe(originals[0]);
   await click('Titelbild auf weitere Fotos anwenden');
-  expect(creditEstimate()).toBe('Bis zu 40 Credits · 2 Fotos');
+  expect(creditEstimate()).toBe('40 Credits · 2 Fotos');
   await click('KI-Hintergrund erstellen');
   expect(creditEstimate()).toBe('');
   expect(loadTitle).not.toHaveBeenCalled();
@@ -249,15 +373,15 @@ it('berechnet und übernimmt nur die ausgewählten Details mit einem Titelbild a
   fixture.componentRef.setInput('photoKey', '1');
   fixture.detectChanges();
   await click('Auswählen');
-  expect(creditEstimate()).toBe('Bis zu 20 Credits · 1 Foto');
+  expect(creditEstimate()).toBe('20 Credits · 1 Foto');
   fixture.componentInstance.togglePhoto('2');
   fixture.componentInstance.togglePhoto('tryon');
   fixture.detectChanges();
-  expect(creditEstimate()).toBe('Bis zu 40 Credits · 2 Fotos');
+  expect(creditEstimate()).toBe('40 Credits · 2 Fotos');
   expect(prepare).not.toHaveBeenCalled();
   expect(loadTitle).not.toHaveBeenCalled();
   const generated = new Blob(['edited']);
-  generate.mockResolvedValue(generated);
+  generate.mockResolvedValue(variants(generated));
   await click('KI-Hintergrund erstellen');
   expect(prepare).toHaveBeenCalledExactlyOnceWith(['1', '2']);
   expect(loadTitle).toHaveBeenCalledOnce();
@@ -271,7 +395,7 @@ it('berechnet und übernimmt nur die ausgewählten Details mit einem Titelbild a
 
 it('lässt einzelne fertige Bilder vor der Übernahme abwählen und wieder einbeziehen', async () => {
   const { click, originals, generate, accepted } = openEditor();
-  generate.mockResolvedValue(new Blob(['edited']));
+  generate.mockResolvedValue(variants());
   await click('Alle');
   await click('KI-Hintergrund erstellen');
   await click('Foto 2 von der Übernahme ausschließen');
@@ -285,7 +409,7 @@ it('wiederholt auf Wunsch nur das gewählte fehlgeschlagene Detailfoto', async (
   generate
     .mockRejectedValueOnce(new Error('Zuordnung unsicher.'))
     .mockRejectedValueOnce(new Error('Zuordnung unsicher.'))
-    .mockResolvedValueOnce(new Blob(['fertig']));
+    .mockResolvedValueOnce(variants());
   await click('Alle');
   await click('KI-Hintergrund erstellen');
   await click('Foto 3 wiederholen');
@@ -301,10 +425,10 @@ it('wiederholt auf Wunsch nur das gewählte fehlgeschlagene Detailfoto', async (
 it('blendet die Einstellungen während der Erstellung aus und zeigt Prozess- sowie Ergebnisansicht', async () => {
   const { ui, click, fixture, generate, prepare } = openEditor();
   await click('Dieses Foto');
-  let finish!: (file: Blob) => void;
+  let finish!: (result: ReturnType<typeof variants>) => void;
   generate.mockImplementationOnce((_workspace, _source, _description, _signal, onGenerating) => {
-    onGenerating();
-    return new Promise<Blob>((resolve) => {
+    onGenerating?.();
+    return new Promise<ReturnType<typeof variants>>((resolve) => {
       finish = resolve;
     });
   });
@@ -320,7 +444,7 @@ it('blendet die Einstellungen während der Erstellung aus und zeigt Prozess- sow
   );
   expect(ui.textContent).toContain('Abbrechen');
   expect(ui.querySelector('[data-background-generate]')).toBeNull();
-  finish(new Blob(['fertig']));
+  finish(variants());
   await fixture.whenStable();
   fixture.detectChanges();
   expect(ui.querySelector('[role="status"]')?.textContent?.trim()).toBe(
@@ -356,7 +480,7 @@ it('zeigt die Bildbeschriftung als kontrastreiches Badge und öffnet beim Klick 
   fixture.componentInstance.tileLightboxRequested.subscribe(lightboxRequested);
   fixture.detectChanges();
 
-  generate.mockResolvedValue(new Blob(['edited']));
+  generate.mockResolvedValue(variants());
   await click('KI-Hintergrund erstellen');
 
   const labelBadge = [...ui.querySelectorAll('span')].find(

@@ -82,7 +82,19 @@
           class="space-y-4"
         >
           <ng-content select="[studio-background-editor]" />
-          <ng-container [ngTemplateOutlet]="removeReplacement" />
+          @if (activePhotoBackgroundReplacement()) {
+            <div class="border-t border-fb-line pt-3">
+              <app-button
+                size="slim"
+                variant="ghost"
+                tone="critical"
+                [fullWidth]="true"
+                [disabled]="busy() || generating()"
+                (clicked)="backgroundReplacementRemoved.emit()"
+                >KI-Bearbeitung entfernen</app-button
+              >
+            </div>
+          }
         </div>
       } @else if (activeTab() === 'adjust') {
         <div
@@ -287,27 +299,10 @@
             (photoSelected)="photoSelected.emit($event)"
             (tileLightboxRequested)="openTileLightbox($event)"
           />
-          <ng-container [ngTemplateOutlet]="removeReplacement" />
         </div>
       }
     </app-card>
   </div>
-
-  <ng-template #removeReplacement>
-    @if (activePhotoBackgroundReplacement()) {
-      <div class="border-t border-fb-line pt-3">
-        <app-button
-          size="slim"
-          variant="ghost"
-          tone="critical"
-          [fullWidth]="true"
-          [disabled]="busy() || generating()"
-          (clicked)="backgroundReplacementRemoved.emit()"
-          >KI-Bearbeitung entfernen</app-button
-        >
-      </div>
-    }
-  </ng-template>
 
   <ng-template #photoOrder>
     <app-vinted-photo-order

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { markRelistPhotoTransparentGaps } from './automatic-relist-photo-edge-details';
 import {
   composeVerifiedPriorFallback,
   estimateFallbackTranslation,
@@ -73,7 +74,35 @@ function paintFloralPatternBackground(mat: RelistCvMat): void {
 }
 
 describe('automatic-relist-photo-fallback', () => {
-  it('lässt den schmalen Zwischenraum zwischen zwei Fransen frei', () => {
+  it('öffnet eine versetzte Lücke nur mit passenden Farbproben beider Untergründe', () => {
+    useCvObjects((keep) => {
+      const size = 64;
+      const original = keep(new cv.Mat(size, size, cv.CV_8UC3, new cv.Scalar(160, 155, 150)));
+      const scene = keep(new cv.Mat(size, size, cv.CV_8UC3, new cv.Scalar(145, 180, 205)));
+      const cutout = keep(new cv.Mat(size, size, cv.CV_8UC1, new cv.Scalar(0)));
+      const outline = keep(new cv.Mat(size, size, cv.CV_8UC1, new cv.Scalar(0)));
+      const gaps = keep(new cv.Mat());
+      // Ein Pixel Versatz und eine durch das Nachzeichnen geschlossene Öffnung.
+      paintRect(cutout, 20, 10, 21, 32, [255]);
+      paintRect(cutout, 28, 10, 4, 32, [0]);
+      paintRect(outline, 20, 10, 21, 32, [255]);
+      for (const rgb of [original, scene]) {
+        paintRect(rgb, 20, 10, 9, 32, [60, 35, 25]);
+        paintRect(rgb, 33, 10, 8, 32, [60, 35, 25]);
+      }
+      paintRect(original, 30, 20, 1, 1, [60, 35, 25]);
+      paintRect(scene, 30, 21, 1, 1, [60, 35, 25]);
+      markRelistPhotoTransparentGaps(cv, cutout, outline, gaps, original, scene);
+      const gapAt = (x: number, y: number) => gaps.data[y * size + x];
+      expect(gapAt(29, 22)).toBe(255);
+      expect(gapAt(32, 22)).toBe(255);
+      expect(gapAt(28, 22)).toBe(0);
+      expect(gapAt(30, 20)).toBe(0);
+      expect(gapAt(30, 21)).toBe(0);
+    });
+  });
+
+  it.each([0, 72])('lässt den Zwischenraum zwischen Fransen bei Alpha %i frei', (opacity) => {
     useCvObjects((keep) => {
       const size = 160;
       const original = keep(new cv.Mat(size, size, cv.CV_8UC3, new cv.Scalar(244, 240, 232)));
@@ -91,6 +120,9 @@ describe('automatic-relist-photo-fallback', () => {
         paintRect(mask, x, y, width, height, [255]);
       }
 
+      paintRect(mask, 76, 104, 1, 20, [opacity]);
+      // Ein querliegender Faden bleibt auch bei unsicherer Maske sichtbar.
+      for (const rgb of [original, scene]) paintRect(rgb, 76, 110, 1, 1, [61, 36, 77]);
       const analysis = composeVerifiedPriorFallback(cv, {
         originalRgb: original,
         cutoutRgb: cutout,
@@ -105,6 +137,7 @@ describe('automatic-relist-photo-fallback', () => {
       expect(alphaAt(72)).toBe(255);
       expect(alphaAt(80)).toBe(255);
       expect(alphaAt(76)).toBe(0);
+      if (opacity) expect(analysis.alpha.data[(110 * size + 76) * 4 + 3]).toBeGreaterThan(0);
       expect(analysis.background.data[(114 * size + 76) * 4 + 1]).toBe(123);
     });
   });

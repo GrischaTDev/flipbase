@@ -34,6 +34,9 @@ Deno.test(
 
     const params = tryonEditParameters(parsed);
     assertMatch(params.prompt, /Edit ONLY the first photograph/i);
+    assertMatch(params.prompt, /individual strand thickness/);
+    assertEquals(params.prompt.includes('both ends hanging'), false);
+    assertEquals(params.prompt.includes('Location:'), false);
     assertMatch(params.prompt, /Replace ONLY the scarf or neckwear/i);
     assertMatch(params.prompt, /Product fidelity is mandatory/i);
     assertMatch(params.prompt, /second photograph is the sole reference for the item/i);
@@ -74,6 +77,10 @@ Deno.test(
     });
 
     const params = tryonEditParameters(parsed);
+    assertMatch(params.prompt, /Direct camera photo/);
+    assertMatch(params.prompt, /No staged bedroom/);
+    assertMatch(params.prompt, /zipper teeth/);
+    assertEquals(params.prompt.includes('flat hem width'), false);
     assertMatch(params.prompt, /jacket, coat, or outerwear/i);
     assertMatch(params.prompt, /no recognizable face/i);
     assertMatch(params.prompt, /Product fidelity is mandatory/i);
@@ -95,6 +102,32 @@ Deno.test(
     assertEquals(capturedImages[0]?.name, 'product.png');
   },
 );
+
+Deno.test('Spiegelselfie respektiert den Bildausschnitt und bewahrt Fransen und Farbstärke', () => {
+  const body = { imageDataUrl: sampleProductDataUrl, garmentSlot: 'scarf', mirrorSelfie: true };
+  const { prompt } = tryonEditParameters(parseTryonEditInput(body));
+  assertMatch(prompt, /natural mirror selfie/);
+  assertMatch(prompt, /even front light/);
+  assertMatch(prompt, /label size and distance/);
+  assertMatch(prompt, /both ends hanging/);
+  assertMatch(prompt, /realistic length relative to the wearer/);
+  assertEquals(prompt.includes('full hem facing'), false);
+  assertMatch(prompt, /entire face outside/);
+  assertMatch(prompt, /individual strand thickness/);
+  assertMatch(prompt, /midtone chroma/);
+  assertMatch(prompt, /fractions of the flat hem width/);
+  assertMatch(prompt, /short fine fringe.*one quarter.*one third.*1\/60/);
+  assertMatch(prompt, /Keep a plain hem plain/);
+  assertMatch(prompt, /matching yarn color/);
+  assertMatch(prompt, /narrow accent lines and darkest threads separately/);
+  for (const patch of [
+    { mirrorSelfie: 'false' },
+    { framing: 'flatlay' },
+    { templateImageDataUrl: sampleTemplateDataUrl },
+  ]) {
+    assertThrows(() => parseTryonEditInput({ ...body, ...patch }));
+  }
+});
 
 Deno.test('parseTryonEditInput weist unbekannte Artikeltypen und zu lange Hinweise ab', () => {
   assertThrows(() =>
@@ -127,6 +160,9 @@ Deno.test(
       save: async () => undefined,
       uploadMask: async () => undefined,
       downloadStoredMask: async () => new Uint8Array(),
+      reservePhoto: async () => {
+        throw new Error('Unerwartete Fotobuchung');
+      },
       editBackground: async () => new Uint8Array(),
       generateTryon: async (_key, input) => {
         calledWithTemplate = Boolean(input.templateImage);

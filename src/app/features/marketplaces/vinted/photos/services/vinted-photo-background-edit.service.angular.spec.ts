@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MissingPhotoBackgroundError } from './vinted-ai-photo-request';
 import { SupabaseService } from '../../../../../core/services/supabase.service';
 import {
   assertAutomaticRelistPhotoSupport,
@@ -38,6 +39,7 @@ describe('VintedPhotoBackgroundEditService', () => {
   let fill: ReturnType<typeof vi.fn>;
   let clear: ReturnType<typeof vi.fn>;
   let pixels: Uint8ClampedArray;
+  const readPixels = vi.fn(() => ({ data: pixels }));
 
   beforeEach(() => {
     invoke = vi.fn();
@@ -55,7 +57,7 @@ describe('VintedPhotoBackgroundEditService', () => {
         drawImage: draw,
         fillRect: fill,
         clearRect: clear,
-        getImageData: () => ({ data: pixels }),
+        getImageData: readPixels,
       } as unknown as CanvasRenderingContext2D;
     });
     vi.mocked(assertAutomaticRelistPhotoSupport).mockResolvedValue();
@@ -79,11 +81,18 @@ describe('VintedPhotoBackgroundEditService', () => {
       .mockResolvedValueOnce(providerResponse('background'));
     const signal = new AbortController().signal;
     const sceneStarted = vi.fn(() => expect(invoke).toHaveBeenCalledTimes(1));
-    await expect(
-      service.generateAutomatically(workspaceId, original, background, signal, sceneStarted),
-    ).resolves.toBe(result);
+    const variants = await service.generateAutomatically(
+      workspaceId,
+      original,
+      background,
+      signal,
+      sceneStarted,
+    );
+    expect(variants.file).toBe(vi.mocked(composeAutomaticRelistPhoto).mock.calls[0]![2]);
+    expect(variants.faithful).toBe(result);
 
     const request = {
+      photoRequestId: invoke.mock.calls[0]![1].body.photoRequestId,
       runId: invoke.mock.calls[0]![1].body.runId,
       workspaceId,
       size: '1024x1536',
@@ -134,6 +143,9 @@ describe('VintedPhotoBackgroundEditService', () => {
     decode.mockResolvedValueOnce(bitmap(533, 800)).mockResolvedValue(bitmap(2, 1));
     await service.generateAutomatically(workspaceId, original, background);
     const bodies = invoke.mock.calls.map((call) => call[1].body);
+    expect(bodies[0].photoRequestId).toEqual(expect.any(String));
+    expect(bodies[0].photoRequestId).not.toBe(bodies[2].photoRequestId);
+    expect(bodies[2].photoRequestId).toBe(bodies[3].photoRequestId);
     expect(bodies[0].retryId).toBeUndefined();
     expect(bodies[2].retryId).toEqual(expect.any(String));
     expect(bodies[3].retryId).toBe(bodies[2].retryId);
@@ -141,18 +153,45 @@ describe('VintedPhotoBackgroundEditService', () => {
     expect(bodies[2].runId).not.toBe(bodies[0].runId);
   });
 
-  it.each([0, 255])(
-    'fordert bei einer Maske mit durchgehendem Alpha %s keine Szene an',
-    async (alpha) => {
-      pixels.fill(alpha);
-      invoke.mockResolvedValueOnce(providerResponse('invalid-cutout'));
+  it('fordert bei einer vollständig transparenten Maske keine Szene an', async () => {
+    pixels.fill(0);
+    invoke.mockResolvedValueOnce(providerResponse('invalid-cutout'));
+    await expect(service.generateAutomatically(workspaceId, original, background)).rejects.toThrow(
+      'Der Artikel konnte nicht eindeutig erkannt werden.',
+    );
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(composeAutomaticRelistPhoto).not.toHaveBeenCalled();
+  });
+
+  it.each([95, 100])(
+    'überspringt bei %i Prozent Artikelanteil die zweite KI-Anfrage',
+    async (coverage) => {
+      pixels = new Uint8ClampedArray(400);
+      pixels.fill(255, 0, coverage * 4);
+      invoke.mockResolvedValueOnce(providerResponse('close-up'));
       await expect(
         service.generateAutomatically(workspaceId, original, background),
-      ).rejects.toThrow('Der Artikel konnte nicht eindeutig erkannt werden.');
+      ).rejects.toBeInstanceOf(MissingPhotoBackgroundError);
       expect(invoke).toHaveBeenCalledOnce();
       expect(composeAutomaticRelistPhoto).not.toHaveBeenCalled();
     },
   );
+
+  it('verarbeitet ein Foto mit einem sichtbaren Rand unterhalb der Schwelle', async () => {
+    pixels = new Uint8ClampedArray(400);
+    pixels.fill(255, 0, 94 * 4);
+    invoke.mockResolvedValue(providerResponse('image'));
+    await service.generateAutomatically(workspaceId, original, background);
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it('übernimmt das Überspringen vom Bilddienst ohne weitere Anfrage', async () => {
+    invoke.mockResolvedValueOnce({ data: { skipped: 'no_background' } });
+    await expect(
+      service.generateAutomatically(workspaceId, original, background),
+    ).rejects.toBeInstanceOf(MissingPhotoBackgroundError);
+    expect(invoke).toHaveBeenCalledOnce();
+  });
 
   it('überspringt die Szene bei weniger als zwei Prozent sicherem Vordergrund', async () => {
     pixels = new Uint8ClampedArray(400);
@@ -215,6 +254,7 @@ describe('VintedPhotoBackgroundEditService', () => {
         workspaceId,
         size: '1536x1024',
         runId: expect.any(String),
+        photoRequestId: expect.any(String),
         action: 'extract-foreground',
         imageDataUrl: `data:image/png;base64,${btoa('resized-transparent-png')}`,
       },
@@ -346,6 +386,7 @@ describe('VintedPhotoBackgroundEditService', () => {
 
       expect(fill).toHaveBeenCalledExactlyOnceWith(0, 0, 1536, 1024);
       expect(clear).toHaveBeenCalledExactlyOnceWith(x, y, fittedWidth, fittedHeight);
+      expect(readPixels).toHaveBeenLastCalledWith(x, y, fittedWidth, fittedHeight);
       // Die Fünf-Argumente-Variante von drawImage übernimmt alle Randpixel der Quelle.
       expect(draw).toHaveBeenNthCalledWith(1, source, x, y, fittedWidth, fittedHeight);
       const imageDataUrl = `data:image/png;base64,${btoa('full-frame-png')}`;

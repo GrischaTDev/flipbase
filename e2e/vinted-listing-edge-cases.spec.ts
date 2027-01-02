@@ -620,7 +620,7 @@ async function prepareListing(page: Page, listing: ListingFixture) {
       });
     });
   }
-  const entry = {
+  const storedEntry = () => ({
     id: entryId,
     externalId: '98765',
     publicationState: 'active',
@@ -629,7 +629,7 @@ async function prepareListing(page: Page, listing: ListingFixture) {
     currency: 'EUR',
     imageUrl: listing.imageUrls ? (listing.imageUrls[0] ?? null) : images[0],
     imageUrls: listing.imageUrls ?? images,
-  };
+  });
   const runtimeErrors: string[] = [];
   page.on('pageerror', (error) => runtimeErrors.push(error.message));
   page.on('console', (message) => {
@@ -648,7 +648,7 @@ async function prepareListing(page: Page, listing: ListingFixture) {
         ...scope,
         profile: null,
         publications: {
-          items: [{ ...scope, ...entry }],
+          items: [{ ...scope, ...storedEntry() }],
           total: 1,
           nextCursor: null,
         },
@@ -671,6 +671,7 @@ async function prepareListing(page: Page, listing: ListingFixture) {
       });
     }
     expect(query.get('id')).toBe(`eq.${entryId}`);
+    const entry = storedEntry();
     return route.fulfill({ json: { id: entryId, external_id: entry.externalId, body: entry } });
   });
   await page.route('**/rest/v1/rpc/marketplace_read_sync_schedule', (route) =>
@@ -1530,7 +1531,8 @@ test('Beschreibungen stammen beim Öffnen und Relisten aus dem gespeicherten Hin
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const title = 'Inserat mit gespeicherter Beschreibung';
-  const errors = await prepareListing(page, { title, text: null, textState: 'not_loaded' });
+  const listing: ListingFixture = { title, text: null, textState: 'not_loaded' };
+  const errors = await prepareListing(page, listing);
   const reads: Record<string, unknown>[] = [];
   await page.route('**/marketplace-browser/listings/edit/read', async (route) => {
     reads.push(route.request().postDataJSON() as Record<string, unknown>);
@@ -1547,7 +1549,7 @@ test('Beschreibungen stammen beim Öffnen und Relisten aus dem gespeicherten Hin
       response.request().postDataJSON().p_connection_id === accountIds[0],
   );
   await page.goto(detailPath);
-  const snapshot = await (await imported).json();
+  await imported;
   const detail = page.locator('app-vinted-listing-detail');
   await expect(detail).not.toContainText('Beschreibung wird von Vinted geladen');
   await expect(
@@ -1555,27 +1557,13 @@ test('Beschreibungen stammen beim Öffnen und Relisten aus dem gespeicherten Hin
   ).toBeVisible();
   await expect(detail.locator('app-listing-transfer-action')).toHaveCount(0);
   expect(reads).toEqual([]);
-  await page.route('**/rest/v1/rpc/marketplace_read_snapshot', (route) =>
-    route.fulfill({
-      json: {
-        ...snapshot,
-        publications: {
-          ...snapshot.publications,
-          items: snapshot.publications.items.map((item: { id: string }) =>
-            item.id === entryId
-              ? {
-                  ...item,
-                  text: 'Im Hintergrund gespeicherter Beschreibungstext.',
-                  textState: 'loaded',
-                }
-              : item,
-          ),
-        },
-      },
-    }),
-  );
-  await page.reload();
   const description = detail.getByRole('textbox', { name: 'Beschreibung', exact: true });
+  await expect(description).toHaveValue('');
+
+  // Liste und Einzelabruf lesen nach dem Neuladen denselben gespeicherten Stand.
+  listing.text = 'Im Hintergrund gespeicherter Beschreibungstext.';
+  listing.textState = 'loaded';
+  await page.reload();
   await expect(description).toHaveValue('Im Hintergrund gespeicherter Beschreibungstext.');
   await detail.getByRole('button', { name: 'Zurück zum Kleiderschrank', exact: true }).click();
   await page.getByRole('link', { name: `Inserat ${title} öffnen` }).click();
@@ -2276,8 +2264,12 @@ test('Studiolicht und Tragebild ergänzen ein veröffentlichtes Inserat @marketp
     light.getByText('Studiolicht für 2 Fotos übernommen.', { exact: true }),
   ).toBeVisible();
 
+  await expect(studio.getByRole('button', { name: 'KI-Bearbeitung entfernen' })).toHaveCount(0);
   await areas.getByRole('tab', { name: 'KI-Tragebild', exact: true }).click();
+  await detail.getByRole('checkbox', { name: 'Spiegelselfie' }).click();
+  await checkStudio();
   await detail.locator('[data-tryon-generate] button').click();
+  await expect.poll(() => requests.at(-1)?.['mirrorSelfie']).toBe(true);
   await detail
     .getByRole('button', { name: 'Als zusätzliches Foto übernehmen', exact: true })
     .click();
@@ -3993,7 +3985,7 @@ for (const [width, theme] of [
       await backgroundEditor.getByRole('button', { name: 'Dieses Foto', exact: true }).click();
       await expect(apply).toHaveCount(0);
       const actionsGroup = backgroundEditor.getByRole('group', { name: 'Hintergrundaktionen' });
-      await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 20 Credits · 1 Foto');
+      await expect(actionsGroup).toHaveAccessibleDescription('20 Credits · 1 Foto');
       await expect(backgroundEditor.getByRole('button', { name: 'Markieren' })).toHaveCount(0);
       expect(actions).toEqual([]);
       if (width !== 1440) expect(sourceReads).toEqual([]);
@@ -4024,6 +4016,11 @@ for (const [width, theme] of [
       await expect(backgroundEditor.getByRole('status')).toHaveText('Hintergrund wird erstellt …');
       await expect(generate).toHaveCount(0);
       finishGeneration();
+      await expect(
+        backgroundEditor.getByRole('button', { name: 'KI-Ergebnis', exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true');
+      await expect(preview).toHaveJSProperty('naturalWidth', Number(fixtures.size.split('x')[0]));
+      await backgroundEditor.getByRole('button', { name: 'Originalgetreu', exact: true }).click();
       await expect(preview).toHaveAttribute('src', /^blob:/);
       await expect(preview).toHaveJSProperty('naturalWidth', photoWidth);
       await expect(preview).toHaveJSProperty('naturalHeight', photoHeight);
@@ -4305,6 +4302,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   );
   const scenes: { index: number; reference?: string; prompt: string }[] = [];
   const recognized: number[] = [];
+  let closeUp = false;
   await page.route('**/functions/v1/vinted-photo-background-mask', (route) => {
     const request = route.request().postDataJSON();
     if (request.action === 'generate-tryon') {
@@ -4322,6 +4320,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
     if (request.action === 'extract-foreground') {
       expect(request.backgroundReferenceDataUrl).toBeUndefined();
       recognized.push(index);
+      if (closeUp && index === 1) return route.fulfill({ json: { skipped: 'no_background' } });
       return route.fulfill({
         json: { imageMimeType: 'image/png', imageBase64: fixtures[index]!.foreground },
       });
@@ -4440,7 +4439,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await expect(thisPhoto).toHaveAttribute('aria-pressed', 'false');
   await expect(allPhotos).toHaveAttribute('aria-pressed', 'true');
   const actionsGroup = backgroundEditor.getByRole('group', { name: 'Hintergrundaktionen' });
-  await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 60 Credits · 3 Fotos');
+  await expect(actionsGroup).toHaveAccessibleDescription('60 Credits · 3 Fotos');
   const selectionMode = backgroundEditor.getByRole('button', {
     name: 'Auswählen',
     exact: true,
@@ -4453,7 +4452,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await selectionMode.tap();
   await expect(selectForBackground(1)).toBeChecked();
   await expect(selectForBackground(3)).toHaveCount(0);
-  await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 20 Credits · 1 Foto');
+  await expect(actionsGroup).toHaveAccessibleDescription('20 Credits · 1 Foto');
   await selectForBackground(1).tap();
   await expect(actionsGroup).toHaveAccessibleDescription('0 Credits · 0 Fotos');
   await expect(
@@ -4461,11 +4460,11 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   ).toBeDisabled();
   await selectForBackground(0).tap();
   await selectForBackground(2).press('Space');
-  await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 40 Credits · 2 Fotos');
+  await expect(actionsGroup).toHaveAccessibleDescription('40 Credits · 2 Fotos');
   await expect(
     editor
       .locator('app-vinted-listing-photo-preview')
-      .getByText('Bis zu 40 Credits · 2 Fotos', { exact: true }),
+      .getByText('40 Credits · 2 Fotos', { exact: true }),
   ).toBeVisible();
   await expect(galleryButton(1)).toHaveAttribute('aria-pressed', 'true');
   await expect(selectForBackground(0)).toBeChecked();
@@ -4482,7 +4481,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await expect(thisPhoto).toHaveAttribute('aria-pressed', 'false');
   await expect(allPhotos).toHaveAttribute('aria-pressed', 'true');
   await expect(selectForBackground(0)).toHaveCount(0);
-  await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 60 Credits · 3 Fotos');
+  await expect(actionsGroup).toHaveAccessibleDescription('60 Credits · 3 Fotos');
   await expect(
     backgroundEditor.getByText('1 KI-Tragebild von der Serie ausgenommen'),
   ).toBeVisible();
@@ -4530,7 +4529,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await generate.press('Enter');
   const retry = backgroundEditor.getByRole('button', { name: 'Foto 2 wiederholen', exact: true });
   await expect(retry).toBeEnabled();
-  await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 20 Credits · 1 Foto');
+  await expect(actionsGroup).toHaveAccessibleDescription('20 Credits · 1 Foto');
   const warning = backgroundEditor.getByRole('alert');
   await expect(warning).toContainText('Foto 2');
   const apply = backgroundEditor.getByRole('button', {
@@ -4575,13 +4574,23 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
     }, url);
   const surface = [185, 178, 157];
   const decoded = await sample(reference);
-  // Die JPEG-Referenz muss den neuen Untergrund und den restaurierten Originalartikel zeigen.
+  const generatedColor = [251, 218, 112];
+  // Die JPEG-Referenz stammt aus der KI-Szene des Titelbilds.
   for (const [actual, expected] of [
-    [decoded.article, fixtures[0]!.product],
+    [decoded.article, generatedColor],
     [decoded.surface, surface],
   ] as const)
     expect(actual.every((value, i) => Math.abs(value - expected[i]!) < 5)).toBe(true);
   const resultImage = editor.getByRole('img', { name: /^Vorschau für / });
+  const aiResult = backgroundEditor.getByRole('button', { name: 'KI-Ergebnis', exact: true });
+  await expect(aiResult).toHaveAttribute('aria-pressed', 'true');
+  await galleryButton(0).tap();
+  await expect(resultImage).toHaveAttribute('src', /^blob:/);
+  expect(await sample((await resultImage.getAttribute('src'))!)).toEqual({
+    article: generatedColor,
+    surface,
+  });
+  await backgroundEditor.getByRole('button', { name: 'Originalgetreu', exact: true }).tap();
   for (const [index, photo] of fixtures.entries()) {
     await galleryButton(index).tap();
     await expect(resultImage).toHaveAttribute('src', /^blob:/);
@@ -4630,10 +4639,43 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
       surface: [50, 69, 96],
     });
   }
+  // Ein bildfüllendes Detail bleibt ohne Fehler, zweite KI-Anfrage oder Übernahme.
+  closeUp = true;
+  recognized.length = 0;
+  scenes.length = 0;
+  await generate.tap();
+  await expect(backgroundEditor.getByRole('status')).toHaveText('2 erstellt · 1 übersprungen');
+  await expect(backgroundEditor.getByText('Übersprungen', { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(
+      async () =>
+        (
+          await (window as unknown as { axe: typeof axe }).axe.run(
+            'app-relist-photo-background-editor',
+          )
+        ).violations,
+    ),
+  ).toEqual([]);
+  await expect(warning).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  expect(recognized).toEqual([0, 1, 2]);
+  expect(scenes.map(({ index }) => index)).toEqual([0, 2]);
+  await apply.tap();
+  await expect(apply).toHaveCount(0);
+  await galleryButton(1).tap();
+  await expect(galleryPhoto).toHaveAttribute('src', photoUrls[1]!);
+  await expect(remove).toBeHidden();
+  for (const index of [0, 2]) {
+    await galleryButton(index).tap();
+    await remove.tap();
+    await expect(remove).toBeHidden();
+  }
+  closeUp = false;
   // Bei der ausdrücklichen Teilübernahme bleibt das fehlgeschlagene Foto auf seinem Original.
   scenes.length = 0;
   await generate.tap();
   await expect(apply).toBeEnabled();
+  await expect(aiResult).toHaveAttribute('aria-pressed', 'true');
   expect(saved.size).toBe(0);
   await apply.tap();
   await expect(apply).toHaveCount(0);
@@ -4645,9 +4687,12 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   for (const [index, photo] of fixtures.entries()) {
     await galleryButton(index).tap();
     await expect(galleryPhoto).toHaveAttribute('src', index === 1 ? photoUrls[index]! : /^blob:/);
-    await expect(galleryPhoto).toHaveJSProperty('naturalWidth', photo.width);
+    await expect(galleryPhoto).toHaveJSProperty(
+      'naturalWidth',
+      index === 1 ? photo.width : photo.width > photo.height ? 1536 : 1024,
+    );
     expect(await sample((await galleryPhoto.getAttribute('src'))!)).toEqual({
-      article: photo.product,
+      article: index === 1 ? photo.product : generatedColor,
       surface: index === 1 ? [50, 69, 96] : surface,
     });
   }
@@ -4656,7 +4701,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await selectionMode.tap();
   await expect(selectForBackground(0)).toBeChecked();
   await expect(selectForBackground(2)).toBeChecked();
-  await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 40 Credits · 2 Fotos');
+  await expect(actionsGroup).toHaveAccessibleDescription('40 Credits · 2 Fotos');
   scenes.length = 0;
   recognized.length = 0;
   await generate.tap();
@@ -4691,7 +4736,7 @@ for (const [width, theme] of [
             limit: 1000,
             unknown: 0,
             estimatedUsd: 0,
-            prices: { rewrite: 1, details: 2, 'generate-background': 25 },
+            prices: { rewrite: 1, details: 2, 'replace-background': 20 },
             recent: [],
           },
         });
@@ -4706,6 +4751,7 @@ for (const [width, theme] of [
       else await opener.click();
       const usage = page.getByRole('dialog', { name: 'KI-Verbrauch', exact: true });
       await expect(usage.getByText('0 von 1000 Credits')).toBeVisible();
+      await expect(usage).toContainText('KI-Hintergrund 20 Credits pro ausgewähltem Foto');
       if (width < 1024) await usage.getByRole('button', { name: 'Dialog schließen' }).tap();
       else await page.keyboard.press('Escape');
       await expect(usage).toHaveCount(0);

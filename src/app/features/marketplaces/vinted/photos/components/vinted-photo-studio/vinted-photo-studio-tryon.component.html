@@ -67,6 +67,12 @@
             (valueChange)="setting.set($event ?? 'daylight_studio')"
             [disabled]="busy() || generating()"
           />
+          <app-custom-checkbox
+            label="Spiegelselfie"
+            [checked]="framing() !== 'flatlay' && mirrorSelfie()"
+            [disabled]="busy() || generating() || framing() === 'flatlay'"
+            (checkedChange)="mirrorSelfie.set($event)"
+          />
         </div>
       } @else {
         <div class="space-y-3">
@@ -223,9 +229,7 @@
         <p class="text-center text-caption text-fb-text-secondary">10 Credits pro Tragebild</p>
       </div>
 
-      @if (statusMessage()) {
-        <p role="status" class="text-xs text-fb-text-secondary">{{ statusMessage() }}</p>
-      }
+      <p role="status" class="min-h-8 text-xs text-fb-text-secondary">{{ statusMessage() }}</p>
       @if (generateError(); as message) {
         <p
           role="alert"

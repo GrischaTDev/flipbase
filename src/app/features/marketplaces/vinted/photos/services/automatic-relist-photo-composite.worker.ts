@@ -413,7 +413,14 @@ function composePrimaryBackground(
     cv.GaussianBlur(sourceOutline, alpha, new cv.Size(5, 5), 0.85);
     preserveRelistPhotoDetailInterior(originalRgb, alpha, confirmedDetails);
     const gaps = keep(new cv.Mat());
-    markRelistPhotoTransparentGaps(cv, sourcePrior, alignedOutline, gaps);
+    markRelistPhotoTransparentGaps(
+      cv,
+      sourcePrior,
+      alignedOutline,
+      gaps,
+      originalRgb,
+      alignedScene,
+    );
     cv.subtract(alpha, gaps, alpha);
     let outlineChanges = 0;
     let priorCount = 0;

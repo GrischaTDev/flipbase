@@ -100,7 +100,7 @@ export function describeFeature({ plan, key }: FeatureSelection) {
     body +=
       ' Während der Beta ist der Feed ab dem ersten Konto dabei. Bei den regulären Tarifen ist er ab Pro enthalten.';
   if (key === 'credits')
-    body = `Mit ${plan.name} erhält dein Flipbase-Konto ${plan.credits} KI-Credits pro bezahltem Monat. Ein Tragebild oder ein Foto im Studiolicht kostet 10 Credits, ein Hintergrundwechsel bis zu 20 Credits. Nicht verbrauchte Abo-Credits verfallen am Ende des Abrechnungszeitraums. Separat gekaufte Credits bleiben erhalten.`;
+    body = `Mit ${plan.name} erhält dein Flipbase-Konto ${plan.credits} KI-Credits pro bezahltem Monat. Ein Tragebild oder ein Foto im Studiolicht kostet 10 Credits, ein Hintergrundwechsel 20 Credits pro ausgewähltem Foto. Nicht verbrauchte Abo-Credits verfallen am Ende des Abrechnungszeitraums. Separat gekaufte Credits bleiben erhalten.`;
   if (key === 'team')
     body =
       plan.teamMembers === 1

@@ -24,6 +24,7 @@ import {
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../../../shared/components/custom-select/custom-select.component';
 import type { ListingImageDraft } from '../../../../../../shared/components/listing-image-editor/listing-image-draft';
+import { SegmentedChoiceComponent } from '../../../../../../shared/components/segmented-choice/segmented-choice.component';
 import { TextFieldComponent } from '../../../../../../shared/components/text-field/text-field.component';
 import {
   noRelistBackgroundPattern,
@@ -34,6 +35,7 @@ import {
   type RelistBackgroundStyle,
   type RelistBackgroundTemplateSettings,
 } from '../../models/relist-photo-background-style';
+import { MissingPhotoBackgroundError } from '../../services/vinted-ai-photo-request';
 import { VintedPhotoBackgroundEditService } from '../../services/vinted-photo-background-edit.service';
 import type { VintedStudioResult } from '../../services/vinted-photo-studio-archive';
 import type { VintedPhotoLightboxItem } from '../vinted-photo-studio/vinted-photo-studio-lightbox.component';
@@ -41,16 +43,19 @@ import {
   VintedPhotoResultTilesComponent,
   type VintedPhotoResultTile,
 } from '../vinted-photo-studio/vinted-photo-result-tiles.component';
-import { RelistPhotoBackgroundSeries } from './relist-photo-background-series';
+import {
+  RelistPhotoBackgroundSeries,
+  type RelistBackgroundPreview,
+} from './relist-photo-background-series';
 import { VintedBackgroundTemplatesComponent } from './vinted-background-templates.component';
 
 type BackgroundScope = 'single' | 'selection' | 'all';
 type BackgroundSelection = RelistBackgroundStyle | 'title';
-type BackgroundViewState = 'configure' | 'processing' | 'review';
+type BackgroundViewState = 'configure' | 'processing' | 'review' | 'skipped';
 
 const titleStyle = { value: 'title' as const, label: 'Vom Titelbild', description: '' };
 
-// Bis zu 20 Credits pro Foto für Artikelerkennung und Hintergrunderstellung.
+// Auch die Prüfung einer ausgewählten Nahaufnahme zählt als Foto.
 const automaticBackgroundCreditsPerPhoto = 20;
 
 export interface RelistBackgroundSource {
@@ -66,6 +71,7 @@ export interface RelistBackgroundSource {
     ButtonComponent,
     CustomSelectComponent,
     LucideDynamicIcon,
+    SegmentedChoiceComponent,
     TextFieldComponent,
     VintedBackgroundTemplatesComponent,
     VintedPhotoResultTilesComponent,
@@ -102,7 +108,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
   private readonly series = new RelistPhotoBackgroundSeries();
   private readonly prepared = signal<RelistBackgroundSource | null>(null);
   private readonly singleResult = signal<
-    (RelistBackgroundReplacement & { description: string }) | null
+    (RelistBackgroundPreview & { description: string }) | null
   >(null);
   private readonly excludedResultKeys = signal<ReadonlySet<string>>(new Set());
   private readonly announced = new WeakSet<Blob>();
@@ -183,7 +189,15 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
     const single = this.singleResult();
     return single?.key === key ? single : undefined;
   });
-  readonly previewUrl = signal<string | null>(null);
+  protected readonly outputChoices = [
+    { value: 'ai', label: 'KI-Ergebnis' },
+    { value: 'faithful', label: 'Originalgetreu' },
+  ] as const;
+  protected readonly outputMode = signal<'ai' | 'faithful'>('ai');
+  readonly previewUrl = computed(() => {
+    const result = this.selectedResult();
+    return result ? (this.resultPreviewUrls()[result.key] ?? null) : null;
+  });
   private readonly resultPreviewUrls = signal<Readonly<Record<string, string>>>({});
   protected readonly phase = signal<'loading' | 'extracting' | 'generating' | null>(null);
   readonly busy = computed(() => this.phase() !== null || this.accepting());
@@ -201,6 +215,8 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
     if (this.phase() === 'extracting') return 'Artikel wird erkannt …';
     if (this.phase() === 'generating') return 'Hintergrund wird erstellt …';
     if (this.savedStatus()) return this.savedStatus();
+    if (this.skippedCount())
+      return `${this.openResultCount()} erstellt · ${this.skippedCount()} übersprungen`;
     if (this.batchScope() && this.series.results().length) {
       return `${this.series.results().length} von ${this.photoCount()} Hintergründen erstellt`;
     }
@@ -222,9 +238,15 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
   readonly openResultCount = computed(() =>
     this.batchScope() ? this.seriesReplacements().length : this.singleResult() ? 1 : 0,
   );
+  protected readonly skippedCount = computed(() =>
+    this.batchScope()
+      ? this.series.skipped().size
+      : Number(this.series.skipped().has(this.photoKey())),
+  );
   protected readonly readyToAccept = computed(() =>
     this.batchScope()
-      ? this.photoCount() > 0 && this.series.results().length === this.photoCount()
+      ? this.photoCount() > 0 &&
+        this.series.results().length + this.skippedCount() === this.photoCount()
       : !!this.selectedResult(),
   );
   protected readonly partialCount = computed(() =>
@@ -232,6 +254,12 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
   );
   protected readonly viewState = computed<BackgroundViewState>(() => {
     if (this.phase() !== null) return 'processing';
+    if (
+      this.skippedCount() &&
+      !this.failures().length &&
+      (!this.batchScope() || !this.openResultCount())
+    )
+      return 'skipped';
     if (
       this.batchScope()
         ? this.series.results().length > 0 || this.failures().length > 0
@@ -273,7 +301,14 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
           index: photoIndex,
           originalPreviewUrl: photo?.originalPreviewUrl ?? photo?.previewUrl ?? null,
           resultPreviewUrl: previews[key] ?? null,
-          status: this.phase() !== null ? 'processing' : done ? 'done' : 'queued',
+          status:
+            this.phase() !== null
+              ? 'processing'
+              : this.skippedCount()
+                ? 'skipped'
+                : done
+                  ? 'done'
+                  : 'queued',
           included: done,
           canToggle: false,
         },
@@ -299,6 +334,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
       const failure = failures.get(key);
       let status: VintedPhotoResultTile['status'] = 'queued';
       if (result) status = 'done';
+      else if (this.series.skipped().has(key)) status = 'skipped';
       else if (failure) status = 'failed';
       else if (this.phase() !== null && activeKey === key) status = 'processing';
       const isReusedTitle = key === reusedTitle;
@@ -341,7 +377,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
   );
   protected readonly progressPercent = computed(() => {
     const total = Math.max(1, this.targetTotalCount());
-    const completed = this.completedCount();
+    const completed = this.completedCount() + this.skippedCount();
     const stepFraction =
       this.activeStepIndex() === 2 ? 0.72 : this.activeStepIndex() === 1 ? 0.42 : 0.16;
     return Math.min(96, Math.max(10, Math.round(((completed + stepFraction) / total) * 100)));
@@ -361,12 +397,12 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
       (this.style() === 'title'
         ? this.targetKeys()[0] === this.titlePhotoKey()
         : this.reusableTitlePreview(this.targetKeys()[0]));
-    return Math.max(0, this.photoCount() - completed - (reusesTitle ? 1 : 0));
+    return Math.max(0, this.photoCount() - completed - this.skippedCount() - (reusesTitle ? 1 : 0));
   });
   readonly creditEstimate = computed(() => {
     const count = this.pendingPhotoCount();
     return count
-      ? `Bis zu ${count * automaticBackgroundCreditsPerPhoto} Credits · ${count} ${count === 1 ? 'Foto' : 'Fotos'}`
+      ? `${count * automaticBackgroundCreditsPerPhoto} Credits · ${count} ${count === 1 ? 'Foto' : 'Fotos'}`
       : this.scope() === 'selection' && !this.readyToAccept()
         ? '0 Credits · 0 Fotos'
         : '';
@@ -384,12 +420,6 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
   constructor() {
     inject(DestroyRef).onDestroy(() => this.generation?.abort());
     effect((onCleanup) => {
-      const file = this.selectedResult()?.file;
-      const url = file ? URL.createObjectURL(file) : null;
-      this.previewUrl.set(url);
-      if (url) onCleanup(() => URL.revokeObjectURL(url));
-    });
-    effect((onCleanup) => {
       const urls: Record<string, string> = {};
       const items = this.batchScope()
         ? this.series.results()
@@ -397,7 +427,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
           ? [this.selectedResult()!]
           : [];
       for (const item of items) {
-        urls[item.key] = URL.createObjectURL(item.file);
+        urls[item.key] = URL.createObjectURL(this.replacement(item).file);
       }
       this.resultPreviewUrls.set(urls);
       onCleanup(() => {
@@ -533,7 +563,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
         );
         return;
       }
-      const file = await this.editor.generateAutomatically(
+      const variants = await this.editor.generateAutomatically(
         source.workspaceId,
         source.source,
         background,
@@ -543,10 +573,14 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
         },
       );
       if (!controller.signal.aborted) {
-        this.singleResult.set({ key, source: source.source, file, description: background });
+        this.singleResult.set({ key, source: source.source, ...variants, description: background });
       }
     } catch (error) {
       if (!controller.signal.aborted) {
+        if (error instanceof MissingPhotoBackgroundError) {
+          this.series.skip(key);
+          return;
+        }
         this.error.set(
           error instanceof Error ? error.message : 'Der Hintergrund konnte nicht erstellt werden.',
         );
@@ -561,14 +595,24 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
     this.generation?.abort();
   }
 
+  private replacement({
+    key,
+    source,
+    file,
+    faithful,
+  }: RelistBackgroundPreview): RelistBackgroundReplacement {
+    return { key, source, file: this.outputMode() === 'faithful' && faithful ? faithful : file };
+  }
+
   protected accept(): void {
     if (this.busy() || this.locked()) return;
     if (this.batchScope()) {
       const replacements = this.includedSeriesReplacements();
-      if (replacements.length) this.seriesAccepted.emit(replacements);
+      if (replacements.length)
+        this.seriesAccepted.emit(replacements.map((result) => this.replacement(result)));
     } else {
       const result = this.selectedResult();
-      if (result) this.accepted.emit({ key: result.key, source: result.source, file: result.file });
+      if (result) this.accepted.emit(this.replacement(result));
     }
   }
 
@@ -622,6 +666,7 @@ export class RelistPhotoBackgroundEditorComponent implements OnInit {
   }
 
   private clearPreviews(): void {
+    this.outputMode.set('ai');
     this.singleResult.set(null);
     this.clearSeries();
   }

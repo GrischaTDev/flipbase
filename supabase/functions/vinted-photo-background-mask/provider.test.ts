@@ -6,6 +6,7 @@ import {
   parseAutomaticEditInput,
   parseBackgroundEditInput,
   UncertainForegroundError,
+  MissingBackgroundError,
 } from './background-edit.ts';
 import { encodeBase64, hasPngSignature, parseImageDataUri } from './provider.ts';
 
@@ -99,17 +100,18 @@ Deno.test(
       '',
     );
     const image = new Image(1024, 1024);
-    for (const opaqueRows of [0, 1024, 2]) {
+    for (const opaqueRows of [0, 1024, 2, 1010]) {
       image.bitmap.fill(0);
       image.bitmap.fill(255, 0, opaqueRows * 1024 * 4);
       const encoded = encodeBase64(await image.encodePNG());
-      await assertRejects(
+      const reason = await assertRejects(
         () =>
           generateEditedBackground('test', input, async () =>
             Response.json({ data: [{ b64_json: encoded }] }),
           ),
         UncertainForegroundError,
       );
+      assertEquals(reason instanceof MissingBackgroundError, opaqueRows >= 1010);
     }
   },
 );

@@ -16,7 +16,7 @@ export interface VintedPhotoResultTile {
   readonly index: number;
   readonly originalPreviewUrl: string | null;
   readonly resultPreviewUrl: string | null;
-  readonly status: 'queued' | 'processing' | 'done' | 'failed';
+  readonly status: 'queued' | 'processing' | 'done' | 'failed' | 'skipped';
   readonly included: boolean;
   readonly canToggle: boolean;
 }

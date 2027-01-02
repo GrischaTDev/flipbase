@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import {
   ListingCreditError,
+  listingAiPrices,
   recordListingUsage,
   reserveListingCredits,
 } from '../_shared/listing-ai-credits.ts';
@@ -11,6 +12,7 @@ import {
   type BackgroundEditInput,
   generateEditedBackground,
   isBackgroundEditResult,
+  MissingBackgroundError,
   OPENAI_BACKGROUND_MODEL,
   OpenAiBackgroundError,
   parseAutomaticEditInput,
@@ -59,10 +61,11 @@ export interface MaskDependencies {
   save(id: string, values: Record<string, unknown>): Promise<void>;
   uploadMask(storagePath: string, bytes: Uint8Array): Promise<void>;
   downloadStoredMask(storagePath: string): Promise<Uint8Array>;
+  reservePhoto(charge: PhotoCharge, scene: boolean, cached: boolean): Promise<string>;
   editBackground(
     apiKey: string,
     input: BackgroundEditInput,
-    charge: { id: string; userId: string; workspaceId: string; runId?: string },
+    charge: { id: string; userId: string; workspaceId: string; runId?: string; prepaid: boolean },
   ): Promise<Uint8Array>;
   generateTryon?(
     apiKey: string,
@@ -102,7 +105,7 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function hashBackgroundEdit(input: BackgroundEditInput): Promise<string> {
+async function hashBackgroundEdit(input: BackgroundEditInput) {
   const [imageHash, maskHash, referenceHash] = await Promise.all([
     sha256Hex(input.image),
     input.mask ? sha256Hex(input.mask) : null,
@@ -111,7 +114,10 @@ async function hashBackgroundEdit(input: BackgroundEditInput): Promise<string> {
   // Bestehende Freisteller und Einzelbilder bleiben unter ihrem bisherigen Schlüssel erreichbar.
   const cacheKey = [imageHash, maskHash, backgroundEditParameters(input)];
   if (referenceHash) cacheKey.push(referenceHash);
-  return await sha256Hex(new TextEncoder().encode(JSON.stringify(cacheKey)));
+  return {
+    imageHash,
+    inputHash: await sha256Hex(new TextEncoder().encode(JSON.stringify(cacheKey))),
+  };
 }
 
 export function createMaskHandler(deps: MaskDependencies) {
@@ -234,6 +240,16 @@ export function createMaskHandler(deps: MaskDependencies) {
         return respond({ error: errorCode }, status);
       }
     }
+    const photoRequestId = body?.['photoRequestId'];
+    if (
+      photoRequestId !== undefined &&
+      (!runId ||
+        typeof photoRequestId !== 'string' ||
+        !UUID.test(photoRequestId) ||
+        (action !== 'extract-foreground' && action !== 'generate-background'))
+    )
+      return respond({ error: 'invalid_input' }, 400);
+    let photo: PhotoCharge | undefined;
     let inputHash: string;
     let backgroundEdit: BackgroundEditInput;
     try {
@@ -253,7 +269,24 @@ export function createMaskHandler(deps: MaskDependencies) {
             );
       if (deps.loadPrompts)
         backgroundEdit = { ...backgroundEdit, prompts: await deps.loadPrompts() };
-      inputHash = await hashBackgroundEdit(backgroundEdit);
+      const hash = await hashBackgroundEdit(backgroundEdit);
+      inputHash = hash.inputHash;
+      if (photoRequestId && runId) {
+        // Beide Schritte gehören zu genau einem Foto desselben Auftrags.
+        const digest = await sha256Hex(
+          new TextEncoder().encode(
+            JSON.stringify([
+              photoRequestId,
+              userId,
+              workspaceId,
+              runId,
+              hash.imageHash,
+              backgroundEdit.size,
+            ]),
+          ),
+        );
+        photo = { id: digest.slice(0, 32), sceneId: photoRequestId, userId, workspaceId, runId };
+      }
       if (retryId) inputHash = await sha256Hex(new TextEncoder().encode(inputHash + retryId));
     } catch {
       return respond({ error: 'invalid_image' }, 400);
@@ -292,8 +325,15 @@ export function createMaskHandler(deps: MaskDependencies) {
     if (reservation.cached) {
       try {
         const storedBytes = await deps.downloadStoredMask(reservation.storagePath);
-        if (validOutput(storedBytes)) return respond(result(storedBytes, true));
-      } catch {
+        if (validOutput(storedBytes)) {
+          if (photo) await deps.reservePhoto(photo, action === 'generate-background', true);
+          return respond(result(storedBytes, true));
+        }
+      } catch (error) {
+        if (error instanceof ListingCreditError) {
+          const { errorCode, status } = imageProviderFailure(error);
+          return respond({ error: errorCode }, status);
+        }
         return respond({ error: 'mask_storage_unavailable' }, 503);
       }
       return respond({ error: 'mask_storage_unavailable' }, 503);
@@ -302,21 +342,27 @@ export function createMaskHandler(deps: MaskDependencies) {
     let resultBytes: Uint8Array;
     try {
       resultBytes = await deps.editBackground(openAiKey, backgroundEdit, {
-        id: reservation.id,
+        id: photo
+          ? await deps.reservePhoto(photo, action === 'generate-background', false)
+          : reservation.id,
+        prepaid: !!photo,
         runId,
         userId,
         workspaceId,
       });
       if (!validOutput(resultBytes)) throw new Error('Ungueltiges Ergebnis-PNG.');
     } catch (error) {
+      const missingBackground = error instanceof MissingBackgroundError;
       const { errorCode, status } = imageProviderFailure(error);
       await deps
         .save(reservation.id, {
           status: isProviderTimeout(error) ? 'unknown' : 'failed',
-          error_code: errorCode,
+          error_code: missingBackground ? 'no_background' : errorCode,
           finished_at: new Date().toISOString(),
         })
         .catch(() => undefined);
+      // Ohne nutzbare Maske bleibt der Cache leer, die Serie darf fortfahren.
+      if (missingBackground) return respond({ skipped: 'no_background' });
       return respond({ error: errorCode }, status);
     }
 
@@ -340,6 +386,73 @@ export function createMaskHandler(deps: MaskDependencies) {
 
     return respond(result(resultBytes, false));
   };
+}
+
+interface PhotoCharge {
+  id: string;
+  sceneId: string;
+  userId: string;
+  workspaceId: string;
+  runId: string;
+}
+
+export async function reserveBackgroundPhoto(
+  admin: Parameters<typeof reserveListingCredits>[0],
+  photo: PhotoCharge,
+  scene: boolean,
+  cached: boolean,
+): Promise<string> {
+  const { id, sceneId, userId, workspaceId, runId } = photo;
+  if (!scene) {
+    // Der Fotopreis wird auch bei Nahaufnahmen vollständig mit der Erkennung gebucht.
+    await reserveListingCredits(
+      admin,
+      id,
+      userId,
+      workspaceId,
+      'replace-background',
+      OPENAI_BACKGROUND_MODEL,
+      runId,
+    );
+    if (cached) {
+      const { error } = await admin
+        .from('listing_ai_usage')
+        .update({ estimated_cost_usd: 0 })
+        .eq('id', id);
+      if (error) throw new ListingCreditError('accounting_unavailable');
+    }
+    return id;
+  }
+
+  const { data: paid, error } = await admin
+    .from('listing_ai_usage')
+    .select('user_id')
+    .eq('id', id)
+    .eq('workspace_id', workspaceId)
+    .eq('actor_id', userId)
+    .eq('run_id', runId)
+    .eq('operation', 'replace-background')
+    .eq('credits', listingAiPrices['replace-background'])
+    .single();
+  if (error || !paid) throw new ListingCreditError('accounting_unavailable');
+
+  // Der Primärschlüssel lässt pro bezahltem Foto genau eine Szene zu, auch bei parallelen Anfragen.
+  const { error: insertError } = await admin.from('listing_ai_usage').insert({
+    id: sceneId,
+    run_id: runId,
+    user_id: paid.user_id,
+    actor_id: userId,
+    workspace_id: workspaceId,
+    operation: 'generate-background',
+    model: OPENAI_BACKGROUND_MODEL,
+    credits: 0,
+    estimated_cost_usd: cached ? 0 : null,
+  });
+  if (insertError)
+    throw new ListingCreditError(
+      insertError.code === '23505' ? 'already_requested' : 'accounting_unavailable',
+    );
+  return sceneId;
 }
 
 export function createProductionDependencies(): MaskDependencies {
@@ -402,16 +515,19 @@ export function createProductionDependencies(): MaskDependencies {
       if (error || !data) throw new Error('Mask download failed');
       return new Uint8Array(await data.arrayBuffer());
     },
+    reservePhoto: (photo, scene, cached) => reserveBackgroundPhoto(admin, photo, scene, cached),
     async editBackground(key, input, charge) {
-      await reserveListingCredits(
-        admin,
-        charge.id,
-        charge.userId,
-        charge.workspaceId,
-        input.action,
-        OPENAI_BACKGROUND_MODEL,
-        charge.runId,
-      );
+      // Ältere Clients und manuell markierte Fotos senden keinen gekoppelten Fotoauftrag.
+      if (!charge.prepaid)
+        await reserveListingCredits(
+          admin,
+          charge.id,
+          charge.userId,
+          charge.workspaceId,
+          input.action,
+          OPENAI_BACKGROUND_MODEL,
+          charge.runId,
+        );
       return generateEditedBackground(key, input, fetch, async (response, usage) => {
         await recordListingUsage(admin, charge.id, true, response, usage);
       });

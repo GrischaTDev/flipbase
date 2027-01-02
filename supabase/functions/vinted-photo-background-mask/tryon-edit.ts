@@ -42,7 +42,7 @@ const FRAMING_DESCRIPTIONS: Readonly<Record<TryonFraming, string>> = {
 
 const STYLE_DESCRIPTIONS: Readonly<Record<TryonStyle, string>> = {
   headless:
-    'Crop naturally below the chin/mouth or turn slightly away so no recognizable face is shown, keeping focus purely on the item.',
+    'Frame from just below the chin down, with the entire face outside the frame and no recognizable face in reflections, keeping focus purely on the item.',
   female: 'Worn naturally by an ordinary everyday adult woman in relaxed, unposed posture.',
   male: 'Worn naturally by an ordinary everyday adult man in relaxed, unposed posture.',
   unisex:
@@ -55,7 +55,7 @@ const SETTING_DESCRIPTIONS: Readonly<Record<TryonSetting, string>> = {
   minimal_outdoor:
     'Natural overcast outdoor daylight against a calm, uncluttered urban stone or neutral street background.',
   mirror_home:
-    'Authentic tidy home daylight atmosphere, like a clean private seller try-on photo without clutter.',
+    'Everyday home in window light with subtle signs of use, such as a worn door frame or a coat hook.',
   neutral_wall:
     'Plain matte off-white or warm light-grey wall with even soft natural daylight and subtle shadow.',
 };
@@ -68,6 +68,7 @@ export interface TryonEditInput {
   readonly garmentSlot: TryonGarmentSlot;
   readonly framing: TryonFraming;
   readonly style: TryonStyle;
+  readonly mirrorSelfie?: boolean;
   readonly setting: TryonSetting;
   readonly customPrompt: string;
   readonly size: ImageEditSize;
@@ -90,6 +91,7 @@ export function parseTryonEditInput(body: Record<string, unknown>): TryonEditInp
   const style = body['style'] ?? 'headless';
   const setting = body['setting'] ?? 'daylight_studio';
   const requestedSize = body['size'] ?? '1024x1536';
+  const mirrorSelfie = body['mirrorSelfie'] ?? false;
   const rawPrompt = body['customPrompt'] ?? '';
 
   if (
@@ -97,6 +99,8 @@ export function parseTryonEditInput(body: Record<string, unknown>): TryonEditInp
     !isOneOf(garmentSlot, GARMENT_SLOT_DESCRIPTIONS) ||
     !isOneOf(framing, FRAMING_DESCRIPTIONS) ||
     !isOneOf(style, STYLE_DESCRIPTIONS) ||
+    typeof mirrorSelfie !== 'boolean' ||
+    (mirrorSelfie && (framing === 'flatlay' || !!templateDataUrl)) ||
     !isOneOf(setting, SETTING_DESCRIPTIONS) ||
     typeof rawPrompt !== 'string'
   ) {
@@ -133,6 +137,7 @@ export function parseTryonEditInput(body: Record<string, unknown>): TryonEditInp
     productMimeType: product.mimeType,
     ...(templateImage && templateMimeType ? { templateImage, templateMimeType } : {}),
     garmentSlot,
+    mirrorSelfie,
     framing,
     style,
     setting,
@@ -143,6 +148,18 @@ export function parseTryonEditInput(body: Record<string, unknown>): TryonEditInp
 
 export function tryonEditParameters(input: TryonEditInput) {
   const slotDescription = GARMENT_SLOT_DESCRIPTIONS[input.garmentSlot];
+  const interiors = [
+    'a narrow entrance hall',
+    'a window by a stair landing',
+    'an ordinary living room doorway',
+    'a sloping attic wall',
+  ];
+  const location =
+    !input.templateImage &&
+    input.framing !== 'flatlay' &&
+    (input.setting === 'mirror_home' || input.setting === 'daylight_studio')
+      ? ['Location: ' + interiors[Math.floor(Math.random() * interiors.length)]]
+      : [];
   const promptLines = input.templateImage
     ? [
         'Edit ONLY the first photograph (the reusable scene template). The second photograph is the sole reference for the item being sold, including its color, material, and condition.',
@@ -154,8 +171,17 @@ export function tryonEditParameters(input: TryonEditInput) {
     : [
         `Create one realistic, natural second-hand marketplace try-on photograph featuring the exact real item shown in the supplied photograph (${slotDescription}).`,
         FRAMING_DESCRIPTIONS[input.framing],
-        STYLE_DESCRIPTIONS[input.style],
+        ...(input.framing === 'flatlay'
+          ? ['Overhead shot, no person, phone or mirror.']
+          : [
+              STYLE_DESCRIPTIONS[input.style],
+              input.mirrorSelfie
+                ? 'A natural mirror selfie with one phone held to the side, away from the product. Keep the requested crop, even in the reflection. Use a street window reflection outdoors. Use even front light from behind the mirror, no window visible behind the wearer. Expose for the scarf or garment, not the room.'
+                : 'Direct camera photo taken by another person. No phone, selfie pose or mirror reflection.',
+            ]),
         SETTING_DESCRIPTIONS[input.setting],
+        'Use a candid, slightly off-centre composition. No staged bedroom, bed, bedside table, plants or catalogue decor.',
+        ...location,
         'Pair the featured item only with understated, plain neutral everyday basics that never distract from or cover the item being sold.',
         'Match natural smartphone daylight photography suitable for a private Vinted listing.',
       ];
@@ -169,6 +195,18 @@ export function tryonEditParameters(input: TryonEditInput) {
     prompt: [
       ...promptLines,
       (input.prompts ?? defaultAiSystemPrompts).photo_tryon_fidelity,
+      'Match the visible product colors side by side with the source, not a generic version of this garment. Sample the largest evenly lit fabric area, then the narrow accent lines and darkest threads separately. Keep their midtone chroma, brightness, undertone and contrast. Adapt the scene exposure to the item, with soft neutral frontal fill. No pastel haze, lifted blacks, warm filter or extra saturation. Match stitch spacing, zipper teeth, buttons and edge widths at the same scale relative to the garment.',
+      ...(input.garmentSlot === 'scarf' && !input.templateImage && input.framing !== 'flatlay'
+        ? [
+            'Drape the scarf naturally around the neck. A loose wrap with both ends hanging on either side of the chest at slightly different heights is preferred. Keep a realistic length relative to the wearer; do not extend the fabric to fill the frame.',
+          ]
+        : []),
+      ...(input.garmentSlot === 'scarf'
+        ? [
+            'Let the fabric fold, overlap and hang naturally. Match the fabric details, not the pose or outline of the product photo. Preserve the label size and distance to the edge without duplicating it. Keep a plain hem plain.',
+            'For fringe, measure individual strand thickness and length as fractions of the flat hem width in the source. At both ends reproduce the same number and spacing of fine strands per stripe, in the matching yarn color. For short fine fringe aim for tips about one quarter of a hem width below the woven edge, never more than one third, with individual threads about 1/60 of the width. Leave small irregular gaps. Do not group threads into thick cords, braids or tassels. Only keep longer or heavier fringe if clearly present on the actual item.',
+          ]
+        : []),
       ...(input.customPrompt
         ? [
             `The styling note applies only to the scene and how the item is worn. Follow it only where it preserves the item's original appearance: ${JSON.stringify(input.customPrompt)}`,

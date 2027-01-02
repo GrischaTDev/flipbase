@@ -137,7 +137,7 @@ export class VintedListingAiComponent {
     rewrite: 'Inserat optimieren (Text)',
     'extract-foreground': 'Freistellung',
     'generate-background': 'Hintergrund',
-    'replace-background': 'Manuell markierter Hintergrund',
+    'replace-background': 'KI-Hintergrund',
     'generate-tryon': 'KI-Tragebild',
     'studio-light': 'KI-Studiolicht',
   };

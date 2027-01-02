@@ -28,6 +28,7 @@ export class OpenAiBackgroundError extends Error {
 }
 
 export class UncertainForegroundError extends Error {}
+export class MissingBackgroundError extends UncertainForegroundError {}
 
 function pngSize(bytes: Uint8Array): string | null {
   if (
@@ -127,6 +128,7 @@ async function checkForegroundTransparency(bytes: Uint8Array): Promise<void> {
     if (alpha <= 4) transparent++;
     if (opaque >= minimum && transparent >= minimum) return;
   }
+  if (opaque >= width * height * 0.95) throw new MissingBackgroundError();
   throw new UncertainForegroundError('Keine ausreichend getrennte Artikelfläche.');
 }
 
@@ -138,11 +140,20 @@ export function backgroundEditParameters(input: BackgroundEditInput) {
     quality: 'high',
     output_format: 'png',
   };
+  const edges =
+    'Trace each visible fringe, fine yarn, cord, lace and loop separately from attachment to tip. Follow the original centerline, thickness, color and uneven tip of each strand at its exact pixel location. Do not straighten, spread or bundle fibers. Never bridge the gaps or keep any of the original surface between strands.';
+  const gaps =
+    'Continue the new surface through every visible gap between strands, including tiny enclosed openings. Preserve partial coverage on fine fibers. Replace the old surface color in mixed edge pixels while keeping the original yarn color.';
   if (input.action === 'extract-foreground') {
     return {
       ...parameters,
       background: 'transparent',
-      prompt: prompts.photo_foreground_cutout,
+      prompt: [
+        prompts.photo_foreground_cutout,
+        'In close-ups, labels, stitching and the material around them belong to the same item. Never isolate a label from its fabric. When the item fills the photo, keep it opaque up to the edges. Do not invent a background.',
+        edges,
+        'Make the spaces between strands fully transparent, even inside the silhouette. Only actual material is opaque. Preserve semi-transparent fiber edges.',
+      ].join('\n'),
     };
   }
   if (input.action === 'generate-background') {
@@ -152,6 +163,8 @@ export function backgroundEditParameters(input: BackgroundEditInput) {
       prompt: [
         ...(input.backgroundReference ? [prompts.photo_background_reference] : []),
         prompts.photo_background_generate,
+        edges,
+        gaps,
         `Desired background: ${JSON.stringify(input.description)}`,
       ].join('\n'),
     };
@@ -161,6 +174,8 @@ export function backgroundEditParameters(input: BackgroundEditInput) {
     background: 'opaque',
     prompt: [
       prompts.photo_background_replace,
+      edges,
+      gaps,
       `Desired background: ${JSON.stringify(input.description)}`,
     ].join('\n'),
   };
