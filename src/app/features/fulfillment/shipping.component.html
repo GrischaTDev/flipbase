@@ -91,6 +91,7 @@
             table-filters
             variant="toolbar"
             ariaLabel="Vinted-Konto"
+            [minPanelWidth]="240"
             [options]="accounts()"
             [value]="account()"
             (valueChange)="account.set($event ?? 'all')"

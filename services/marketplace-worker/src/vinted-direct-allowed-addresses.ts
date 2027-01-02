@@ -12,10 +12,28 @@ export interface VintedDirectResponse {
 }
 
 export const buyerOptionsUrl = 'https://core.vinted.de/api/v2/offers/request_options';
+export const buyerPricingUrl = 'https://api.edge.vinted.de/pricing/public/api/v1/order/services';
+
+export const buyerPricingHeaders = {
+  Locale: 'de-DE',
+  Platform: 'web',
+  'X-Next-App': 'marketplace-web',
+};
+export function buyerPricingBody(itemId: string, priceCents: number, offerCents: number) {
+  const eur = (cents: number) => ({ amount: (cents / 100).toFixed(2), currency_code: 'EUR' });
+  return {
+    services: ['buyer_protection'],
+    item_ids: [Number(itemId)],
+    order_value: eur(priceCents),
+    offer_value: eur(offerCents),
+  };
+}
+
 export interface BuyerOptionsRead {
   itemId: string;
   sellerId: string;
   priceCents: number;
+  offerCents?: number;
   currency: string;
 }
 

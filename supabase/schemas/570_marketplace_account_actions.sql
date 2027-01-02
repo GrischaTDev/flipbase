@@ -155,7 +155,7 @@ begin
         public.marketplace_browser_job_reads_directly('account_action',p_action.public_id::text,p_action.workspace_id,p_action.connection_id)) end;
   end if;
   if p_action.entry_kind = 'publication' and p_action.history_purged_at is null then
-    -- Die Aktion zeigt das gewählte Titelbild. Ein Ersatz muss genau diesem
+    -- Die Aktion zeigt das gewählte Titelbild. Ein neues Foto muss genau diesem
     -- Bearbeiter, Inserat und Entwurf gehören. JPEG-Ausgaben sind bereits zugeschnitten.
     select coalesce(r.storage_path, img->>'storagePath'),
       case when r.id is null then public.marketplace_listing_source_options(s)->'crops'->(img->>'id') end
@@ -167,11 +167,11 @@ begin
     left join public.marketplace_listing_images r on p_action.kind = 'listing_edit_intent'
       and r.workspace_id = s.workspace_id and r.draft_id = s.draft_id and r.edit_entry_id = e.id
       and r.created_by = p_action.requested_by and r.state in ('pending','ready')
-      and 'fb:' || r.id::text = v_photos->'replacements'->>v_first
+      and 'fb:' || r.id::text = coalesce(v_photos->'replacements'->>v_first, v_first)
     where s.workspace_id = p_action.workspace_id and s.connection_id = p_action.connection_id
       and s.external_account_id = p_action.external_account_id and s.external_id = p_action.external_id
       and case when p_action.kind = 'listing_edit_intent' and v_first ~ '^fb:[1-9][0-9]{0,18}$'
-        then 'fb:' || (img->>'id') in (v_first, v_photos->'replacements'->>v_first)
+        then r.id is not null or 'fb:' || (img->>'id') in (v_first, v_photos->'replacements'->>v_first)
         else pos = 1 end
     limit 1;
   end if;

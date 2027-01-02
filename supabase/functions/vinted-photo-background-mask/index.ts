@@ -17,13 +17,14 @@ import {
   parseBackgroundEditInput,
   UncertainForegroundError,
 } from './background-edit.ts';
-import {
-  generateTryonImage,
-  isTryonEditResult,
-  parseTryonEditInput,
-  type TryonEditInput,
-} from './tryon-edit.ts';
+import { generateTryonImage, parseTryonEditInput, type TryonEditInput } from './tryon-edit.ts';
+import { pngSize } from './image-edit-request.ts';
 import { encodeBase64 } from './provider.ts';
+import {
+  generateStudioLight,
+  parseStudioLightInput,
+  type StudioLightInput,
+} from './studio-light-edit.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const origins = new Set(
@@ -68,6 +69,32 @@ export interface MaskDependencies {
     input: TryonEditInput,
     charge: { id: string; userId: string; workspaceId: string; runId?: string },
   ): Promise<Uint8Array>;
+  generateStudioLight?(
+    apiKey: string,
+    input: StudioLightInput,
+    charge: { id: string; userId: string; workspaceId: string; runId?: string },
+  ): Promise<Uint8Array>;
+}
+
+/** Fehlercode und Status eines gescheiterten Bildaufrufs für die App. */
+function imageProviderFailure(error: unknown): { errorCode: string; status: number } {
+  if (error instanceof ListingCreditError)
+    return { errorCode: error.code, status: error.code === 'credit_limit' ? 429 : 503 };
+  if (error instanceof UncertainForegroundError)
+    return { errorCode: 'foreground_uncertain', status: 422 };
+  if (error instanceof OpenAiBackgroundError) {
+    if ([401, 403, 404].includes(error.status))
+      return { errorCode: 'provider_access_denied', status: 503 };
+    if (error.status === 429) return { errorCode: 'provider_rate_limited', status: 429 };
+    if ([400, 422].includes(error.status)) return { errorCode: 'provider_rejected', status: 502 };
+  }
+  return isProviderTimeout(error)
+    ? { errorCode: 'provider_timeout', status: 504 }
+    : { errorCode: 'provider_failed', status: 502 };
+}
+
+function isProviderTimeout(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
@@ -142,7 +169,8 @@ export function createMaskHandler(deps: MaskDependencies) {
         action !== 'replace-background' &&
         action !== 'extract-foreground' &&
         action !== 'generate-background' &&
-        action !== 'generate-tryon')
+        action !== 'generate-tryon' &&
+        action !== 'studio-light')
     ) {
       return respond({ error: 'invalid_input' }, 400);
     }
@@ -167,51 +195,42 @@ export function createMaskHandler(deps: MaskDependencies) {
         (action !== 'extract-foreground' && action !== 'generate-background'))
     )
       return respond({ error: 'invalid_input' }, 400);
-    if (action === 'generate-tryon') {
+    if (action === 'generate-tryon' || action === 'studio-light') {
       const requestId = body?.['requestId'];
       if (requestId !== undefined && (typeof requestId !== 'string' || !UUID.test(requestId)))
         return respond({ error: 'invalid_input' }, 400);
-      let tryonInput: TryonEditInput;
+      const charge = { id: requestId ?? crypto.randomUUID(), runId, userId, workspaceId };
+      const openAiKey = deps.openAiKey();
+      let size: string;
+      let generate: (prompts?: AiSystemPromptTexts) => Promise<Uint8Array> | undefined;
       try {
-        tryonInput = parseTryonEditInput(body!);
+        if (action === 'studio-light') {
+          const input = parseStudioLightInput(body!);
+          size = input.size;
+          generate = (prompts) =>
+            deps.generateStudioLight?.(openAiKey, { ...input, prompts }, charge);
+        } else {
+          const input = parseTryonEditInput(body!);
+          size = input.size;
+          generate = (prompts) => deps.generateTryon?.(openAiKey, { ...input, prompts }, charge);
+        }
       } catch {
         return respond({ error: 'invalid_image' }, 400);
       }
-      const openAiKey = deps.openAiKey();
-      if (!openAiKey || !deps.generateTryon) return respond({ error: 'not_configured' }, 503);
-      if (deps.loadPrompts) tryonInput = { ...tryonInput, prompts: await deps.loadPrompts() };
+      if (!openAiKey) return respond({ error: 'not_configured' }, 503);
+      const prompts = await deps.loadPrompts?.();
       try {
-        const bytes = await deps.generateTryon(openAiKey, tryonInput, {
-          id: requestId ?? crypto.randomUUID(),
-          runId,
-          userId,
-          workspaceId,
-        });
-        if (!isTryonEditResult(bytes, tryonInput)) throw new Error('Ungueltiges Ergebnis-PNG.');
+        const generation = generate(prompts);
+        if (!generation) return respond({ error: 'not_configured' }, 503);
+        const bytes = await generation;
+        if (pngSize(bytes) !== size) throw new Error('Ungueltiges Ergebnis-PNG.');
         return respond({
           imageBase64: encodeBase64(bytes),
           imageMimeType: 'image/png',
           cached: false,
         });
       } catch (error) {
-        const timedOut =
-          error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
-        let errorCode = timedOut ? 'provider_timeout' : 'provider_failed';
-        let status = timedOut ? 504 : 502;
-        if (error instanceof ListingCreditError) {
-          errorCode = error.code;
-          status = error.code === 'credit_limit' ? 429 : 503;
-        } else if (error instanceof OpenAiBackgroundError) {
-          if ([401, 403, 404].includes(error.status)) {
-            errorCode = 'provider_access_denied';
-            status = 503;
-          } else if (error.status === 429) {
-            errorCode = 'provider_rate_limited';
-            status = 429;
-          } else if ([400, 422].includes(error.status)) {
-            errorCode = 'provider_rejected';
-          }
-        }
+        const { errorCode, status } = imageProviderFailure(error);
         return respond({ error: errorCode }, status);
       }
     }
@@ -290,30 +309,10 @@ export function createMaskHandler(deps: MaskDependencies) {
       });
       if (!validOutput(resultBytes)) throw new Error('Ungueltiges Ergebnis-PNG.');
     } catch (error) {
-      const timedOut =
-        error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
-      let errorCode = timedOut ? 'provider_timeout' : 'provider_failed';
-      let status = timedOut ? 504 : 502;
-      if (error instanceof ListingCreditError) {
-        errorCode = error.code;
-        status = error.code === 'credit_limit' ? 429 : 503;
-      } else if (error instanceof UncertainForegroundError) {
-        errorCode = 'foreground_uncertain';
-        status = 422;
-      } else if (error instanceof OpenAiBackgroundError) {
-        if ([401, 403, 404].includes(error.status)) {
-          errorCode = 'provider_access_denied';
-          status = 503;
-        } else if (error.status === 429) {
-          errorCode = 'provider_rate_limited';
-          status = 429;
-        } else if ([400, 422].includes(error.status)) {
-          errorCode = 'provider_rejected';
-        }
-      }
+      const { errorCode, status } = imageProviderFailure(error);
       await deps
         .save(reservation.id, {
-          status: timedOut ? 'unknown' : 'failed',
+          status: isProviderTimeout(error) ? 'unknown' : 'failed',
           error_code: errorCode,
           finished_at: new Date().toISOString(),
         })
@@ -428,6 +427,20 @@ export function createProductionDependencies(): MaskDependencies {
         charge.runId,
       );
       return generateTryonImage(key, input, fetch, async (response, usage) => {
+        await recordListingUsage(admin, charge.id, true, response, usage);
+      });
+    },
+    async generateStudioLight(key, input, charge) {
+      await reserveListingCredits(
+        admin,
+        charge.id,
+        charge.userId,
+        charge.workspaceId,
+        'studio-light',
+        OPENAI_BACKGROUND_MODEL,
+        charge.runId,
+      );
+      return generateStudioLight(key, input, fetch, async (response, usage) => {
         await recordListingUsage(admin, charge.id, true, response, usage);
       });
     },

@@ -13,6 +13,7 @@ import {
   type RunBrowserAction,
 } from './browser-action-contracts.ts';
 import { commandRecord, identifier, required } from './browser-action-input.ts';
+import { parseCheckoutDraft } from './vinted-checkout-draft.ts';
 import {
   parseCheckoutCommand,
   parseCheckoutState,
@@ -32,12 +33,15 @@ import type { VintedSessionRefresh } from './vinted-session-renewal.ts';
 
 const browserActions: Readonly<BrowserActionDefinitions> = {
   checkout: {
-    argumentCounts: [2],
+    argumentCounts: [2, 3],
     async execute(browser, args, { authorize }) {
+      const command = parseCheckoutCommand(args[1]);
+      if (args.length === 3 && command.kind !== 'open') throw new Error('Ungültiger Kassenentwurf');
       return required(browser.checkout)(
         identifier(args[0]),
-        parseCheckoutCommand(args[1]),
+        command,
         authorize,
+        args.length === 3 ? parseCheckoutDraft(args[2]) : undefined,
       );
     },
     checkResult: parseCheckoutState,
@@ -112,8 +116,14 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     runBrowserCommand(transport, validateBrowserResult, name, argumentsList, authorize, callbacks);
   return {
     version: () => 'isolated-session-v1',
-    checkout: async (accountId, command, authorize) =>
-      parseCheckoutState(await run('checkout', [accountId, command], authorize)),
+    checkout: async (accountId, command, authorize, draft) =>
+      parseCheckoutState(
+        await run(
+          'checkout',
+          draft ? [accountId, command, draft] : [accountId, command],
+          authorize,
+        ),
+      ),
     sendBuyer: async (accountId, command, authorize) =>
       parseBuyerReceipt(await run('sendBuyer', [accountId, command], authorize)),
     readBuyer: async (accountId, request) =>

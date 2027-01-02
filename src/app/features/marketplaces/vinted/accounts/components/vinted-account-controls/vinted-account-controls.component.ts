@@ -18,7 +18,10 @@ import {
 } from '../../../../../../shared/components/badge/badge.component';
 import { CustomSelectComponent } from '../../../../../../shared/components/custom-select/custom-select.component';
 import type { MarketplaceConnection } from '../../../../shared/models/marketplace.models';
-import { MARKETPLACE_CONNECTION_LABELS } from '../../models/marketplace-presentation';
+import {
+  MARKETPLACE_CONNECTION_LABELS,
+  vintedAccountFilterBadge,
+} from '../../models/marketplace-presentation';
 import type { MarketplaceSyncSchedule } from '../../models/marketplace-sync-schedule';
 import {
   VintedSyncScheduleComponent,
@@ -125,6 +128,9 @@ export class VintedAccountControlsComponent {
         value: account.connectionId,
         label: labels.get(account.connectionId) ?? account.displayName,
         description: MARKETPLACE_CONNECTION_LABELS[account.status],
+        listBadge: this.allowAllAccounts()
+          ? vintedAccountFilterBadge(account.status, account.accountBanned)
+          : undefined,
       })),
     ];
   });

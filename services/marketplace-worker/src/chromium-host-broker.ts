@@ -12,6 +12,8 @@ import { ChromiumContainerLauncher } from './chromium-container-launcher.ts';
 import type { ChromiumPoolMetrics } from './chromium-pool-metrics.ts';
 import { ChromiumProfileStore } from './chromium-profile-store.ts';
 import type { ShippingTarget } from './chromium-broker-client.ts';
+import { parseCheckoutPreparation, type CheckoutPreparation } from './vinted-checkout-draft.ts';
+import type { PreparationStep, PreparationResult } from './vinted-direct-checkout.ts';
 import { VintedDirectRequests, type DirectReadProxy } from './vinted-direct-request.ts';
 import type { VintedDirectResponse } from './vinted-direct-allowed-addresses.ts';
 import {
@@ -34,7 +36,13 @@ export interface ChromiumHostOperations {
     profileId: string,
     proxy: DirectReadProxy,
     shipping?: ShippingTarget,
+    checkout?: CheckoutPreparation,
   ): Promise<{ session: string; accessExpiresAt: number | null }>;
+  prepareCheckout?(
+    profileId: string,
+    session: string,
+    step: PreparationStep,
+  ): Promise<PreparationResult>;
   orderShippingLabel?(
     profileId: string,
     session: string,
@@ -149,11 +157,21 @@ export function chromiumHostOperations(
         throw new Error('Browsersitzung abgelaufen');
       return launcher.command(profileId, command);
     },
-    openDirectRead: async (profileId, proxy, shipping) => {
+    openDirectRead: async (profileId, proxy, shipping, checkout) => {
       if (contexts.has(profileId) || !profileId.startsWith('chromium_'))
         throw new Error('Browserprofil ist noch geöffnet');
       // Bestätigt auch nach einem Neustart, dass kein Browser dieses Profil noch verwendet.
-      return directReads.open(profileId, await profiles.prepareStopped(profileId), proxy, shipping);
+      return directReads.open(
+        profileId,
+        await profiles.prepareStopped(profileId),
+        proxy,
+        shipping,
+        checkout,
+      );
+    },
+    prepareCheckout: async (profileId, session, step) => {
+      if (contexts.has(profileId)) throw new Error('Browserprofil ist noch geöffnet');
+      return directReads.prepareCheckout(profileId, session, step);
     },
     orderShippingLabel: async (profileId, session, order) => {
       if (contexts.has(profileId)) throw new Error('Browserprofil ist noch geöffnet');
@@ -242,7 +260,8 @@ export async function dispatchChromiumHostCommand(
   const keys: Record<string, string[]> = {
     launch: ['settings'],
     invoke: ['session', 'command'],
-    openDirectRead: ['proxy', 'shipping'],
+    openDirectRead: ['proxy', 'shipping', 'checkout'],
+    prepareCheckout: ['session', 'step'],
     orderShippingLabel: ['session', 'order'],
     directRead: ['session', 'path', 'offer'],
     closeDirectRead: [],
@@ -289,7 +308,27 @@ export async function dispatchChromiumHostCommand(
         throw new Error('Ungültiger Versandauftrag');
       shipping = { transactionId, readOnly };
     }
+    if (request.checkout !== undefined) {
+      if (shipping) throw new Error('Uneindeutiger Direktauftrag');
+      return operations.openDirectRead(
+        profileId,
+        proxySettings(request.proxy),
+        undefined,
+        parseCheckoutPreparation(request.checkout),
+      );
+    }
     return operations.openDirectRead(profileId, proxySettings(request.proxy), shipping);
+  }
+  if (action === 'prepareCheckout') {
+    const { session, step } = request;
+    if (
+      !operations.prepareCheckout ||
+      typeof session !== 'string' ||
+      !/^[0-9a-f-]{36}$/.test(session) ||
+      (step !== 'verify' && step !== 'inquiry' && step !== 'build')
+    )
+      throw new Error('Ungültiger Kassenschritt');
+    return operations.prepareCheckout(profileId, session, step);
   }
   if (action === 'orderShippingLabel') {
     if (

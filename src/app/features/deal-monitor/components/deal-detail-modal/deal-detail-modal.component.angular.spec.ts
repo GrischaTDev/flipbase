@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { By } from '@angular/platform-browser';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
+import { VintedBuyerOfferStore } from '../../../marketplaces/vinted/actions/services/vinted-buyer-offer.store';
 import { VintedBuyerContactComponent } from '../../../marketplaces/vinted/accounts/components/vinted-buyer-contact/vinted-buyer-contact.component';
 import { VintedMessagingApiService } from '../../../marketplaces/vinted/messages/services/vinted-messaging-api.service';
 import { MarketplaceAccountStore } from '../../../marketplaces/vinted/accounts/services/marketplace-account.store';
@@ -44,6 +45,7 @@ const mockItem: FeedItem = {
 describe('DealDetailModalComponent', () => {
   let restore: () => void;
   const account = {
+    workspaceId: 'ws-1',
     connectionId: 'cloud-1',
     externalAccountId: '123',
     displayName: 'Käufer 1',
@@ -82,7 +84,13 @@ describe('DealDetailModalComponent', () => {
       ],
     },
   };
-  const api = { listAccounts: vi.fn(), readItem: vi.fn(), send: vi.fn(), syncInbox: vi.fn() };
+  const api = {
+    listAccounts: vi.fn(),
+    readItem: vi.fn(),
+    readOfferTotal: vi.fn(),
+    send: vi.fn(),
+    syncInbox: vi.fn(),
+  };
   const permission = { readPermission: vi.fn() };
   beforeAll(async () => {
     restore = await prepareMarketplaceRendering([
@@ -220,25 +228,21 @@ describe('DealDetailModalComponent', () => {
       ?.click();
     await Promise.all([contact.send(), contact.send()]);
     expect(api.send).toHaveBeenCalledTimes(1);
-    expect(api.send).toHaveBeenCalledWith(
-      account,
-      {
-        kind: 'offer',
-        itemId: '10',
-        sellerId: '33',
-        conversationId: null,
-        currency: 'EUR',
-        priceCents: 6180,
-        originalPriceCents: 6500,
-      },
-      expect.any(AbortSignal),
-    );
+    expect(api.send).toHaveBeenCalledWith(account, {
+      kind: 'offer',
+      itemId: '10',
+      sellerId: '33',
+      conversationId: null,
+      currency: 'EUR',
+      priceCents: 6180,
+      originalPriceCents: 6500,
+    });
     expect(api.syncInbox).toHaveBeenCalledWith(account);
     expect(modal.buyer.offerStatus()).toBeUndefined();
     fixture.destroy();
   });
 
-  it('zeigt die Veröffentlichung von Vinted und berechnet den Käuferschutz bei gültigem Wunschpreis neu', async () => {
+  it('zeigt nur den von Vinted bestätigten Käuferschutz zum aktuellen Wunschpreis', async () => {
     const publishedAt = '2026-09-10T10:00:00Z';
     api.readItem.mockResolvedValueOnce({
       ...item,
@@ -252,14 +256,38 @@ describe('DealDetailModalComponent', () => {
     expect(host.querySelector('time')?.dateTime).toBe(publishedAt);
     const contact = await openContact(fixture);
     expect(contact.offerTotal()).toBeNull();
+    api.readOfferTotal
+      .mockResolvedValueOnce(1197)
+      .mockRejectedValueOnce(new Error('Keine Preisauskunft'));
+    contact.offerPrice.set(10);
+    fixture.detectChanges();
     contact.offerPrice.set(10.8);
     fixture.detectChanges();
-    expect(contact.offerTotal()).toEqual({ feeCents: 124, totalCents: 1204, estimated: true });
-    expect(host.querySelector('dl dd:last-of-type')?.textContent).toMatch(/ca\. .*12[.,]04/);
-    contact.offerPrice.set(7.3);
-    expect(contact.offerTotal()?.totalCents).toBe(837);
-    contact.offerPrice.set(7.19);
     expect(contact.offerTotal()).toBeNull();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.readOfferTotal).toHaveBeenCalledExactlyOnceWith(
+      account,
+      contact.item(),
+      1080,
+      expect.any(AbortSignal),
+    );
+    expect(contact.offerTotal()).toEqual({ feeCents: 117, totalCents: 1197 });
+    expect(host.querySelector('dl dd:last-of-type')?.textContent).toMatch(/11[.,]97/);
+    expect(host.textContent).not.toContain('ca. ');
+    contact.offerPrice.set(7.3);
+    expect(contact.offerTotal()).toBeNull();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.querySelector('dl dd:last-of-type')?.textContent).toContain('Nicht verfügbar');
+    expect(contact.command()?.kind).toBe('offer');
+    contact.offerPrice.set(7.19);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(contact.offerTotal()).toBeNull();
+    expect(api.readOfferTotal).toHaveBeenCalledTimes(2);
+    expect(api.send).not.toHaveBeenCalled();
   });
 
   it('übernimmt beim unveränderten Preis den bekannten Gesamtbetrag und die relative Veröffentlichung', async () => {
@@ -272,8 +300,13 @@ describe('DealDetailModalComponent', () => {
     const fixture = await render();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('vor 5 Minuten');
     const contact = await openContact(fixture);
+    expect(contact.offerTotal()).toEqual({ feeCents: 350, totalCents: 3850 });
+    expect(contact.command()).toBeNull();
     contact.offerPrice.set(35);
-    expect(contact.offerTotal()).toEqual({ feeCents: 350, totalCents: 3850, estimated: false });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(contact.offerTotal()).toEqual({ feeCents: 350, totalCents: 3850 });
+    expect(api.readOfferTotal).not.toHaveBeenCalled();
   });
 
   it('schätzt keine Eurogebühr in Fremdwährung', async () => {
@@ -313,6 +346,40 @@ describe('DealDetailModalComponent', () => {
     },
   );
 
+  it('erhält beim Cloud-Kontowechsel Bilder und Profil, aber keine Versanddaten oder Freigaben', async () => {
+    const second = { ...account, connectionId: 'cloud-2', externalAccountId: '456' };
+    api.listAccounts.mockResolvedValueOnce([account, second]);
+    const fixture = await render();
+    const modal = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    modal.nextImage();
+    let finish!: (item: VintedBuyerItem) => void;
+    api.readItem.mockReturnValueOnce(
+      new Promise<VintedBuyerItem>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    modal.buyer.select(second.connectionId);
+    fixture.detectChanges();
+    expect(modal.detail()).toBeNull();
+    expect(modal.canBuy()).toBe(false);
+    expect(modal.canOffer()).toBe(false);
+    expect(modal.buyer.offerStatus()).toBeUndefined();
+    expect(host.textContent).toContain('Käuferkonto wird geprüft');
+    expect(host.textContent).not.toMatch(/3 von 25|Versand ab|Artikeldetails werden geladen/);
+    expect(host.textContent).toContain('24 Bewertungen');
+    expect(modal.activeImage()).toBe(item.images[1]);
+    finish({ ...item, options: { ...item.options!, remaining: 1 } });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(modal.activeImage()).toBe(item.images[1]);
+    expect(host.textContent).toContain('1 von 25');
+    expect(modal.canOffer()).toBe(true);
+    currentWorkspace.set(null);
+    fixture.detectChanges();
+    expect(modal.displayItem()).toBeNull();
+  });
+
   it('verwirft beim Kontowechsel den Wunschpreis und startet lokal keinen Cloud-Zugriff', async () => {
     const fixture = await render();
     const modal = fixture.componentInstance;
@@ -329,6 +396,83 @@ describe('DealDetailModalComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
       'Wähle für den Kauf in Flipbase ein Cloud-Konto.',
     );
+  });
+
+  it('schließt beim Maximalrabatt sofort und führt den Versand nach dem Schließen zu Ende', async () => {
+    api.readItem.mockResolvedValueOnce({ ...item, options: { ...item.options!, minCents: 4225 } });
+    const fixture = await render();
+    const contact = await openContact(fixture);
+    const host = fixture.nativeElement as HTMLElement;
+    Array.from(host.querySelectorAll('button'))
+      .find((button) => button.textContent.includes('Maximalrabatt'))
+      ?.click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('35 %');
+    expect(contact.offerPrice()).toBe(42.25);
+    expect(contact.command()).toMatchObject({ priceCents: 4225 });
+    expect(api.send).not.toHaveBeenCalled();
+    const closed = vi.fn();
+    fixture.componentInstance.closed.subscribe(closed);
+    const offers = TestBed.inject(VintedBuyerOfferStore);
+    const pending = contact.send();
+    expect(closed).toHaveBeenCalledOnce();
+    expect(offers.groups()[0].actions[0]).toMatchObject({
+      kind: 'send_offer',
+      state: 'running',
+      priceCents: 4225,
+    });
+    expect(contact.command()).toBeNull();
+    fixture.destroy();
+    await pending;
+    expect(offers.groups()[0].actions[0].state).toBe('succeeded');
+    expect(api.syncInbox).toHaveBeenCalledWith(account);
+    expect(api.send).toHaveBeenCalledOnce();
+  });
+
+  it('meldet eine fehlgeschlagene Vorprüfung ohne Verkaufsbehauptung und ohne Erfolgshaken', async () => {
+    const fixture = await render();
+    const contact = await openContact(fixture);
+    contact.offerPrice.set(40);
+    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
+    api.send.mockResolvedValueOnce({ outcome: 'failed', errorCode: 'offer_price' });
+    await contact.send();
+    fixture.detectChanges();
+    expect(error).toHaveBeenCalledWith(
+      expect.stringMatching(/Angebotspreis.*nichts gesendet/),
+      account.displayName,
+    );
+    expect(TestBed.inject(VintedBuyerOfferStore).groups()[0].actions[0].state).toBe('failed');
+    expect(fixture.nativeElement.querySelector('app-action-status-indicator')).toBeNull();
+    expect(api.syncInbox).not.toHaveBeenCalled();
+  });
+
+  it('wiederholt ein unbestätigtes Angebot nicht und weist auf das Postfach hin', async () => {
+    const fixture = await render();
+    const contact = await openContact(fixture);
+    const warning = vi.spyOn(TestBed.inject(ToastService), 'warning');
+    api.send.mockRejectedValueOnce(new Error('offline'));
+    contact.offerPrice.set(40);
+    await contact.send();
+    await contact.send();
+    expect(TestBed.inject(VintedBuyerOfferStore).groups()[0].actions[0].state).toBe(
+      'outcome_unknown',
+    );
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('Postfach'), account.displayName);
+    expect(api.send).toHaveBeenCalledOnce();
+    expect(api.syncInbox).not.toHaveBeenCalled();
+  });
+
+  it('übernimmt laufende Angebote und verspätete Bestätigungen nicht in einen anderen Arbeitsbereich', async () => {
+    const fixture = await render();
+    const contact = await openContact(fixture);
+    const success = vi.spyOn(TestBed.inject(ToastService), 'success');
+    contact.offerPrice.set(40);
+    const pending = contact.send();
+    currentWorkspace.set({ id: 'ws-2', name: 'Anderes Team' });
+    await pending;
+    expect(TestBed.inject(VintedBuyerOfferStore).groups()).toHaveLength(0);
+    expect(success).not.toHaveBeenCalled();
+    expect(api.syncInbox).not.toHaveBeenCalled();
   });
 
   it('warnt beim Schließen während des Versands und startet keinen neuen Versuch', async () => {
@@ -436,7 +580,7 @@ describe('DealDetailModalComponent', () => {
     expect(host.textContent).toContain('3 von 25');
     expect(host.textContent).toContain(item.title);
     expect(host.textContent).toContain('Verhandeln');
-    expect(host.textContent).toContain('Sofort kaufen');
+    expect(host.textContent).toContain('Zur Kasse');
     expect(host.querySelector('app-vinted-cloud-browser')).toBeNull();
     expect(api.readItem).toHaveBeenCalledExactlyOnceWith(account, '10', expect.any(AbortSignal));
     fixture.componentInstance.openBuyer('offer');

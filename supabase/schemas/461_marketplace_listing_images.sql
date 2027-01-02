@@ -7,6 +7,10 @@ create table public.marketplace_listing_images (
   edit_entry_id uuid,
   -- Kennzeichen für einen reinen Zuschnitt bis zur Bestätigung des JPEGs.
   edit_crop jsonb,
+  -- Nur für Vinted gerenderte Ausgabe: gewünschte Optik des Inserats. Die Datei selbst wird kein Original.
+  edit_look jsonb,
+  -- Gleichzeitig neu zugeschnittenes Original ohne Farbänderung, aus dem diese Ausgabe entstand.
+  edit_original_id bigint references public.marketplace_listing_images(id) on delete cascade,
   -- Erst nach erfolgreichem Ersetzen und zusätzlicher Referenzprüfung freigeben.
   superseded_at timestamptz,
   storage_path text not null unique,
@@ -21,6 +25,7 @@ create table public.marketplace_listing_images (
 comment on table public.marketplace_listing_images is 'Privat reservierte Originalfotos; fertige Dateien werden nicht überschrieben oder bei Auswahländerungen gelöscht.';
 create index marketplace_listing_images_workspace on public.marketplace_listing_images(workspace_id);
 create index marketplace_listing_images_draft on public.marketplace_listing_images(draft_id);
+create index marketplace_listing_images_edit_original on public.marketplace_listing_images(edit_original_id) where edit_original_id is not null;
 create index marketplace_listing_images_creator on public.marketplace_listing_images(created_by);
 create index marketplace_listing_images_superseded on public.marketplace_listing_images(superseded_at,id) where superseded_at is not null;
 alter table public.marketplace_listing_images enable row level security;
@@ -36,20 +41,21 @@ insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('marketplace-listing-media','marketplace-listing-media',false,52428800,array['image/jpeg','image/png','image/webp']) on conflict(id) do nothing;
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values('marketplace-listing-backgrounds','marketplace-listing-backgrounds',false,15728640,array['image/png']) on conflict(id) do nothing;
+values('marketplace-listing-backgrounds','marketplace-listing-backgrounds',false,15728640,array['image/png','image/jpeg']) on conflict(id) do nothing;
 
+-- PNG: KI-Hintergründe im Entwurf. JPEG: fertige Fotos für die Bearbeitung eines importierten Inserats.
 -- Einmaliges Speichern unter einer zufälligen ID. Bereits geplante Ausgaben bleiben unveränderlich.
 create policy "Eigene KI-Hintergruende hochladen" on storage.objects for insert to authenticated with check (
   bucket_id='marketplace-listing-backgrounds'
   and public.marketplace_can_manage(
-    case when name~'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$'
+    case when name~'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg)$'
       then split_part(name,'/',1)::uuid end
   )
 );
 create policy "Eigene KI-Hintergruende lesen" on storage.objects for select to authenticated using (
   bucket_id='marketplace-listing-backgrounds'
   and public.marketplace_can_manage(
-    case when name~'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$'
+    case when name~'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg)$'
       then split_part(name,'/',1)::uuid end
   )
 );

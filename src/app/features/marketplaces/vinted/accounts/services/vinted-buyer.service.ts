@@ -25,6 +25,31 @@ export type {
   VintedOfferOptions,
 } from '../../../../../../../supabase/functions/_shared/vinted-buyer.mjs';
 
+export const buyerSendUnknown = 'Versand unklar. Prüfe vor einem erneuten Versand dein Postfach.';
+
+export function buyerSendIssue(
+  result: Exclude<VintedBuyerReceipt, { outcome: 'sent' }>,
+  kind: VintedBuyerCommand['kind'],
+) {
+  return result.outcome === 'unknown'
+    ? buyerSendUnknown
+    : {
+        price_changed: 'Der Artikelpreis hat sich geändert. Öffne das Inserat erneut.',
+        unavailable: 'Der Artikel ist mit diesem Konto gerade nicht kaufbar.',
+        invalid_target: 'Artikel oder Verkäufer stimmen nicht mehr überein.',
+        forbidden: 'Der Versand ist für dieses Konto gesperrt.',
+        rate_limited: 'Vinted begrenzt den Versand vorübergehend.',
+        offer_options: 'Vinted hat die Angebotsgrenzen nicht bestätigt. Es wurde nichts gesendet.',
+        offer_dialog: 'Vinted hat den Angebotsdialog nicht geöffnet. Es wurde nichts gesendet.',
+        offer_chat: 'Vinted hat den Käuferchat nicht geladen. Es wurde nichts gesendet.',
+        offer_price: 'Vinted hat deinen Angebotspreis nicht bestätigt. Es wurde nichts gesendet.',
+        unconfirmed:
+          kind === 'offer'
+            ? 'Vinted konnte das Angebot nicht vorbereiten. Es wurde nichts gesendet.'
+            : 'Vinted konnte den Chat nicht öffnen. Es wurde nichts gesendet.',
+      }[result.errorCode];
+}
+
 export class VintedBuyerRateLimitError extends Error {
   constructor(readonly retryAt: string | null) {
     super(
@@ -114,6 +139,42 @@ export class VintedBuyerService {
     }
     return value.item;
   }
+  private readonly pricing = new Map<string, Promise<void>>();
+
+  async readOfferTotal(
+    account: MarketplaceConnection,
+    item: VintedBuyerItem,
+    offerCents: number,
+    signal: AbortSignal,
+  ) {
+    const key = this.checkAccount(account);
+    const previous = this.pricing.get(key);
+    if (previous) await previous;
+    signal.throwIfAborted();
+    if (this.scopeKey(account) !== key || item.currency !== 'EUR')
+      throw new Error('Das Angebot hat sich geändert.');
+    const query = this.read(account, { kind: 'pricing', itemId: item.itemId, offerCents }, signal);
+    const done = query.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.pricing.set(key, done);
+    try {
+      const result = await query;
+      if (
+        result.kind !== 'pricing' ||
+        result.itemId !== item.itemId ||
+        result.originalPriceCents !== item.priceCents ||
+        result.offerCents !== offerCents ||
+        result.currency !== item.currency
+      )
+        throw new Error('Der Gesamtpreis passt nicht zum Angebot.');
+      return result.totalCents;
+    } finally {
+      if (this.pricing.get(key) === done) this.pricing.delete(key);
+    }
+  }
+
   async readOrders(account: MarketplaceConnection, page: number) {
     const value = await this.read(account, { kind: 'orders', page });
     if (value.kind !== 'orders') throw new Error('Die Bestellliste konnte nicht geprüft werden.');
@@ -147,6 +208,11 @@ export class VintedBuyerService {
       return { outcome: 'failed', errorCode: 'invalid_target' };
     this.pending.add(key);
     try {
+      // Die Preisvorschau und der Versand teilen sich das angemeldete Kontoprofil.
+      const scope = this.scopeKey(account);
+      const pricing = this.pricing.get(scope);
+      if (pricing) await pricing;
+      if (scope !== this.scopeKey(account)) return { outcome: 'failed', errorCode: 'forbidden' };
       const result = await this.session(account, { command }, signal);
       if (
         !('outcome' in result) ||
@@ -204,8 +270,15 @@ export class VintedBuyerService {
     signal?: AbortSignal,
   ): Promise<VintedBuyerResponse | VintedBuyerReceipt> {
     const sending = 'command' in body;
-    const preview = !sending && body.query.kind === 'item' ? body.query.itemId : undefined;
-    const session = await this.connect(account, signal, preview);
+    const preview =
+      !sending && (body.query.kind === 'item' || body.query.kind === 'pricing')
+        ? body.query.itemId
+        : undefined;
+    const session = await this.connect(
+      account,
+      signal,
+      preview ? { kind: 'preview', itemId: preview } : undefined,
+    );
     try {
       const result = await session.post(sending ? 'buyer-send' : 'buyer', body);
       if (result.status === 410) {
@@ -232,7 +305,11 @@ export class VintedBuyerService {
     }
   }
 
-  async connect(account: MarketplaceConnection, signal?: AbortSignal, preview?: string) {
+  async connect(
+    account: MarketplaceConnection,
+    signal?: AbortSignal,
+    target?: { kind: 'preview' | 'checkout'; itemId: string },
+  ) {
     signal?.throwIfAborted();
     const key = this.checkAccount(account);
     const previous = this.closing.get(key);
@@ -245,7 +322,11 @@ export class VintedBuyerService {
     const { workspaceId, connectionId, externalAccountId } = account;
     const scope = { workspaceId, connectionId };
     const token = this.auth.session()!.access_token;
-    if (!preview) this.articles.clear();
+    if (target?.kind !== 'preview') {
+      for (const article of this.articles.keys()) {
+        if (article.startsWith(key + ':')) this.articles.delete(article);
+      }
+    }
     const dialogId = crypto.randomUUID();
     const presence = new AbortController();
     const connected = signal ? AbortSignal.any([signal, presence.signal]) : presence.signal;
@@ -303,13 +384,13 @@ export class VintedBuyerService {
           });
       });
       assertActive();
-      session = preview
+      session = target
         ? await this.browser.open(
             scope,
             token,
             dialogId,
             undefined,
-            `vinted_preview:${externalAccountId}:${preview}`,
+            `vinted_${target.kind}:${externalAccountId}:${target.itemId}`,
           )
         : await this.browser.open(scope, token, dialogId);
       assertActive();

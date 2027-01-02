@@ -5,16 +5,25 @@ import type { ListingImageDraft } from '../../../../../../shared/components/list
 import { ToastService } from '../../../../../../shared/components/toast/toast.service';
 import {
   emptyVintedListingPhotoAdjustment,
-  isNeutralVintedListingPhotoAdjustment,
   type VintedListingPhotoAdjustment,
 } from '../../../photos/models/vinted-listing-photo-options';
+import {
+  PhotoSliderWheel,
+  adjustPhotoSeries,
+  photoSliderValue,
+  withoutPhotoAdjustment,
+  type VintedPhotoSliderKey,
+} from '../../../photos/models/vinted-photo-adjustment-sliders';
 import type {
   RelistBackgroundPhoto,
   RelistBackgroundReplacement,
 } from '../../../photos/models/relist-photo-background-style';
 import { MarketplaceAccountStore } from '../../../accounts/services/marketplace-account.store';
-import { formatAiListingFolderName } from '../../../photos/models/vinted-media-library';
 import { VintedMediaLibraryService } from '../../../photos/services/vinted-media-library.service';
+import {
+  VintedPhotoStudioArchive,
+  type VintedStudioResult,
+} from '../../../photos/services/vinted-photo-studio-archive';
 import type { VintedPhotoStudioTab } from '../../../photos/components/vinted-photo-studio/vinted-photo-studio.component';
 import type { VintedMediaPickerResult } from '../../../photos/components/vinted-media-library/vinted-media-picker-modal.component';
 import type { VintedPhotoMove } from '../../../photos/components/vinted-photo-studio/vinted-photo-order.component';
@@ -24,6 +33,7 @@ import type { VintedListingDraftPhotos } from './vinted-listing-draft-photos';
 
 export class VintedListingPhotoStudio {
   readonly mediaLibrary = inject(VintedMediaLibraryService);
+  private readonly archive = new VintedPhotoStudioArchive();
   private readonly store = inject(MarketplaceAccountStore);
   private readonly toast = inject(ToastService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
@@ -38,35 +48,6 @@ export class VintedListingPhotoStudio {
   readonly photoStudioOpen = signal(false);
   readonly photoStudioInitialTab = signal<VintedPhotoStudioTab>('background');
   readonly mediaLibraryPickerOpen = signal(false);
-  readonly photoSizeOptions = [
-    { value: 'none' as const, label: 'Keine Änderung' },
-    { value: 1200, label: '1200 Pixel' },
-    { value: 1600, label: '1600 Pixel' },
-    { value: 2400, label: '2400 Pixel' },
-  ];
-  readonly photoFilterOptions = [
-    { value: 'none' as const, label: 'Keine Änderung' },
-    { value: 'natural' as const, label: 'Natürlich' },
-    { value: 'lighter' as const, label: 'Heller' },
-    { value: 'darker' as const, label: 'Dunkler' },
-    { value: 'contrast' as const, label: 'Kontrast' },
-    { value: 'soft' as const, label: 'Weicher' },
-  ];
-  readonly photoBorderOptions = [
-    { value: 'none' as const, label: 'Kein Rahmen' },
-    { value: 'small' as const, label: 'Klein' },
-    { value: 'medium' as const, label: 'Mittel' },
-    { value: 'large' as const, label: 'Groß' },
-  ];
-  readonly photoAdjustmentSliders = [
-    { key: 'exposure' as const, label: 'Belichtung', min: -50, max: 50, step: 1, unit: '' },
-    { key: 'contrast' as const, label: 'Kontrast', min: -50, max: 50, step: 1, unit: '' },
-    { key: 'warmth' as const, label: 'Farbtemperatur', min: -50, max: 50, step: 1, unit: '' },
-    { key: 'saturation' as const, label: 'Sättigung', min: -50, max: 50, step: 1, unit: '' },
-    { key: 'sharpness' as const, label: 'Schärfe', min: 0, max: 100, step: 1, unit: '' },
-    { key: 'denoise' as const, label: 'Rauschminderung', min: 0, max: 100, step: 1, unit: '' },
-    { key: 'straighten' as const, label: 'Ausrichtung', min: -15, max: 15, step: 0.5, unit: '°' },
-  ] as const;
   private photoStudioOriginals = new WeakMap<ListingImageDraft, Blob>();
   readonly backgroundEditor = signal<{
     photo: ListingImageDraft;
@@ -86,12 +67,15 @@ export class VintedListingPhotoStudio {
   readonly croppingPhotoFile = signal<File | null>(null);
   readonly loadingCropPhoto = signal(false);
   readonly cropPhotoError = signal<string | null>(null);
-  private readonly sliderWheelAccumulator = new Map<string, number>();
-  private readonly aiListingFolderId = signal<string | null>(null);
-  private aiListingFolderPromise: Promise<string | null> | null = null;
-  readonly currentAiListingFolderId = this.aiListingFolderId.asReadonly();
+  private readonly sliderWheel = new PhotoSliderWheel();
   readonly prepareStudioBackground = (targetKeys: readonly string[] | null) =>
     this.openBackgroundEditor(targetKeys);
+
+  readonly storeStudioResult = (result: VintedStudioResult): void => {
+    const workspaceId = this.session.workspaceId();
+    if (workspaceId)
+      void this.archive.store(workspaceId, this.fields.form.controls.title.value, result);
+  };
 
   selectPhotoSize(value: number | string | null): void {
     this.photos.photoSize.set(
@@ -207,8 +191,8 @@ export class VintedListingPhotoStudio {
     photo: ListingImageDraft,
     scope = this.photos.photoScope(),
   ): Promise<Blob> => {
-    // Solange ein KI-Ersatz in derselben Sitzung noch ungespeichert ist, bleibt das Original für weitere KI-Läufe die Quelle.
-    const source = this.photos.directBackgroundOriginals()[photo.key] ?? photo;
+    // Ein noch ungespeicherter Hintergrund wird ersetzt und nicht noch einmal bearbeitet.
+    const source = this.photos.beforeBackground()[photo.key] ?? photo;
     const originals = this.photoStudioOriginals;
     const generation = this.session.generation;
     const canReuse = () =>
@@ -326,10 +310,6 @@ export class VintedListingPhotoStudio {
     this.savingBackgroundPhoto.set(true);
     this.backgroundPhotoError.set(null);
     try {
-      const shouldGroup =
-        photos.length > 1 || editor.seriesPhotos.length > 1 || this.aiListingFolderId() !== null;
-      const folderId = shouldGroup ? await this.ensureAiListingFolder(editor.workspaceId) : null;
-      if (!active()) return;
       const replacements: { key: string; file: Blob }[] = [];
       for (const { key, file } of photos) {
         if (
@@ -339,15 +319,9 @@ export class VintedListingPhotoStudio {
         ) {
           throw new Error('Das bearbeitete Foto konnte nicht gespeichert werden.');
         }
-        const title = this.fields.form.controls.title.value.trim();
-        void this.mediaLibrary.saveBestEffort(editor.workspaceId, file, {
-          source: 'ai_background',
-          label: title ? `KI-Hintergrund · ${title}` : 'KI-Hintergrund',
-          ...(folderId ? { folderId } : {}),
-        });
         replacements.push({ key, file });
       }
-      this.photos.replaceWithAiBackgrounds(replacements);
+      this.photos.replaceWithAiPhotos(replacements, 'background');
       this.backgroundEditor.set(null);
       this.backgroundPhotoStatus.set(status);
       this.fields.markChanged();
@@ -363,6 +337,12 @@ export class VintedListingPhotoStudio {
     }
   }
 
+  acceptStudioLight(photos: readonly RelistBackgroundReplacement[]): void {
+    if (!photos.length || this.session.saving() || this.session.preparingPhotos()) return;
+    this.photos.replaceWithAiPhotos(photos, 'light');
+    this.fields.markChanged();
+  }
+
   closeBackgroundEditor(): void {
     if (this.savingBackgroundPhoto()) return;
     this.backgroundEditor.set(null);
@@ -373,7 +353,7 @@ export class VintedListingPhotoStudio {
     const photo = this.photos.selectedPhoto();
     if (!photo || !this.photos.activePhotoBackgroundReplacement() || this.session.saving()) return;
     this.photos.clearBackgroundReplacement(photo.key);
-    this.backgroundPhotoStatus.set('KI-Hintergrund entfernt.');
+    this.backgroundPhotoStatus.set('KI-Bearbeitung entfernt.');
     this.fields.markChanged();
   }
 
@@ -381,48 +361,27 @@ export class VintedListingPhotoStudio {
     this.photos.photoEditTarget.set(target);
   }
 
-  onPhotoSlider(key: Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>, rawValue: string): void {
+  onPhotoSlider(key: VintedPhotoSliderKey, rawValue: string): void {
     const parsed = Number(rawValue);
-    if (!Number.isFinite(parsed)) return;
-    const spec = this.photoAdjustmentSliders.find((s) => s.key === key);
-    if (!spec) return;
-    const clamped = Math.min(spec.max, Math.max(spec.min, parsed));
-    const value = spec.step === 0.5 ? Math.round(clamped * 2) / 2 : Math.round(clamped);
-    this.updatePhotoAdjustment({ [key]: value === 0 ? 0 : value });
+    if (Number.isFinite(parsed))
+      this.updatePhotoAdjustment({ [key]: photoSliderValue(key, parsed) });
   }
 
-  onPhotoSliderWheel(
-    key: Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>,
-    event: WheelEvent,
-  ): void {
-    if (!this.photos.canAdjustPhotoTarget()) return;
-    const step = this.stepFromWheel(`adj:${key}`, event);
-    if (step === null) return;
-    const spec = this.photoAdjustmentSliders.find((s) => s.key === key);
-    if (!spec) return;
-    const next = this.photos.activePhotoAdjustment()[key] + step * spec.step;
-    const clamped = Math.min(spec.max, Math.max(spec.min, next));
-    const rounded = spec.step === 0.5 ? Math.round(clamped * 2) / 2 : Math.round(clamped);
-    this.updatePhotoAdjustment({ [key]: rounded === 0 ? 0 : rounded });
+  onPhotoSliderWheel(key: VintedPhotoSliderKey, event: WheelEvent): void {
+    if (
+      !this.photos.canAdjustPhotoTarget() ||
+      this.session.saving() ||
+      this.session.preparingPhotos()
+    )
+      return;
+    const steps = this.sliderWheel.steps(key, event);
+    if (steps !== null)
+      this.updatePhotoAdjustment({
+        [key]: photoSliderValue(key, (this.photos.activePhotoAdjustment()[key] ?? 0) + steps),
+      });
   }
 
-  private stepFromWheel(accumulatorKey: string, event: WheelEvent): number | null {
-    if (this.session.saving() || this.session.preparingPhotos()) return null;
-    const rawDelta = event.deltaY !== 0 ? event.deltaY : event.shiftKey ? event.deltaX : 0;
-    if (rawDelta === 0) return null;
-    event.preventDefault();
-    const normalized =
-      event.deltaMode === 1 ? rawDelta * 33 : event.deltaMode === 2 ? rawDelta * 120 : rawDelta;
-    const accumulated = (this.sliderWheelAccumulator.get(accumulatorKey) ?? 0) + normalized;
-    if (Math.abs(accumulated) < 40) {
-      this.sliderWheelAccumulator.set(accumulatorKey, accumulated);
-      return null;
-    }
-    this.sliderWheelAccumulator.set(accumulatorKey, 0);
-    return (accumulated < 0 ? 1 : -1) * (event.shiftKey ? 5 : 1);
-  }
-
-  resetSinglePhotoSlider(key: Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>): void {
+  resetSinglePhotoSlider(key: VintedPhotoSliderKey): void {
     if (this.session.saving() || this.session.preparingPhotos()) return;
     this.updatePhotoAdjustment({ [key]: 0 });
   }
@@ -433,23 +392,20 @@ export class VintedListingPhotoStudio {
 
   private updatePhotoAdjustment(patch: Partial<VintedListingPhotoAdjustment>): void {
     if (!this.photos.canAdjustPhotoTarget()) return;
-    if (this.photos.photoEditTarget() === 'current') {
-      const current = this.photos.selectedPhoto();
-      if (!current) return;
-      const base = this.photos.perPhotoAdjustments()[current.key] ?? this.photos.photoAdjustments();
-      const next: VintedListingPhotoAdjustment = { ...base, ...patch };
-      this.photos.perPhotoAdjustments.update((map) => {
-        const copy = { ...map };
-        if (isNeutralVintedListingPhotoAdjustment(next)) {
-          delete copy[current.key];
-        } else {
-          copy[current.key] = next;
-        }
-        return copy;
-      });
-    } else {
-      this.photos.photoAdjustments.update((current) => ({ ...current, ...patch }));
-    }
+    const photo =
+      this.photos.photoEditTarget() === 'current'
+        ? (this.photos.selectedPhoto()?.key ?? null)
+        : null;
+    const next = adjustPhotoSeries(
+      {
+        adjustments: this.photos.photoAdjustments(),
+        photoAdjustments: this.photos.perPhotoAdjustments(),
+      },
+      patch,
+      photo,
+    );
+    this.photos.photoAdjustments.set(next.adjustments);
+    this.photos.perPhotoAdjustments.set(next.photoAdjustments);
     this.fields.markChanged();
   }
 
@@ -567,11 +523,7 @@ export class VintedListingPhotoStudio {
     if (this.photos.photoEditTarget() === 'current') {
       const current = this.photos.selectedPhoto();
       if (!current) return;
-      this.photos.perPhotoAdjustments.update((map) => {
-        const copy = { ...map };
-        delete copy[current.key];
-        return copy;
-      });
+      this.photos.perPhotoAdjustments.update((map) => withoutPhotoAdjustment(map, current.key));
       this.photos.photoBackgroundCalm.update((map) => {
         const copy = { ...map };
         delete copy[current.key];
@@ -590,7 +542,7 @@ export class VintedListingPhotoStudio {
     this.photos.photoAdjustments.set(emptyVintedListingPhotoAdjustment());
     this.photos.perPhotoAdjustments.set({});
     this.photos.photoBackgroundReplacements.set({});
-    this.photos.restoreAllDirectBackgroundOriginals();
+    this.photos.restoreAiPhotoOriginals();
     this.photos.photoBackgroundCalm.set({});
     this.photos.images.update((list) => list.map((item) => (item.crop ? resetCrop(item) : item)));
     this.fields.markChanged();
@@ -615,35 +567,8 @@ export class VintedListingPhotoStudio {
     this.session.imageEditing.set(editing);
   }
 
-  private async ensureAiListingFolder(workspaceId: string): Promise<string | null> {
-    const existing = this.aiListingFolderId();
-    if (existing) return existing;
-    if (this.aiListingFolderPromise) return this.aiListingFolderPromise;
-    const generation = this.session.generation;
-    const context = this.session.loadedContext;
-    const folderName = formatAiListingFolderName(this.fields.form.controls.title.value);
-    const pending = Promise.resolve(
-      this.mediaLibrary.createFolderBestEffort?.(workspaceId, folderName, 'ai_listing') ?? null,
-    )
-      .then((folder) => {
-        const id = folder?.id ?? null;
-        if (id && this.session.current(generation, context)) {
-          this.aiListingFolderId.set(id);
-        }
-        return id;
-      })
-      .finally(() => {
-        if (this.aiListingFolderPromise === pending) {
-          this.aiListingFolderPromise = null;
-        }
-      });
-    this.aiListingFolderPromise = pending;
-    return pending;
-  }
-
   resetForLoad(): void {
-    this.aiListingFolderId.set(null);
-    this.aiListingFolderPromise = null;
+    this.archive.reset();
     this.backgroundEditor.set(null);
     this.loadingBackgroundPhoto.set(false);
     this.savingBackgroundPhoto.set(false);

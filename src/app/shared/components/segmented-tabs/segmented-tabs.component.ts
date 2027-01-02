@@ -31,6 +31,8 @@ export interface SegmentedTab {
 export class SegmentedTabsComponent {
   readonly tabs = input.required<readonly SegmentedTab[]>();
   readonly appearance = input<'segmented' | 'underline'>('segmented');
+  /** Füllt die ganze Breite und bricht bei vielen Reitern in gleich breite Zeilen um. */
+  readonly fullWidth = input(false);
   readonly label = input.required<string>();
   /** Präfix für die IDs der Reiter und ihrer Inhaltsflächen (`<präfix>-panel-<wert>`). */
   readonly idPrefix = input.required<string>();

@@ -5,11 +5,29 @@ Alle Angaben für den Store-Eintrag. Bilder liegen in [`images/`](images/), das 
 
 ## Paket aktualisieren
 
-1. Version in `tools/flipbase-extension/manifest.json` und `flipbase-bridge.js` erhöhen.
-2. `npm run extension:package` ausführen. Das Skript entfernt die Adressen der lokalen Entwicklung.
-3. Neues ZIP im Dashboard unter „Paket“ hochladen und zur Prüfung einreichen.
+1. Bei Änderungen am Paket die Version in `tools/flipbase-extension/manifest.json` und
+   `flipbase-bridge.js` erhöhen. Der PR prüft die Versionsnummer und die Übereinstimmung.
+2. Nach dem Merge in `master` und erfolgreichen Pflichtprüfungen testet GitHub die Erweiterung
+   und baut das ZIP ohne lokale Entwicklungsadressen. Der getrennte Auftrag „Chrome Web Store“
+   vergleicht die Version mit Google und reicht nur neuere Pakete zur normalen Prüfung ein.
+3. Google veröffentlicht nach Freigabe. [Chrome aktualisiert Store-Installationen](https://developer.chrome.com/docs/extensions/develop/concepts/extensions-update-lifecycle)
+   im Leerlauf oder beim Neustart. Wer die Erweiterung entpackt geladen hat, muss einmal auf die
+   Store-Installation wechseln.
 
-Chrome verteilt die freigegebene Version danach automatisch.
+Die erste Einreichung erfolgt im Dashboard. Eine laufende Prüfung derselben Version bleibt
+unverändert. Bei einer anderen offenen Prüfung, einer Ablehnung oder einer Warnung hält der
+Auftrag an. Den Status im Dashboard klären. Bei unverändertem `master` den fehlgeschlagenen
+Auftrag erneut starten, sonst den bestehenden manuellen CI-Wiederanlauf für den aktuellen
+Hauptzweig verwenden. Keine parallelen Änderungen am Store-Entwurf während eines Uploads.
+
+Die [Store-API](https://developer.chrome.com/docs/webstore/using-api) verwendet ein
+[verknüpftes Dienstkonto](https://developer.chrome.com/docs/webstore/service-accounts).
+Die GitHub-Variablen `CHROME_STORE_PROVIDER`, `CHROME_STORE_SERVICE_ACCOUNT` und
+`CHROME_STORE_PUBLISHER_ID` enthalten die Zuordnung. Google erlaubt die Anmeldung per
+Workload Identity Federation nur für dieses Repository, `master`, GitHub-Runner und den Aufruf
+von `chrome-store-release.yml` aus `ci.yml` bei Push oder manuellem Wiederanlauf. Beim Umbenennen
+auch die Bedingung in Google Cloud prüfen. Nur der Veröffentlichungsauftrag erhält ein
+kurzlebiges Token. Zugangsschlüssel und Testkonten sind dafür unnötig.
 
 ## Konto
 
@@ -32,6 +50,7 @@ Chrome verteilt die freigegebene Version danach automatisch.
 
 > Flipbase verbindet Deine eigenen Vinted- und Kleinanzeigen-Konten mit Deinem Flipbase-Konto.
 > Du verwaltest Inserate, Nachrichten und Angebote an einem Ort.
+> Die Erweiterung unterstützt derzeit nur vinted.de und kleinanzeigen.de.
 >
 > Das kannst Du mit der Erweiterung:
 > • Vinted-Profil und eigene Inserate in Flipbase übernehmen
@@ -82,10 +101,16 @@ Chrome verteilt die freigegebene Version danach automatisch.
 
 ## Testanleitung für die Prüfer
 
-Ein eigenes Flipbase-Testkonto anlegen. Die Zugangsdaten gehören nur in das Dashboard, nicht in
-dieses Repository. Das Feld fasst höchstens 500 Zeichen.
+[Testanweisungen sind optional](https://developer.chrome.com/docs/webstore/cws-dashboard-test-instructions).
+Nutzername und Passwort bleiben leer. Die Installation lässt sich ohne Anmeldung prüfen.
+Im Dashboard stehen für Version 1.14.28 folgende Hinweise (höchstens 500 Zeichen).
 
-> 1. Sign in at https://app.flipbase.de with the test account.
+> Install Flipbase and reload https://flipbase.de. Without signing in, check the html element in Chrome DevTools > Elements for data-flipbase-extension-installed="true". Full sync requires your own Flipbase and www.vinted.de accounts in the same Chrome profile. Sign in to both. Open https://app.flipbase.de/marketplaces/vinted/accounts?add=local, enter a name, continue, check the Vinted account, approve in the extension and click "Jetzt synchronisieren" to import your listings.
+
+Bei Änderungen an der Kontoeinrichtung die Hinweise im Dashboard an den ausgelieferten
+Ablauf anpassen. Für die vollständige Prüfung mit eigenen Konten gelten diese Schritte.
+
+> 1. Sign in at https://app.flipbase.de with your own Flipbase account.
 > 2. Sign in to your own account at https://www.vinted.de in the same browser profile.
 > 3. Open https://app.flipbase.de/marketplaces/vinted/accounts?add=local, enter any name, click "Weiter".
 > 4. Click "Konto verbinden" and approve the extension's window.

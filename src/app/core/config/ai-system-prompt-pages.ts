@@ -11,7 +11,8 @@ export type AiSystemPromptKey =
   | 'photo_background_generate'
   | 'photo_background_reference'
   | 'photo_background_replace'
-  | 'photo_tryon_fidelity';
+  | 'photo_tryon_fidelity'
+  | 'photo_studio_light';
 
 export interface AiSystemPromptPage {
   readonly key: AiSystemPromptKey;
@@ -34,6 +35,7 @@ export const AI_SYSTEM_PROMPT_PAGES: readonly AiSystemPromptPage[] = [
   },
   { key: 'photo_background_replace', slug: 'photo-background-mask', label: 'Hintergrund ersetzen' },
   { key: 'photo_tryon_fidelity', slug: 'photo-tryon', label: 'Anprobe' },
+  { key: 'photo_studio_light', slug: 'photo-studio-light', label: 'Studiolicht' },
 ];
 
 export function aiSystemPromptPageBySlug(slug: string | null): AiSystemPromptPage | null {

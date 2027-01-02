@@ -13,6 +13,8 @@ import { VintedBuyerService, type VintedBuyerItem } from './vinted-buyer.service
 
 export type { CheckoutState, CheckoutStep };
 
+export class RetryableCheckoutOpenError extends Error {}
+
 /** Eine Kasse gehört genau zu einem Dialog. Preisbestätigungen sind nur einmal gültig. */
 @Injectable()
 export class VintedCheckoutService {
@@ -48,12 +50,19 @@ export class VintedCheckoutService {
       priceCents: item.priceCents,
     });
     this.account = account;
-    this.session = await this.buyer.connect(account, this.stop.signal);
-    if (this.stop.signal.aborted) {
-      await this.session.close();
-      throw new Error('Die Kasse ist geschlossen.');
+    try {
+      this.session = await this.buyer.connect(account, this.stop.signal, {
+        kind: 'checkout',
+        itemId: item.itemId,
+      });
+      if (this.stop.signal.aborted) throw new Error('Die Kasse ist geschlossen.');
+      return await this.request(command);
+    } catch (error) {
+      await this.session?.close();
+      this.session = undefined;
+      if (error instanceof RetryableCheckoutOpenError) this.account = undefined;
+      throw error;
     }
-    return this.request(command);
   }
 
   async step(step: CheckoutStep): Promise<CheckoutState> {
@@ -80,11 +89,21 @@ export class VintedCheckoutService {
       if (!result.ok) {
         const code = (await result.json().catch(() => null))?.code;
         const issue = VintedCheckoutError.fromCode(code);
-        if (issue && command.kind === 'open') throw issue;
+        if (command.kind === 'open' && result.status === 422 && issue) {
+          if (issue.code === 'checkout_navigation' || issue.code === 'checkout_summary')
+            throw new RetryableCheckoutOpenError(issue.message);
+          throw issue;
+        }
         if (result.status === 403) throw new Error('Der Zugriff auf die Kasse wurde verweigert.');
-        if (result.status === 410) throw new Error('Die Kassensitzung ist abgelaufen.');
         if (code === 'vinted_interaction_required' || code === 'vinted_verification_required')
           throw new Error('Vinted verlangt eine Bestätigung für dieses Konto.');
+        if (command.kind === 'open' && [410, 502, 503, 504].includes(result.status))
+          throw new RetryableCheckoutOpenError(
+            result.status === 410
+              ? 'Die Kassensitzung ist abgelaufen.'
+              : 'Die Vinted-Kasse konnte nicht geladen werden.',
+          );
+        if (result.status === 410) throw new Error('Die Kassensitzung ist abgelaufen.');
         throw new Error(
           command.kind === 'open'
             ? 'Die Vinted-Kasse konnte nicht geladen werden.'
@@ -105,7 +124,7 @@ export class VintedCheckoutService {
       throw error;
     } finally {
       this.busy = false;
-      if (paying || !this.state) {
+      if (paying || (command.kind !== 'open' && !this.state)) {
         const account = this.account;
         void session
           .close()

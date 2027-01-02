@@ -1,12 +1,7 @@
 import { assertEquals, assertMatch, assertThrows } from 'jsr:@std/assert@1';
 import { createMaskHandler, type MaskDependencies } from './index.ts';
 import { encodeBase64 } from './provider.ts';
-import {
-  generateTryonImage,
-  isTryonEditResult,
-  parseTryonEditInput,
-  tryonEditParameters,
-} from './tryon-edit.ts';
+import { generateTryonImage, parseTryonEditInput, tryonEditParameters } from './tryon-edit.ts';
 
 function fakePng(width: number, height: number): Uint8Array {
   const bytes = new Uint8Array(33);
@@ -62,7 +57,7 @@ Deno.test(
     assertEquals(capturedImages.length, 2);
     assertEquals(capturedImages[0]?.name, 'template.png');
     assertEquals(capturedImages[1]?.name, 'product.png');
-    assertEquals(isTryonEditResult(result, parsed), true);
+    assertEquals(result, outputPng);
   },
 );
 

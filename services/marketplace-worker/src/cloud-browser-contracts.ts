@@ -142,6 +142,7 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     accountId: string,
     command: import('../../../supabase/functions/_shared/vinted-buyer.mts').CheckoutCommand,
     authorize: () => Promise<void>,
+    draft?: import('./vinted-checkout-draft.ts').CheckoutDraft,
   ): Promise<import('../../../supabase/functions/_shared/vinted-buyer.mts').CheckoutState>;
   sendBuyer?(
     accountId: string,

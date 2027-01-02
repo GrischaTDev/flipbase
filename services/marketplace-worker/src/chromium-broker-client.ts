@@ -1,4 +1,6 @@
 import { posix } from 'node:path';
+import type { CheckoutPreparation } from './vinted-checkout-draft.ts';
+import type { PreparationStep } from './vinted-direct-checkout.ts';
 import { readFile } from 'node:fs/promises';
 import {
   parseVintedDirectResponse,
@@ -27,6 +29,7 @@ export interface ShippingOrder {
 }
 
 export interface VintedDirectReadSession {
+  prepareCheckout?(step: PreparationStep): Promise<Record<string, unknown>>;
   readonly accessExpiresAt: number | null;
   read(path: string, offer?: BuyerOptionsRead): Promise<VintedDirectResponse>;
   orderShippingLabel?(order: ShippingOrder): Promise<VintedDirectResponse>;
@@ -185,11 +188,13 @@ export class ChromiumBrokerClient {
     directory: string,
     proxy: { server: string; username?: string; password?: string },
     shipping?: ShippingTarget,
+    checkout?: CheckoutPreparation,
   ): Promise<VintedDirectReadSession> {
     const profileId = this.profileId(directory);
     const { session, accessExpiresAt } = await this.command(profileId, 'openDirectRead', {
       proxy,
       shipping,
+      checkout,
     });
     if (
       typeof session !== 'string' ||
@@ -199,6 +204,12 @@ export class ChromiumBrokerClient {
       throw new Error('Ungültige Lesesitzung');
     return {
       accessExpiresAt,
+      ...(checkout
+        ? {
+            prepareCheckout: (step: PreparationStep) =>
+              this.command(profileId, 'prepareCheckout', { session, step }),
+          }
+        : {}),
       ...(shipping && !shipping.readOnly
         ? {
             orderShippingLabel: async (order: ShippingOrder) =>

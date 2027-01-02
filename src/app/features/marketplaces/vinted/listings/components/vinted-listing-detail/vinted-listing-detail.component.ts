@@ -36,7 +36,6 @@ import { BadgeComponent } from '../../../../../../shared/components/badge/badge.
 import { AttributePickerComponent } from '../../../../../../shared/components/attribute-picker/attribute-picker.component';
 import { CardComponent } from '../../../../../../shared/components/card/card.component';
 import { EntryPageLayoutComponent } from '../../../../../../shared/components/entry-page-layout/entry-page-layout.component';
-import type { ProductImageDraft } from '../../../../../../core/models/product-media.models';
 import { ProductMediaEditorComponent } from '../../../../../../shared/components/product-media-editor/product-media-editor.component';
 import { TwoColumnLayoutComponent } from '../../../../../../shared/components/two-column-layout/two-column-layout.component';
 import { CustomSelectComponent } from '../../../../../../shared/components/custom-select/custom-select.component';
@@ -51,10 +50,8 @@ import {
   type VintedListingEditField,
 } from '../../models/vinted-listing-edit-form';
 import { MarketplaceAccountStore } from '../../../accounts/services/marketplace-account.store';
-import { VintedListingPhotoSourceService } from '../../../photos/services/vinted-listing-photo-source.service';
-import { VintedListingImageService } from '../../../photos/services/vinted-listing-image.service';
 import { VintedPhotoEditRejectedError } from '../../../actions/services/vinted-account-action-transport';
-import type { ImageCrop } from '../../../../../../core/models/image-crop';
+import { VintedListingPhotoEditService } from '../../../photos/services/vinted-listing-photo-edit.service';
 import { VintedAccountViewService } from '../../../accounts/services/vinted-account-view.service';
 import { VintedListingMetricsComponent } from '../vinted-listings/vinted-listing-metrics.component';
 import { createVintedListingMetricDisplay } from '../vinted-listings/vinted-listing-metric-display';
@@ -68,6 +65,7 @@ import { vintedPreparedReadKeys } from '../../../services/vinted-prepared-read-k
 import { VintedFavoriteDiscountFieldComponent } from '../../../messages/components/vinted-favorite-discount-field/vinted-favorite-discount-field.component';
 import { VintedListingExtraFieldsComponent } from '../vinted-listing-extra-fields/vinted-listing-extra-fields.component';
 import { VintedListingEditForm } from './vinted-listing-edit-form';
+import { VintedListingEditPhotos } from './vinted-listing-edit-photos';
 
 @Component({
   selector: 'app-vinted-listing-detail',
@@ -116,8 +114,7 @@ export class VintedListingDetailComponent {
   private readonly favoriteMessages = inject(VintedFavoriteMessageApiService);
   private readonly preparedReads = inject(PreparedReadService);
   private readonly workspace = inject(WorkspaceService);
-  private readonly photoSource = inject(VintedListingPhotoSourceService);
-  private readonly listingImages = inject(VintedListingImageService);
+  private readonly photoEdits = inject(VintedListingPhotoEditService);
   readonly workspaceId = computed(() => this.workspace.currentWorkspace()?.id ?? null);
 
   private readonly params = toSignal(this.route.paramMap, {
@@ -179,55 +176,6 @@ export class VintedListingDetailComponent {
       ? entry
       : null;
   });
-  /** In der Bearbeitung geänderte Fotoreihenfolge; `null`, solange nichts geändert wurde. */
-  private readonly arrangedPhotos = signal<readonly string[] | null>(null);
-  readonly photos = computed(() => {
-    const entry = this.entry();
-    // Beim Bearbeiten bleiben die Schlüssel auch nach einer erneuten Signatur gleich.
-    const current = this.editing() ? this.fields.current() : null;
-    if (current) return this.arrangedPhotos() ?? current.photoUrls;
-    return entry?.imageUrls?.length ? entry.imageUrls : entry?.imageUrl ? [entry.imageUrl] : [];
-  });
-  /** Die gespeicherte Fotoreihenfolge wird beim Speichern vom Anbieter erneut geprüft. */
-  readonly canArrangePhotos = computed(
-    () => this.editing() && this.fields.current() !== null && !this.busy(),
-  );
-  /** Zugeschnittene Fotos je Bildschlüssel. Nur die fertigen Kopien werden hochgeladen. */
-  private readonly croppedPhotos = signal<Readonly<Record<string, ProductImageDraft>>>({});
-  /** Lokale Bildkennungen und Adressen importierter Vinted-Fotos bleiben voneinander getrennt. */
-  readonly photoDrafts = computed<readonly ProductImageDraft[]>(() =>
-    this.photos().map((url, index) => {
-      const cropped = this.editing() ? this.croppedPhotos()[url] : undefined;
-      if (cropped) return { ...cropped, fileName: 'Foto ' + (index + 1) };
-      const entry = this.entry();
-      const originalIndex = url.startsWith('fb:')
-        ? (entry?.localImageIds?.indexOf(url.slice(3)) ?? -1)
-        : (entry?.providerImageUrls?.indexOf(url) ?? -1);
-      return {
-        key: url,
-        media: null,
-        file: null,
-        crop: url.startsWith('fb:') ? entry?.localImageCrops?.[url.slice(3)] : null,
-        previewCrop: entry?.imageCrops?.[originalIndex],
-        fileName: 'Foto ' + (index + 1),
-        previewUrl: originalIndex < 0 ? url : (entry?.imageUrls?.[originalIndex] ?? url),
-      };
-    }),
-  );
-  /** Lokale Originale bleiben auch nach Ablauf der signierten Vorschau verfügbar. */
-  readonly readPhotoForCrop = async (image: ProductImageDraft): Promise<File> => {
-    const scope = this.photoStudioScope();
-    if (!scope) throw new Error('Das Foto kann diesem Konto nicht zugeordnet werden.');
-    const local = image.key.startsWith('fb:');
-    const path = local && this.entry()?.localImagePaths?.[image.key.slice(3)];
-    const blob = path
-      ? await this.listingImages.downloadOriginal(path)
-      : await this.photoSource.read(local ? image.previewUrl : image.key, scope);
-    const extension =
-      blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
-    return new File([blob], 'vinted-foto.' + extension, { type: blob.type });
-  };
-  readonly selectedPhoto = signal<string | null>(null);
   readonly description = signal<string | null>(null);
   readonly loading = signal(true);
   readonly editing = signal(false);
@@ -259,6 +207,16 @@ export class VintedListingDetailComponent {
       const version = this.requestVersion;
       return () => this.isCurrent(version);
     },
+  });
+  /** Die gespeicherte Fotoreihenfolge wird beim Speichern vom Anbieter erneut geprüft. */
+  readonly canArrangePhotos = computed(
+    () => this.editing() && this.fields.current() !== null && !this.busy(),
+  );
+  readonly photos = new VintedListingEditPhotos({
+    entry: this.entry,
+    scope: this.photoStudioScope,
+    base: computed(() => (this.editing() ? (this.fields.current()?.photoUrls ?? null) : null)),
+    canArrange: this.canArrangePhotos,
   });
   readonly notice = signal<string | null>(null);
   readonly favoriteDiscount = signal<ListingFavoriteDiscount | null>(null);
@@ -330,7 +288,7 @@ export class VintedListingDetailComponent {
   readonly listingHealth = computed(() =>
     evaluateVintedListingHealth({
       content: this.listingToolContent(),
-      photoCount: this.photos().length,
+      photoCount: this.photos.keys().length,
       fieldErrors: this.fields.fieldErrors(),
       accountIssue: null,
       schema: this.fields.editingSnapshot()?.schema ?? null,
@@ -362,7 +320,7 @@ export class VintedListingDetailComponent {
   }
 
   openPhotoStudio(): void {
-    if (this.editing() && this.photoStudioScope() && this.photos().length && !this.busy())
+    if (this.editing() && this.photoStudioScope() && this.photos.keys().length && !this.busy())
       this.photoStudioOpen.set(true);
   }
 
@@ -392,8 +350,7 @@ export class VintedListingDetailComponent {
     const storedAttributes = this.fields.editingSnapshot()?.content.attributes;
     return (
       this.fields.brandPending() ||
-      this.arrangedPhotos() !== null ||
-      Object.keys(this.croppedPhotos()).length > 0 ||
+      this.photos.changed() ||
       Object.entries(extraValues?.values ?? {}).some(
         ([key, value]) => (storedAttributes?.[key] ?? '') !== value,
       ) ||
@@ -517,7 +474,7 @@ export class VintedListingDetailComponent {
             if (!current.photoUrls.every((key) => item.localImageIds?.includes(key.slice(3))))
               return;
           } else if (item.localImageIds) {
-            if (this.arrangedPhotos() || Object.keys(this.croppedPhotos()).length) return;
+            if (this.photos.touched) return;
             const photoUrls = item.localImageIds.map((key) => 'fb:' + key);
             if (photoUrls.length && photoUrls.length === item.imageUrls?.length) {
               this.fields.current.set({ ...current, photoUrls });
@@ -559,7 +516,6 @@ export class VintedListingDetailComponent {
     this.requestVersion++;
     this.editDismissed.set(false);
     this.loadedEntry.set(null);
-    this.selectedPhoto.set(null);
     this.description.set(null);
     this.loading.set(true);
     this.editing.set(false);
@@ -569,41 +525,9 @@ export class VintedListingDetailComponent {
     this.fields.form.reset();
     this.fields.current.set(null);
     this.fields.initialFields = null;
-    this.arrangedPhotos.set(null);
-    this.croppedPhotos.set({});
     this.photoStudioOpen.set(false);
+    this.photos.reset();
     this.resetFavoriteDiscount();
-  }
-
-  /** Übernimmt Reihenfolge und Auswahl ausschließlich für die Bilder dieses Inserats. */
-  onPhotoDraftsChanged(drafts: readonly ProductImageDraft[]): void {
-    const current = this.fields.current();
-    if (!current || !this.canArrangePhotos()) return;
-    const next = drafts.map((draft) => draft.key);
-    if (
-      next.length < 1 ||
-      new Set(next).size !== next.length ||
-      next.some((key) => !current.photoUrls.includes(key))
-    )
-      return;
-    const unchanged =
-      next.length === current.photoUrls.length &&
-      next.every((url, index) => url === current.photoUrls[index]);
-    this.arrangedPhotos.set(unchanged ? null : next);
-    // Beim Sortieren mitgelieferte Bestandsausschnitte sind keine neuen Bearbeitungen.
-    this.croppedPhotos.set(
-      Object.fromEntries(
-        drafts
-          .filter((draft) => {
-            const previous = draft.key.startsWith('fb:')
-              ? this.entry()?.localImageCrops?.[draft.key.slice(3)]
-              : undefined;
-            if (!previous) return isRealCrop(draft.crop);
-            return !!draft.crop && !sameCrop(previous, draft.crop);
-          })
-          .map((draft) => [draft.key, draft]),
-      ),
-    );
   }
 
   private isCurrent(version: number): boolean {
@@ -618,7 +542,6 @@ export class VintedListingDetailComponent {
   private showEntry(entry: MarketplaceEntry | null, version: number): void {
     if (!this.isCurrent(version)) return;
     this.loadedEntry.set(entry);
-    this.selectedPhoto.set(entry?.imageUrls?.[0] ?? entry?.imageUrl ?? null);
     this.loading.set(false);
     if (!entry) return;
     const description = this.store.cachedListingDescription(this.connectionId(), entry);
@@ -645,9 +568,8 @@ export class VintedListingDetailComponent {
     this.fields.current.set(null);
     this.fields.initialFields = null;
     this.error.set(null);
-    this.arrangedPhotos.set(null);
-    this.croppedPhotos.set({});
     this.photoStudioOpen.set(false);
+    this.photos.reset();
     this.resetFavoriteDiscount();
     void this.router.navigate([returnLink]);
   }
@@ -698,21 +620,12 @@ export class VintedListingDetailComponent {
     this.error.set(null);
     this.notice.set(null);
     this.photoStudioOpen.set(false);
+    this.photos.reset();
     this.resetFavoriteDiscount();
     this.fields.startEdit(entry, this.description());
     const failed = this.operations.failedPhotoEdit(entry, this.fields.current()?.photoUrls ?? []);
-    this.arrangedPhotos.set(failed?.arranged ?? null);
-    this.croppedPhotos.set({});
     this.editing.set(true);
-    if (failed) {
-      const crops: Record<string, ProductImageDraft> = {};
-      for (const draft of this.photoDrafts()) {
-        const crop = failed.crops[draft.key];
-        if (!crop) continue;
-        crops[draft.key] = { ...draft, crop, previewCrop: crop };
-      }
-      this.croppedPhotos.set(crops);
-    }
+    if (failed) this.photos.restoreFailed(failed);
     void this.loadFavoriteDiscount();
   }
 
@@ -753,19 +666,13 @@ export class VintedListingDetailComponent {
       if (task && this.showRunningActionError(entry)) return;
     }
     const returnLink = this.returnLink();
-    const base = this.fields.current()?.photoUrls;
-    const photoEdit =
-      base?.[0]?.startsWith('fb:') &&
-      (this.arrangedPhotos() || Object.keys(this.croppedPhotos()).length)
-        ? { base, arranged: this.arrangedPhotos(), crops: cropValues(this.croppedPhotos()) }
-        : undefined;
-    const cover = photoEdit ? this.photoDrafts()[0] : null;
+    const photoEdit = this.photos.restorableEdit();
+    const cover = photoEdit ? this.photos.drafts()[0] : null;
     this.editDismissed.set(true);
     this.editing.set(false);
     this.fields.current.set(null);
-    this.arrangedPhotos.set(null);
-    this.croppedPhotos.set({});
     this.photoStudioOpen.set(false);
+    this.photos.reset(cover?.previewUrl);
     this.resetFavoriteDiscount();
     if (task)
       this.savingTask = this.operations
@@ -799,14 +706,8 @@ export class VintedListingDetailComponent {
     const categoryEdit =
       category && current ? { ...category, photoUrls: current.photoUrls } : category;
     const extras = this.fields.extraValues();
-    const arranged = this.arrangedPhotos();
-    const desired = arranged ?? current?.photoUrls ?? [];
-    const local = current?.photoUrls[0]?.startsWith('fb:');
-    const paths = this.entry()?.localImagePaths;
-    const edits = Object.entries(this.croppedPhotos()).filter(([key]) => desired.includes(key));
-    const crops = cropValues(Object.fromEntries(edits));
-    const workspaceId = this.workspaceId();
-    const listingImages = this.listingImages;
+    const photoEdits = this.photoEdits;
+    const photoChanges = this.photos.changes();
     const intent = {
       base: current,
       fields,
@@ -815,67 +716,14 @@ export class VintedListingDetailComponent {
       extras,
     };
     return async () => {
-      const changed = current && (arranged || edits.length);
-      let replacements: Readonly<Record<string, string>> | undefined;
-      if (local && edits.length) {
-        if (!workspaceId) throw new Error('Das Foto kann diesem Konto nicht zugeordnet werden.');
-        try {
-          const files: Record<string, File> = {};
-          for (const [key, draft] of edits) {
-            const path = paths?.[key.slice(3)];
-            if (draft.file) files[key] = draft.file;
-            else if (path && draft.crop)
-              files[key] = await listingImages.renderSavedCrop(path, draft.crop);
-            else throw new Error('Der fertige Bildausschnitt fehlt.');
-          }
-          replacements = await listingImages.stageEditImages(
-            { workspaceId, connectionId, entryId },
-            files,
-            crops,
-          );
-        } catch (error) {
-          throw new VintedPhotoEditRejectedError(
-            error instanceof Error ? error.message : 'Das Foto konnte nicht vorbereitet werden.',
-          );
-        }
-      }
-      await store.saveListingIntent(connectionId, entryId, {
-        ...intent,
-        photos: changed
-          ? {
-              base: current.photoUrls,
-              desired,
-              ...(replacements ? { replacements } : {}),
-              ...(!local && edits.length ? { crops } : {}),
-            }
-          : null,
-      });
+      const photos = photoChanges
+        ? await photoEdits.prepare(photoChanges).catch((error: unknown) => {
+            throw new VintedPhotoEditRejectedError(
+              error instanceof Error ? error.message : 'Das Foto konnte nicht vorbereitet werden.',
+            );
+          })
+        : null;
+      await store.saveListingIntent(connectionId, entryId, { ...intent, photos });
     };
   }
-}
-function cropValues(
-  photos: Readonly<Record<string, ProductImageDraft>>,
-): Record<string, ImageCrop> {
-  const crops: Record<string, ImageCrop> = {};
-  for (const [id, draft] of Object.entries(photos)) {
-    if (!draft.crop) continue;
-    const { x, y, width, height, rotation } = draft.crop;
-    crops[id] = { x, y, width, height, rotation };
-  }
-  return crops;
-}
-function sameCrop(a: ImageCrop, b: ImageCrop): boolean {
-  return (
-    a.rotation === b.rotation &&
-    Math.abs(a.x - b.x) < 1e-6 &&
-    Math.abs(a.y - b.y) < 1e-6 &&
-    Math.abs(a.width - b.width) < 1e-6 &&
-    Math.abs(a.height - b.height) < 1e-6
-  );
-}
-/** Ein Ausschnitt, der das Foto tatsächlich verändert. */
-function isRealCrop(crop: ImageCrop | null | undefined): crop is ImageCrop {
-  return (
-    !!crop && (crop.rotation !== 0 || crop.x > 0 || crop.y > 0 || crop.width < 1 || crop.height < 1)
-  );
 }

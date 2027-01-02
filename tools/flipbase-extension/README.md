@@ -1,6 +1,6 @@
 # Flipbase-Erweiterung
 
-## Aktuelle Version 1.14.27
+## Aktuelle Version 1.14.28
 
 Die Erweiterung heißt jetzt „Flipbase“ und verzichtet auf die ungenutzte Berechtigung `activeTab`.
 `npm run extension:package` baut das Paket für den Chrome Web Store. Die Angaben zum Eintrag stehen in

@@ -35,8 +35,10 @@ export class VintedPhotoOrderComponent {
   readonly previewOverrides = input<Readonly<Record<string, string>>>({});
   readonly locked = input(false);
   readonly canReorder = input(true);
-  readonly backgroundSelection = input<ReadonlySet<string> | null>(null);
-  readonly backgroundPhotoToggled = output<string>();
+  /** Für die KI-Bearbeitung angehakte Fotos; `null`, solange nicht ausgewählt wird. */
+  readonly selection = input<ReadonlySet<string> | null>(null);
+  readonly selectionPurpose = input('den Hintergrund');
+  readonly photoToggled = output<string>();
   readonly selected = output<number>();
   readonly moved = output<VintedPhotoMove>();
 

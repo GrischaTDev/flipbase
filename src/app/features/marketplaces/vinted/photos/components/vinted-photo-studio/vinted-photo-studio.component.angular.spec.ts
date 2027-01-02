@@ -1,12 +1,15 @@
 import '@angular/compiler';
-import { ɵresolveComponentResources } from '@angular/core';
+import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { globSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../../../e2e/support/marketplace-rendering';
 import { ButtonComponent } from '../../../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../../../shared/components/card/card.component';
+import { ConfirmDialogService } from '../../../../../../shared/components/confirm-dialog/confirm-dialog.service';
+import { SegmentedTabsComponent } from '../../../../../../shared/components/segmented-tabs/segmented-tabs.component';
 import { CustomSelectComponent } from '../../../../../../shared/components/custom-select/custom-select.component';
 import { EntryPageLayoutComponent } from '../../../../../../shared/components/entry-page-layout/entry-page-layout.component';
 import { ModalShellComponent } from '../../../../../../shared/components/modal-shell/modal-shell.component';
@@ -20,10 +23,15 @@ import { VintedListingPhotoSourceService } from '../../services/vinted-listing-p
 import { VintedPhotoBackgroundMaskService } from '../../services/vinted-photo-background-mask.service';
 import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.service';
 import { VintedListingPhotoPreviewComponent } from '../../../listings/components/vinted-listing-editor/vinted-listing-photo-preview.component';
+import { VintedPhotoStudioLightService } from '../../services/vinted-photo-studio-light.service';
+import { VintedPhotoResultTilesComponent } from './vinted-photo-result-tiles.component';
 import { VintedPhotoStudioComponent } from './vinted-photo-studio.component';
+import { VintedPhotoStudioLightComponent } from './vinted-photo-studio-light.component';
 import { VintedPhotoStudioLightboxComponent } from './vinted-photo-studio-lightbox.component';
 import { VintedPhotoStudioTryonComponent } from './vinted-photo-studio-tryon.component';
 
+const relight = vi.fn();
+const ask = vi.fn();
 let restore: (() => void) | undefined;
 
 beforeAll(async () => {
@@ -72,6 +80,18 @@ beforeAll(async () => {
       type: VintedPhotoStudioTryonComponent,
       path: 'src/app/features/marketplaces/vinted/photos/components/vinted-photo-studio/vinted-photo-studio-tryon.component.ts',
     },
+    {
+      type: VintedPhotoStudioLightComponent,
+      path: 'src/app/features/marketplaces/vinted/photos/components/vinted-photo-studio/vinted-photo-studio-light.component.ts',
+    },
+    {
+      type: VintedPhotoResultTilesComponent,
+      path: 'src/app/features/marketplaces/vinted/photos/components/vinted-photo-studio/vinted-photo-result-tiles.component.ts',
+    },
+    {
+      type: SegmentedTabsComponent,
+      path: 'src/app/shared/components/segmented-tabs/segmented-tabs.component.ts',
+    },
   ]);
 });
 
@@ -79,11 +99,14 @@ afterAll(() => restore?.());
 afterEach(() => TestBed.resetTestingModule());
 
 beforeEach(() => {
+  vi.clearAllMocks();
   TestBed.configureTestingModule({
     providers: [
       { provide: VintedListingPhotoSourceService, useValue: { read: vi.fn() } },
       { provide: VintedPhotoBackgroundMaskService, useValue: { readMask: vi.fn() } },
       { provide: VintedListingImageService, useValue: { readBackgroundReplacement: vi.fn() } },
+      { provide: VintedPhotoStudioLightService, useValue: { relight } },
+      { provide: ConfirmDialogService, useValue: { ask } },
       { provide: VintedPhotoTryonService, useValue: { listTemplates: vi.fn(async () => []) } },
     ],
   });
@@ -111,6 +134,7 @@ describe('VintedPhotoStudioComponent', () => {
     fixture.componentRef.setInput('images', [photo]);
     fixture.componentRef.setInput('selectedPhoto', photo);
     fixture.componentRef.setInput('workspaceId', 'ws-1');
+    fixture.componentRef.setInput('readPhoto', vi.fn());
     fixture.componentRef.setInput('photoOptions', emptyVintedListingPhotoOptions());
     fixture.componentRef.setInput('activePhotoAdjustment', emptyVintedListingPhotoAdjustment());
     fixture.componentRef.setInput('canAdjustSelectedPhoto', true);
@@ -119,15 +143,20 @@ describe('VintedPhotoStudioComponent', () => {
 
     const root = fixture.nativeElement as HTMLElement;
     const preview = root.querySelector('app-vinted-listing-photo-preview');
-    const toolbox = root.querySelector('[role="tablist"]')?.closest('app-card');
+    const tabs = root.querySelector('[role="tablist"]')!;
+    const toolbox = root
+      .querySelector('#vinted-photo-studio-panel-background')
+      ?.closest('app-card');
+    // Die Bereiche stehen in voller Breite über Vorschau und Werkzeugen.
+    expect(tabs.closest('app-card')).toBeNull();
+    expect(tabs.compareDocumentPosition(preview!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(preview?.closest('app-card')).not.toBe(toolbox);
     expect(root.querySelector('#vinted-photo-studio-panel-background')).not.toBeNull();
-    expect(toolbox?.querySelector('#vinted-photo-studio-panel-background')).not.toBeNull();
     expect(root.querySelector('#vinted-photo-studio-panel-adjust')).toBeNull();
     expect(toolbox?.textContent).not.toContain('Untergrund glätten');
     expect(
       [...root.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim()),
-    ).toEqual(['KI-Hintergrund', 'KI-Tragebild', 'Optik']);
+    ).toEqual(['KI-Hintergrund', 'KI-Tragebild', 'KI-Studiolicht', 'Optik']);
 
     root.querySelector<HTMLButtonElement>('#vinted-photo-studio-tab-adjust')?.click();
     fixture.detectChanges();
@@ -160,12 +189,85 @@ describe('VintedPhotoStudioComponent', () => {
     expect(closed).toHaveBeenCalledTimes(1);
   });
 
+  it('behält ein offenes KI-Ergebnis beim Bereichswechsel und fragt vor dem Verlassen nach', async () => {
+    const photo = createImage('photo-1');
+    relight.mockResolvedValue(new File(['licht'], 'studiolicht.jpg', { type: 'image/jpeg' }));
+    const fixture = TestBed.createComponent(VintedPhotoStudioComponent);
+    const closed = vi.fn();
+    const accepted = vi.fn();
+    const storeResult = vi.fn();
+    // Ohne Angular-Bau verdrahtet die Testumgebung keine viewChild-Abfragen.
+    const lightEditor = signal<VintedPhotoStudioLightComponent | undefined>(undefined);
+    Object.assign(fixture.componentInstance, { lightEditor });
+    fixture.componentInstance.closed.subscribe(closed);
+    fixture.componentInstance.lightAccepted.subscribe(accepted);
+    for (const [name, value] of Object.entries({
+      images: [photo],
+      selectedPhoto: photo,
+      workspaceId: 'ws-1',
+      readPhoto: vi.fn(async () => photo.file),
+      photoOptions: emptyVintedListingPhotoOptions(),
+      activePhotoAdjustment: emptyVintedListingPhotoAdjustment(),
+      storeResult,
+    }))
+      fixture.componentRef.setInput(name, value);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const click = async (selector: string) => {
+      root.querySelector<HTMLButtonElement>(selector)!.click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      fixture.detectChanges();
+    };
+    const leave = async () => {
+      [...root.querySelectorAll<HTMLButtonElement>('button')]
+        .find((button) => button.textContent?.includes('Fertig & zurück'))!
+        .click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      fixture.detectChanges();
+    };
+    await click('#vinted-photo-studio-tab-light');
+    lightEditor.set(
+      fixture.debugElement.query(By.directive(VintedPhotoStudioLightComponent)).componentInstance,
+    );
+    await click('[data-studio-light-generate] button');
+    expect(relight).toHaveBeenCalledOnce();
+    expect(storeResult).toHaveBeenCalledExactlyOnceWith({
+      file: expect.any(File),
+      source: 'ai_studio_light',
+      series: false,
+    });
+
+    await click('#vinted-photo-studio-tab-adjust');
+    ask.mockResolvedValueOnce(false);
+    await leave();
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'KI-Bild nicht übernommen', keepEditingPrimary: true }),
+    );
+    expect(closed).not.toHaveBeenCalled();
+    expect(
+      root.querySelector('#vinted-photo-studio-tab-light')?.getAttribute('aria-selected'),
+    ).toBe('true');
+
+    ask.mockResolvedValueOnce(true);
+    await leave();
+    expect(closed).toHaveBeenCalledTimes(1);
+
+    await click('[data-studio-light-accept] button');
+    expect(accepted).toHaveBeenCalledExactlyOnceWith([
+      { key: 'photo-1', source: photo.file, file: expect.any(File) },
+    ]);
+    await leave();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
+
   it('öffnet die Hauptvorschau im Vollbild und startet bei bearbeiteten Bildern direkt im Vergleich', () => {
     const photo = createImage('photo-1');
     const fixture = TestBed.createComponent(VintedPhotoStudioComponent);
     fixture.componentRef.setInput('images', [photo]);
     fixture.componentRef.setInput('selectedPhoto', photo);
     fixture.componentRef.setInput('workspaceId', 'ws-1');
+    fixture.componentRef.setInput('readPhoto', vi.fn());
     fixture.componentRef.setInput('photoOptions', emptyVintedListingPhotoOptions());
     fixture.componentRef.setInput('activePhotoAdjustment', emptyVintedListingPhotoAdjustment());
     fixture.detectChanges();

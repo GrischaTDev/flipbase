@@ -1,6 +1,6 @@
 # Originalfotos für Vinted-Inserate
 
-Stand: 23.12.2026. Umsetzung: Juna.
+Stand: 01.01.2027. Umsetzung: Juna.
 
 ## Speicherung und Anzeige
 
@@ -61,6 +61,36 @@ nicht übernommen. Die Ausgabedatei bleibt im Arbeitsspeicher und wird weder als
 neues Original hochgeladen noch zurück in den Flipbase-Bildsatz geschrieben.
 
 Rahmen, Farbänderungen und Ausgabegröße ändern das gespeicherte Foto nicht.
+
+### Optik beim Bearbeiten und Farbangleich
+
+Der Reiter „Optik“ gilt auch für veröffentlichte Inserate. Beim Speichern entsteht
+je betroffenem Foto eine fertige Ausgabe für Vinted (`edit_look`). Kommt ein neuer
+Zuschnitt hinzu, wird er ohne Farben als neues Original abgelegt und mit der Ausgabe
+verbunden (`edit_original_id`). Nach der Bestätigung durch Vinted hält
+`saved_photo_options` die Einstellungen fest; die Ausgabedatei wird freigegeben.
+Importierte Vinted-Fotos ohne eigenes Original bearbeitet der Worker beim Speichern.
+
+## KI-Bilder
+
+Das KI-Fotostudio steht beim Erstellen und beim Bearbeiten eines Inserats bereit.
+
+- **KI-Studiolicht** kostet 10 Credits je Foto. Die Bild-KI entwirft nur die neue
+  Beleuchtung. Flipbase misst daraus die Helligkeits- und Farbänderung und wendet sie
+  im Browser auf das Originalfoto an. Form, Schrift und Muster des Artikels stammen
+  deshalb immer aus dem Original. Ein Referenzfoto ist freiwillig; ohne Auswahl gibt
+  das erste Ergebnis das Licht der übrigen Fotos vor.
+- **KI-Hintergrund** und **KI-Studiolicht** ersetzen das jeweilige Foto.
+- Ein **KI-Tragebild** kommt als zusätzliches Foto hinzu, höchstens bis zu 20 Fotos.
+
+Jedes fertige KI-Bild liegt sofort in der Mediathek. Wer das Studio mit einem offenen
+Ergebnis verlässt, wird vorher gefragt.
+
+Ein zusätzliches Foto trägt bis zum Speichern einen Schlüssel `added:<uuid>`. Bei
+Flipbase-Inseraten wird es beim Speichern als Bild des Entwurfs reserviert und steht mit
+seiner Kennung `fb:<id>` in `desired`. Bei Inseraten, deren Fotos nur bei Vinted liegen,
+verweist `assets` auf eine fertige JPEG-Datei im privaten Bereich
+`marketplace-listing-backgrounds`. Zuschnitt und Farben sind darin schon enthalten.
 
 ## Zugriff und Nachweise
 

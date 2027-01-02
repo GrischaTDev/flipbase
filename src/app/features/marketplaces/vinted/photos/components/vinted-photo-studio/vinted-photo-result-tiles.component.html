@@ -1,0 +1,122 @@
+<div
+  class="grid gap-2.5"
+  [class]="tiles().length === 1 ? 'mx-auto max-w-52 grid-cols-1' : 'grid-cols-2'"
+>
+  @for (tile of tiles(); track tile.key) {
+    @if (tile.status === 'done' && tile.resultPreviewUrl; as resultUrl) {
+      <div
+        class="fb-studio-tile-reveal relative aspect-square overflow-hidden rounded-xl border-2 transition-opacity"
+        [style.borderColor]="
+          !reviewing() || tile.included ? 'var(--fb-ai-stroke)' : 'var(--fb-border)'
+        "
+        [class.opacity-50]="reviewing() && !tile.included && tile.canToggle"
+      >
+        <button
+          data-shared-ui-exception="media-thumbnail"
+          type="button"
+          class="group block size-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-focus"
+          [attr.aria-label]="tile.label + ' im Vollbild vergleichen'"
+          title="Im Vollbild vergleichen"
+          (click)="opened.emit(tile)"
+        >
+          <img
+            [src]="resultUrl"
+            [alt]="tile.label + ' ' + resultDescription()"
+            class="size-full object-cover"
+          />
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-media-ink/80 text-white opacity-0 shadow-sm ring-1 ring-white/15 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"
+          >
+            <svg [lucideIcon]="icons.expand" class="size-3.5"></svg>
+          </span>
+        </button>
+        <span
+          class="pointer-events-none absolute top-2 left-2 rounded-full bg-media-ink/85 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm ring-1 ring-white/15"
+        >
+          {{ tile.label }}
+        </span>
+        @if (reviewing() && tile.canToggle) {
+          <button
+            data-shared-ui-exception="filter-chip"
+            type="button"
+            class="absolute top-2 right-2 flex size-6 cursor-pointer items-center justify-center rounded-full border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
+            [class]="
+              tile.included
+                ? 'border-transparent bg-fb-primary text-fb-on-accent'
+                : 'border-fb-border bg-fb-surface text-fb-text-secondary'
+            "
+            [attr.aria-pressed]="tile.included"
+            [attr.aria-label]="
+              tile.included
+                ? tile.label + ' von der Übernahme ausschließen'
+                : tile.label + ' wieder übernehmen'
+            "
+            (click)="toggled.emit(tile.key)"
+          >
+            <svg
+              [lucideIcon]="tile.included ? icons.accept : icons.exclude"
+              class="size-3.5"
+              aria-hidden="true"
+            ></svg>
+          </button>
+        }
+      </div>
+    } @else if (tile.status === 'failed') {
+      <div
+        class="flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-fb-critical-border bg-fb-critical-surface p-2 text-center text-xs text-fb-critical"
+      >
+        <svg [lucideIcon]="icons.failed" class="size-4 shrink-0" aria-hidden="true"></svg>
+        <span class="font-semibold">{{ tile.label }}</span>
+        @if (reviewing()) {
+          <app-button
+            size="slim"
+            variant="secondary"
+            [disabled]="retryDisabled()"
+            (clicked)="retried.emit(tile.key)"
+            >Erneut</app-button
+          >
+        } @else {
+          <span>Fehlgeschlagen</span>
+        }
+      </div>
+    } @else if (!reviewing()) {
+      <div
+        class="relative aspect-square overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-subtle"
+        [style.borderColor]="tile.status === 'processing' ? 'var(--fb-ai-stroke)' : null"
+      >
+        @if (tile.originalPreviewUrl; as originalUrl) {
+          <img
+            [src]="originalUrl"
+            alt=""
+            aria-hidden="true"
+            class="absolute inset-0 size-full object-cover opacity-20"
+          />
+        }
+        <div class="fb-studio-shimmer absolute inset-0 opacity-85" aria-hidden="true"></div>
+        @if (tile.status === 'processing') {
+          <div
+            class="fb-studio-scan pointer-events-none absolute inset-x-0 h-1/2"
+            aria-hidden="true"
+          ></div>
+        }
+        <div
+          class="absolute inset-0 flex flex-col items-center justify-center gap-1.5 p-2 text-center"
+        >
+          <svg
+            [lucideIcon]="icons.generate"
+            class="size-4"
+            [class.opacity-50]="tile.status !== 'processing'"
+            style="color: var(--fb-ai-stroke)"
+            aria-hidden="true"
+          ></svg>
+          <span
+            class="rounded-full bg-fb-surface/90 px-2 py-0.5 text-xs font-medium text-fb-text-primary shadow-sm"
+          >
+            {{ tile.status === 'processing' ? tile.label + ' …' : tile.label }}
+          </span>
+        </div>
+      </div>
+    }
+  }
+</div>

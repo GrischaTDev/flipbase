@@ -89,6 +89,7 @@ async function settle() {
 function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, string> = {}) {
   const listingImages = {
     stageEditImages: vi.fn().mockResolvedValue({ 'fb:2': 'fb:22' }),
+    renderLook: vi.fn(),
     downloadOriginal: vi.fn().mockResolvedValue(new Blob(['image'], { type: 'image/jpeg' })),
   };
   const params = new BehaviorSubject(
@@ -362,7 +363,7 @@ describe('Reaktive Inseratdetails', () => {
     await settle();
     const component = fixture.componentInstance;
     const root = fixture.nativeElement as HTMLElement;
-    const originalPhotos = component.photos();
+    const originalPhotos = component.photos.keys();
     component.fields.form.controls.title.setValue('Mein noch nicht gespeicherter Titel');
     fixture.detectChanges();
 
@@ -374,7 +375,13 @@ describe('Reaktive Inseratdetails', () => {
     fixture.detectChanges();
     await settle();
     expect(root.querySelector('app-vinted-photo-studio')).not.toBeNull();
-    expect(root.querySelector('#vinted-photo-studio-tab-adjust')).toBeNull();
+    root.querySelector<HTMLButtonElement>('#vinted-photo-studio-tab-adjust')!.click();
+    fixture.detectChanges();
+    const look = root.querySelector('#vinted-photo-studio-panel-adjust')!;
+    expect(root.querySelector('#vinted-photo-studio-tab-light')).not.toBeNull();
+    // Der Zuschnitt bleibt beim Bearbeiten in der Fotobox des Inserats.
+    expect(look.textContent).not.toContain('Zuschneiden');
+    expect(look.textContent).not.toContain('90° drehen');
 
     const back = Array.from(root.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('Fertig & zurück'),
@@ -383,7 +390,7 @@ describe('Reaktive Inseratdetails', () => {
     fixture.detectChanges();
     expect(root.querySelector('app-vinted-photo-studio')).toBeNull();
     expect(component.fields.form.controls.title.value).toBe('Mein noch nicht gespeicherter Titel');
-    expect(component.photos()).toEqual(originalPhotos);
+    expect(component.photos.keys()).toEqual(originalPhotos);
     expect(store.saveListingIntent).not.toHaveBeenCalled();
   });
 
@@ -519,7 +526,7 @@ describe('Reaktive Inseratdetails', () => {
       expect(previews()).toEqual(originals);
       expect(component.canArrangePhotos()).toBe(true);
       const base = ['fb:1', 'fb:2', 'fb:3', 'fb:4'];
-      expect(component.photoDrafts().map((photo) => photo.key)).toEqual(base);
+      expect(component.photos.drafts().map((photo) => photo.key)).toEqual(base);
       component.openPhotoStudio();
       expect(component.photoStudioOpen()).toBe(true);
       component.closePhotoStudio();
@@ -529,19 +536,15 @@ describe('Reaktive Inseratdetails', () => {
         connectionId: account.connectionId,
         entryId: 'a',
       };
-      const drafts = component.photoDrafts();
+      const drafts = component.photos.drafts();
       photoSource.read.mockClear();
-      await component.readPhotoForCrop(drafts[1]!);
+      await component.photos.readForCrop(drafts[1]!);
       expect(photoSource.read).not.toHaveBeenCalled();
       expect(listingImages.downloadOriginal).toHaveBeenCalledWith('workspace-a/5/file2.jpg');
       const file = new File(['jpeg'], 'crop.jpg', { type: 'image/jpeg' });
       const previewUrl = 'data:image/jpeg;base64,AA==';
       const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
-      component.onPhotoDraftsChanged([
-        drafts[3]!,
-        { ...drafts[1]!, file, previewUrl, crop },
-        drafts[0]!,
-      ]);
+      component.photos.arrange([drafts[3]!, { ...drafts[1]!, file, previewUrl, crop }, drafts[0]!]);
       component.fields.form.controls.title.setValue('Mein neuer Titel');
       const refreshed = originals.map((url) => url + '?renewed');
       store.snapshot.update((snapshot) => ({
@@ -555,18 +558,16 @@ describe('Reaktive Inseratdetails', () => {
       fixture.detectChanges();
       expect(previews()).toEqual([refreshed[3], previewUrl, refreshed[0]]);
       const desired = ['fb:4', 'fb:2', 'fb:1'];
-      expect(component.photoDrafts().map((photo) => photo.key)).toEqual(desired);
+      expect(component.photos.drafts().map((photo) => photo.key)).toEqual(desired);
       expect(component.fields.form.controls.title.value).toBe('Mein neuer Titel');
       expect(server.readListingContent).not.toHaveBeenCalled();
       expect(server.readListingEdit).not.toHaveBeenCalled();
       expect(listingImages.stageEditImages).not.toHaveBeenCalled();
       await component.save();
       await component.savingTask;
-      expect(listingImages.stageEditImages).toHaveBeenCalledWith(
-        scope,
-        { 'fb:2': file },
-        { 'fb:2': crop },
-      );
+      expect(listingImages.stageEditImages).toHaveBeenCalledWith(scope, {
+        'fb:2': { file, crop },
+      });
       const intent = store.saveListingIntent.mock.calls[0]![2];
       expect(intent.base?.photoUrls).toEqual(base);
       expect(intent.photos).toEqual({ base, desired, replacements: { 'fb:2': 'fb:22' } });
@@ -597,17 +598,19 @@ describe('Reaktive Inseratdetails', () => {
     const { component, listingImages } = localListing();
     await settle();
     component.edit();
-    const drafts = component.photoDrafts();
+    const drafts = component.photos.drafts();
     const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
     const file = new File(['edited'], 'edited.jpg', { type: 'image/jpeg' });
-    component.onPhotoDraftsChanged([
+    component.photos.arrange([
       drafts[0]!,
       { ...drafts[1]!, crop, file, previewUrl: 'blob:edited' },
     ]);
     const fixture = TestBed.createComponent(VintedExistingListingPhotoStudioComponent);
     fixture.componentRef.setInput('scope', component.photoStudioScope());
-    fixture.componentRef.setInput('photos', component.photoDrafts());
-    fixture.componentRef.setInput('readOriginal', component.readPhotoForCrop);
+    fixture.componentRef.setInput('photos', component.photos.drafts());
+    fixture.componentRef.setInput('readCurrent', component.photos.readCurrent);
+    fixture.componentRef.setInput('readBeforeBackground', component.photos.readBeforeBackground);
+    fixture.componentRef.setInput('look', component.photos.look.current());
     const studio = fixture.componentInstance;
     expect(studio['images']()[0]?.originalPreviewUrl).toBe('https://private.example.test/1');
     const series = await studio['prepareBackground'](null);
@@ -615,6 +618,53 @@ describe('Reaktive Inseratdetails', () => {
     expect(await series?.seriesPhotos[1]?.loadOriginal()).toBe(file);
     expect(listingImages.downloadOriginal).toHaveBeenCalledExactlyOnceWith('workspace-a/5/a.jpg');
     expect(listingImages.stageEditImages).not.toHaveBeenCalled();
+  });
+
+  it('speichert im Studio geänderte Optik und stellt sie nach einem Fehler wieder her', async () => {
+    const { component, store, listingImages } = localListing();
+    const rendered = new File(['fertig'], 'foto.jpg', { type: 'image/jpeg' });
+    listingImages.renderLook.mockResolvedValue(rendered);
+    listingImages.stageEditImages.mockRejectedValueOnce(new Error('Upload fehlgeschlagen'));
+    await settle();
+    component.edit();
+    const fixture = TestBed.createComponent(VintedExistingListingPhotoStudioComponent);
+    fixture.componentRef.setInput('scope', component.photoStudioScope());
+    fixture.componentRef.setInput('photos', component.photos.drafts());
+    fixture.componentRef.setInput('readCurrent', component.photos.readCurrent);
+    fixture.componentRef.setInput('readBeforeBackground', component.photos.readBeforeBackground);
+    fixture.componentRef.setInput('look', component.photos.look.current());
+    const studio = fixture.componentInstance;
+    studio.lookChange.subscribe((look) => {
+      component.photos.changeLook(look);
+      fixture.componentRef.setInput('look', look);
+    });
+    studio['selectPhoto'](1);
+    studio['editTarget'].set('current');
+    studio['changeSlider']('warmth', '12');
+    expect(component.canSave()).toBe(true);
+    const look = component.photos.look.current();
+    expect(look.photoAdjustments?.['fb:2']?.warmth).toBe(12);
+    studio['resetLook']();
+    expect(component.canSave()).toBe(false);
+    component.photos.changeLook(look);
+    await component.save();
+    await component.savingTask;
+    expect(store.saveListingIntent).not.toHaveBeenCalled();
+    component.edit();
+    expect(component.photos.look.current()).toEqual(look);
+    await component.save();
+    await component.savingTask;
+    expect(listingImages.stageEditImages.mock.calls[1]![1]).toEqual({
+      'fb:2': {
+        file: rendered,
+        look: { resize: null, photoAdjustments: { '2': look.photoAdjustments!['fb:2'] } },
+      },
+    });
+    expect(store.saveListingIntent.mock.calls[0]![2].photos).toEqual({
+      base: ['fb:1', 'fb:2'],
+      desired: ['fb:1', 'fb:2'],
+      replacements: { 'fb:2': 'fb:22' },
+    });
   });
 
   it('übergibt beim Umsortieren auch im Kategoriewechsel nur lokale Bildkennungen', async () => {
@@ -625,7 +675,7 @@ describe('Reaktive Inseratdetails', () => {
       ...component.fields.current()!,
       photoUrls: ['https://private.example.test/alt'],
     });
-    component.onPhotoDraftsChanged([...component.photoDrafts()].reverse());
+    component.photos.arrange([...component.photos.drafts()].reverse());
     await component.save();
     await component.savingTask;
     const intent = store.saveListingIntent.mock.calls[0]![2];
@@ -640,16 +690,16 @@ describe('Reaktive Inseratdetails', () => {
     listingImages.stageEditImages.mockRejectedValueOnce(new Error('Upload fehlgeschlagen'));
     await settle();
     component.edit();
-    const drafts = component.photoDrafts();
+    const drafts = component.photos.drafts();
     const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
     const file = new File(['edited'], 'edited.jpg', { type: 'image/jpeg' });
-    component.onPhotoDraftsChanged([drafts[0]!, { ...drafts[1]!, crop, file }]);
+    component.photos.arrange([drafts[0]!, { ...drafts[1]!, crop, file }]);
     await component.save();
     await component.savingTask;
     expect(listingImages.stageEditImages).toHaveBeenCalledOnce();
     expect(store.saveListingIntent).not.toHaveBeenCalled();
     component.edit();
-    expect(component.photoDrafts()[1]).toMatchObject({
+    expect(component.photos.drafts()[1]).toMatchObject({
       key: 'fb:2',
       file: null,
       crop,
@@ -661,7 +711,7 @@ describe('Reaktive Inseratdetails', () => {
     component.cancelEdit();
     component.edit();
     expect(component.canSave()).toBe(false);
-    expect(component.photoDrafts()[1]?.crop).toBeUndefined();
+    expect(component.photos.drafts()[1]?.crop).toBeUndefined();
   });
 
   it('stellt bei unklarem Speicherausgang keine Änderung zum erneuten Senden bereit', async () => {
@@ -669,14 +719,14 @@ describe('Reaktive Inseratdetails', () => {
     store.saveListingIntent.mockRejectedValueOnce(new Error('Unbestätigt'));
     await settle();
     component.edit();
-    const drafts = component.photoDrafts();
+    const drafts = component.photos.drafts();
     const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 0 as const };
     const file = new File(['edited'], 'edited.jpg', { type: 'image/jpeg' });
-    component.onPhotoDraftsChanged([drafts[0]!, { ...drafts[1]!, crop, file }]);
+    component.photos.arrange([drafts[0]!, { ...drafts[1]!, crop, file }]);
     await component.save();
     await component.savingTask;
     component.edit();
-    expect(component.photoDrafts()[1]?.crop).toBeUndefined();
+    expect(component.photos.drafts()[1]?.crop).toBeUndefined();
     expect(component.canSave()).toBe(false);
     expect(listingImages.stageEditImages).toHaveBeenCalledOnce();
     expect(store.saveListingIntent).toHaveBeenCalledOnce();
@@ -690,13 +740,13 @@ describe('Reaktive Inseratdetails', () => {
     });
     await settle();
     component.edit();
-    const drafts = component.photoDrafts();
+    const drafts = component.photos.drafts();
     expect(drafts[0]).toMatchObject({ crop, previewCrop: crop });
     expect(drafts[1]).toMatchObject({ crop, previewCrop: null });
     const file = new File(['edited'], 'edited.jpg', { type: 'image/jpeg' });
-    component.onPhotoDraftsChanged([drafts[0]!, { ...drafts[1]!, file }]);
+    component.photos.arrange([drafts[0]!, { ...drafts[1]!, file }]);
     expect(component.canSave()).toBe(false);
-    component.onPhotoDraftsChanged([...drafts].reverse());
+    component.photos.arrange([...drafts].reverse());
     await component.save();
     await component.savingTask;
     expect(listingImages.stageEditImages).not.toHaveBeenCalled();
@@ -732,11 +782,11 @@ describe('Reaktive Inseratdetails', () => {
     ]);
     await settle();
     component.edit();
-    expect(component.photoDrafts().map((photo) => photo.previewUrl)).toEqual([
+    expect(component.photos.drafts().map((photo) => photo.previewUrl)).toEqual([
       'https://private.example.test/first',
       'https://private.example.test/second',
     ]);
-    expect(component.photoDrafts().map((photo) => photo.key)).toEqual(listing.photoUrls);
+    expect(component.photos.drafts().map((photo) => photo.key)).toEqual(listing.photoUrls);
     expect(server.readListingContent).not.toHaveBeenCalled();
   });
   it('öffnet die Bearbeitung ohne Anbieterabruf und zeigt gespeicherte Werte sofort', async () => {
@@ -906,26 +956,26 @@ describe('Reaktive Inseratdetails', () => {
     const [first, second] = listing.photoUrls;
     component.edit();
     const drafts = (...urls: (string | undefined)[]) =>
-      component.photoDrafts().filter((draft) => urls.includes(draft.key));
+      component.photos.drafts().filter((draft) => urls.includes(draft.key));
     const ordered = (...urls: (string | undefined)[]) =>
-      urls.map((url) => component.photoDrafts().find((draft) => draft.key === url)!);
+      urls.map((url) => component.photos.drafts().find((draft) => draft.key === url)!);
     expect(component.canArrangePhotos()).toBe(true);
-    expect(component.photos()).toEqual([first, second]);
-    expect(component.photoDrafts().map((draft) => draft.fileName)).toEqual(['Foto 1', 'Foto 2']);
+    expect(component.photos.keys()).toEqual([first, second]);
+    expect(component.photos.drafts().map((draft) => draft.fileName)).toEqual(['Foto 1', 'Foto 2']);
     // Der Bildeditor meldet die neue Reihenfolge: Das zweite Foto wird Titelbild.
-    component.onPhotoDraftsChanged(ordered(second, first));
-    expect(component.photos()).toEqual([second, first]);
+    component.photos.arrange(ordered(second, first));
+    expect(component.photos.keys()).toEqual([second, first]);
     // Zurück in die alte Reihenfolge gilt als unverändert.
-    component.onPhotoDraftsChanged(ordered(first, second));
-    expect(component.photos()).toEqual([first, second]);
-    component.onPhotoDraftsChanged(drafts(first));
-    expect(component.photos()).toEqual([first]);
+    component.photos.arrange(ordered(first, second));
+    expect(component.photos.keys()).toEqual([first, second]);
+    component.photos.arrange(drafts(first));
+    expect(component.photos.keys()).toEqual([first]);
     // Ohne Foto oder mit einem fremden Bild bleibt der Stand unverändert.
-    component.onPhotoDraftsChanged([]);
-    component.onPhotoDraftsChanged([
+    component.photos.arrange([]);
+    component.photos.arrange([
       { key: 'neu', media: null, file: null, fileName: 'neu.jpg', previewUrl: '' },
     ]);
-    expect(component.photos()).toEqual([first]);
+    expect(component.photos.keys()).toEqual([first]);
     await component.save();
     await component.savingTask;
     expect(server.saveListingContent).toHaveBeenCalledWith(
@@ -952,8 +1002,8 @@ describe('Reaktive Inseratdetails', () => {
     component.edit();
     // Gelesen wird die Vinted-Adresse im Bereich dieses Inserats, nie ein privates Original.
     photoSource.read.mockClear();
-    const draft = component.photoDrafts()[1]!;
-    const file = await component.readPhotoForCrop(draft);
+    const draft = component.photos.drafts()[1]!;
+    const file = await component.photos.readForCrop(draft);
     expect(photoSource.read).toHaveBeenCalledWith(second, {
       workspaceId: account.workspaceId,
       connectionId: account.connectionId,
@@ -961,20 +1011,20 @@ describe('Reaktive Inseratdetails', () => {
     });
     expect(file).toMatchObject({ type: 'image/png', name: 'vinted-foto.png' });
     const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
-    const drafts = component.photoDrafts();
+    const drafts = component.photos.drafts();
     // Ein voller Ausschnitt ohne Drehung verändert nichts und zählt nicht als Änderung.
-    component.onPhotoDraftsChanged([
+    component.photos.arrange([
       { ...drafts[0]!, crop: { x: 0, y: 0, width: 1, height: 1, rotation: 0 } },
       drafts[1]!,
     ]);
     expect(component['hasListingChanges']()).toBe(false);
-    component.onPhotoDraftsChanged([
+    component.photos.arrange([
       drafts[0]!,
       { ...drafts[1]!, crop, previewUrl: 'data:image/jpeg;base64,AA==' },
     ]);
     expect(component['hasListingChanges']()).toBe(true);
     // Die Vorschau zeigt den Ausschnitt, der Schlüssel bleibt die Vinted-Adresse.
-    expect(component.photoDrafts()[1]).toMatchObject({
+    expect(component.photos.drafts()[1]).toMatchObject({
       key: second,
       previewUrl: 'data:image/jpeg;base64,AA==',
       fileName: 'Foto 2',
@@ -1233,7 +1283,7 @@ describe('Reaktive Inseratdetails', () => {
     expect(TestBed.inject(ToastService).toasts()).toEqual([]);
     expect(component.entry()?.title).toBe('Meine Schuhe');
   });
-  it('detailRouteChangeResetsPhoto und verwirft den Rücklauf des vorherigen Inserats', async () => {
+  it('zeigt beim Wechsel die Fotos des neuen Inserats und verwirft den Rücklauf des vorherigen Inserats', async () => {
     const { component, store, params } = setup();
     let resolve!: (value: MarketplaceEntry) => void;
     store.readPublication.mockReturnValueOnce(
@@ -1242,15 +1292,14 @@ describe('Reaktive Inseratdetails', () => {
       }),
     );
     await settle();
-    component.selectedPhoto.set('/images/old-selection.webp');
     params.next(convertToParamMap({ connectionId: account.connectionId, entryId: 'b' }));
     await settle();
     expect(component.entry()?.id).toBe('b');
-    expect(component.selectedPhoto()).toBe('https://images.example.test/b.webp');
+    expect(component.photos.keys()[0]).toBe('https://images.example.test/b.webp');
     resolve(entry('a'));
     await settle();
     expect(component.entry()?.id).toBe('b');
-    expect(component.selectedPhoto()).toBe('https://images.example.test/b.webp');
+    expect(component.photos.keys()[0]).toBe('https://images.example.test/b.webp');
   });
   it('zeigt bekannte Snapshotdaten sofort und übernimmt eine leere Beschreibung', async () => {
     const { component } = setup([entry('a')]);
@@ -1352,6 +1401,7 @@ it('loads the selected selling category and saves its explicit target group agai
   });
   expect(component.canSave()).toBe(true);
   await component.save();
+  await component.savingTask;
   expect(server.saveListingContent).toHaveBeenCalledWith(
     account.connectionId,
     'a',

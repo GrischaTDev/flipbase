@@ -15,7 +15,6 @@ import {
   type SupabaseMarketplaceAccountActionStore,
 } from './supabase-marketplace-account-action-store.ts';
 import type { VintedListingPhotoSource } from './vinted-listing-photo-source.ts';
-
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { BrowserInfo } from './cloud-browser-contracts.ts';
@@ -674,6 +673,7 @@ export class MarketplaceBrowserHttpApi {
             match[2],
             this.browserDialogs,
             this.accountActions,
+            response,
           );
           json(response, 200, await this.runBrowserWithPresence(scope, sessionId, operation));
           return;

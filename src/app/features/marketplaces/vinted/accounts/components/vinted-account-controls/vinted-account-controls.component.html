@@ -1,9 +1,11 @@
+@let accountPanelWidth = allowAllAccounts() ? 240 : 160;
 @if (appearance() === 'chips') {
   <!-- Kontoauswahl und Kontowerkzeuge als Chips in einer fremden Werkzeugleiste. -->
   <app-custom-select
     data-account-chip
     class="shrink-0"
     variant="chip"
+    [minPanelWidth]="accountPanelWidth"
     [widthClass]="allAccountsSelected() ? 'w-auto md:max-w-56' : 'w-auto max-w-56'"
     ariaLabel="Vinted-Konto auswählen"
     sheetTitle="Konto"
@@ -59,6 +61,7 @@
     <div class="min-w-0 flex-1 basis-36 sm:w-48 sm:flex-none sm:basis-auto">
       <app-custom-select
         ariaLabel="Vinted-Konto auswählen"
+        [minPanelWidth]="accountPanelWidth"
         [options]="accountOptions()"
         [value]="selectedOption()"
         (valueChange)="accountSelected.emit($event)"

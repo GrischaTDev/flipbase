@@ -150,6 +150,27 @@ function settingsButton(
   return fixture.nativeElement.querySelector('button[aria-label="Vinted-Kontoeinstellungen"]');
 }
 
+it('kennzeichnet im Kontofilter nur bestehende Vinted-Sperren', async () => {
+  const fixture = await render();
+  const banned = { ...account, connectionId: 'banned', displayName: 'Archiv', accountBanned: true };
+  fixture.componentRef.setInput('appearance', 'chips');
+  fixture.componentRef.setInput('allowAllAccounts', true);
+  fixture.componentRef.setInput('allAccountsSelected', true);
+  fixture.componentRef.setInput('connections', [
+    account,
+    banned,
+    { ...banned, connectionId: 'old', displayName: 'Alt', status: 'disconnected' },
+    { ...account, connectionId: 'review', displayName: 'Prüfung', status: 'blocked' },
+  ]);
+  expect(fixture.componentInstance.accountOptions()).toMatchObject([
+    { label: 'Alle Konten' },
+    { value: account.connectionId, listBadge: undefined },
+    { value: banned.connectionId, listBadge: { text: 'Gesperrt', tone: 'critical' } },
+    { value: 'old', listBadge: undefined },
+    { value: 'review', listBadge: undefined },
+  ]);
+});
+
 describe('Benachrichtigungseinstellungen bei lokalen Vinted-Konten', () => {
   it('ordnet den geprüften lokalen Status vor Auswahl und Aktionen in derselben Kontrollzeile an', async () => {
     const fixture = await render();

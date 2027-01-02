@@ -155,17 +155,26 @@ it('zeigt den Status der Option im Menü und beschreibt die ausgewählte Option 
     options: [
       { value: 'blocked', label: 'Konto A', badge: { text: 'Konto gesperrt', tone: 'critical' } },
       { value: 'open', label: 'Konto B' },
+      { value: 'archive', label: 'Konto C', listBadge: { text: 'Gesperrt', tone: 'critical' } },
     ],
   });
   const trigger = triggerOf(fixture);
   expect(trigger.getAttribute('aria-describedby')).toBe(trigger.querySelector('app-badge')?.id);
   trigger.click();
   fixture.detectChanges();
-  const [blocked, open] = optionElements(fixture);
+  const [blocked, open, archive] = optionElements(fixture);
   expect(blocked.querySelector('app-badge')?.textContent?.trim()).toBe('Konto gesperrt');
   expect(open.querySelector('app-badge')).toBeNull();
+  expect(archive.querySelector('app-badge')?.textContent?.trim()).toBe('Gesperrt');
   open.click();
   fixture.detectChanges();
+  expect(trigger.querySelector('app-badge')).toBeNull();
+  expect(trigger.hasAttribute('aria-describedby')).toBe(false);
+  trigger.click();
+  fixture.detectChanges();
+  optionElements(fixture)[2].click();
+  fixture.detectChanges();
+  expect(trigger.textContent).toContain('Konto C');
   expect(trigger.querySelector('app-badge')).toBeNull();
   expect(trigger.hasAttribute('aria-describedby')).toBe(false);
 });

@@ -32,7 +32,7 @@ export function buyerPreviewSession(
           readBuyer: async (accountId, query) => {
             if (
               started ||
-              query.kind !== 'item' ||
+              (query.kind !== 'item' && query.kind !== 'pricing') ||
               target !== `vinted_preview:${accountId}:${query.itemId}` ||
               !browser.readBuyer
             )
@@ -53,9 +53,28 @@ export function buyerSessionOperation(
   dialogs: Pick<MarketplaceBrowserDialog, 'ownsAccountSession'> &
     Partial<Pick<MarketplaceBrowserDialog, 'claimBuyerSend'>>,
   actions?: Pick<SupabaseMarketplaceAccountActionStore, 'rpc'>,
+  response?: Pick<import('node:http').ServerResponse, 'setHeader'>,
 ): (browser: BrowserInfo) => Promise<VintedBuyerResponse | VintedBuyerReceipt | CheckoutState> {
-  if (route === 'buyer-checkout')
-    return checkoutOperation(scope, sessionId, body, dialogs, actions);
+  if (route === 'buyer-checkout') {
+    const checkout = checkoutOperation(scope, sessionId, body, dialogs, actions);
+    return async (browser) => {
+      const start = performance.now();
+      const result = await checkout(browser);
+      const version = browser.version();
+      const path = version === 'direct-checkout' ? 'direct' : 'browser';
+      const reason =
+        version === 'checkout-browser-build' &&
+        isRecord(body['command']) &&
+        body['command']['kind'] === 'open'
+          ? ', checkout-build-denied'
+          : '';
+      response?.setHeader(
+        'Server-Timing',
+        'checkout-' + path + ';dur=' + Math.round(performance.now() - start) + reason,
+      );
+      return result;
+    };
+  }
   const accountId = body['accountId'];
   const present = () => dialogs.ownsAccountSession(scope, sessionId, accountId);
   if (typeof accountId !== 'string' || !present()) throw new RequestError(403);

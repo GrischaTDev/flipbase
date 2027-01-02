@@ -44,6 +44,7 @@ import { VintedListingCopyNavigation } from '../../models/vinted-listing-source'
 import { parseMarketplacePage } from '../../../../shared/models/marketplace-response';
 import { listingCurrentContentFixture } from '../../../../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
 import { VintedListingPhotoSourceService } from '../../../photos/services/vinted-listing-photo-source.service';
+import { ToastService } from '../../../../../../shared/components/toast/toast.service';
 import { VintedMediaLibraryService } from '../../../photos/services/vinted-media-library.service';
 import { VintedPhotoTryonService } from '../../../photos/services/vinted-photo-tryon.service';
 import { VintedPhotoBackgroundMaskService } from '../../../photos/services/vinted-photo-background-mask.service';
@@ -1281,8 +1282,8 @@ describe('Fotostudio mit übernommenen Inseratfotos', () => {
     expect(f.component.photos.images()[2]?.key).toBe(labelKey);
     expect(await f.component.photos.images()[1]?.file?.text()).toBe(backKey);
     expect(await f.component.photos.images()[2]?.file?.text()).toBe(labelKey);
-    expect(f.component.photos.directBackgroundOriginals()[backKey!]).toBe(originals[1]);
-    expect(f.component.photos.directBackgroundOriginals()[labelKey!]).toBe(originals[2]);
+    expect(f.component.photos.aiPhotoOriginals()[backKey!]).toBe(originals[1]);
+    expect(f.component.photos.aiPhotoOriginals()[labelKey!]).toBe(originals[2]);
     expect(f.component.studio.backgroundEditor()).toBeNull();
   });
 
@@ -1638,6 +1639,25 @@ describe('Vinted-Inserateditor', () => {
     expect(content.attributes['accessory_department_label']).toBe('Damen');
     expect(content.conditionLabel).toBe('Sehr gut');
     expect(content.colorLabels).toEqual(['Beige']);
+
+    component.applyListingAi({
+      department: { id: 575, label: 'Herren' },
+      brand: { id: 123, name: 'Nike' },
+      color: 'Weiß',
+      extras: [{ key: 'text_height', label: 'Länge', previous: '', value: '60', stored: '60' }],
+    });
+    await settle();
+    expect(component.fields.content()).toMatchObject({
+      attributes: {
+        accessory_department: '575',
+        accessory_department_label: 'Herren',
+        text_height: '60',
+      },
+      brandId: 123,
+      brandLabel: 'Nike',
+      colorLabels: ['Weiß'],
+      conditionLabel: 'Sehr gut',
+    });
   });
   it('übernimmt nach einem Kontowechsel keinen verspäteten Kategoriefehler des alten Kontos', async () => {
     const { component, connections } = setup();
@@ -3111,7 +3131,7 @@ it('erstellt nach zwei neuen Hintergründen ein Tragebild aus dem bereits gelade
     .fn<VintedPhotoTryonService['generateTryon']>()
     .mockResolvedValue(new Blob(['try-on'], { type: 'image/png' }));
   TestBed.overrideProvider(VintedMediaLibraryService, {
-    useValue: { saveBestEffort: vi.fn().mockResolvedValue(undefined) },
+    useValue: { saveBestEffort: vi.fn().mockResolvedValue({ saved: true }) },
   });
   TestBed.overrideProvider(VintedPhotoTryonService, {
     useValue: { listTemplates: vi.fn().mockResolvedValue([]), generateTryon },
@@ -3241,76 +3261,53 @@ it('zeigt übernommene KI-Hintergründe sofort in der Galerie-Vorschau und über
   expect(f.component.photos.images()[1]?.fileName).toBe('ki-bild.webp');
 });
 
-it('gruppiert mehrere mit KI ersetzte Inseratsbilder automatisch in einem KI-Ordner', async () => {
-  const createFolderBestEffort = vi.fn().mockResolvedValue({
-    id: 'ai-folder-1',
-    workspaceId: 'ws-1',
-    kind: 'ai_listing',
-    name: 'Carhartt Detroit Jacket M',
-    createdAt: '2026-12-15T23:00:00Z',
-    updatedAt: '2026-12-15T23:00:00Z',
-  });
-  const saveBestEffort = vi.fn().mockResolvedValue({ saved: true });
+it('legt jedes fertige KI-Bild sofort in der Mediathek ab und meldet einen vollen Speicher einmal', async () => {
+  const createFolderBestEffort = vi.fn().mockResolvedValue({ id: 'ai-folder-1' });
+  const saveBestEffort = vi
+    .fn()
+    .mockResolvedValueOnce({ saved: true })
+    .mockResolvedValueOnce({ saved: true })
+    .mockResolvedValue({ saved: false, quotaExceeded: true });
   TestBed.overrideProvider(VintedMediaLibraryService, {
     useValue: { createFolderBestEffort, saveBestEffort },
   });
-
-  const f = setup({}, { render: true });
+  const { component } = setup();
   await settle();
-  f.component.fields.form.controls.title.setValue('Carhartt Detroit Jacket M');
-  const photo1 = new File([new Uint8Array([1, 2, 3])], 'front.jpg', { type: 'image/jpeg' });
-  const photo2 = new File([new Uint8Array([4, 5, 6])], 'back.jpg', { type: 'image/jpeg' });
-  f.component.photos.images.set([
-    {
-      key: 'photo-1',
-      storagePath: null,
-      file: photo1,
-      originalFile: photo1,
-      fileName: 'front.jpg',
-      previewUrl: 'blob:front',
-    },
-    {
-      key: 'photo-2',
-      storagePath: null,
-      file: photo2,
-      originalFile: photo2,
-      fileName: 'back.jpg',
-      previewUrl: 'blob:back',
-    },
-  ]);
+  component.fields.form.controls.title.setValue('Carhartt Detroit Jacket M');
+  const photos = component.photos.images();
+  const file = new Blob(['ki'], { type: 'image/png' });
+  component.studio.storeStudioResult({ file, source: 'ai_background', series: true });
+  component.studio.storeStudioResult({ file, source: 'ai_studio_light', series: true });
   await settle();
 
-  const series = await f.component.studio.openBackgroundEditor();
-  expect(series?.seriesPhotos).toHaveLength(2);
-  await f.component.studio.acceptBackgroundSeries(
-    await Promise.all(
-      series!.seriesPhotos.map(async (photo) => ({
-        key: photo.key,
-        source: await photo.loadOriginal(),
-        file: new Blob([photo.key], { type: 'image/png' }),
-      })),
-    ),
-  );
-  await settle();
-
-  expect(createFolderBestEffort).toHaveBeenCalledWith(
+  expect(createFolderBestEffort).toHaveBeenCalledExactlyOnceWith(
     'workspace-a',
     'Carhartt Detroit Jacket M',
     'ai_listing',
   );
-  expect(saveBestEffort).toHaveBeenCalledTimes(2);
-  expect(saveBestEffort).toHaveBeenNthCalledWith(
-    1,
-    'workspace-a',
-    expect.any(Blob),
-    expect.objectContaining({ source: 'ai_background', folderId: 'ai-folder-1' }),
-  );
-  expect(saveBestEffort).toHaveBeenNthCalledWith(
-    2,
-    'workspace-a',
-    expect.any(Blob),
-    expect.objectContaining({ source: 'ai_background', folderId: 'ai-folder-1' }),
-  );
+  expect(saveBestEffort.mock.calls.map(([, , details]) => details)).toEqual([
+    {
+      source: 'ai_background',
+      label: 'KI-Hintergrund · Carhartt Detroit Jacket M',
+      folderId: 'ai-folder-1',
+    },
+    {
+      source: 'ai_studio_light',
+      label: 'KI-Studiolicht · Carhartt Detroit Jacket M',
+      folderId: 'ai-folder-1',
+    },
+  ]);
+  // Die Ablage allein verändert das Inserat nicht.
+  expect(component.photos.images()).toBe(photos);
+
+  component.studio.storeStudioResult({ file, source: 'ai_tryon', series: false });
+  component.studio.storeStudioResult({ file, source: 'ai_tryon', series: false });
+  await settle();
+  expect(
+    TestBed.inject(ToastService)
+      .toasts()
+      .filter(({ title }) => title.includes('Mediathek ist voll')),
+  ).toHaveLength(1);
 });
 
 it('behält die Kategoriequelle bei Hintergrund-Syncs der Konten stabil bei', async () => {
@@ -3487,5 +3484,5 @@ it('lässt direkt übernommene KI-Bilder zuschneiden und lädt sie beim Speicher
   expect(uploadSpy.mock.calls[0]?.[1].type).toBe('image/jpeg');
   expect(savePhotoOptionsSpy).not.toHaveBeenCalled();
   expect(f.component.photos.photoOptions()).toEqual({ resize: null, crops: {} });
-  expect(f.component.photos.directBackgroundOriginals()).toEqual({});
+  expect(f.component.photos.aiPhotoOriginals()).toEqual({});
 });

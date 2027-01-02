@@ -9,6 +9,12 @@ import { readVintedCsrfToken } from './vinted-browser-messages.ts';
 import { readVintedIdentityStatus } from './vinted-browser-reader.ts';
 import { buyerPriceCents, offerRetryAt, readVintedBuyerItemPage } from './vinted-buyer-read.ts';
 import { isMessagingId } from './vinted-inbox-events.ts';
+import {
+  checkoutBuildBody,
+  checkoutBuildUrl,
+  checkoutDraftFromResponse,
+  type CheckoutPreparation,
+} from './vinted-checkout-draft.ts';
 import { identifierOrNull as id, recordOrNull as record } from './vinted-response-values.ts';
 import { beforeVintedWrite, type VintedWriteAuthorization } from './vinted-write-authorization.ts';
 
@@ -36,11 +42,10 @@ function checkedToken(value: unknown): string | undefined {
 function checkStatus(status: number, retryAfter: string | null) {
   if (status === 429) throw new BuyerActionError('rate_limited', offerRetryAt(retryAfter));
   if (status === 401 || status === 403) throw new BuyerActionError('forbidden');
-  if (status < 200 || status >= 300) throw new BuyerActionError('unavailable');
+  if (status < 200 || status >= 300) throw new BuyerActionError('unconfirmed');
 }
 
-// Nur das bestätigte Gespräch lesen oder genau einen beauftragten Schreibversuch machen.
-async function messagingRequest(
+async function buyerRequest(
   page: Page,
   url: string,
   options: { write?: { csrf: string; body: Record<string, unknown> }; readToken?: string },
@@ -81,6 +86,24 @@ async function messagingRequest(
     payload,
     readToken: checkedToken(payload['read_after_write_token'] ?? result.readToken),
   };
+}
+
+/** Nur bei ausdrücklich abgelehntem Entwurfsaufbau und mit bereits bekannter Transaktion. */
+export async function buildVintedCheckout(
+  page: Page,
+  target: CheckoutPreparation,
+  transactionId: string,
+  authorize: () => Promise<void>,
+) {
+  const csrf = checkedToken(await readVintedCsrfToken(page));
+  const identity = await readVintedIdentityStatus(page, 'identify');
+  if (!csrf || !identity || identity === 'forbidden' || identity.id !== target.accountId)
+    throw new BuyerActionError('forbidden');
+  await beforeVintedWrite(authorize);
+  const { payload } = await buyerRequest(page, checkoutBuildUrl, {
+    write: { csrf, body: checkoutBuildBody(transactionId) },
+  });
+  return checkoutDraftFromResponse(payload, transactionId, target);
 }
 
 async function openOffer(page: Page, command: OfferCommand) {
@@ -240,17 +263,24 @@ async function prepareOffer(page: Page, command: OfferCommand) {
     .getByRole('dialog')
     .filter({ has: page.locator('input#offer[type="number"]') });
   const field = dialog.locator('input#offer[type="number"]');
-  const submit = dialog.getByRole('button', { name: /^(?:Bieten|Angebot senden)$/ });
+  const money = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+  const original = money.format(command.originalPriceCents / 100);
+  const amount = money
+    .format(command.priceCents / 100)
+    .replaceAll('.', '\\.')
+    .replace(/\s/g, '\\s*');
+  const submit = dialog.getByRole('button', {
+    name: new RegExp('^(?:(?:' + amount + '\\s+)?bieten|Angebot senden|Verhandeln)$', 'i'),
+    disabled: false,
+  });
   await field.waitFor({ state: 'visible', timeout: 5_000 });
-  const original = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(
-    command.originalPriceCents / 100,
-  );
   const checkPrice = async () => {
     if (!(await dialog.getByText('Artikelpreis: ' + original, { exact: true }).isVisible()))
       throw new BuyerActionError('price_changed');
   };
   await checkPrice();
   await field.fill((command.priceCents / 100).toFixed(2), { timeout: 2_000 });
+  await submit.waitFor({ state: 'visible', timeout: 2_000 });
   return {
     dialog,
     submit,
@@ -263,7 +293,7 @@ async function prepareOffer(page: Page, command: OfferCommand) {
         !(await submit.isVisible()) ||
         !(await submit.isEnabled({ timeout: 1_500 }))
       )
-        throw new BuyerActionError('unavailable');
+        throw new BuyerActionError('unconfirmed');
     },
   };
 }
@@ -283,6 +313,7 @@ export async function sendVintedBuyerAction(
   }
   if (!id(accountId) || command.sellerId === accountId)
     return { outcome: 'failed', errorCode: 'invalid_target' };
+  let preparation: FailureCode = command.kind === 'offer' ? 'offer_options' : 'unconfirmed';
   let attempted = false;
   let limited: Promise<string | null> | null = null;
   const onResponse = (response: Response) => {
@@ -342,7 +373,7 @@ export async function sendVintedBuyerAction(
       throw new BuyerActionError('price_changed');
     if (command.kind === 'offer') {
       const options = item.options;
-      if (!options) throw new BuyerActionError('unavailable');
+      if (!options) throw new BuyerActionError('unconfirmed');
       if (!options.remaining) throw new BuyerActionError('rate_limited');
       if (command.priceCents < options.minCents || command.priceCents > options.maxCents)
         throw new BuyerActionError('price_changed');
@@ -352,10 +383,11 @@ export async function sendVintedBuyerAction(
     if (command.kind === 'message' && !csrf) throw new BuyerActionError('forbidden');
     // Schon „Verhandeln“ kann das Gespräch anlegen. Auch davor braucht es die Schreibfreigabe.
     await allowWrite();
+    if (command.kind === 'offer') preparation = 'offer_dialog';
     const inquiry =
       command.kind === 'offer'
         ? await openOffer(page, command)
-        : await messagingRequest(page, inquiryUrl, {
+        : await buyerRequest(page, inquiryUrl, {
             write: {
               csrf: csrf!,
               body: { item_ids: [command.itemId], receiver_id: command.sellerId },
@@ -368,15 +400,17 @@ export async function sendVintedBuyerAction(
     const url = messaging + 'conversations/' + messagingId;
     const readChat = async (readToken?: string) => {
       checkLimit();
-      const { payload } = await messagingRequest(page, url, { readToken });
+      const { payload } = await buyerRequest(page, url, { readToken });
       checkLimit();
       return buyerConversation(payload, accountId, command, messagingId, transactionId);
     };
+    if (command.kind === 'offer') preparation = 'offer_chat';
     const before = await readChat(inquiry.readToken);
     if (!before.canReply) throw new BuyerActionError('forbidden');
 
     let externalMessageId: string | null;
     if (command.kind === 'offer') {
+      preparation = 'offer_price';
       const form = await prepareOffer(page, command);
       await allowWrite();
       await form.verify();
@@ -390,7 +424,7 @@ export async function sendVintedBuyerAction(
     } else {
       await allowWrite();
       attempted = true;
-      const reply = await messagingRequest(page, url + '/replies', {
+      const reply = await buyerRequest(page, url + '/replies', {
         write: {
           csrf: csrf!,
           body: {
@@ -428,11 +462,13 @@ export async function sendVintedBuyerAction(
     });
   } catch (error) {
     const failure = error instanceof BuyerActionError ? error : null;
-    const code = limited ? 'rate_limited' : failure?.code;
+    let code: FailureCode = failure?.code ?? 'unconfirmed';
+    if (limited) code = 'rate_limited';
+    if (attempted && code !== 'rate_limited') code = 'unconfirmed';
+    if (!attempted && code === 'unconfirmed') code = preparation;
     return {
       outcome: attempted ? 'unknown' : 'failed',
-      errorCode:
-        code === 'rate_limited' ? code : attempted ? 'unconfirmed' : (code ?? 'unavailable'),
+      errorCode: code,
       retryAt: failure?.retryAt ?? (await limited),
     };
   } finally {

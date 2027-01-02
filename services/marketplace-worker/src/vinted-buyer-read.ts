@@ -9,7 +9,13 @@ import {
 } from '../../../supabase/functions/_shared/vinted-buyer.mts';
 import { parseVintedAccountIdentity, readVintedIdentityStatus } from './vinted-browser-reader.ts';
 import { parseVintedAccountBan } from './vinted-account-ban.ts';
-import { buyerOptionsUrl } from './vinted-direct-allowed-addresses.ts';
+import { readVintedCsrfToken } from './vinted-browser-messages.ts';
+import {
+  buyerOptionsUrl,
+  buyerPricingBody,
+  buyerPricingHeaders,
+  buyerPricingUrl,
+} from './vinted-direct-allowed-addresses.ts';
 import { VintedDirectReader } from './vinted-direct-reader.ts';
 import { VintedImportRequestError } from './vinted-account-import-errors.ts';
 import { readVintedJson } from './vinted-source-read.ts';
@@ -371,15 +377,18 @@ export async function readVintedBuyerItemPage(
     .locator('[data-testid="item-attributes-upload_date"] [itemprop="upload_date"]')
     .allTextContents();
   const age = labels.length === 1 ? text(labels[0]) : null;
+  // Vinted kann die Aktionen erst mit den Preisoptionen aktivieren.
+  const possible = sellerId !== accountId && listing.canBuy !== false;
+  const response = possible ? await offerResponse : null;
   const item = buyerItem(
     listing,
     itemId,
     age,
-    sellerId !== accountId &&
+    possible &&
+      response?.status() !== 429 &&
       (await page
         .getByRole('button', { name: 'Kaufen', exact: true })
-        .isEnabled({ timeout: 1800 })
-        .catch(() => false)),
+        .isEnabled({ timeout: 1800 })),
     text(
       await page
         .getByText(/^ab \d+,\d{2}\s*€$/i)
@@ -388,7 +397,6 @@ export async function readVintedBuyerItemPage(
         .catch(() => null),
     ),
   );
-  const response = await offerResponse;
   const requested = response?.ok() ? requestForItem(response, itemId) : null;
   if (response?.status() === 429) {
     item.rateLimited = true;
@@ -440,20 +448,90 @@ async function finishBuyerItem(
 
 export class VintedBuyerIdentityError extends Error {}
 
+async function readBuyerPricing(
+  source: Page | VintedDirectReader,
+  item: VintedBuyerItem,
+  offerCents: number,
+): Promise<VintedBuyerResponse> {
+  const { itemId, sellerId, currency, priceCents } = item;
+  if (!item.available || !sellerId || currency !== 'EUR' || !Number.isSafeInteger(Number(itemId)))
+    return invalid();
+  let payload: unknown;
+  if (source instanceof VintedDirectReader) {
+    const response = await source.read(buyerPricingUrl, {
+      offer: { itemId, sellerId, priceCents, currency, offerCents },
+    });
+    if (response.status === 429)
+      return { kind: 'rate_limited', retryAt: offerRetryAt(response.retryAfter) };
+    if (response.status !== 200 || !response.isJson) return invalid();
+    payload = JSON.parse(response.body);
+  } else {
+    const token = await readVintedCsrfToken(source);
+    if (!token) return invalid();
+    const response = await source.evaluate(
+      async ({ url, body, token, headers }) => {
+        if (location.origin !== 'https://www.vinted.de') return null;
+        const result = await fetch(url, {
+          method: 'POST',
+          credentials: 'include',
+          redirect: 'error',
+          headers: {
+            ...headers,
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': token,
+          },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(6000),
+        });
+        if (result.url !== url) return null;
+        return {
+          status: result.status,
+          retry: result.headers.get('retry-after'),
+          payload: result.status === 200 ? ((await result.json()) as unknown) : null,
+        };
+      },
+      {
+        url: buyerPricingUrl,
+        headers: buyerPricingHeaders,
+        body: buyerPricingBody(itemId, priceCents, offerCents),
+        token,
+      },
+    );
+    if (response?.status === 429)
+      return { kind: 'rate_limited', retryAt: offerRetryAt(response.retry) };
+    payload = response?.payload;
+  }
+  const totalCents = cents(record(payload)?.['total_price'], currency);
+  return parseBuyerResponse({
+    kind: 'pricing',
+    itemId,
+    originalPriceCents: priceCents,
+    currency,
+    offerCents,
+    totalCents,
+  });
+}
+
+export function buyerListingFromHtml(html: string, itemId: string) {
+  const scripts = Array.from(
+    html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi),
+    (match) => match[1]!,
+  );
+  return buyerListing(scripts, itemId);
+}
+
 async function readDirectBuyerItem(
   source: VintedDirectReader,
   itemId: string,
   accountId: string,
+  offerCents?: number,
 ): Promise<VintedBuyerResponse> {
   const article = await source.read('/items/' + itemId);
   if (article.status === 429)
     return { kind: 'rate_limited', retryAt: offerRetryAt(article.retryAfter) };
   if (article.status !== 200 || !article.isHtml) return invalid();
-  const scripts = Array.from(
-    article.body.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi),
-    (match) => match[1]!,
-  );
-  const listing = buyerListing(scripts, itemId);
+  const listing = buyerListingFromHtml(article.body, itemId);
   const { sellerId, priceCents, currency, canBuy } = listing;
   if (canBuy === null) return invalid();
   const age = parseVintedItemPagePublicationAgeLabel(article.body, itemId);
@@ -461,6 +539,7 @@ async function readDirectBuyerItem(
     /data-testid=["']item-shipping-banner-price["'][^>]{0,300}>\s*(ab \d+,\d{2}\s*€)\s*</i,
   )?.[1];
   const item = buyerItem(listing, itemId, age, canBuy && sellerId !== accountId, shipping ?? null);
+  if (offerCents !== undefined) return readBuyerPricing(source, item, offerCents);
   if (item.available && listing.canOffer && currency === 'EUR') {
     const response = await source.read(buyerOptionsUrl, {
       offer: { itemId, sellerId, priceCents, currency },
@@ -474,6 +553,12 @@ async function readDirectBuyerItem(
   return finishBuyerItem(source, item, true);
 }
 
+export function matchesBuyerAccount(current: unknown, accountId: string) {
+  return (
+    parseVintedAccountIdentity(current)?.id === accountId && !parseVintedAccountBan(current)?.banned
+  );
+}
+
 export async function readVintedBuyer(
   page: Page | VintedDirectReader,
   accountId: string,
@@ -483,10 +568,7 @@ export async function readVintedBuyer(
   async function checkAccount() {
     if (page instanceof VintedDirectReader) {
       const current = await readVintedJson(page, '/api/v2/users/current');
-      if (
-        parseVintedAccountIdentity(current)?.id !== accountId ||
-        parseVintedAccountBan(current)?.banned
-      )
+      if (!matchesBuyerAccount(current, accountId))
         throw new VintedBuyerIdentityError('Das gewählte Konto ist nicht verfügbar.');
       return;
     }
@@ -495,17 +577,24 @@ export async function readVintedBuyer(
     });
     if (!identity || identity === 'forbidden' || identity.id !== accountId) return invalid();
   }
-  if (!id(accountId) || (page instanceof VintedDirectReader && request.kind !== 'item'))
+  if (
+    !id(accountId) ||
+    (page instanceof VintedDirectReader && request.kind !== 'item' && request.kind !== 'pricing')
+  )
     return invalid();
   let result: VintedBuyerResponse;
   try {
     await checkAccount();
-    if (request.kind === 'item')
-      result =
-        page instanceof VintedDirectReader
-          ? await readDirectBuyerItem(page, request.itemId, accountId)
-          : await readVintedBuyerItemPage(page, request.itemId, accountId, true);
-    else if (request.kind === 'orders') {
+    if (request.kind === 'item' || request.kind === 'pricing') {
+      const offerCents = request.kind === 'pricing' ? request.offerCents : undefined;
+      if (page instanceof VintedDirectReader) {
+        result = await readDirectBuyerItem(page, request.itemId, accountId, offerCents);
+      } else {
+        result = await readVintedBuyerItemPage(page, request.itemId, accountId, !offerCents);
+        if (result.kind === 'item' && !result.item.rateLimited && offerCents !== undefined)
+          result = await readBuyerPricing(page, result.item, offerCents);
+      }
+    } else if (request.kind === 'orders') {
       const path =
         ordersUrl +
         'current-user/escrow-orders?page=' +

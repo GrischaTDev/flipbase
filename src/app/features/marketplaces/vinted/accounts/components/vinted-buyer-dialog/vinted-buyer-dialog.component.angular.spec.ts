@@ -4,7 +4,11 @@ import { provideRouter } from '@angular/router';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../../../e2e/support/marketplace-rendering';
 import { ConfirmDialogService } from '../../../../../../shared/components/confirm-dialog/confirm-dialog.service';
-import { VintedCheckoutService, type CheckoutState } from '../../services/vinted-checkout.service';
+import {
+  RetryableCheckoutOpenError,
+  VintedCheckoutService,
+  type CheckoutState,
+} from '../../services/vinted-checkout.service';
 import { VintedBuyerDialogComponent } from './vinted-buyer-dialog.component';
 
 const account = { connectionId: 'first', displayName: 'Käufer 1' };
@@ -94,6 +98,27 @@ describe('VintedBuyerDialogComponent', () => {
     expect(button('Zahlen').disabled).toBe(true);
     expect(root.textContent).toContain('Wähle eine Versandoption');
     expect(service.step).not.toHaveBeenCalled();
+  });
+
+  it('wiederholt nur den Kassenstart nach einem ausdrücklichen Klick und sperrt Doppelklicks', async () => {
+    service.open.mockRejectedValueOnce(
+      new RetryableCheckoutOpenError('Vinted hat die Kasse nicht geöffnet.'),
+    );
+    const { button, root, settle } = render();
+    await settle();
+    expect(root.querySelector('[role=alert]')?.textContent).toContain(
+      'Vinted hat die Kasse nicht geöffnet',
+    );
+    expect(service.open).toHaveBeenCalledOnce();
+    const retry = button('Wiederholen');
+    retry.click();
+    retry.click();
+    await settle();
+    expect(service.open).toHaveBeenCalledTimes(2);
+    expect(service.open).toHaveBeenLastCalledWith(account, listing);
+    expect(service.step).not.toHaveBeenCalled();
+    expect(button('Zahlen').disabled).toBe(false);
+    expect(root.textContent).not.toContain('Wiederholen');
   });
 
   it('übernimmt nur Vinteds Auswahl und aktualisiert nach dem Wechsel die Zahlung', async () => {
@@ -214,6 +239,7 @@ describe('VintedBuyerDialogComponent', () => {
     button('Versanddetails auswählen').click();
     await settle();
     expect(root.querySelector('[role=alert]')?.textContent).toContain('Versand nicht verfügbar');
+    expect(root.textContent).not.toContain('Wiederholen');
     expect(button('Zahlen').disabled).toBe(true);
     expect(button('Zahlungsart auswählen').disabled).toBe(true);
     const closed = vi.fn();
@@ -231,6 +257,7 @@ describe('VintedBuyerDialogComponent', () => {
     dialog.answer(true);
     await settle();
     expect(root.querySelector('[role=alert]')?.textContent).toContain('Zahlung unklar');
+    expect(root.textContent).not.toContain('Wiederholen');
     await fixture.componentInstance.confirmPayment();
     expect(dialog.request()).toBeNull();
     expect(service.step).toHaveBeenCalledTimes(1);

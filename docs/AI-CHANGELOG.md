@@ -4,6 +4,156 @@ Jede Sitzung bekommt einen Eintrag, auch eine reine Analyse. Neue Einträge steh
 
 Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, Änderung, tatsächlicher Prüfung und offenen Punkten. Einträge vor Dezember 2026 liegen im Git-Verlauf; ältere Einträge können auf inzwischen gelöschte Dokumente verweisen.
 
+## 2027-01-02 - Juna - Store-Freigabe für den Einrichtungsdialog geprüft
+
+- Google führt Flipbase 1.14.28 als öffentlich. Der [Link aus dem Dialog](https://chromewebstore.google.com/detail/fagliobkefmlpnlijmlmfajooiiidelb) öffnet den deutschen Eintrag des Anbieters Flipbase mit aktivem „Hinzufügen“.
+- Den Einrichtungsdialog mit dem aktuellen Hauptzweig zusammengeführt. Die neueren Kontoeinstellungen für Telefonnummern bleiben erhalten.
+- Alle 46 Browserfälle für Konten und Kontokacheln bestanden. Die lokale Einrichtung lief mit simulierten Antworten bei 1440 und 390 Pixeln vollständig im Dialog durch. Keine Installation oder Verbindung eines echten Vinted-Kontos vorgenommen.
+
+## 2027-01-02 - Juna - Bestellübersicht nach der Browserprüfung früher anzeigen
+
+- Mit dem freigegebenen Käuferkonto auf dem Server geprüft. Konto, Inserat und Transaktion gelangen direkt. Beim Aufbau des Entwurfs verlangte Vinted mit HTTP 403 eine Browserprüfung. Der Worker kennzeichnet diesen Rückweg in `Server-Timing` mit `checkout-build-denied`.
+- Die Kasse verwendet die geprüfte Antwort des Browsers für eine Vorschau und lädt dieselbe Bestellseite im Hintergrund. Die erste Auswahl wartet auf den Abgleich von Bestellung, Konto und Preis. Die Vorschau gibt keine Zahlung frei. Bei unvollständiger Antwort bleibt die vollständige Prüfung vor der Anzeige erhalten.
+- Zwei isolierte Live-Proben mit dem geänderten Kassenablauf ohne Veröffentlichung. Vom Start der Kassenanfrage bis zur Vorschau vergingen 13,88 und 15,61 Sekunden. Bei sofortiger Auswahl erschienen vier Zahlungsarten nach weiteren 5,50 und sieben Abholstellen nach weiteren 7,98 Sekunden. Keine Zahlung. Die Laufzeit ab dem Klick in der veröffentlichten Oberfläche steht noch aus.
+
+## 2027-01-02 - Juna - Updates der Browser-Erweiterung automatisch einreichen
+
+- Das Dienstkonto ist im Chrome Web Store verknüpft. GitHub erhält über Google Cloud nur für den Veröffentlichungsauftrag auf dem Hauptzweig ein kurzlebiges Token. Paketbau und Tests laufen getrennt.
+- Der PR prüft die Version der Erweiterung. Nach erfolgreichen Pflichtprüfungen reicht GitHub nur neue Pakete ein. Laufende Prüfungen bleiben erhalten. Google entscheidet über die Freigabe.
+- Paket, Versionsvergleich, Upload, verzögerte Antworten und Fehlermeldungen mit simulierten Store-Antworten geprüft. Die echte Anmeldung aus GitHub ist erst auf `master` möglich.
+- Vorabcheck bestanden (276 bestanden, 4 übersprungen). 424 Paket- und Erweiterungstests bestanden, das ZIP war bytegleich mit der Einreichung. Von sechs Fehlern im vollständigen Workflow-Testlauf bestanden fünf unter Linux. Auch dort fehlt auf dem unveränderten Hauptzweig die Registrierung der Vinted-Adresse `/api/v2/purchases/checkout/build`.
+
+## 2027-01-02 - Juna - Flipbase für Deutschland beim Chrome Web Store eingereicht
+
+- Das bestätigte Händlerprofil zeigt die Geschäftsnummer. Im Store stehen die unterstützten Marktplatzseiten. Google kann die Installation ohne Anmeldung prüfen. Benutzername und Passwort blieben leer.
+- Paket 1.14.28 aus `fb15833d5` gebaut. Nach Ergänzung fehlender Testdateien in der isolierten Kopie bestanden alle 422 ausgewählten Tests. Den Installationshinweis im ZIP mit simulierter Erweiterungslaufzeit geprüft, ohne echtes Marktplatzkonto.
+- Google bestätigte den Eingang. Die Veröffentlichung nach bestandener Prüfung ist aktiviert. Den Einrichtungsdialog erst nach Freigabe und Prüfung des Store-Links ausliefern, danach die Testanleitung anpassen.
+
+## 2027-01-02 - Juna - Vinted-Kasse direkt vorbereiten
+
+- Konto und Inserat werden parallel geprüft. Der Host bereitet nur für die gewählte Kombination aus Konto, Artikel, Verkäufer und Preis einen Entwurf vor. Die direkte Übersicht kann keine Zahlung auslösen. Bei der Auswahl übernimmt der Browser dieselbe Bestellung. Unklare Schreibversuche werden nicht wiederholt.
+- Bei Vinted mit dem freigegebenen Konto einen Paketshop bestätigt (2,19 s für die Aktualisierung), Google Pay ausgewählt und wieder PayPal angeklickt. Keine Zahlung. Die Zahlungsarten blieben aufgeklappt. Der Worker liest in diesem Fall das markierte Optionsfeld.
+- Die bisherige Flipbase-Kasse brauchte vom ersten erfassten Statusabruf bis zur Antwort mindestens 25,61 s, davon 16,11 s für die Kassenanfrage. Das Guthaben deckte den Betrag. Beim Wechsel zur Abholung konnte Flipbase die Auswahl nicht bestätigen. „Wähle eine Abholstelle“ wird nun als fehlende Auswahl erkannt.
+- Lokal die Direktanfragen, Berechtigungen, Abbrüche und den Wechsel zum isolierten Firefox mit Testantworten geprüft, auch bei vollständigem Guthaben. Der neue Worker kennzeichnet Dauer und Abrufweg in `Server-Timing`. Die Live-Messung in Flipbase setzt die Veröffentlichung von Worker, Broker und Sitzungsabbild voraus.
+
+## 2027-01-02 - Juna - Direktabruf der Vinted-Kasse untersuchen
+
+- [Laufzeiten, Vinted-Antworten und Grenzen des Direktabrufs](research/2027-01-02-vinted-direct-checkout.md) dokumentiert. Die produktive Flipbase-Kasse brauchte 18,40 s. Bei Vinted stimmten alle sechs Beträge aus Entwurf, Aktualisierung und sichtbarer Kasse überein. Keine Zahlung ausgelöst.
+- 47 Worker- und Browserfälle sowie vier lokale Proben bestanden. Der bestehende Direktabruf lehnt die Kassenwege vor dem Netzwerkzugriff ab. Ein Live-Test der serverseitigen Vorbereitung ohne Browser bleibt offen. Keine Funktionsänderung.
+
+## 2027-01-02 - Juna - Überholte Worker-Auslieferung wieder nachholbar
+
+- Nach dem KI-Studiolicht überholte ein weiterer Merge die Auslieferung des Marketplace-Workers. Der vorgesehene Auftrag „deploy-existing“ scheiterte, weil neuere Versionen des GitHub-Programms Protokolle mit Farbzeichen verweigern. Das Release-Skript lädt das Protokoll jetzt direkt von GitHub. Die Anmeldung geht dabei nicht an den Speicherlink.
+- Der Worker wurde mit Freigabe über den regulären Auftrag „release“ ausgerollt und auf dem Server bestätigt.
+- Geprüft: Tests für Farbzeichen, fehlende Anmeldung, Fehlantworten und Größenbegrenzung. Die Vorprüfung fand für den gescheiterten Auftrag lesend alle drei Abbilder. Ein echter Rollout über „deploy-existing“ steht noch aus.
+
+## 2027-01-02 - Juna - Freigabe und Nachprüfung der Vinted-Kasse vorbereiten
+
+- Den aktuellen Hauptzweig übernommen und die beiden Einträge zur Kasse neben dem Eintrag zu den Kontofiltern erhalten. Der lokale Entwicklungscheck und die gezielten Worker-Tests decken den Bestellentwurf ab. Der abschließende Live-Test erfolgt nach der Veröffentlichung ohne Zahlungsabschluss.
+
+## 2027-01-02 - Juna - Auswahl in der Vinted-Kasse abgleichen und Startseite überspringen
+
+- Vor der Korrektur dauerte der Sitzungsstart in zwei Live-Messungen 8,0 und 9,7 Sekunden, die anschließende Kassenanfrage 13,2 und 14,6 Sekunden. Die erneute Wahl derselben Abholstelle führte zu einem vermeintlichen Sitzungsablauf. Hauslieferung und ursprünglichen Dienst anschließend wiederhergestellt.
+- Die an Konto und Artikel gebundene Kasse lädt direkt das Inserat. Die Kontoprüfung läuft parallel zum Laden der Bedienelemente. Versanddienst, Lieferart, Preis und Zahlungsart werden mit der Auswahl abgeglichen. Bei ausbleibender Bestätigung liest der Worker dieselbe Bestellung einmal neu. Er wiederholt keinen Klick auf „Kaufen“ oder „Zahlen“.
+- Den veralteten Versandstand im isolierten Firefox nachgestellt. Verzögerte Preis- und Zahlungsänderungen sowie die erneute Wahl einer Abholstelle mit nachgestellten Vinted-Seiten geprüft. Die Live-Nachprüfung der Korrektur setzt die Veröffentlichung von Anwendung und Marketplace-Worker voraus. Keine Live-Zahlung.
+
+## 2027-01-02 - Juna - Versand und Zahlungsart in der Vinted-Kasse live geprüft
+
+- In Flipbase mit dem freigegebenen Konto zwei Inserate bis zur Bestellübersicht geprüft. Die Kasse öffnete sich bei beiden. Bei vollständiger Deckung durch das Guthaben blieb die Zahlungsart gesperrt.
+- Beim Wechsel zwischen DHL Päckchen und DHL Paket fehlte anschließend der Versanddienst und der alte Preis blieb stehen. Beim Wechsel zwischen PayPal und Google Pay zeigte Flipbase jeweils „Bankkarte“ an. „Zahlen“ blieb dabei aktiv. Erst nach erneutem Öffnen zeigte die Kasse die gewählte Option korrekt an. Bei weiteren Auswahlversuchen lief die Sitzung zweimal ab.
+- Ursprünglichen Versanddienst und Zahlungsart nach erneutem Öffnen bestätigt und die Feedansicht wiederhergestellt. Keine Bestellung oder Zahlung ausgelöst. Die Auswahl einer konkreten Abholstelle und der Zahlungsabschluss blieben ungeprüft. Keine Änderung am Anwendungscode.
+
+## 2027-01-02 - Juna - Gesperrte Vinted-Konten in allen Kontofiltern
+
+- Unter „Alle Konten“ steht das rote „Gesperrt“ jetzt auch in Übersicht, Bewertungen, Verlauf, Verkäufen, Entwürfen, Statistik und Versandscheinen sowie im Vinted-Filter im Versand. Alle zehn Filter verwenden dieselbe Kennzeichnung. Die Konten bleiben auswählbar.
+- In Chromium mit Testkonten alle zehn Menüs geöffnet, das gesperrte Konto ausgewählt und zu „Alle Konten“ zurückgewechselt. Tastatur, Touch-Emulation, Hell/Dunkel und AXE an den Filtern sowie zehn bestehende Browserfälle und 71 Tests zur Prüfauswahl bestanden. Kein Test auf einem echten Handy.
+
+## 2027-01-01 - Juna - Gesperrte Vinted-Konten im Postfach erkennen
+
+- Unter „Alle Konten“ zeigt das Postfach hinter gesperrten Konten dasselbe rote „Gesperrt“ wie der Kleiderschrank. Beide Auswahlmenüs lassen gleich viel Platz für den Namen und das Schild. Die Konten bleiben auswählbar.
+- Den fehlenden Hinweis im Komponententest nachgestellt. Mit lokalen und Cloud-Testkonten in Chromium das geöffnete Menü, den Kontowechsel und die Rückkehr zu „Alle Konten“ geprüft. Neun Browserfälle einschließlich Tastatur, Touch-Emulation, Hell/Dunkel und AXE bestanden. Kein Test auf einem echten Handy.
+- Der lokale Vorabcheck mit Angular-Bau und die 71 Tests zur Prüfauswahl bestanden.
+
+## 2027-01-01 - Juna - KI-Studiolicht und KI-Bilder beim Bearbeiten
+
+- „Farben angleichen“ per Umrechnung entfällt. Auf Nutzerwunsch ersetzt es das „KI-Studiolicht“ mit eigenem Bereich und 10 Credits je Foto. Die Bild-KI entwirft nur die Beleuchtung, Flipbase überträgt sie auf das Originalfoto. So kann die KI weder Artikel noch Schrift oder Muster verändern. Ein Referenzfoto ist freiwillig.
+- Ein KI-Tragebild ging beim Bearbeiten eines veröffentlichten Inserats beim Zurückgehen verloren. Es lässt sich jetzt als zusätzliches Foto übernehmen und wird beim Speichern zu Vinted hochgeladen. KI-Hintergrund und Studiolicht ersetzen das jeweilige Foto.
+- Jedes fertige KI-Bild liegt sofort in der Mediathek. Vor dem Verlassen mit offenem Ergebnis fragt das Studio nach. Die Bereiche stehen in voller Breite unter dem Titel.
+- Geprüft mit App-, Worker-, Edge-Function- und Datenbanktests, Schemaabgleich sowie Browserfällen auf Handy und Desktop in Hell und Dunkel samt AXE. Die Antworten der Bild-KI und die Vinted-Seiten waren nachgestellt. Ein echtes Foto mit der Bild-KI und ein echtes Vinted-Inserat stehen noch aus. Der Marketplace-Worker muss ausgerollt werden.
+- Ein KI-Legebild folgt später.
+
+## 2027-01-01 - Juna - Fotos und Artikeldetails beim Optimieren erneut prüfen
+
+- Der Vinted-Editor schickt beim Optimieren auch bei ausgefüllten Feldern alle vorhandenen Originalfotos (bis zu 20) und die Artikelangaben zur Prüfung. Eindeutige Korrekturen aus dem Artikelhinweis haben Vorrang. Mit Fotos gilt der bestehende Tarif für Bildanfragen.
+- Die Vorschau zeigt bisherige und vorgeschlagene Details einzeln. Wird die Kategorie abgewählt, gelten wieder die Auswahlwerte der bisherigen Kategorie. Die erste Vervollständigung und reine Textbearbeitung behalten ihren bisherigen Umfang.
+- Lokaler Vorabcheck mit Bau, Prüfauswahl, Docker-Kontext, 36 Deno-Tests und sieben Chromium-Fälle bestanden. Drei Unix-Prozesstests unter Windows übersprungen. Mit simulierten KI-Antworten vom Foto über zwei KI-Aufrufe bis zum gespeicherten Testentwurf mit korrigierter Kategorie und Farbe, abgewähltem Zustand und AXE geprüft. Keine Live-KI und keine Veröffentlichung.
+
+## 2027-01-01 - Juna - Artikelhinweise bei der Vinted-Optimierung geprüft
+
+- Beim Erstellen kann die KI leere Artikeldetails ergänzen. Bereits gesetzte Werte haben auch dann Vorrang, wenn der Artikelhinweis sie ausdrücklich korrigiert. Sind Kategorie, Marke, Größe, Zustand, Farbe und Material gefüllt, schickt der Editor beim Optimieren keine Fotos mehr mit.
+- Die Anfrage und die Auswertung mit einer simulierten KI-Antwort lokal geprüft. „Daunenjacke“ gelangte in den Titel, die gesetzte Kategorie „Steppjacken“ und die Farbe „Schwarz“ blieben bestehen. Bei leeren Feldern wurde „Weiß“ übernommen. Für „Daunenjacken“ reichte der Singular im Hinweis ohne Foto nicht aus, mit Bilddaten wurde die Kategorie übernommen.
+- Nur Analyse. Keine Live-Anfrage und keine Änderung am Inserat. Die Ursache der ursprünglichen Bilderkennung bleibt offen.
+
+## 2027-01-01 - Juna - Beträge der Vinted-Kasse einzeln prüfen
+
+- Vinted blendet den Hilfetext zwischen Gebührenlabel und Betrag über die Deckkraft aus. Die bisherige Textauswertung las ihn mit und brach deshalb die Vorbereitung der Kasse ab. Der Worker liest Artikel, Gebühr, Versand, Zwischensumme, Guthabenabzug und Restbetrag über die von Vinted gekennzeichneten Felder. Bei älteren Ansichten ignoriert er ausgeblendete Texte und Tooltips.
+- In Brave die bestehende Übersicht ohne Zahlung geprüft. Mit der anonymisierten Seitenstruktur im isolierten Firefox den Fehler reproduziert und durch Weglassen nur des Hinweises eingegrenzt. Nach der Korrektur lief die Vorbereitung in beiden Varianten durch. Geänderte Versandkosten vor der Bestätigung, unplausible Summen und ungültige Beträge bleiben gesperrt. Kein Kauf und kein Test des geänderten Workers im Livebetrieb.
+
+## 2027-01-01 - Juna - Gesperrte Vinted-Konten im Kleiderschrank erkennen
+
+- Unter „Alle Konten“ steht im Dropdown und in der mobilen Auswahl ein kleines rotes „Gesperrt“ hinter dem Kontonamen. Im geschlossenen Filter behält der Name seine Breite. Die Auswahl und das Einblenden gesperrter Inserate funktionieren wie bisher.
+- Eine ausstehende Kontoprüfung oder ein getrenntes Konto erhält kein Schild. Beim Schalter für gesperrte Konten können Screenreader jetzt auch die Anzahl vorlesen.
+- Der lokale Vorabcheck und die Tests zur Prüfauswahl bestanden. In Chromium mit Testkonten bei 320, 390 und 1440 Pixeln in Hell und Dunkel geprüft, einschließlich Kontowechsel, Tastatur, Touch und AXE. Kein Test auf einem echten Handy.
+
+## 2027-01-01 - Juna - Käuferangebote im Hintergrund und Vinted-Kasse
+
+- Angebotsdialog im Sniper und im Käuferchat beim Start schließen, laufenden Versand anzeigen und den Abgleich erst nach Bestätigung auslösen. Eine synchronisierte Ablehnung löst auch ohne neue Chatnachricht einmalig eine Meldung aus. Der Erstimport bleibt still.
+- „Zur Kasse“ trennt die Vorbereitung von der Zahlung. Vorbereitungsfehler bleiben nach dem Browserstopp unterscheidbar. Die Übersicht berücksichtigt nachgeladene Bestelldaten und direkt nebeneinander stehende Beträge. Hauptbild und Vorschauen folgen dem Fotoformat.
+- Den falschen Sitzungsfehler im Broker und das Laden der Preisübersicht in Firefox nachgestellt. Statuswechsel und Doppelschutz über den Datenbankimport, Schema und Migration im Abgleich geprüft. Die Vinted-Kasse in Brave ohne Zahlung geöffnet. Kein reales Angebot und kein Kauf. Der konkrete Fehler des früheren Liveversuchs bleibt offen. Pre-Fire und Verkäuferland in der Machbarkeitsanalyse eingeordnet.
+
+## 2027-01-01 - Juna - Langsame Worker-Browsergruppe in der CI aufgeteilt
+
+- Die Gruppe 1/4 der Worker-Browsertests wurde nach 15 Minuten abgebrochen, obwohl alle 58 Tests bestanden waren. Ursache war eine einzelne Testdatei mit rund 850 Sekunden Laufzeit, die intern nacheinander läuft. Sie ist jetzt fachlich in fünf Dateien geteilt: Veröffentlichen, Relist, Bestätigung, Speicherantwort und getrennter Tab.
+- Die Gewichte der Gruppen beruhen auf gemessenen CI-Zeiten. Ein Vertragstest meldet ungleiche Gruppen und Gewichte ohne Testdatei.
+- Geprüft: alle 39 Testfälle vorher und nachher vorhanden und lokal grün.
+
+## 2027-01-01 - Juna - Fotofarben angleichen und Optik beim Bearbeiten
+
+- Die Belichtungsautomatik des Handys färbt Fotos desselben Artikels unterschiedlich. Im Reiter „Optik“ gleicht „Farben angleichen“ Farbton und Helligkeit an ein Referenzfoto an, mit Vorher-/Nachher-Ansicht und Auswahl je Foto. Die Berechnung läuft im Browser ohne KI-Dienst und Credits. Neuer Regler „Tönung“ für grünliche und rötliche Fotos.
+- Der Reiter „Optik“ fehlte beim Bearbeiten veröffentlichter Inserate absichtlich, weil nur Zuschnitte gespeichert werden konnten. Jetzt lassen sich dort auch Farben, Filter, Rahmen und Größe speichern. Originale bleiben unverändert, nur die Ausgabe für Vinted ändert sich.
+- Die Prüfung auf Bearbeitungen übersah Anpassungen einzelner Fotos. Dadurch blieb „Zurücksetzen“ für die Reihe gesperrt.
+- Geprüft mit App-, Worker-, Erweiterungs- und Datenbanktests, Schemaabgleich sowie Browserfällen auf Handy und Desktop mit nachgestellten Fotos. Mit echten Handyfotos und einem echten Vinted-Inserat noch nicht geprüft. Der Marketplace-Worker muss ausgerollt und die Erweiterung auf 1.14.28 aktualisiert werden.
+- Ein KI-Legebild für faltige Artikel ist gewünscht und folgt später.
+
+## 2027-01-01 - Juna - Vinted-Angebotsbutton und Käuferschutz beim Verhandeln
+
+- Im angemeldeten Vinted-Dialog wechselte „bieten“ nach der Auswahl zu „4,50 € bieten“. Die bisherige Erkennung brach dann vor dem Versand ab. Flipbase prüft jetzt auch den Betrag auf dem Button. Bei einem Abbruch unterscheidet es die Preisgrenzen, das Öffnen des Dialogs, den Chat und die Preisbestätigung.
+- Beim Öffnen und bei unverändertem Artikelpreis nutzt die Vorschau den bekannten Gesamtbetrag. Bei geändertem Preis fragt sie Vinted im gewählten Konto nach dem Käuferschutz. Ohne passende Antwort entfällt die bisherige Schätzung. Die Abfrage legt keinen Chat an und sendet nichts.
+- Vinted zeigte für den 5-€-Artikel zunächst 5,95 € und für 4,50 € dann 5,43 € inklusive Gebühr. Den früheren Abbruch im isolierten Firefox reproduziert und den einmaligen Versand samt Bestätigung im Chat mit nachgestellten Antworten geprüft. Direktabruf, Kontobindung, Preiswechsel, Sniper und Postfach mit Testdaten geprüft, einschließlich Handy, Desktop und AXE. Kein echtes Angebot, keine Nachricht und kein Kauf. Die neue Preisabfrage aus dem Worker ist noch nicht mit einem echten Konto bestätigt.
+
+## 2027-01-01 - Juna - Telefonnummern der Vinted-Konten verschlüsselt speichern
+
+- Die bisherige Zugriffsbeschränkung ließ die Nummern in der Tabelle als Klartext stehen. Die Migration verschlüsselt alle bestehenden Einträge in derselben Transaktion. Neue und geänderte Nummern werden vor dem Speichern verschlüsselt. Der zufällige Schlüssel liegt in Supabase Vault.
+- Die bisherige Schnittstelle bleibt über eine Ansicht erhalten. Nur der jeweilige Inhaber bekommt die Nummer entschlüsselt. Die Oberfläche bleibt unverändert. Berechtigte Datenbankadministratoren mit Zugriff auf Vault können die Daten weiterhin entschlüsseln.
+- Die Umstellung mit zwei Testnummern einschließlich Vorwahl und führender Null in isolierter Supabase geprüft. Über PostgREST die bisherigen Lese- und Schreibwege sowie den Fremdzugriff getestet. Die produktive Umstellung erfolgt erst mit dem Release. Ältere Sicherungen bleiben unverändert.
+
+## 2027-01-01 - Juna - Preisfeld im Vinted-Angebot rechts ausrichten
+
+- „Dein Preis“ steht rechts über den Beträgen. Der Maximalrabatt bleibt links als Textbutton ohne gelbe Fläche bedienbar, auch nach der Auswahl.
+- In vier Browserfällen auf Handy und Desktop im hellen und dunklen Modus die Ausrichtung, den übernommenen Mindestpreis, die Fehleranzeige und AXE geprüft. Der Versand war simuliert.
+
+## 2027-01-01 - Juna - Vinted-Angebote und Markieren über den Dialogrand
+
+- Vinteds Angebotsknopf heißt im geprüften Konto „bieten“. Der Worker erwartete „Bieten“ und meldete selbst bei fehlgeschlagenen Vorprüfungen einen nicht verfügbaren Artikel. Er wartet nun im richtigen Angebotsdialog auf die freigegebene Aktion und unterscheidet blockierte Artikel, abgebrochene Vorbereitung und unklaren Versand. Keine automatische Wiederholung.
+- Beim Kontowechsel bleiben Fotos und Verkäuferprofil sichtbar. Versand, Limit und Aktionen richten sich ausschließlich nach dem neu geprüften Konto. Der Maximalrabatt übernimmt Vinteds Mindestbetrag centgenau. Das Preisfeld ist schmaler, der Versand zeigt Fortschritt und erst nach Bestätigung einen grünen Haken.
+- Die gemeinsame Dialogsteuerung unterscheidet Markieren über den Rand von einem Klick auf den Hintergrund. Beide Fehler vor der Korrektur reproduziert. Anbieterablauf mit isoliertem Firefox und nachgestellten Antworten, Sniper und Postfach mit Maus, Touch und AXE geprüft. Den echten Vinted-Dialog ohne Versand angesehen. Keine echten Angebote oder Nachrichten gesendet und nichts gekauft.
+
+## 2027-01-01 - Juna - Private Telefonnummer je Vinted-Konto hinterlegen
+
+- Im angemeldeten Konto liefert der Profilabruf nur den Bestätigungsstatus. Die Account-Einstellungen beziehen die maskierte Nummer über einen separaten Lesezugriff. Eine vollständige Anmeldenummer war darüber nicht verfügbar. Versandangaben sind kein verlässlicher Ersatz.
+- Inhaber können in der Übersicht, den Kontodetails und den Kontoeinstellungen eine Nummer hinzufügen, ändern oder durch Leeren und Speichern entfernen. Sie bleibt getrennt vom geteilten Profil und vom Vinted-Abgleich. Beim Entfernen der Kontoverbindung wird die Nummer gelöscht.
+- Profil und Einstellungen bei Vinted nur lesend geprüft. Migration, Schemaabgleich und Zugriffsrechte in einer isolierten Datenbank geprüft. Mit Testdaten auf Handy- und Desktopbreite Eingabe, Speicherfehler, Bearbeitung, Entfernen, Fokus und Barrierefreiheit geprüft. Bei den Tests zur Kontoerstellung die dekorativen Logos vom Browserbild unterschieden und die Wartezeit an die simulierte Anmeldebestätigung angepasst. Die produktive Freigabe steht aus.
+
 ## 2027-01-01 - Juna - Offene Sniper-Dialoge beim Aktualisieren erhalten
 
 - Eine erneuerte Anmeldung desselben Nutzers entfernte den Feed samt Dialog. Der Feed reagiert jetzt nur auf einen tatsächlichen Wechsel von Nutzer oder Arbeitsbereich. Neue Antworten zum selben Konto und Artikel erhalten den Entwurf beim Verhandeln und Schreiben. Ein Kontowechsel verwirft ihn weiterhin.

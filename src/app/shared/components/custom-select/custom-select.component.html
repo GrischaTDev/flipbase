@@ -215,7 +215,7 @@
             <span class="w-2 h-2 rounded-full shrink-0" [class]="option.badgeClass"></span>
           }
           <span class="truncate">{{ option.label }}</span>
-          @if (option.badge; as badge) {
+          @if (option.listBadge ?? option.badge; as badge) {
             <app-badge class="shrink-0" [tone]="badge.tone">{{ badge.text }}</app-badge>
           }
         </div>

@@ -16,7 +16,7 @@ interface PhotoOptions {
   request: typeof fetch;
 }
 const UUID_HEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_PNG_BYTES = 15 * 1024 * 1024;
+const MAX_ASSET_BYTES = 15 * 1024 * 1024;
 function invalid(): Error {
   return new Error('Das Foto konnte nicht geladen werden.');
 }
@@ -208,17 +208,19 @@ export async function loadMarketplaceListingPhoto(
   }
 }
 
-export async function loadMarketplaceListingPhotoPng(
+/** Masken und fertige Bilddateien liegen unter einer zufälligen Kennung im eigenen Arbeitsbereich. */
+export async function loadMarketplaceListingPhotoAsset(
   options: PhotoOptions,
   bucket: 'marketplace-listing-masks' | 'marketplace-listing-backgrounds',
   workspaceId: string,
   assetId: string,
   authorize: () => Promise<boolean>,
+  mimeType: 'image/png' | 'image/jpeg' = 'image/png',
 ): Promise<Uint8Array> {
   try {
     if (!UUID_HEX.test(workspaceId) || !UUID_HEX.test(assetId)) throw invalid();
     const url = new URL(
-      `/storage/v1/object/${bucket}/${encodeURIComponent(workspaceId)}/${encodeURIComponent(assetId.toLowerCase())}.png`,
+      `/storage/v1/object/${bucket}/${encodeURIComponent(workspaceId)}/${encodeURIComponent(assetId.toLowerCase())}.${mimeType === 'image/png' ? 'png' : 'jpg'}`,
       options.url,
     );
     if (
@@ -242,15 +244,15 @@ export async function loadMarketplaceListingPhotoPng(
       response.status !== 200 ||
       response.redirected ||
       !response.body ||
-      response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'image/png' ||
+      response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== mimeType ||
       (length !== null &&
-        (!/^[0-9]+$/.test(length) || Number(length) < 1 || Number(length) > MAX_PNG_BYTES))
+        (!/^[0-9]+$/.test(length) || Number(length) < 1 || Number(length) > MAX_ASSET_BYTES))
     ) {
       await response.body?.cancel().catch(() => undefined);
       throw invalid();
     }
-    const bytes = await readBoundedStream(response.body, MAX_PNG_BYTES);
-    if (!matchesImageType(bytes, 'image/png')) throw invalid();
+    const bytes = await readBoundedStream(response.body, MAX_ASSET_BYTES);
+    if (!matchesImageType(bytes, mimeType)) throw invalid();
     return bytes;
   } catch {
     throw invalid();

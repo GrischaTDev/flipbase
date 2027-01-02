@@ -1,0 +1,178 @@
+<section aria-labelledby="vinted-studio-light-title" class="min-w-0 space-y-4">
+  @if (viewState() === 'configure') {
+    <div class="fb-wizard-panel-enter space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <h2 id="vinted-studio-light-title" class="text-sm font-semibold">KI-Studiolicht</h2>
+        @if (status(); as message) {
+          <p
+            role="status"
+            class="rounded-full border border-fb-success-border bg-fb-success-surface px-2.5 py-0.5 text-xs font-medium text-fb-success"
+          >
+            {{ message }}
+          </p>
+        }
+      </div>
+
+      @if (hasSeries()) {
+        <div role="group" aria-labelledby="vinted-studio-light-scope" class="space-y-1.5">
+          <p id="vinted-studio-light-scope" class="text-body font-medium">Anwenden auf</p>
+          <div class="grid grid-cols-3 gap-0.5 rounded-lg border border-fb-line bg-fb-well p-0.5">
+            <app-button
+              variant="segment"
+              size="slim"
+              [ariaPressed]="scope() === 'all'"
+              [disabled]="locked()"
+              [fullWidth]="true"
+              (clicked)="selectScope('all')"
+              >Alle</app-button
+            >
+            <app-button
+              variant="segment"
+              size="slim"
+              [ariaPressed]="scope() === 'selection'"
+              ariaControls="vinted-studio-photo-selection"
+              [disabled]="locked()"
+              [fullWidth]="true"
+              (clicked)="selectScope('selection')"
+              >Auswählen</app-button
+            >
+            <app-button
+              variant="segment"
+              size="slim"
+              [ariaPressed]="scope() === 'single'"
+              [disabled]="locked()"
+              [fullWidth]="true"
+              (clicked)="selectScope('single')"
+              >Dieses Foto</app-button
+            >
+          </div>
+        </div>
+
+        <app-custom-select
+          label="Referenzfoto"
+          ariaLabel="Referenzfoto"
+          [options]="referenceOptions()"
+          [value]="referenceKey()"
+          [disabled]="locked()"
+          (valueChange)="selectReference($event)"
+        />
+      }
+
+      <div
+        role="group"
+        aria-label="Studiolicht erstellen"
+        aria-describedby="vinted-studio-light-credits"
+        class="space-y-2 border-t border-fb-line pt-3"
+      >
+        <app-button
+          data-studio-light-generate
+          size="comfortable"
+          variant="ai-action"
+          [fullWidth]="true"
+          [icon]="icons.generate"
+          [disabled]="!canGenerate()"
+          (clicked)="generate()"
+          >Studiolicht anwenden</app-button
+        >
+        <p
+          id="vinted-studio-light-credits"
+          [attr.aria-live]="scope() === 'selection' ? 'polite' : null"
+          class="min-h-4 text-center text-xs text-fb-text-secondary"
+        >
+          {{ creditEstimate() }}
+        </p>
+      </div>
+
+      @if (error(); as message) {
+        <p
+          role="alert"
+          class="rounded-lg border border-fb-critical-border bg-fb-critical-surface p-2.5 text-sm text-fb-critical"
+        >
+          {{ message }}
+        </p>
+      }
+    </div>
+  } @else if (viewState() === 'processing') {
+    <div class="fb-wizard-panel-enter space-y-4">
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h2 id="vinted-studio-light-title" class="text-sm font-semibold">
+            Studiolicht wird erstellt
+          </h2>
+          <p role="status" class="text-xs text-fb-text-secondary">
+            {{ completedCount() }} von {{ totalCount() }} fertig
+          </p>
+        </div>
+        <span
+          class="shrink-0 rounded-full border border-fb-border-subtle bg-fb-subtle px-2 py-0.5 text-xs font-medium tabular-nums text-fb-text-secondary"
+        >
+          {{ progressPercent() }} %
+        </span>
+      </div>
+      <div class="h-1.5 w-full overflow-hidden rounded-full bg-fb-well" aria-hidden="true">
+        <div
+          class="h-full rounded-full transition-all duration-500"
+          [style.width.%]="progressPercent()"
+          style="background: linear-gradient(90deg, var(--fb-ai-stroke), var(--fb-primary))"
+        ></div>
+      </div>
+      <app-vinted-photo-result-tiles
+        [tiles]="tiles()"
+        (opened)="tileLightboxRequested.emit($event.key)"
+      />
+      <div class="flex justify-end border-t border-fb-line pt-3">
+        <app-button size="slim" variant="ghost" [icon]="icons.close" (clicked)="abortGeneration()"
+          >Abbrechen</app-button
+        >
+      </div>
+    </div>
+  } @else {
+    <div class="fb-wizard-panel-enter space-y-4">
+      <h2 id="vinted-studio-light-title" class="text-sm font-semibold">KI-Studiolicht</h2>
+      @if (failureText(); as message) {
+        <div
+          class="flex items-start gap-2 rounded-xl border border-fb-critical-border bg-fb-critical-surface p-3 text-xs text-fb-critical"
+        >
+          <svg [lucideIcon]="icons.alert" class="mt-0.5 size-4 shrink-0" aria-hidden="true"></svg>
+          <p role="alert" class="min-w-0 whitespace-pre-line">{{ message }}</p>
+        </div>
+      } @else {
+        <p role="status" class="text-sm font-medium text-fb-success">
+          {{ completedCount() === 1 ? '1 Foto fertig' : completedCount() + ' Fotos fertig' }}
+        </p>
+      }
+      <app-vinted-photo-result-tiles
+        [tiles]="tiles()"
+        [reviewing]="true"
+        resultDescription="im Studiolicht"
+        [retryDisabled]="locked()"
+        (opened)="inspect($event)"
+        (toggled)="toggleIncluded($event)"
+        (retried)="generate($event)"
+      />
+      <div class="space-y-2 border-t border-fb-line pt-3">
+        <app-button
+          data-studio-light-accept
+          size="md"
+          variant="primary"
+          [fullWidth]="true"
+          [icon]="icons.accept"
+          [disabled]="includedCount() === 0 || locked()"
+          (clicked)="accept()"
+          >{{
+            includedCount() > 1 ? includedCount() + ' Bilder übernehmen' : 'Studiolicht übernehmen'
+          }}</app-button
+        >
+        <app-button
+          size="slim"
+          variant="ghost"
+          [fullWidth]="true"
+          [icon]="icons.discard"
+          [disabled]="locked()"
+          (clicked)="discard()"
+          >Verwerfen</app-button
+        >
+      </div>
+    </div>
+  }
+</section>

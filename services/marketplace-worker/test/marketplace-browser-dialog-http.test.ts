@@ -62,6 +62,7 @@ test('the account dialog accepts only fixed account page targets', async () => {
   for (const target of [
     'vinted_buy:123:456',
     'vinted_preview:123:456',
+    'vinted_checkout:123:456',
     'vinted_offer:123:456',
     'vinted_offer:123:456:899:1200',
   ])
@@ -76,6 +77,8 @@ test('the account dialog accepts only fixed account page targets', async () => {
     'vinted_preview:0:456',
     'vinted_preview:123:456:899',
     'vinted_preview:123:456/payment',
+    'vinted_checkout:123:456/payment',
+    'vinted_checkout:0:456',
     'vinted_buy:123:456?url=https://example.com',
     'vinted_offer:123:456:0:1200',
     'vinted_offer:123:456:899',

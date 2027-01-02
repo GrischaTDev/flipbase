@@ -1,5 +1,6 @@
 export type VintedBuyerRequest =
   | { kind: 'item'; itemId: string }
+  | { kind: 'pricing'; itemId: string; offerCents: number }
   | { kind: 'orders'; page: number }
   | { kind: 'order'; orderId: string };
 
@@ -26,6 +27,10 @@ export type VintedBuyerReceipt =
         | 'price_changed'
         | 'unavailable'
         | 'unconfirmed'
+        | 'offer_options'
+        | 'offer_dialog'
+        | 'offer_chat'
+        | 'offer_price'
         | 'invalid_target'
         | 'forbidden';
       retryAt?: string | null;
@@ -97,6 +102,14 @@ export interface VintedBuyerOrderDetail {
 
 export type VintedBuyerResponse =
   | { kind: 'item'; item: VintedBuyerItem }
+  | {
+      kind: 'pricing';
+      itemId: string;
+      originalPriceCents: number;
+      offerCents: number;
+      totalCents: number;
+      currency: 'EUR';
+    }
   | { kind: 'orders'; orders: VintedBuyerOrder[]; hasMore: boolean }
   | { kind: 'order'; order: VintedBuyerOrderDetail }
   | { kind: 'rate_limited'; retryAt: string | null };
@@ -331,6 +344,10 @@ export function parseBuyerReceipt(input: unknown): VintedBuyerReceipt {
   const errorCode = value['errorCode'];
   if (
     errorCode !== 'unconfirmed' &&
+    errorCode !== 'offer_options' &&
+    errorCode !== 'offer_dialog' &&
+    errorCode !== 'offer_chat' &&
+    errorCode !== 'offer_price' &&
     errorCode !== 'rate_limited' &&
     errorCode !== 'unavailable' &&
     errorCode !== 'price_changed' &&
@@ -343,6 +360,11 @@ export function parseBuyerReceipt(input: unknown): VintedBuyerReceipt {
 
 export function parseBuyerRequest(input: unknown): VintedBuyerRequest {
   const value = record(input);
+  if (value['kind'] === 'pricing') {
+    const offerCents = count(value['offerCents']);
+    if (Object.keys(value).length !== 3 || !offerCents || offerCents > 999999999) return invalid();
+    return { kind: 'pricing', itemId: id(value['itemId']), offerCents };
+  }
   if (Object.keys(value).length !== 2) return invalid();
   switch (value['kind']) {
     case 'item':
@@ -405,6 +427,26 @@ export function parseBuyerResponse(input: unknown): VintedBuyerResponse {
         orders: list(value['orders'], 20).map(parseOrder),
         hasMore: bool(value['hasMore']),
       };
+    case 'pricing': {
+      const offerCents = count(value['offerCents']);
+      const originalPriceCents = count(value['originalPriceCents']);
+      const totalCents = count(value['totalCents']);
+      if (
+        value['currency'] !== 'EUR' ||
+        !originalPriceCents ||
+        !offerCents ||
+        totalCents < offerCents
+      )
+        return invalid();
+      return {
+        kind: 'pricing',
+        itemId: id(value['itemId']),
+        originalPriceCents,
+        offerCents,
+        totalCents,
+        currency: 'EUR',
+      };
+    }
     case 'item': {
       const item = record(value['item']);
       const rating = item['sellerRating'];

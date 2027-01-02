@@ -52,6 +52,24 @@ revoke all on function public.marketplace_listing_content_valid(jsonb) from publ
 grant execute on function public.marketplace_listing_content_valid(jsonb) to authenticated, service_role;
 
 -- Bearbeitung beschreibt ausschließlich die Vinted-Ausgabe; gespeicherte Quelldateien bleiben unverändert.
+-- Acht feste Regler und die optionale Tönung zwischen Grün und Magenta.
+create or replace function public.marketplace_listing_photo_adjustment_valid(p_adjustment jsonb)
+returns boolean language sql immutable security invoker set search_path='' as $$
+  select case when jsonb_typeof(p_adjustment) is distinct from 'object' then false
+    when p_adjustment-array['exposure','contrast','warmth','tint','saturation','sharpness','denoise','straighten','flipX']<>'{}'::jsonb
+      or not (p_adjustment ?& array['exposure','contrast','warmth','saturation','sharpness','denoise','straighten','flipX'])
+      or jsonb_typeof(p_adjustment->'flipX')<>'boolean'
+      or exists(select 1 from jsonb_each(p_adjustment-'flipX') where jsonb_typeof(value)<>'number') then false
+    else not exists(select 1 from jsonb_each_text(p_adjustment-'flipX') entry
+      where case entry.key
+        when 'straighten' then entry.value::numeric*2<>trunc(entry.value::numeric*2) or entry.value::numeric not between -15 and 15
+        when 'sharpness' then entry.value::numeric<>trunc(entry.value::numeric) or entry.value::numeric not between 0 and 100
+        when 'denoise' then entry.value::numeric<>trunc(entry.value::numeric) or entry.value::numeric not between 0 and 100
+        else entry.value::numeric<>trunc(entry.value::numeric) or entry.value::numeric not between -50 and 50 end) end;
+$$;
+revoke all on function public.marketplace_listing_photo_adjustment_valid(jsonb) from public,anon;
+grant execute on function public.marketplace_listing_photo_adjustment_valid(jsonb) to authenticated,service_role;
+
 create or replace function public.marketplace_listing_photo_options_valid(p_options jsonb,p_image_ids bigint[])
 returns boolean language plpgsql immutable security invoker set search_path='' as $$
 declare v_key text; v_crop jsonb; v_adj jsonb; v_calm jsonb; v_replacement jsonb;
@@ -69,29 +87,12 @@ begin
       or (v_crop->>'width')::numeric<=0 or (v_crop->>'height')::numeric<=0 or (v_crop->>'x')::numeric+(v_crop->>'width')::numeric>1.000000001
       or (v_crop->>'y')::numeric+(v_crop->>'height')::numeric>1.000000001 then return false; end if;
   end loop;
-  if p_options ? 'adjustments' then
-    v_adj:=p_options->'adjustments';
-    if jsonb_typeof(v_adj)<>'object' or (select count(*) from jsonb_object_keys(v_adj))<>8
-      or not (v_adj ?& array['exposure','contrast','warmth','saturation','sharpness','denoise','straighten','flipX'])
-      or jsonb_typeof(v_adj->'flipX')<>'boolean'
-      or exists(select 1 from unnest(array['exposure','contrast','warmth','saturation','sharpness','denoise','straighten']) k where jsonb_typeof(v_adj->k)<>'number')
-      or exists(select 1 from unnest(array['exposure','contrast','warmth','saturation']) k where (v_adj->>k)::numeric<>trunc((v_adj->>k)::numeric) or (v_adj->>k)::numeric not between -50 and 50)
-      or exists(select 1 from unnest(array['sharpness','denoise']) k where (v_adj->>k)::numeric<>trunc((v_adj->>k)::numeric) or (v_adj->>k)::numeric not between 0 and 100)
-      or ((v_adj->>'straighten')::numeric*2)<>trunc((v_adj->>'straighten')::numeric*2)
-      or (v_adj->>'straighten')::numeric not between -15 and 15 then return false; end if;
-  end if;
+  if p_options ? 'adjustments' and not public.marketplace_listing_photo_adjustment_valid(p_options->'adjustments') then return false; end if;
   if p_options ? 'photoAdjustments' then
     if jsonb_typeof(p_options->'photoAdjustments')<>'object' then return false; end if;
     for v_key,v_adj in select key,value from jsonb_each(p_options->'photoAdjustments') loop
       if v_key !~ '^[1-9][0-9]{0,18}$' or not (v_key::bigint=any(p_image_ids))
-        or jsonb_typeof(v_adj)<>'object' or (select count(*) from jsonb_object_keys(v_adj))<>8
-        or not (v_adj ?& array['exposure','contrast','warmth','saturation','sharpness','denoise','straighten','flipX'])
-        or jsonb_typeof(v_adj->'flipX')<>'boolean'
-        or exists(select 1 from unnest(array['exposure','contrast','warmth','saturation','sharpness','denoise','straighten']) k where jsonb_typeof(v_adj->k)<>'number')
-        or exists(select 1 from unnest(array['exposure','contrast','warmth','saturation']) k where (v_adj->>k)::numeric<>trunc((v_adj->>k)::numeric) or (v_adj->>k)::numeric not between -50 and 50)
-        or exists(select 1 from unnest(array['sharpness','denoise']) k where (v_adj->>k)::numeric<>trunc((v_adj->>k)::numeric) or (v_adj->>k)::numeric not between 0 and 100)
-        or ((v_adj->>'straighten')::numeric*2)<>trunc((v_adj->>'straighten')::numeric*2)
-        or (v_adj->>'straighten')::numeric not between -15 and 15 then return false; end if;
+        or not public.marketplace_listing_photo_adjustment_valid(v_adj) then return false; end if;
     end loop;
   end if;
   if p_options ? 'backgroundCalm' then

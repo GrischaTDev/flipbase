@@ -1,5 +1,6 @@
 @let account = buyer.selected();
-@let listing = detail();
+@let listing = displayItem();
+@let current = detail();
 @let mode = action();
 <ng-template #sellerProfile>
   @if (listing && (listing.sellerName || listing.sellerReviews !== null)) {
@@ -24,21 +25,22 @@
     </div>
   }
 </ng-template>
-@if (account && listing && mode === 'buy') {
+@if (account && current && mode === 'buy') {
   <app-vinted-buyer-dialog
     [account]="account"
-    [item]="listing"
+    [item]="current"
     (closed)="action.set(null)"
     (finished)="closed.emit()"
   />
-} @else if (account && listing && (mode === 'message' || mode === 'offer')) {
+} @else if (account && current && (mode === 'message' || mode === 'offer')) {
   <app-vinted-buyer-contact
     [account]="account"
-    [item]="listing"
+    [item]="current"
     [mode]="mode"
     [originalTotalCents]="originalTotalCents()"
     (closed)="action.set(null)"
     (sent)="sent()"
+    (offerStarted)="sent()"
   />
 } @else {
   <app-modal-shell
@@ -69,12 +71,14 @@
       @if (choosing()) {
         <div class="flex min-w-0 items-center gap-4">
           @if (activeImage(); as image) {
-            <img
-              class="h-32 w-24 shrink-0 rounded-lg bg-fb-surface object-contain"
-              [src]="image"
-              [alt]="item().title"
-              (error)="imageFailed(image)"
-            />
+            <div class="flex h-32 w-24 shrink-0 items-center justify-center">
+              <img
+                class="h-auto max-h-full w-auto max-w-full rounded-lg"
+                [src]="image"
+                [alt]="item().title"
+                (error)="imageFailed(image)"
+              />
+            </div>
           }
           <div class="min-w-0 space-y-2">
             <h3 class="line-clamp-2 text-title font-semibold text-fb-text-primary">
@@ -145,6 +149,10 @@
               <app-button variant="secondary" size="slim" (clicked)="buyer.accounts.reload()"
                 >Erneut laden</app-button
               >
+            } @else if (details.isLoading()) {
+              <span class="inline-flex items-center gap-2" role="status">
+                <app-loading-indicator /> Käuferkonto wird geprüft …
+              </span>
             } @else if (details.error()) {
               <span role="alert" class="text-fb-critical">{{ issue() }}</span>
               <app-button
@@ -162,12 +170,12 @@
               >
             } @else if (account?.executionMode === 'local') {
               <span>Wähle für den Kauf in Flipbase ein Cloud-Konto.</span>
-            } @else if ((listing && !listing.available) || item().is_hidden) {
+            } @else if ((current && !current.available) || item().is_hidden) {
               <app-badge tone="caution">Nicht kaufbar</app-badge>
-            } @else if (listing?.rateLimited) {
+            } @else if (current?.rateLimited) {
               <span role="alert" class="text-fb-critical"
                 >Angebote vorübergehend gesperrt.
-                @if (listing?.retryAt; as retryAt) {
+                @if (current?.retryAt; as retryAt) {
                   Erneut ab {{ retryAt | date: 'dd.MM.yyyy, HH:mm:ss' }}.
                 }
               </span>
@@ -178,7 +186,7 @@
                 (clicked)="details.reload()"
                 >Neu prüfen</app-button
               >
-            } @else if (listing?.options; as options) {
+            } @else if (current?.options; as options) {
               @if (options.remaining === 0) {
                 <span class="text-fb-critical"
                   >Tageslimit erreicht · 0 von {{ options.limit }} Angeboten übrig</span
@@ -202,46 +210,45 @@
         <div class="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
           <!-- Image Gallery -->
           <div class="flex min-w-0 flex-row-reverse items-start justify-center gap-3">
-            <div
-              class="relative flex min-w-0 max-w-96 flex-1 items-center justify-center overflow-hidden rounded-xl"
-              [class]="activeImage() ? 'aspect-4/5' : ''"
-            >
+            <div class="flex min-w-0 max-w-96 flex-1 justify-center">
               @if (activeImage(); as currentSrc) {
-                <img
-                  [src]="currentSrc"
-                  [alt]="'Großansicht: ' + item().title"
-                  class="absolute inset-0 h-full w-full object-contain"
-                  (error)="imageFailed(currentSrc)"
-                />
-                @if (validImages().length > 1) {
-                  <app-button
-                    class="absolute left-2.5 top-1/2 -translate-y-1/2"
-                    variant="image-overlay"
-                    shape="circle"
-                    density="compact"
-                    size="search"
-                    [icon]="icons.prev"
-                    [iconOnly]="true"
-                    ariaLabel="Vorheriges Bild"
-                    (clicked)="prevImage()"
+                <div class="relative max-w-full overflow-hidden rounded-xl">
+                  <img
+                    [src]="currentSrc"
+                    [alt]="'Großansicht: ' + item().title"
+                    class="block h-auto max-h-128 w-auto max-w-full"
+                    (error)="imageFailed(currentSrc)"
                   />
-                  <app-button
-                    class="absolute right-2.5 top-1/2 -translate-y-1/2"
-                    variant="image-overlay"
-                    shape="circle"
-                    density="compact"
-                    size="search"
-                    [icon]="icons.next"
-                    [iconOnly]="true"
-                    ariaLabel="Nächstes Bild"
-                    (clicked)="nextImage()"
-                  />
-                  <div
-                    class="absolute bottom-2.5 left-1/2 -translate-x-1/2 rounded-full bg-fb-scrim/65 px-2.5 py-0.5 text-xs text-white backdrop-blur-xs"
-                  >
-                    {{ activeImageIndex() + 1 }} / {{ validImages().length }}
-                  </div>
-                }
+                  @if (validImages().length > 1) {
+                    <app-button
+                      class="absolute left-2.5 top-1/2 -translate-y-1/2"
+                      variant="image-overlay"
+                      shape="circle"
+                      density="compact"
+                      size="search"
+                      [icon]="icons.prev"
+                      [iconOnly]="true"
+                      ariaLabel="Vorheriges Bild"
+                      (clicked)="prevImage()"
+                    />
+                    <app-button
+                      class="absolute right-2.5 top-1/2 -translate-y-1/2"
+                      variant="image-overlay"
+                      shape="circle"
+                      density="compact"
+                      size="search"
+                      [icon]="icons.next"
+                      [iconOnly]="true"
+                      ariaLabel="Nächstes Bild"
+                      (clicked)="nextImage()"
+                    />
+                    <div
+                      class="absolute bottom-2.5 left-1/2 -translate-x-1/2 rounded-full bg-fb-scrim/65 px-2.5 py-0.5 text-xs text-white backdrop-blur-xs"
+                    >
+                      {{ activeImageIndex() + 1 }} / {{ validImages().length }}
+                    </div>
+                  }
+                </div>
               } @else {
                 <div class="flex h-48 items-center justify-center text-sm text-fb-text-muted">
                   Kein Artikelbild verfügbar
@@ -267,14 +274,14 @@
                           ? 'border-fb-primary ring-2 ring-fb-primary'
                           : 'border-fb-border opacity-70 hover:opacity-100'
                       "
-                      class="relative aspect-4/5 w-full shrink-0 cursor-pointer overflow-hidden rounded-lg border transition-opacity"
+                      class="relative w-full shrink-0 cursor-pointer overflow-hidden rounded-lg border transition-opacity"
                       [attr.aria-pressed]="activeImageIndex() === i"
                       [attr.aria-label]="'Bild ' + (i + 1) + ' anzeigen'"
                     >
                       <img
                         [src]="img"
                         [alt]="'Vorschau ' + (i + 1)"
-                        class="absolute inset-0 h-full w-full object-contain"
+                        class="block h-auto w-full"
                         loading="lazy"
                         (error)="imageFailed(img)"
                       />
@@ -386,7 +393,7 @@
           >Verhandeln</app-button
         >
         <app-button variant="primary" [disabled]="!canBuy()" (clicked)="openBuyer('buy')"
-          >Sofort kaufen</app-button
+          >Zur Kasse</app-button
         >
       } @else if (account?.executionMode === 'local' && itemId() && !item().is_hidden) {
         <app-button [href]="'https://www.vinted.de/items/' + itemId()" target="_blank"

@@ -7,6 +7,7 @@ import { VintedBuyerOfferComponent } from '../vinted-buyer-offer/vinted-buyer-of
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../../../e2e/support/marketplace-rendering';
+import { WorkspaceService } from '../../../../../../core/services/workspace.service';
 import { AuthService } from '../../../../../../core/services/auth.service';
 import { parseMarketplacePage } from '../../../../shared/models/marketplace-response';
 import type { VintedAction } from '../../../actions/models/vinted-action-overview';
@@ -186,6 +187,12 @@ describe('Angebot zu einem fremden Artikel im Käuferchat', () => {
     });
     const send = vi.fn().mockResolvedValue({ outcome: 'sent' });
     const syncInbox = vi.fn();
+    TestBed.overrideProvider(WorkspaceService, {
+      useValue: {
+        currentWorkspace: signal({ id: scope.workspaceId }),
+        canManageMarketplaceAccounts: signal(true),
+      },
+    });
     TestBed.overrideProvider(VintedBuyerService, { useValue: { readItem, send, syncInbox } });
     TestBed.overrideProvider(VintedMessagingApiService, {
       useValue: { readPermission: async () => ({ executionMode: 'cloud', allowed: true }) },
@@ -214,19 +221,15 @@ describe('Angebot zu einem fremden Artikel im Käuferchat', () => {
     contact.offerPrice.set(40);
     await contact.send();
     await contact.send();
-    expect(send).toHaveBeenCalledExactlyOnceWith(
-      account(),
-      {
-        kind: 'offer',
-        itemId: '123',
-        conversationId: '171',
-        sellerId: '33',
-        originalPriceCents: 5000,
-        currency: 'EUR',
-        priceCents: 4000,
-      },
-      expect.any(AbortSignal),
-    );
+    expect(send).toHaveBeenCalledExactlyOnceWith(account(), {
+      kind: 'offer',
+      itemId: '123',
+      conversationId: '171',
+      sellerId: '33',
+      originalPriceCents: 5000,
+      currency: 'EUR',
+      priceCents: 4000,
+    });
     expect(sent).toHaveBeenCalledTimes(1);
     expect(syncInbox).not.toHaveBeenCalled();
     expect(api.enqueue).not.toHaveBeenCalled();

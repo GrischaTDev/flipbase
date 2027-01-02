@@ -11,6 +11,7 @@ import {
 import { renderVintedListingPhotoCrops } from './vinted-browser-listing-photo-crop.ts';
 import {
   arrangeVintedListingPhotos,
+  isAddedVintedListingPhoto,
   replaceVintedListingPhotos,
   sameVintedListingPhotos,
   type VintedListingPhotoReplacement,
@@ -113,7 +114,7 @@ export async function renderVintedUpdateCrops(
   ];
 }
 
-/** Entfernt, ordnet und ersetzt Fotos in der Maske; liefert das danach erwartete Raster. */
+/** Entfernt, ordnet, ersetzt und ergänzt Fotos in der Maske; liefert das danach erwartete Raster. */
 export async function applyVintedUpdatePhotos(
   run: VintedListingUpdateRun,
   currentUrls: readonly string[],
@@ -123,18 +124,28 @@ export async function applyVintedUpdatePhotos(
   const trackStep = (next: 'remove' | 'upload' | 'move') => {
     run.step = next === 'remove' ? 'photoRemove' : next === 'upload' ? 'photoUpload' : 'photoMove';
   };
-  if (run.photosChanged && !sameVintedListingPhotos(currentUrls, desiredUrls))
-    await arrangeVintedListingPhotos(run.page, currentUrls, desiredUrls, run.check, trackStep);
-  if (!replacements.length) return desiredUrls;
+  const added = new Set(
+    desiredUrls.flatMap((url, index) => (isAddedVintedListingPhoto(url) ? [index] : [])),
+  );
+  let kept = desiredUrls.filter((_, index) => !added.has(index));
+  if (!kept.length) {
+    // Vinted verlangt immer ein Foto: Das erste neue ersetzt das letzte verbliebene alte.
+    kept = currentUrls.slice(0, 1);
+    added.delete(0);
+  }
+  if (run.photosChanged && !sameVintedListingPhotos(currentUrls, kept))
+    await arrangeVintedListingPhotos(run.page, currentUrls, kept, run.check, trackStep);
+  if (!replacements.length) return kept;
   return replaceVintedListingPhotos(
     run.page,
-    desiredUrls,
+    kept,
     replacements,
     run.check,
     trackStep,
     undefined,
     run.uploadReceipts,
     run.request.accountId,
+    added,
   );
 }
 

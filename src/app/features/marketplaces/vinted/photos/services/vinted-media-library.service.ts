@@ -8,6 +8,7 @@ import {
   VINTED_MEDIA_BUCKET,
   VINTED_MEDIA_LIBRARY_LIMIT_BYTES,
   VINTED_MEDIA_LIBRARY_MAX_FILE_BYTES,
+  mediaSourceBadgeLabel,
   normalizeMediaFolderName,
   type VintedMediaAsset,
   type VintedMediaFolder,
@@ -269,11 +270,7 @@ export class VintedMediaLibraryService {
     const storagePath = `${workspaceId}/${id}.${prepared.extension}`;
     const label = normalizeLabel(
       options.label ?? (photo instanceof File ? photo.name : ''),
-      options.source === 'ai_background'
-        ? 'KI-Hintergrund'
-        : options.source === 'ai_tryon'
-          ? 'KI-Tragebild'
-          : 'Foto',
+      options.source === 'upload' ? 'Foto' : mediaSourceBadgeLabel(options.source),
     );
 
     const upload = await this.client.storage

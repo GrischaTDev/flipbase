@@ -1,6 +1,7 @@
 import type { VintedDirectReadSession } from './chromium-broker-client.ts';
 import {
   buyerOptionsUrl,
+  buyerPricingUrl,
   type BuyerOptionsRead,
   type VintedDirectResponse,
 } from './vinted-direct-allowed-addresses.ts';
@@ -30,6 +31,7 @@ function stepLabel(path: string): string {
   const page = /[?&]page=(\d+)/.exec(path)?.[1] ?? '1';
   if (path === '/api/v2/users/current') return 'konto';
   if (path === buyerOptionsUrl) return 'angebote';
+  if (path === buyerPricingUrl) return 'kaeuferschutz';
   if (path.startsWith('/api/v2/users/')) return 'nutzer';
   if (path.startsWith('/api/v2/wardrobe/')) return 'schrank' + page;
   if (path.startsWith('/api/v2/item_upload/')) return 'inserat';

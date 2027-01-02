@@ -79,10 +79,9 @@
     [icon]="bannedIcon"
     [ariaPressed]="showBannedAccounts()"
     [title]="showBannedAccounts() ? 'Gesperrte Konten ausblenden' : 'Gesperrte Konten einblenden'"
-    ariaLabel="Gesperrte Konten anzeigen"
     (clicked)="showBannedAccounts.set(!showBannedAccounts())"
   >
-    Gesperrte
+    Gesperrte <span class="sr-only">Konten anzeigen, Anzahl </span>
     <span
       class="min-w-[18px] rounded-full bg-fb-surface px-1.5 text-center text-caption leading-[18px] text-fb-text-secondary tabular-nums"
       >{{ bannedAccountCount() }}</span

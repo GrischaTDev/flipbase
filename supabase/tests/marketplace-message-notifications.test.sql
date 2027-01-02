@@ -123,6 +123,67 @@ select is(pg_temp.apply(20,jsonb_build_array(
   pg_temp.event('action_message:716','700','2026-09-30T12:19:05.000Z') || '{"notificationKind":"refund_accepted"}'
 )),1,'Geänderte Kennung verdoppelt keine Erstattung, weitere Erstattungen bleiben sichtbar');
 rollback to repeated_vinted_status;
+savepoint rejected_buyer_offer;
+select throws_ok($$select pg_temp.apply(21,jsonb_build_array(pg_temp.event('offer_rejected:815') || '{"notificationKind":"offer_rejected"}'))$$,'22023',null,'Die Ablehnung kann nicht über einen erfundenen Eingang gemeldet werden');
+reset role;
+insert into public.marketplace_browser_sessions(public_id,workspace_id,connection_id,started_by,provider_profile_id,expires_at)
+ values ('42500000-0000-4000-8000-000000000031','42500000-0000-4000-8000-000000000011','42500000-0000-4000-8000-000000000021','42500000-0000-4000-8000-000000000001','test-profile',now()+interval '1 hour');
+-- Eine Antwort verändert nur den Status. Die Angebotszeit bleibt vor dem ersten Postfachabgleich.
+create function pg_temp.sync_offers(p_minute int,p_status text,p_second_status text default '10',p_third_status text default 'pending') returns jsonb language sql as $$
+ with snapshot as (
+   select to_char('2026-09-30T12:00:00Z'::timestamptz+p_minute*interval '1 minute','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as observed,
+     '2026-09-30T11:50:00Z' as sent
+ )
+ select public.marketplace_apply_vinted_import('42500000-0000-4000-8000-000000000011','42500000-0000-4000-8000-000000000021',
+   '42500000-0000-4000-8000-000000000031','42500000-0000-4000-8000-000000000001',jsonb_build_object(
+   'identity','{"id":"90"}'::jsonb,'observedAt',observed,
+   'areas','{"profile":{"status":"complete"},"publications":{"status":"partial"},"conversations":{"status":"partial"},"messages":{"status":"partial"},"sales":{"status":"partial"},"feedback":{"status":"complete"}}'::jsonb,
+   'inboxEvents',jsonb_build_object('version',1,'observedAt',observed,'events','[]'::jsonb,'complete',false,'coveredConversationIds','["711","712"]'::jsonb),
+   'entries','[
+     {"kind":"profile","externalId":"90","sortAt":"2026-09-30T12:00:00Z","body":{"feedbacks":[]}},
+     {"kind":"conversation","externalId":"711","sortAt":"2026-09-30T11:50:00Z","body":{"title":"Verkäufer","buyerConversationId":"711","partnerId":"91","itemId":"503"}},
+     {"kind":"conversation","externalId":"712","sortAt":"2026-09-30T11:50:00Z","body":{"title":"Käufer"}}
+   ]'::jsonb || (select jsonb_agg(jsonb_build_object(
+     'kind','message','externalId',id,'parentExternalId',chat,'sortAt',sent,
+     'body',jsonb_build_object('direction',direction,'messageType',kind,'offerStatus',status)))
+     from (values
+       ('811','711','outbound','offer_request_message','rejected'),
+       ('812','711','inbound','offer_request_message',p_status),
+       ('813','712','outbound','offer_request_message',p_status),
+       ('814','711','unknown','offer_request_message',p_status),
+       ('815','711','outbound','offer_request_message',p_status),
+       ('816','711','outbound','offer_message',p_second_status),
+       ('817','711','outbound','offer_message',p_third_status)
+     ) offers(id,chat,direction,kind,status)))) from snapshot;
+$$;
+set local role service_role;
+select is(pg_temp.sync_offers(21,'pending')->>'message','7','Der Erstimport enthält historische, eigene und fremde Vorschläge');
+select is((select count(*)::int from public.marketplace_message_notifications where notification_kind='offer_rejected'),0,'Keine Meldung für Historie und offene Vorschläge');
+savepoint missing_baseline;
+delete from public.marketplace_message_notification_baselines where connection_id='42500000-0000-4000-8000-000000000021';
+select is(pg_temp.sync_offers(22,'rejected')->>'message','7','Der Import kann auch ohne bisherigen Zeitbezug starten');
+select ok(not exists(select 1 from public.marketplace_message_notifications where notification_kind='offer_rejected' and notified_at is not null),'Ohne erste Kontobeobachtung bleibt die Ablehnung stumm');
+rollback to missing_baseline;
+select is(pg_temp.sync_offers(22,'rejected')->>'message','7','Eine Ablehnung kommt ohne zusätzliche Nachricht an');
+select is((select count(*)::int from public.marketplace_message_notifications where notification_kind='offer_rejected'),1,'Nur das eigene Angebot im bestätigten Käuferchat zählt');
+select ok(exists(select 1 from public.marketplace_message_notifications n
+  join public.web_push_events e on e.source_key='vinted-message:'||n.id
+  where n.external_event_id='offer_rejected:815' and n.external_conversation_id='711' and n.external_account_id='90'
+    and n.notified_at='2026-09-30T12:22:00Z' and e.payload->>'title'='Preisvorschlag abgelehnt'
+    and e.payload#>>'{target,conversationId}'=n.conversation_id::text),'Ein neutraler Push verweist zum richtigen Gespräch und nutzt die Beobachtungszeit');
+select is(pg_temp.sync_offers(23,'rejected','30')->>'message','7','Auch der numerische Status des zweiten Vorschlags wird synchronisiert');
+select is(pg_temp.sync_offers(24,'pending')->>'message','7','Vinted kann den offenen Zwischenstand erneut liefern');
+select is(pg_temp.sync_offers(25,'declined','30')->>'message','7','Wiederholte Ablehnungen bleiben demselben Vorschlag zugeordnet');
+select is((select count(*)::int from public.marketplace_message_notifications where notification_kind='offer_rejected' and notified_at is not null),2,'Pro eigenem Vorschlag im selben Chat entsteht nur eine Meldung');
+set local role authenticated;
+select is(pg_temp.feed()#>>'{items,0,eventKind}','offer_rejected','Der Käufer sieht die Ablehnung im Benachrichtigungsfeed');
+reset role;
+update public.marketplace_message_notification_settings set categories=categories || '{"offers":false}' where connection_id='42500000-0000-4000-8000-000000000021';
+set local role service_role;
+select is(pg_temp.sync_offers(26,'declined','30','rejected')->>'message','7','Auch bei abgeschalteter Angebotskategorie läuft der Abgleich weiter');
+select ok(exists(select 1 from public.marketplace_message_notifications n where n.external_event_id='offer_rejected:817' and n.notified_at is null
+  and not exists(select 1 from public.web_push_events e where e.source_key='vinted-message:'||n.id)),'Bei abgeschalteten Angeboten bleibt auch die Ablehnung stumm');
+rollback to rejected_buyer_offer;
 select throws_ok($$select pg_temp.apply(17,jsonb_build_array(pg_temp.event('unknown_message:703')))$$,'22023',null,'Unverified provider event types stay excluded');
 create function pg_temp.capacity_batch(p_events int default 2000,p_covered int default 10) returns jsonb language sql as $$
  select jsonb_build_object('version',1,'observedAt','2026-09-30T12:20:00.000Z','complete',true,

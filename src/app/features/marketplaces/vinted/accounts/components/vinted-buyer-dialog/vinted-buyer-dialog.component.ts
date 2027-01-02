@@ -24,6 +24,7 @@ import { ModalShellComponent } from '../../../../../../shared/components/modal-s
 import type { MarketplaceConnection } from '../../../../shared/models/marketplace.models';
 import type { VintedBuyerItem } from '../../services/vinted-buyer.service';
 import {
+  RetryableCheckoutOpenError,
   VintedCheckoutService,
   type CheckoutState,
   type CheckoutStep,
@@ -57,6 +58,7 @@ export class VintedBuyerDialogComponent implements OnInit, OnChanges {
   readonly state = signal<CheckoutState | null>(null);
   readonly pending = signal<'open' | 'change' | 'confirm' | 'pay' | null>('open');
   readonly issue = signal<string | null>(null);
+  readonly retryable = signal(false);
   readonly complete = computed(() => {
     const phase = this.state()?.phase;
     return phase === 'submitted' || phase === 'unknown';
@@ -90,9 +92,17 @@ export class VintedBuyerDialogComponent implements OnInit, OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     // Die Zahlungsfreigabe gilt nur für die beim Öffnen bestätigte Kombination.
     if (changes['account']?.previousValue || changes['item']?.previousValue) {
+      this.retryable.set(false);
       this.state.set(null);
       this.issue.set('Konto oder Artikel wurde geändert. Öffne die Kasse erneut.');
     }
+  }
+
+  retryOpen(): void {
+    if (!this.retryable() || this.pending() || this.state()) return;
+    this.pending.set('open');
+    this.issue.set(null);
+    void this.update();
   }
 
   chooseDelivery(delivery: Delivery | null): void {
@@ -148,12 +158,16 @@ export class VintedBuyerDialogComponent implements OnInit, OnChanges {
       const state = step
         ? await this.service.step(step)
         : await this.service.open(this.account(), this.item());
-      if (!this.issue() && !this.destroy.destroyed) this.state.set(state);
+      if (!this.issue() && !this.destroy.destroyed) {
+        this.retryable.set(false);
+        this.state.set(state);
+      }
     } catch (error) {
       // Bei einem Verbindungsabbruch kann Vinted die Zahlung bereits erhalten haben.
       if (step?.kind === 'pay') {
         this.state.update((state) => state && { ...state, phase: 'unknown', canPay: false });
-      } else {
+      } else if (!this.issue()) {
+        this.retryable.set(!step && error instanceof RetryableCheckoutOpenError);
         this.issue.set(
           error instanceof Error && error.message
             ? error.message

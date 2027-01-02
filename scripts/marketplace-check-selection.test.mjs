@@ -20,6 +20,7 @@ import {
   marketplaceImageCommands,
   runMarketplaceChecks,
   selectWorkerBrowserShard,
+  workerBrowserWeights,
 } from './run-marketplace-checks.mjs';
 
 const select = (paths, files = {}) => selectMarketplaceChecksFromFiles(paths, files);
@@ -613,12 +614,12 @@ test('gemeinsamer Fotorenderer wählt Uploadbrowser und beide Images aus', () =>
 
 test('Worker-Browser-Sharding verteilt Dateien vollständig, eindeutig und ausgewogen', () => {
   const manyTests = [
-    'services/marketplace-worker/test/browser/vinted-listing-submit.browser.test.ts',
-    'services/marketplace-worker/test/browser/vinted-listing-choices.browser.test.ts',
+    'services/marketplace-worker/test/browser/vinted-listing-submit-confirmation.browser.test.ts',
     'services/marketplace-worker/test/browser/vinted-listing-fields.browser.test.ts',
-    'services/marketplace-worker/test/browser/vinted-listing-photos.browser.test.ts',
+    'services/marketplace-worker/test/browser/vinted-listing-relist.browser.test.ts',
+    'services/marketplace-worker/test/browser/vinted-listing-submit.browser.test.ts',
     'services/marketplace-worker/test/browser/vinted-login.browser.test.ts',
-    'services/marketplace-worker/test/browser/vinted-listing-update.browser.test.ts',
+    'services/marketplace-worker/test/browser/vinted-listing-photos.browser.test.ts',
     'services/marketplace-worker/test/browser/vinted-listing-price.browser.test.ts',
     'services/marketplace-worker/test/browser/vinted-challenge.browser.test.ts',
     'services/marketplace-worker/test/browser/browser-drag.browser.test.ts',
@@ -656,6 +657,20 @@ test('Worker-Browser-Sharding verteilt Dateien vollständig, eindeutig und ausge
     assert.throws(() =>
       marketplaceCheckCommands('worker-browser', plan, { concurrency: invalidConcurrency }),
     );
+});
+
+test('Gemessene Laufzeiten gehören zu vorhandenen Testdateien und lasten die Gruppen gleichmäßig aus', async () => {
+  const directory = 'services/marketplace-worker/test/browser';
+  const files = (await readdir(new URL(`../${directory}`, import.meta.url)))
+    .filter((name) => name.endsWith('.browser.test.ts'))
+    .map((name) => `${directory}/${name}`);
+  const names = new Set(files.map((file) => posix.basename(file)));
+  for (const name of workerBrowserWeights.keys()) assert.ok(names.has(name), name);
+  const weight = (file) => workerBrowserWeights.get(posix.basename(file)) ?? 20;
+  const groups = buildWorkerBrowserMatrix(files).map(({ shard }) =>
+    selectWorkerBrowserShard(files, shard).reduce((total, file) => total + weight(file), 0),
+  );
+  assert.ok(Math.max(...groups) - Math.min(...groups) <= 40, groups.join(', '));
 });
 
 test('Marketplace-Imagebau aktiviert optional getrennte BuildKit-GHA-Scopes', () => {
