@@ -1,6 +1,11 @@
 import type { VintedReadPurpose } from './vinted-sync-direct-or-browser.ts';
 import { buyerPreviewSession, type BuyerPreviewTarget } from './marketplace-browser-buyer.ts';
-import { CheckoutOpenError } from './marketplace-browser-checkout.ts';
+import {
+  CheckoutRequestError,
+  checkoutSession,
+  isCheckoutTarget,
+  type CheckoutTarget,
+} from './marketplace-browser-checkout.ts';
 import { VintedLoginTrace, type LoginTraceEvent } from './vinted-login-trace.ts';
 import {
   ChromiumStartError,
@@ -170,7 +175,7 @@ interface BrowserProfileStore {
 
 interface CloudBrowserProvider {
   openShipping?(profileId: string, connectionId: string): Promise<CloudBrowserHandle>;
-  open(profileId: string): Promise<CloudBrowserHandle>;
+  open(profileId: string, start?: 'checkout'): Promise<CloudBrowserHandle>;
   /** Nur für lesende Abgleiche. Fordert erst beim Wechsel zum Browser einen Platz an. */
   openForRead?(
     profileId: string,
@@ -396,7 +401,10 @@ export class MarketplaceBrowserSessionBroker {
     await this.options.leases.release(lease);
   }
 
-  async open(scope: BrowserSessionScope, mode?: 'shipping' | BuyerPreviewTarget): Promise<string> {
+  async open(
+    scope: BrowserSessionScope,
+    mode?: 'shipping' | BuyerPreviewTarget | CheckoutTarget,
+  ): Promise<string> {
     let stage: BrowserStartStage = 'authorization';
     let startDetail: string | undefined;
     try {
@@ -436,6 +444,9 @@ export class MarketplaceBrowserSessionBroker {
         if (mode === 'shipping') {
           if (!this.options.browsers.openShipping) throw new Error('Direkter Versandzugriff fehlt');
           browser = await this.options.browsers.openShipping(profileId, scope.connectionId);
+        } else if (isCheckoutTarget(mode)) {
+          if (!scope.accountAction?.dialogId) throw new Error('Kasse ohne Kontodialog');
+          browser = checkoutSession(await this.options.browsers.open(profileId, 'checkout'), mode);
         } else if (mode) {
           if (!scope.accountAction?.dialogId) throw new Error('Vorschau ohne Kontodialog');
           // Der bestätigte Kontodialog hat bereits einen Platz für einen nötigen Browserstart.
@@ -599,7 +610,7 @@ export class MarketplaceBrowserSessionBroker {
       return await session.browser.run((browser) => operation(browser, session.loginTrace));
     } catch (error) {
       await this.terminate(sessionId, session);
-      if (error instanceof CheckoutOpenError) throw error;
+      if (error instanceof CheckoutRequestError) throw error;
       // Erst nach bestätigtem Browserstopp und Freigabe der Lease ist keine zweite Bereinigung nötig.
       throw new MarketplaceBrowserSessionEndedError('interrupted', {
         isSessionClosed: true,

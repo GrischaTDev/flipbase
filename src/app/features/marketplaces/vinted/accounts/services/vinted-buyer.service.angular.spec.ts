@@ -251,6 +251,7 @@ describe('VintedBuyerService', () => {
       }),
     );
     await checkout.open(account, item);
+    expect(browser.open.mock.calls[0]?.[4]).toBe('vinted_checkout:42:7');
     expect(fetchMock.mock.calls[0][0]).toBe('/marketplace-browser/sessions/session/buyer-checkout');
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).command).toEqual({
       kind: 'open',

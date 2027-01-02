@@ -10,6 +10,22 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 - Der Worker wurde mit Freigabe über den regulären Auftrag „release“ ausgerollt und auf dem Server bestätigt.
 - Geprüft: Tests für Farbzeichen, fehlende Anmeldung, Fehlantworten und Größenbegrenzung. Die Vorprüfung fand für den gescheiterten Auftrag lesend alle drei Abbilder. Ein echter Rollout über „deploy-existing“ steht noch aus.
 
+## 2027-01-02 - Juna - Freigabe und Nachprüfung der Vinted-Kasse vorbereiten
+
+- Den aktuellen Hauptzweig übernommen und die beiden Einträge zur Kasse neben dem Eintrag zu den Kontofiltern erhalten. Der lokale Entwicklungscheck und die gezielten Worker-Tests decken den Bestellentwurf ab. Der abschließende Live-Test erfolgt nach der Veröffentlichung ohne Zahlungsabschluss.
+
+## 2027-01-02 - Juna - Auswahl in der Vinted-Kasse abgleichen und Startseite überspringen
+
+- Vor der Korrektur dauerte der Sitzungsstart in zwei Live-Messungen 8,0 und 9,7 Sekunden, die anschließende Kassenanfrage 13,2 und 14,6 Sekunden. Die erneute Wahl derselben Abholstelle führte zu einem vermeintlichen Sitzungsablauf. Hauslieferung und ursprünglichen Dienst anschließend wiederhergestellt.
+- Die an Konto und Artikel gebundene Kasse lädt direkt das Inserat. Die Kontoprüfung läuft parallel zum Laden der Bedienelemente. Versanddienst, Lieferart, Preis und Zahlungsart werden mit der Auswahl abgeglichen. Bei ausbleibender Bestätigung liest der Worker dieselbe Bestellung einmal neu. Er wiederholt keinen Klick auf „Kaufen“ oder „Zahlen“.
+- Den veralteten Versandstand im isolierten Firefox nachgestellt. Verzögerte Preis- und Zahlungsänderungen sowie die erneute Wahl einer Abholstelle mit nachgestellten Vinted-Seiten geprüft. Die Live-Nachprüfung der Korrektur setzt die Veröffentlichung von Anwendung und Marketplace-Worker voraus. Keine Live-Zahlung.
+
+## 2027-01-02 - Juna - Versand und Zahlungsart in der Vinted-Kasse live geprüft
+
+- In Flipbase mit dem freigegebenen Konto zwei Inserate bis zur Bestellübersicht geprüft. Die Kasse öffnete sich bei beiden. Bei vollständiger Deckung durch das Guthaben blieb die Zahlungsart gesperrt.
+- Beim Wechsel zwischen DHL Päckchen und DHL Paket fehlte anschließend der Versanddienst und der alte Preis blieb stehen. Beim Wechsel zwischen PayPal und Google Pay zeigte Flipbase jeweils „Bankkarte“ an. „Zahlen“ blieb dabei aktiv. Erst nach erneutem Öffnen zeigte die Kasse die gewählte Option korrekt an. Bei weiteren Auswahlversuchen lief die Sitzung zweimal ab.
+- Ursprünglichen Versanddienst und Zahlungsart nach erneutem Öffnen bestätigt und die Feedansicht wiederhergestellt. Keine Bestellung oder Zahlung ausgelöst. Die Auswahl einer konkreten Abholstelle und der Zahlungsabschluss blieben ungeprüft. Keine Änderung am Anwendungscode.
+
 ## 2027-01-02 - Juna - Gesperrte Vinted-Konten in allen Kontofiltern
 
 - Unter „Alle Konten“ steht das rote „Gesperrt“ jetzt auch in Übersicht, Bewertungen, Verlauf, Verkäufen, Entwürfen, Statistik und Versandscheinen sowie im Vinted-Filter im Versand. Alle zehn Filter verwenden dieselbe Kennzeichnung. Die Konten bleiben auswählbar.
