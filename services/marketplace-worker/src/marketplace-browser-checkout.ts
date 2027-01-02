@@ -4,7 +4,7 @@ import {
   VintedCheckoutError,
   type CheckoutState,
 } from '../../../supabase/functions/_shared/vinted-buyer.mts';
-import type { BrowserInfo } from './cloud-browser-contracts.ts';
+import type { BrowserInfo, CloudBrowserHandle } from './cloud-browser-contracts.ts';
 import type { MarketplaceBrowserDialog } from './marketplace-browser-dialog.ts';
 import { RequestError } from './marketplace-browser-request.ts';
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
@@ -19,9 +19,40 @@ import {
   VintedVerificationRequiredError,
 } from './vinted-browser-reader.ts';
 
+export type CheckoutTarget = `vinted_checkout:${string}`;
+export function isCheckoutTarget(value: unknown): value is CheckoutTarget {
+  return typeof value === 'string' && /^vinted_checkout:[1-9]\d{0,31}:[1-9]\d{0,31}$/.test(value);
+}
+
+/** Ohne Startseite ist nur die Kasse des beim Start gewählten Artikels erreichbar. */
+export function checkoutSession(
+  handle: CloudBrowserHandle,
+  target: CheckoutTarget,
+): CloudBrowserHandle {
+  const [, account, item] = target.split(':');
+  return {
+    close: () => handle.close(),
+    run: (operation) =>
+      handle.run((browser) =>
+        operation({
+          version: () => browser.version(),
+          checkout: async (accountId, command, authorize) => {
+            if (
+              accountId !== account ||
+              (command.kind === 'open' && command.itemId !== item) ||
+              !browser.checkout
+            )
+              throw new RequestError(403);
+            return browser.checkout(accountId, command, authorize);
+          },
+        }),
+      ),
+  };
+}
+
 /** Nur feste Fehlercodes und Texte dürfen die geschlossene Kassensitzung verlassen. */
-export class CheckoutOpenError extends AccountActionRequestError {
-  constructor(error: unknown) {
+export class CheckoutRequestError extends AccountActionRequestError {
+  constructor(error: unknown, opening: boolean) {
     const issue =
       error instanceof VintedCheckoutError ? VintedCheckoutError.fromCode(error.code) : null;
     if (issue) super(422, issue.code, issue.message);
@@ -41,6 +72,12 @@ export class CheckoutOpenError extends AccountActionRequestError {
       error.status === 403
     )
       super(403, 'account_action_forbidden', 'Der Zugriff auf die Kasse wurde verweigert.');
+    else if (!opening)
+      super(
+        422,
+        'checkout_selection',
+        'Vinted konnte die Auswahl nicht bestätigen. Bitte öffne die Kasse erneut.',
+      );
     else
       super(
         error instanceof RequestError && error.status === 503 ? 503 : 502,
@@ -90,7 +127,7 @@ export function checkoutOperation(
       if (!present()) throw new RequestError(403);
       return result;
     } catch (error) {
-      if (command.kind === 'open') throw new CheckoutOpenError(error);
+      if (command.kind !== 'pay') throw new CheckoutRequestError(error, command.kind === 'open');
       throw error;
     }
   };

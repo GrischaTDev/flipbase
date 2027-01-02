@@ -95,6 +95,7 @@ export type BrowserSessionTarget =
   | 'wallet_payout'
   | 'username_change'
   | `vinted_preview:${string}`
+  | `vinted_checkout:${string}`
   | `vinted_buy:${string}`
   | `vinted_offer:${string}`;
 

@@ -1,5 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import { isBuyerPreview, type BuyerPreviewTarget } from './marketplace-browser-buyer.ts';
+import { isCheckoutTarget, type CheckoutTarget } from './marketplace-browser-checkout.ts';
 import { isVintedBuyerTarget, type VintedBuyerTarget } from './vinted-buyer-item.ts';
 import {
   MarketplaceBrowserSessionEndedError,
@@ -15,12 +16,13 @@ import {
 
 /** Feste Ziele, die eine sichtbare Kontositzung nach dem Öffnen anzeigen darf. Keine freien Adressen. */
 export type BrowserDialogTarget =
-  'wallet_payout' | 'username_change' | VintedBuyerTarget | BuyerPreviewTarget;
+  'wallet_payout' | 'username_change' | VintedBuyerTarget | BuyerPreviewTarget | CheckoutTarget;
 export function isBrowserDialogTarget(value: unknown): value is BrowserDialogTarget {
   return (
     value === 'wallet_payout' ||
     value === 'username_change' ||
     isVintedBuyerTarget(value) ||
+    isCheckoutTarget(value) ||
     isBuyerPreview(value)
   );
 }
@@ -192,7 +194,9 @@ export class MarketplaceBrowserDialog {
       if (target !== undefined && !isBrowserDialogTarget(target))
         throw new Error('Unbekanntes Ziel der Kontositzung');
       if (
-        (isVintedBuyerTarget(presence.target) || isBuyerPreview(presence.target)) &&
+        (isVintedBuyerTarget(presence.target) ||
+          isBuyerPreview(presence.target) ||
+          isCheckoutTarget(presence.target)) &&
         target !== presence.target
       )
         throw new Error('Artikelziel des Dialogs wurde geändert');
@@ -223,10 +227,13 @@ export class MarketplaceBrowserDialog {
         handedOff = false,
         finishAttempted = false;
       try {
-        const preview = isBuyerPreview(presence.target) ? presence.target : undefined;
-        if (preview && claim.target.accountId !== preview.split(':')[1])
+        const itemTarget =
+          isBuyerPreview(presence.target) || isCheckoutTarget(presence.target)
+            ? presence.target
+            : undefined;
+        if (itemTarget && claim.target.accountId !== itemTarget.split(':')[1])
           throw new Error('Falsches Vinted-Konto');
-        opened = await broker.open(claim.scope, preview);
+        opened = await broker.open(claim.scope, itemTarget);
         if (!this.present(presence, claim.scope, dialogId)) {
           await broker.close(claim.scope, opened);
           await actions.finish(claim.scope, 'failed', null, 'dialog_closed');

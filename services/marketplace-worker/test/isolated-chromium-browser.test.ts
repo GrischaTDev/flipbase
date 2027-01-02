@@ -118,6 +118,19 @@ function startFixture(initialize: () => Promise<void>, events: string[]) {
   });
 }
 
+test('die artikelgebundene Kasse überspringt nur die Startseite', async () => {
+  const events: string[] = [];
+  const provider = startFixture(async () => {
+    events.push('homepage');
+  }, events);
+  const handle = await provider.open('account-a', 'checkout');
+  await handle.run(async (browser) => {
+    events.push(browser.version());
+  });
+  await handle.close();
+  assert.deepEqual(events, ['fixture', 'confirmed']);
+});
+
 test('a start page that fails once is loaded again in the same browser', async () => {
   const events: string[] = [];
   let attempts = 0;

@@ -274,7 +274,11 @@ export class VintedBuyerService {
       !sending && (body.query.kind === 'item' || body.query.kind === 'pricing')
         ? body.query.itemId
         : undefined;
-    const session = await this.connect(account, signal, preview);
+    const session = await this.connect(
+      account,
+      signal,
+      preview ? { kind: 'preview', itemId: preview } : undefined,
+    );
     try {
       const result = await session.post(sending ? 'buyer-send' : 'buyer', body);
       if (result.status === 410) {
@@ -301,7 +305,11 @@ export class VintedBuyerService {
     }
   }
 
-  async connect(account: MarketplaceConnection, signal?: AbortSignal, preview?: string) {
+  async connect(
+    account: MarketplaceConnection,
+    signal?: AbortSignal,
+    target?: { kind: 'preview' | 'checkout'; itemId: string },
+  ) {
     signal?.throwIfAborted();
     const key = this.checkAccount(account);
     const previous = this.closing.get(key);
@@ -314,7 +322,7 @@ export class VintedBuyerService {
     const { workspaceId, connectionId, externalAccountId } = account;
     const scope = { workspaceId, connectionId };
     const token = this.auth.session()!.access_token;
-    if (!preview) {
+    if (target?.kind !== 'preview') {
       for (const article of this.articles.keys()) {
         if (article.startsWith(key + ':')) this.articles.delete(article);
       }
@@ -376,13 +384,13 @@ export class VintedBuyerService {
           });
       });
       assertActive();
-      session = preview
+      session = target
         ? await this.browser.open(
             scope,
             token,
             dialogId,
             undefined,
-            `vinted_preview:${externalAccountId}:${preview}`,
+            `vinted_${target.kind}:${externalAccountId}:${target.itemId}`,
           )
         : await this.browser.open(scope, token, dialogId);
       assertActive();

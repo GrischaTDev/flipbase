@@ -296,6 +296,125 @@ test('wartet auf die aktive Kaufaktion und erkennt eine vollständig aus dem Gel
   }
 });
 
+test('wartet auf Dienst, Preis und Zahlungsart und akzeptiert dieselbe Abholstelle erneut', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await browser.newPage();
+    const delayed = checkoutPage
+      .replace("setCarrier('DPD 5,19 € Hauslieferung')", 'selectCarrier()')
+      .replace('DPD 5,19 € Hauslieferung', 'DPD 6,19 € Hauslieferung')
+      .replace(
+        "payment.textContent='Klarna';payment.hidden=false;methods.hidden=true",
+        'selectPayment()',
+      )
+      .replace(
+        'function change()',
+        `
+        function selectCarrier() {
+          setTimeout(() => setCarrier('DPD 6,19 € Hauslieferung'), 650);
+          setTimeout(() => {
+            const prices = document.querySelectorAll('aside p');
+            prices[1].textContent='6,19 €';
+            prices[3].textContent='64,64 €';
+            prices[7].textContent='40,64 €';
+          }, 1250);
+        }
+        function selectPayment() {
+          payment.textContent='Bankkarte Kredit- oder Debitkarte verwenden';
+          payment.hidden=false;
+          setTimeout(() => {payment.textContent='Klarna';methods.hidden=true}, 850);
+        }
+        function change()`,
+      )
+      .replaceAll('5,19 € Testweg', '6,19 € Testweg');
+    let payments = 0;
+    await page.route('**/*', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/v2/users/current')
+        return route.fulfill({ json: { user: { id: 123, login: 'fixture' } } });
+      if (path === '/result') payments++;
+      return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body:
+          path === '/checkout' ? delayed : path === '/items/88' ? itemPage : '<main>Test</main>',
+      });
+    });
+    const checkout = vintedBrowserActions(browser).checkout!;
+    const authorize = async () => undefined;
+    const choose = (choice: string) => checkout('123', { kind: 'choose', choice }, authorize);
+    await checkout(
+      '123',
+      { kind: 'open', sellerId: '4', priceCents: 5500, itemId: '88' },
+      authorize,
+    );
+    const carriers = await checkout('123', { kind: 'shipping' }, authorize);
+    const home = await choose(carriers.choices[0]!);
+    assert.equal(home.shipping, 'DPD 6,19 € Hauslieferung');
+    assert.equal(home.shippingCents, 619);
+    assert.equal(home.totalCents, 4064);
+    await checkout('123', { kind: 'payment' }, authorize);
+    const paidBy = await choose('Klarna');
+    assert.equal(paidBy.payment, 'Klarna');
+    assert.equal(paidBy.canPay, true);
+    await checkout('123', { kind: 'delivery', delivery: 'pickup' }, authorize);
+    const stations = await checkout('123', { kind: 'shipping' }, authorize);
+    const first = await choose(stations.choices[0]!);
+    await checkout('123', { kind: 'shipping' }, authorize);
+    const again = await choose(stations.choices[0]!);
+    assert.equal(again.shipping, first.shipping);
+    assert.notEqual(again.quote, first.quote);
+    assert.equal(again.canPay, true);
+    assert.equal(payments, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('liest bei stehen gebliebener Zahlungsart nur dieselbe Kasse nach und verwirft eine falsche Auswahl', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await browser.newPage();
+    let opens = 0,
+      summaries = 0,
+      payments = 0;
+    const stale = checkoutPage.replace(
+      "payment.textContent='Klarna'",
+      "payment.textContent='Bankkarte Kredit- oder Debitkarte verwenden'",
+    );
+    await page.route('**/*', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/v2/users/current')
+        return route.fulfill({ json: { user: { id: 123, login: 'fixture' } } });
+      if (path === '/items/88') opens++;
+      if (path === '/result') payments++;
+      if (path === '/checkout') summaries++;
+      const content = summaries === 2 ? stale.replace('PayPal , Ändern', 'Klarna , Ändern') : stale;
+      return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: path === '/items/88' ? itemPage : content,
+      });
+    });
+    const checkout = vintedBrowserActions(browser).checkout!;
+    const authorize = async () => undefined;
+    await checkout(
+      '123',
+      { kind: 'open', sellerId: '4', priceCents: 5500, itemId: '88' },
+      authorize,
+    );
+    await checkout('123', { kind: 'payment' }, authorize);
+    const choice = { kind: 'choose', choice: 'Klarna' } as const;
+    const confirmed = await checkout('123', choice, authorize);
+    assert.equal(confirmed.payment, 'Klarna');
+    assert.equal(confirmed.canPay, true);
+    await checkout('123', { kind: 'payment' }, authorize);
+    await assert.rejects(checkout('123', choice, authorize));
+    await assert.rejects(checkout('123', { kind: 'pay', quote: confirmed.quote }, authorize));
+    assert.deepEqual({ opens, summaries, payments }, { opens: 1, summaries: 3, payments: 0 });
+  } finally {
+    await browser.close();
+  }
+});
+
 test('isolierte Kasse bindet Versandwahl, Zahlungsart und einmalige Freigabe an die aktuelle Summe', async () => {
   const browser = await firefox.launch();
   try {

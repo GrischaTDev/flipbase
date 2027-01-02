@@ -146,6 +146,7 @@ async function buyerSession(
     fixedTarget?: boolean;
     disconnect?: boolean;
     checkout?: boolean;
+    checkoutTarget?: boolean;
     checkoutFailure?: Error;
     expired?: boolean;
     stopFailed?: boolean;
@@ -202,12 +203,15 @@ async function buyerSession(
         profiles: { resolve: async () => 'fixture' },
         recovery: { recover: async () => undefined },
         browsers: {
-          open: async () => ({
-            run: async (operation) => operation(browser),
-            close: async () => {
-              if (options.stopFailed) throw new Error('Nicht bestätigter Browserstopp');
-            },
-          }),
+          open: async (_profile, start) => {
+            assert.equal(start, options.checkoutTarget ? 'checkout' : undefined);
+            return {
+              run: async (operation) => operation(browser),
+              close: async () => {
+                if (options.stopFailed) throw new Error('Nicht bestätigter Browserstopp');
+              },
+            };
+          },
           stop: async () => undefined,
         },
       })
@@ -237,7 +241,15 @@ async function buyerSession(
   t.after(() => {
     stream.end();
   });
-  await dialogs.requestOpen(scope, dialogId, options.fixedTarget ? 'wallet_payout' : undefined);
+  await dialogs.requestOpen(
+    scope,
+    dialogId,
+    options.checkoutTarget
+      ? 'vinted_checkout:42:7'
+      : options.fixedTarget
+        ? 'wallet_payout'
+        : undefined,
+  );
   await dialogs.run(
     parseAccountActionClaim(
       {
@@ -350,6 +362,20 @@ async function buyerSession(
 }
 
 const open = { kind: 'open', sellerId: '11', itemId: '7', priceCents: 1200 };
+test('die Kasse ohne Umweg über die Startseite lässt nur den gewählten Artikel zu', async (t) => {
+  const f = await buyerSession(t, { checkout: true, checkoutTarget: true });
+  assert.equal((await f.checkout(open)).status, 200);
+  assert.equal((await f.checkout({ ...open, itemId: '8' })).status, 403);
+  assert.deepEqual(f.writes, [open]);
+});
+
+test('eine nicht bestätigte Auswahl meldet keinen Sitzungsablauf', async (t) => {
+  const f = await buyerSession(t, { checkout: true, checkoutFailure: new Error('Vertraulich') });
+  const result = await f.checkout({ kind: 'choose', choice: 'Google Pay' });
+  assert.equal(result.status, 422);
+  assert.equal((await result.json()).code, 'checkout_selection');
+  assert.equal(f.releases(), 1);
+});
 test('meldet definierte Kassenfehler nach echter Broker-Bereinigung ohne Seiteninhalte', async (t) => {
   for (const code of [
     'checkout_navigation',

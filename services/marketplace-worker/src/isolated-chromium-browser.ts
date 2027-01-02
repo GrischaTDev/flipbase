@@ -124,10 +124,10 @@ export class IsolatedChromiumBrowser {
       },
     };
   }
-  async open(profileId: string): Promise<CloudBrowserHandle> {
+  async open(profileId: string, start?: 'checkout'): Promise<CloudBrowserHandle> {
     const lease = await this.options.profiles.acquire(profileId);
     this.leases.set(profileId, lease);
-    return this.start(profileId, lease);
+    return this.start(profileId, lease, start);
   }
 
   /**
@@ -170,7 +170,11 @@ export class IsolatedChromiumBrowser {
     });
   }
 
-  private async start(profileId: string, lease: ChromiumProfileLease): Promise<CloudBrowserHandle> {
+  private async start(
+    profileId: string,
+    lease: ChromiumProfileLease,
+    start?: 'checkout',
+  ): Promise<CloudBrowserHandle> {
     let handle: CloudBrowserHandle;
     let phase: ChromiumStartError['phase'] = 'network';
     let network: ChromiumProfileNetwork;
@@ -197,15 +201,18 @@ export class IsolatedChromiumBrowser {
             }
           : {}),
       });
-      phase = 'initialize';
-      const initialize = () => handle.run(async (browser) => browser.initialize?.());
-      try {
-        await initialize();
-      } catch (firstError) {
-        if (firstError instanceof CloudBrowserStopUncertainError) throw firstError;
-        // Die Cloud-IP lehnt die erste Verbindung gelegentlich ab; der Browser selbst läuft.
-        await wait(this.options.initializeRetryDelayMs ?? 1_500);
-        await initialize();
+      // Die artikelgebundene Kasse lädt als erste Seite das Inserat und prüft dort das Konto.
+      if (start !== 'checkout') {
+        phase = 'initialize';
+        const initialize = () => handle.run(async (browser) => browser.initialize?.());
+        try {
+          await initialize();
+        } catch (firstError) {
+          if (firstError instanceof CloudBrowserStopUncertainError) throw firstError;
+          // Die Cloud-IP lehnt die erste Verbindung gelegentlich ab; der Browser selbst läuft.
+          await wait(this.options.initializeRetryDelayMs ?? 1_500);
+          await initialize();
+        }
       }
     } catch (error) {
       if (error instanceof CloudBrowserStopUncertainError) throw error;
