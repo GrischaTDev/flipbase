@@ -426,8 +426,9 @@ async function resumeCheckout(
   authorize: () => Promise<void>,
   input: CheckoutDraft,
 ) {
-  let draft = parseCheckoutDraft(input);
-  if (!draft.purchaseId) {
+  const known = parseCheckoutDraft(input);
+  let prepared;
+  if (!known.purchaseId) {
     await openVintedBuyerItem(
       page,
       `vinted_buy:${accountId}:${command.itemId}`,
@@ -435,23 +436,31 @@ async function resumeCheckout(
       command,
       true,
     );
-    draft = await buildVintedCheckout(page, { accountId, command }, draft.transactionId, authorize);
+    prepared = await buildVintedCheckout(
+      page,
+      { accountId, command },
+      known.transactionId,
+      authorize,
+    );
   } else observeVintedSessionRefresh(page);
+  const draft = prepared?.draft ?? known;
   if (!draft.purchaseId) return invalid();
   const url = new URL('https://www.vinted.de/checkout');
   url.searchParams.set('purchase_id', draft.purchaseId);
   url.searchParams.set('order_id', draft.transactionId);
   url.searchParams.set('order_type', 'transaction');
   await beforeVintedWrite(authorize);
-  const response = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
-  if (!response?.ok()) throw new VintedCheckoutError('checkout_navigation');
-  if (!(await waitForVintedSessionRenewal(page, authorize, 20000)))
-    throw new VintedCheckoutError('checkout_account');
-  verify(page, url.href);
+  // Während die gesperrte Vorschau sichtbar ist, darf nur diese Bestellung laden.
+  const loaded = page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 15000 }).then(
+    (response) => response?.ok() === true,
+    () => false,
+  );
+  return { page, accountId, target: command, address: url.href, loaded, review: prepared?.review };
 }
 
 export function createVintedCheckout(currentPage: () => Page) {
   let session: OpenCheckout | undefined;
+  let pending: Awaited<ReturnType<typeof resumeCheckout>> | undefined;
   let started = false;
   return async (
     accountId: string,
@@ -464,14 +473,34 @@ export function createVintedCheckout(currentPage: () => Page) {
     if (command.kind === 'open') {
       if (started || command.sellerId === accountId) return invalid();
       started = true;
-      if (draft) await resumeCheckout(page, accountId, command, authorize, draft);
-      else
+      if (draft) {
+        pending = await resumeCheckout(page, accountId, command, authorize, draft);
+        if (pending.review?.delivery) return pending.review;
+      } else
         await openVintedBuyerItem(
           page,
           `vinted_buy:${accountId}:${command.itemId}`,
           authorize,
           command,
         );
+    }
+    if (command.kind === 'open' || pending) {
+      const opening = pending;
+      const openingTarget = command.kind === 'open' ? command : opening?.target;
+      if (!openingTarget) return invalid();
+      if (opening) {
+        if (
+          opening.page !== page ||
+          opening.accountId !== accountId ||
+          !['open', 'shipping', 'payment', 'delivery'].includes(command.kind)
+        )
+          return invalid();
+        pending = undefined;
+        if (!(await opening.loaded)) throw new VintedCheckoutError('checkout_navigation');
+        if (!(await waitForVintedSessionRenewal(page, authorize, 20000)))
+          throw new VintedCheckoutError('checkout_account');
+        verify(page, opening.address);
+      }
       try {
         await page.waitForURL(
           (url) => url.origin === 'https://www.vinted.de' && url.pathname === '/checkout',
@@ -506,12 +535,19 @@ export function createVintedCheckout(currentPage: () => Page) {
       ]);
       if (identity?.id !== accountId) throw new VintedCheckoutError('checkout_account');
       verify(page, address);
-      if (current.itemCents !== command.priceCents) throw new VintedCheckoutError('checkout_item');
-      session = { accountId, target: command, page, address, current };
+      if (current.itemCents !== openingTarget.priceCents)
+        throw new VintedCheckoutError('checkout_item');
+      if (command.kind === 'shipping' && current.delivery !== opening?.review?.delivery)
+        return invalid();
+      session = { accountId, target: openingTarget, page, address, current };
       page.once('close', () => {
         session = undefined;
       });
-      return current;
+      if (
+        command.kind === 'open' ||
+        (command.kind === 'delivery' && command.delivery === current.delivery)
+      )
+        return current;
     }
     const active = session;
     if (!active || active.page !== page || active.accountId !== accountId) return invalid();

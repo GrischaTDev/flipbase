@@ -60,10 +60,17 @@ export function buyerSessionOperation(
     return async (browser) => {
       const start = performance.now();
       const result = await checkout(browser);
-      const path = browser.version() === 'direct-checkout' ? 'direct' : 'browser';
+      const version = browser.version();
+      const path = version === 'direct-checkout' ? 'direct' : 'browser';
+      const reason =
+        version === 'checkout-browser-build' &&
+        isRecord(body['command']) &&
+        body['command']['kind'] === 'open'
+          ? ', checkout-build-denied'
+          : '';
       response?.setHeader(
         'Server-Timing',
-        'checkout-' + path + ';dur=' + Math.round(performance.now() - start),
+        'checkout-' + path + ';dur=' + Math.round(performance.now() - start) + reason,
       );
       return result;
     };

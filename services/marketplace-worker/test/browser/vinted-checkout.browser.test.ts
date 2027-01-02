@@ -4,6 +4,7 @@ import { firefox } from 'playwright';
 import { vintedBrowserActions } from '../../src/vinted-browser-actions.ts';
 import { isolatedBrowserActions } from '../../src/isolated-browser-actions.ts';
 import { BrowserSessionCommands } from '../../src/browser-session-commands.ts';
+import { checkoutResponse, purchaseId } from '../../test-support/vinted-checkout-response.ts';
 
 const listing = {
   id: 88,
@@ -465,10 +466,15 @@ test('liest bei stehen gebliebener Zahlungsart nur dieselbe Kasse nach und verwi
 test('übernimmt denselben Entwurf für Abholstelle und Zahlungsart ohne erneuten Kaufklick', async () => {
   const browser = await firefox.launch();
   try {
-    for (const blocked of [false, true]) {
+    for (const mode of ['direct', 'partial', 'preview', 'redirected']) {
+      const blocked = mode !== 'direct';
+      const preview = mode === 'preview' || mode === 'redirected';
       const context = await browser.newContext();
       const requests: string[] = [];
-      const purchaseId = 'example_1234567890123';
+      let showCheckout!: () => void;
+      const ready = new Promise<void>((resolve) => {
+        showCheckout = resolve;
+      });
       await context.route('**/*', async (route) => {
         const request = route.request();
         const url = new URL(request.url());
@@ -489,16 +495,23 @@ test('übernimmt denselben Entwurf für Abholstelle und Zahlungsart ohne erneute
               'access-control-allow-origin': 'https://www.vinted.de',
               'access-control-allow-credentials': 'true',
             },
-            json: {
-              code: 0,
-              checkout: {
-                id: purchaseId,
-                components: { order_summary_v2: { order_items: [{ id: 88 }] } },
-              },
-            },
+            json: preview
+              ? checkoutResponse()
+              : {
+                  code: 0,
+                  checkout: {
+                    id: purchaseId,
+                    components: { order_summary_v2: { order_items: [{ id: 88 }] } },
+                  },
+                },
           });
         }
-        if (url.pathname === '/checkout')
+        if (url.pathname === '/checkout') {
+          if (preview) await ready;
+          if (mode === 'redirected' && url.searchParams.get('order_id') === '22') {
+            url.searchParams.set('order_id', '23');
+            return route.fulfill({ status: 302, headers: { location: url.href } });
+          }
           return route.fulfill({
             contentType: 'text/html; charset=utf-8',
             body: checkoutPage
@@ -514,6 +527,7 @@ test('übernimmt denselben Entwurf für Abholstelle und Zahlungsart ohne erneute
                 'type="radio" name="type" data-inactive="payment.textContent=',
               ),
           });
+        }
         return route.abort();
       });
       await context.newPage();
@@ -528,6 +542,20 @@ test('übernimmt denselben Entwurf für Abholstelle und Zahlungsart ohne erneute
       );
       assert.equal(initial.canPay, false);
       assert.equal(initial.delivery, 'pickup');
+      if (preview) {
+        assert.equal(initial.totalCents, 3964);
+        assert.equal(initial.shipping, null);
+        await assert.rejects(
+          actions.checkout!('123', { kind: 'pay', quote: initial.quote }, authorize),
+        );
+        showCheckout();
+        if (mode === 'redirected') {
+          await assert.rejects(actions.checkout!('123', { kind: 'shipping' }, authorize));
+          assert.equal(requests.filter((request) => request.startsWith('POST')).length, 1);
+          await context.close();
+          continue;
+        }
+      }
       const stations = await actions.checkout!('123', { kind: 'shipping' }, authorize);
       const point = await actions.checkout!(
         '123',
