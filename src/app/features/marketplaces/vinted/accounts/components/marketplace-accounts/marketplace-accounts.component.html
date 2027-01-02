@@ -35,7 +35,7 @@
       />
     </div>
     <ol class="mt-5 flex flex-1 flex-col py-1">
-      @for (step of wizardSteps; track step.n; let last = $last) {
+      @for (step of wizardSteps(); track step.n; let last = $last) {
         @let done = step.n < activeWizardStep();
         @let active = step.n === activeWizardStep();
         <li
@@ -123,7 +123,7 @@
         class="flex items-center gap-1.5 max-sm:sticky max-sm:top-0 max-sm:z-10 max-sm:bg-fb-surface md:hidden"
         aria-hidden="true"
       >
-        @for (step of wizardSteps; track step.n) {
+        @for (step of wizardSteps(); track step.n) {
           <span
             class="h-1 flex-1 rounded-full transition-colors duration-300"
             [class.bg-fb-success]="step.n < activeWizardStep()"
@@ -248,6 +248,13 @@
                 (onboardingFinished)="finishOnboarding()"
               />
             </div>
+          } @else if (currentDialog.mode === 'local-setup') {
+            <app-vinted-local-setup
+              class="fb-wizard-panel-enter"
+              [accountName]="name.value"
+              [actionsInFooter]="true"
+              (finished)="closeDialog()"
+            />
           } @else if (currentDialog.mode === 'delete') {
             <div class="fb-wizard-panel-enter">
               <p class="text-sm text-fb-text-secondary">
@@ -425,43 +432,7 @@
                         verknüpft. Auch eine abgelaufene oder pausierte Freigabe bleibt diesem
                         Profil zugeordnet. Verwende für ein weiteres Konto ein neues Browserprofil.
                       </app-notice-banner>
-                    } @else if (extension.localAccount() === undefined) {
-                      <app-notice-banner>
-                        Die Kontobindung dieses Browserprofils ist noch nicht bekannt. Verwende für
-                        ein weiteres Vinted-Konto immer ein eigenes Browserprofil.
-                      </app-notice-banner>
                     }
-                    <details
-                      class="rounded-xl border border-fb-line bg-fb-subtle px-3.5 py-2.5 text-xs text-fb-text-secondary"
-                    >
-                      <summary
-                        class="cursor-pointer rounded-sm font-medium text-fb-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-                      >
-                        Erweiterung einrichten (Chrome, Brave &amp; Edge)
-                      </summary>
-                      <ol
-                        class="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs text-fb-text-secondary"
-                      >
-                        <li>
-                          Erstelle für jedes Vinted-Konto ein eigenes Browserprofil in Chrome oder
-                          Brave.
-                        </li>
-                        <li>
-                          Installiere das bereitgestellte Flipbase-Erweiterungspaket in diesem
-                          Profil (Erweiterungsverwaltung → Entwicklermodus → „Entpackte Erweiterung
-                          laden“).
-                        </li>
-                        <li>
-                          Melde Dich in diesem Profil bei Deinem gewünschten Vinted-Konto und bei
-                          Flipbase an und bestätige das Konto im nächsten Schritt.
-                        </li>
-                      </ol>
-                      <div class="mt-2.5">
-                        <app-button size="slim" link="/marketplaces/vinted/setup">
-                          Installationsanleitung öffnen
-                        </app-button>
-                      </div>
-                    </details>
                   }
                 }
                 @if (currentDialog.mode === 'create') {
@@ -498,9 +469,13 @@
     </div>
 
     @if (modalHasFooter() && dialog(); as currentDialog) {
-      <div modal-footer class="flex justify-end gap-2">
-        <app-button [disabled]="store.busy()" (clicked)="closeDialog()">Abbrechen</app-button>
-        @if (currentDialog.mode === 'delete') {
+      <div modal-footer class="flex flex-wrap justify-end gap-2">
+        @if (activeWizardStep() !== 4) {
+          <app-button [disabled]="store.busy()" (clicked)="closeDialog()">Abbrechen</app-button>
+        }
+        @if (currentDialog.mode === 'local-setup') {
+          <ng-container [ngTemplateOutlet]="localSetup()?.actions() ?? null" />
+        } @else if (currentDialog.mode === 'delete') {
           <app-button
             variant="destructive"
             [disabled]="controlsDisabled()"
@@ -521,7 +496,7 @@
                 : currentDialog.registration
                   ? 'Weiter zur Registrierung'
                   : selectedMethod() === 'local'
-                    ? 'Weiter zur lokalen Verbindung'
+                    ? 'Weiter'
                     : 'Weiter zur Cloud-Anmeldung'
             }}</app-button
           >

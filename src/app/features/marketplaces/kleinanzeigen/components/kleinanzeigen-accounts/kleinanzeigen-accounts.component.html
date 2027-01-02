@@ -27,8 +27,8 @@
         }
         @if (!extension.checking() && !extension.capabilities().accounts) {
           <app-notice-banner class="mb-4"
-            >Die Flipbase-Erweiterung ist nicht erreichbar. Prüfe, ob sie in diesem Browser
-            aktiviert ist.</app-notice-banner
+            >Die Flipbase-Erweiterung ist nicht erreichbar. Installiere sie in diesem Browser und
+            lade Flipbase danach neu.</app-notice-banner
           >
         }
         @if (localBinding(); as binding) {
@@ -235,6 +235,7 @@
       >Konto verbinden</app-button
     >
     @if (!extension.capabilities().accounts) {
+      <app-button [href]="storeUrl" target="_blank">Erweiterung installieren</app-button>
       <app-button
         [icon]="refreshIcon"
         [loading]="extension.checking()"

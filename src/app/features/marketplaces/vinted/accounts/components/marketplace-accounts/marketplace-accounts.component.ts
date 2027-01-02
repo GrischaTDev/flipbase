@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -25,7 +26,9 @@ import { CLOUD_PURCHASE_PENDING_MESSAGE } from '../../services/marketplace-cloud
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedLocalExtensionBridge } from '../../services/vinted-local-extension-bridge';
 import { LucideCloud, LucideDynamicIcon, LucideLaptop, LucideLink2 } from '@lucide/angular';
+import { readPendingExtensionInstallation } from '../../models/pending-extension-installation';
 import { VintedCloudBrowserComponent } from '../vinted-cloud-browser/vinted-cloud-browser.component';
+import { VintedLocalSetupComponent } from '../vinted-local-setup/vinted-local-setup.component';
 
 @Component({
   selector: 'app-marketplace-accounts',
@@ -39,6 +42,7 @@ import { VintedCloudBrowserComponent } from '../vinted-cloud-browser/vinted-clou
     NoticeBannerComponent,
     TextFieldComponent,
     VintedCloudBrowserComponent,
+    VintedLocalSetupComponent,
   ],
   templateUrl: './marketplace-accounts.component.html',
   providers: [MarketplaceCloudSetupStore],
@@ -49,6 +53,7 @@ export class MarketplaceAccountsComponent {
   readonly store = inject(MarketplaceAccountStore);
   readonly cloud = inject(MarketplaceCloudSetupStore);
   readonly extension = inject(VintedLocalExtensionBridge);
+  readonly localSetup = viewChild(VintedLocalSetupComponent);
   readonly loginPreviewActive = signal(false);
   readonly loginWizardStep = signal<2 | 3 | 4>(2);
   readonly cloudPrepareStep = signal<1 | 2 | 3 | 4>(1);
@@ -60,10 +65,16 @@ export class MarketplaceAccountsComponent {
     { n: 2 as const, label: 'Sichere Verbindung einrichten' },
     { n: 3 as const, label: 'Vinted-Anmeldung öffnen' },
   ];
-  readonly wizardSteps = [
+  private readonly cloudWizardSteps = [
     { n: 1 as const, title: 'Konto', sub: 'Name & Verbindung' },
     { n: 2 as const, title: 'Anmeldung', sub: 'Bei Vinted einloggen' },
     { n: 3 as const, title: 'Abgleich', sub: 'Daten übernehmen' },
+    { n: 4 as const, title: 'Fertig', sub: 'Sofort einsatzbereit' },
+  ];
+  private readonly localWizardSteps = [
+    { n: 1 as const, title: 'Konto', sub: 'Name & Verbindung' },
+    { n: 2 as const, title: 'Erweiterung', sub: 'Im Browser installieren' },
+    { n: 3 as const, title: 'Vinted-Konto', sub: 'Anmelden & verbinden' },
     { n: 4 as const, title: 'Fertig', sub: 'Sofort einsatzbereit' },
   ];
   private readonly router = inject(Router);
@@ -90,7 +101,7 @@ export class MarketplaceAccountsComponent {
   private readonly dialogState = signal<{
     context: string;
     connectionId: string | null;
-    mode: 'create' | 'rename' | 'login' | 'delete';
+    mode: 'create' | 'rename' | 'login' | 'local-setup' | 'delete';
     newAccount: boolean;
     cloudSetupId?: string;
     resumeCloudSetup?: boolean;
@@ -125,13 +136,24 @@ export class MarketplaceAccountsComponent {
     const current = this.dialog();
     if (!current || current.mode === 'create') return 1;
     if (current.mode === 'login') return this.loginWizardStep();
+    if (current.mode === 'local-setup') return this.localSetup()?.step() ?? 2;
     return 1;
+  });
+  readonly wizardSteps = computed(() => {
+    const current = this.dialog();
+    return current?.mode === 'local-setup' ||
+      (current?.mode === 'create' && !current.registration && this.selectedMethod() === 'local')
+      ? this.localWizardSteps
+      : this.cloudWizardSteps;
   });
   readonly showWizardRail = computed(() => {
     if (this.loginPreviewActive()) return false;
     if (this.checkingCloud()) return true;
     const current = this.dialog();
-    return current !== null && (current.mode === 'create' || current.mode === 'login');
+    return (
+      current !== null &&
+      (current.mode === 'create' || current.mode === 'login' || current.mode === 'local-setup')
+    );
   });
   readonly modalOpen = computed(() => this.checkingCloud() || this.dialog() !== null);
   readonly modalTitle = computed(() => {
@@ -165,7 +187,7 @@ export class MarketplaceAccountsComponent {
     const currentDialog = this.dialog();
     if (!currentDialog) return 'sm';
     if (currentDialog.mode === 'login') return this.loginPreviewActive() ? '2xl' : 'xl';
-    if (currentDialog.mode === 'create') return 'xl';
+    if (currentDialog.mode === 'create' || currentDialog.mode === 'local-setup') return 'xl';
     return 'sm';
   });
   readonly modalHasFooter = computed(() => {
@@ -235,6 +257,17 @@ export class MarketplaceAccountsComponent {
       mode: connection ? 'rename' : 'create',
       newAccount: !connection,
     });
+  }
+  /** Setzt die Einrichtung nach dem Neuladen fort, das Chrome für eine neue Erweiterung braucht. */
+  resumeLocalSetup(): boolean {
+    const pending = readPendingExtensionInstallation(this.context());
+    if (!pending?.accountName) return false;
+    this.openDialog(undefined, 'local');
+    const dialog = this.dialogState();
+    if (dialog?.mode !== 'create') return false;
+    this.name.setValue(pending.accountName);
+    this.dialogState.set({ ...dialog, mode: 'local-setup' });
+    return true;
   }
   /** Die Registrierung eines neuen Vinted-Kontos erfolgt in der Cloud. */
   openRegistration(): void {
@@ -363,6 +396,7 @@ export class MarketplaceAccountsComponent {
     if (
       !dialog ||
       dialog.mode === 'login' ||
+      dialog.mode === 'local-setup' ||
       dialog.mode === 'delete' ||
       this.name.invalid ||
       this.store.busy() ||
@@ -372,10 +406,7 @@ export class MarketplaceAccountsComponent {
     if (dialog.mode === 'create') {
       if (this.creationBlocked()) return;
       if (this.connectionMethod.value === 'local' && !dialog.registration) {
-        const connectionId = await this.store.createConnection(this.name.value);
-        if (!connectionId || this.dialog() !== dialog || !this.store.canManage()) return;
-        this.closeDialog();
-        await this.router.navigate(['/marketplaces/vinted/local-connect', connectionId]);
+        this.dialogState.set({ ...dialog, mode: 'local-setup' });
         return;
       }
       await this.beginCloud({ displayName: this.name.value.trim() }, dialog);

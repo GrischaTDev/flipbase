@@ -284,14 +284,7 @@ export const MARKETPLACES_ROUTES: Routes = [
           ),
       },
       { path: '', redirectTo: 'accounts', pathMatch: 'full' },
-      {
-        path: 'setup',
-        resolve: vintedPage('setup'),
-        loadComponent: () =>
-          import('./vinted/accounts/components/vinted-setup/vinted-setup.component').then(
-            (module) => module.VintedSetupComponent,
-          ),
-      },
+      { path: 'setup', redirectTo: 'accounts', pathMatch: 'full' },
       { path: 'manage', redirectTo: 'accounts', pathMatch: 'full' },
       {
         path: 'accounts',
@@ -319,7 +312,7 @@ export const MARKETPLACES_ROUTES: Routes = [
       },
       {
         path: 'local-connect/:connectionId',
-        resolve: vintedPage('setup'),
+        resolve: vintedPage('local-connect'),
         loadComponent: () =>
           import('./vinted/accounts/components/vinted-local-connect/vinted-local-connect.component').then(
             (module) => module.VintedLocalConnectComponent,

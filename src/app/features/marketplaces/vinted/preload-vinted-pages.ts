@@ -92,7 +92,7 @@ export type VintedPage =
   | 'statistics'
   | 'messages'
   | 'activity'
-  | 'setup'
+  | 'local-connect'
   | 'connect'
   | 'automatic-negotiation'
   | 'favorite-messages'
@@ -104,7 +104,7 @@ export type VintedPage =
 
 /** Diese Seiten zeigen keine Kontodaten im Kopf. */
 const PAGES_WITHOUT_ACCOUNT_HEADER: ReadonlySet<VintedPage> = new Set([
-  'setup',
+  'local-connect',
   'automatic-negotiation',
   'favorite-messages',
   'automatic-messages',
@@ -170,7 +170,7 @@ export async function preloadVintedPage(
     messages: [preloadConversations],
     activity: [],
     // Die Seiten brauchen nur die Kontenliste, die oben bereits gelesen ist.
-    setup: [],
+    'local-connect': [],
     'relist-plan': [],
     // Hinter dem Anmeldedialog stehen die Kontokarten.
     connect: [preloadAccountCards],

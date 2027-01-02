@@ -36,6 +36,9 @@ import {
   VintedLocalExtensionBridge,
   type VintedLocalAccountStatus,
 } from '../../services/vinted-local-extension-bridge';
+import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
+import { savePendingExtensionInstallation } from '../../models/pending-extension-installation';
+import { VintedLocalSetupComponent } from '../vinted-local-setup/vinted-local-setup.component';
 import { createMarketplaceFixtures } from '../../../../shared/testing/marketplace-fixtures';
 const account = {
   ...createMarketplaceFixtures().connections[0],
@@ -56,6 +59,7 @@ const selectConnection = vi.fn().mockResolvedValue(undefined);
 const extension = {
   localAccount: signal<VintedLocalAccountStatus | null | undefined>(undefined),
   installed: signal(false),
+  checkingInstallation: signal(false),
   checkInstallation: vi.fn(),
 };
 const cloud = {
@@ -180,6 +184,8 @@ beforeEach(() => {
   connections.set([account]);
   selectedConnection.set(account);
   extension.localAccount.set(undefined);
+  extension.installed.set(false);
+  sessionStorage.clear();
   cloud.begin.mockResolvedValue({ status: 'no_capacity' });
   cloud.resume.mockResolvedValue({ status: 'normal' });
   TestBed.configureTestingModule({
@@ -219,6 +225,7 @@ beforeEach(() => {
       },
       { provide: MarketplaceCloudSetupApiService, useValue: cloud },
       { provide: VintedLocalExtensionBridge, useValue: extension },
+      { provide: VintedLocalExtensionStore, useValue: { error: signal(null) } },
     ],
   });
 });
@@ -254,21 +261,33 @@ it('blockiert eine neue lokale Verbindung bei bekannter Browserprofilbindung', a
   await fixture.componentInstance.save();
   expect(cloud.begin).toHaveBeenCalledOnce();
 });
-it('erlaubt unbekannten Erweiterungsstatus mit Profilanleitung und freie lokale Verbindung', async () => {
+it('führt die lokale Einrichtung im selben Dialog weiter und legt noch kein Konto an', async () => {
   const fixture = await createFixture();
   fixture.componentInstance.openDialog(undefined, 'local');
   fixture.componentInstance.name.setValue('Mein Konto');
   fixture.detectChanges();
-  expect(fixture.nativeElement.textContent).toContain('Chrome oder Brave');
-  expect(fixture.nativeElement.textContent).toContain('Erweiterung einrichten');
-  expect(extension.checkInstallation).toHaveBeenCalled();
-  extension.localAccount.set(null);
-  createConnection.mockResolvedValue('new-account');
+  const modal = fixture.nativeElement.querySelector('app-modal-shell');
   await fixture.componentInstance.save();
-  expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith([
-    '/marketplaces/vinted/local-connect',
-    'new-account',
-  ]);
+  extension.installed.set(true);
+  fixture.detectChanges();
+  expect(fixture.nativeElement.querySelector('app-modal-shell')).toBe(modal);
+  expect(modal.querySelector('app-vinted-local-setup').textContent).toContain(
+    'Erweiterung erkannt',
+  );
+  expect(createConnection).not.toHaveBeenCalled();
+});
+it('setzt nach dem Neuladen nur die Installation aus diesem Arbeitsbereich fort', async () => {
+  const { componentInstance } = await createFixture();
+  const resumeFrom = (workspaceId: string) => {
+    const context = JSON.stringify(['operator', workspaceId]);
+    savePendingExtensionInstallation({ context, accountName: 'Mein Konto' });
+    return componentInstance.resumeLocalSetup();
+  };
+  expect(resumeFrom('other-workspace')).toBe(false);
+  expect(componentInstance.dialog()).toBeNull();
+  expect(resumeFrom(account.workspaceId)).toBe(true);
+  expect(componentInstance.dialog()?.mode).toBe('local-setup');
+  expect(componentInstance.name.value).toBe('Mein Konto');
 });
 it('wählt beim Hinzufügen standardmäßig den Cloudbrowser aus, wenn Cloud verfügbar ist', async () => {
   const fixture = await createFixture();
@@ -451,13 +470,13 @@ it('schließt einen offenen Dialog bei Rechteverlust', async () => {
   fixture.detectChanges();
   expect(fixture.componentInstance.dialog()).toBeNull();
 });
-it.each(['create', 'rename', 'cloud'] as const)(
+it.each(['rename', 'cloud'] as const)(
   'behält den autorisierten Dialog beim Neuladen nach %s und führt den nächsten Schritt aus',
   async (operation) => {
     const fixture = await createFixture();
     fixture.componentInstance.openDialog(
       operation === 'rename' ? account : undefined,
-      operation === 'cloud' ? 'cloud' : 'local',
+      operation === 'cloud' ? 'cloud' : undefined,
     );
     fixture.componentInstance.name.setValue('Aktualisiertes Konto');
     const originalDialog = fixture.componentInstance.dialog();
@@ -473,12 +492,7 @@ it.each(['create', 'rename', 'cloud'] as const)(
         };
       });
     };
-    if (operation === 'create')
-      createConnection.mockImplementationOnce(async () => {
-        await pauseReload();
-        return 'new-account';
-      });
-    else if (operation === 'rename')
+    if (operation === 'rename')
       renameConnection.mockImplementationOnce(async () => {
         await pauseReload();
         return true;
@@ -511,12 +525,7 @@ it.each(['create', 'rename', 'cloud'] as const)(
     await pending;
     expect(dialogDuringReload).toBe(originalDialog);
     expect(nameDuringReload).toBe('Aktualisiertes Konto');
-    if (operation === 'create')
-      expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith([
-        '/marketplaces/vinted/local-connect',
-        'new-account',
-      ]);
-    else if (operation === 'rename') expect(fixture.componentInstance.dialog()).toBeNull();
+    if (operation === 'rename') expect(fixture.componentInstance.dialog()).toBeNull();
     else {
       expect(checkingDuringReload).toBe(true);
       expect(fixture.componentInstance.dialog()?.mode).toBe('login');
@@ -740,6 +749,10 @@ beforeAll(async () => {
     {
       type: MarketplaceAccountsComponent,
       path: 'src/app/features/marketplaces/vinted/accounts/components/marketplace-accounts/marketplace-accounts.component.ts',
+    },
+    {
+      type: VintedLocalSetupComponent,
+      path: 'src/app/features/marketplaces/vinted/accounts/components/vinted-local-setup/vinted-local-setup.component.ts',
     },
     {
       type: VintedCloudBrowserComponent,
