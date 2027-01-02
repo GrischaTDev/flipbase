@@ -79,6 +79,7 @@ Deno.test(
     assertMatch(params.prompt, /Direct camera photo/);
     assertMatch(params.prompt, /No staged bedroom/);
     assertMatch(params.prompt, /zipper teeth/);
+    assertEquals(params.prompt.includes('flat hem width'), false);
     assertMatch(params.prompt, /jacket, coat, or outerwear/i);
     assertMatch(params.prompt, /no recognizable face/i);
     assertMatch(params.prompt, /Product fidelity is mandatory/i);
@@ -105,9 +106,14 @@ Deno.test('Spiegelselfie respektiert den Bildausschnitt und bewahrt Fransen und 
   const body = { imageDataUrl: sampleProductDataUrl, garmentSlot: 'scarf', mirrorSelfie: true };
   const { prompt } = tryonEditParameters(parseTryonEditInput(body));
   assertMatch(prompt, /natural mirror selfie/);
+  assertMatch(prompt, /even front light/);
+  assertMatch(prompt, /label size and distance/);
   assertMatch(prompt, /entire face outside/);
   assertMatch(prompt, /individual strand thickness/);
   assertMatch(prompt, /midtone chroma/);
+  assertMatch(prompt, /fractions of the flat hem width/);
+  assertMatch(prompt, /matching yarn color/);
+  assertMatch(prompt, /narrow accent lines and darkest threads separately/);
   for (const patch of [
     { mirrorSelfie: 'false' },
     { framing: 'flatlay' },

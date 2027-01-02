@@ -176,7 +176,7 @@ export function tryonEditParameters(input: TryonEditInput) {
           : [
               STYLE_DESCRIPTIONS[input.style],
               input.mirrorSelfie
-                ? 'A natural mirror selfie with one phone held to the side, away from the product. Keep the requested crop, even in the reflection. Use a street window reflection outdoors.'
+                ? 'A natural mirror selfie with one phone held to the side, away from the product. Keep the requested crop, even in the reflection. Use a street window reflection outdoors. Use even front light from behind the mirror, no window visible behind the wearer. Expose for the scarf or garment, not the room.'
                 : 'Direct camera photo taken by another person. No phone, selfie pose or mirror reflection.',
             ]),
         SETTING_DESCRIPTIONS[input.setting],
@@ -195,10 +195,10 @@ export function tryonEditParameters(input: TryonEditInput) {
     prompt: [
       ...promptLines,
       (input.prompts ?? defaultAiSystemPrompts).photo_tryon_fidelity,
-      'Use the product photo as a color swatch. Match midtone chroma and black depth under neutral light. Do not mute, wash out or boost colors to match the surroundings. Match stitch spacing, zipper teeth, buttons and edge widths at the same scale relative to the garment.',
+      'Match the visible product colors side by side with the source, not a generic version of this garment. Sample the largest evenly lit fabric area, then the narrow accent lines and darkest threads separately. Keep their midtone chroma, brightness, undertone and contrast. Adapt the scene exposure to the item, with soft neutral frontal fill. No pastel haze, lifted blacks, warm filter or extra saturation. Match stitch spacing, zipper teeth, buttons and edge widths at the same scale relative to the garment.',
       ...(input.garmentSlot === 'scarf'
         ? [
-            'If fringed, match the number, spacing, twist, knots, uneven ends and individual strand thickness and length relative to scarf width. Keep the gaps visible. Never merge strands into thick cords, add tassels or invent fringe on a plain hem.',
+            'Use the photographed end of the scarf as a direct texture transfer. Keep the full hem facing the camera, with minimal foreshortening. Preserve the label size and distance to the edge. If there are loose ends, copy their exact silhouette: measure individual strand thickness and length as fractions of the flat hem width in the source. Keep them short and hair-fine where shown, slender and slightly irregular with visible air between them. Continue each stripe in the matching yarn color. Avoid exaggerated length, heavy ropes or oversized knots. Keep a plain hem plain.',
           ]
         : []),
       ...(input.customPrompt

@@ -8,7 +8,7 @@ Format: `## JJJJ-MM-TT - Juna - Kurzer Titel`, darunter Stichpunkte zu Anlass, �
 
 - Zwischen Schalfransen blieb alter Hintergrund sichtbar. Freisteller und Szene erhalten präzisere Vorgaben. Bei schmalen Öffnungen mit Restdeckung prüft Flipbase beide Masken und die Farbänderung vor dem Einsetzen des neuen Hintergrunds.
 - Tragebilder berücksichtigen Garnstärke, Farbtöne und Besätze. Spiegelselfies sind wählbar, Innenräume variieren. Nach dem Verwerfen verschwindet der Vorschauhinweis. Im Studiolicht entfällt das Entfernen der KI-Bearbeitung.
-- Geprüft mit künstlichen Fransen, Komponenten- und Funktionstests sowie fünf Chromium-Abläufen mit simulierten KI-Antworten einschließlich AXE. Offen bleibt die Bildqualität mit echten Schalfotos und dem Live-Modell.
+- Geprüft mit künstlichen Fransen, Komponenten- und Funktionstests sowie fünf Chromium-Abläufen mit simulierten KI-Antworten einschließlich AXE. Anschließend mit demselben Schalfoto (295 × 287 Pixel) sechs echte Bildaufrufe geprüft. Die neuen Vorgaben beziehen die Fransen auf die Saumbreite und die Belichtung auf den Artikel. Im zweiten Durchgang waren die Fransen kürzer, das Spiegelbild blieb etwas dunkler. Die lokale Montage behielt den gemessenen Grundton bei. Ein einzelnes Motiv belegt keine allgemeine Farbtreue.
 
 ## 2027-01-02 - Juna - Bestellübersicht nach der Browserprüfung früher anzeigen
 

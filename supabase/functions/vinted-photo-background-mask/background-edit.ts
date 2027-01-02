@@ -139,9 +139,9 @@ export function backgroundEditParameters(input: BackgroundEditInput) {
     output_format: 'png',
   };
   const edges =
-    'Trace each visible fringe, fine yarn, cord, lace and loop separately from attachment to tip. Preserve strand widths and spacing. Never bridge the gaps or keep any of the original surface between strands.';
+    'Trace each visible fringe, fine yarn, cord, lace and loop separately from attachment to tip. Follow the original centerline, thickness, color and uneven tip of each strand at its exact pixel location. Do not straighten, spread or bundle fibers. Never bridge the gaps or keep any of the original surface between strands.';
   const gaps =
-    'Continue the new surface through every visible gap between strands, including tiny enclosed openings. Preserve partial coverage on fine fibers.';
+    'Continue the new surface through every visible gap between strands, including tiny enclosed openings. Preserve partial coverage on fine fibers. Replace the old surface color in mixed edge pixels while keeping the original yarn color.';
   if (input.action === 'extract-foreground') {
     return {
       ...parameters,
