@@ -1,4 +1,4 @@
-@let accountPanelWidth = showBanBadges() ? 240 : 160;
+@let accountPanelWidth = allowAllAccounts() ? 240 : 160;
 @if (appearance() === 'chips') {
   <!-- Kontoauswahl und Kontowerkzeuge als Chips in einer fremden Werkzeugleiste. -->
   <app-custom-select
